@@ -141,3 +141,4 @@
 - `node scripts/check-docs-report-serial.mjs` OK(0615 · 열린 PR claim 충돌 0) · `node scripts/check-worklog-json.mjs` OK(제안 상한 검사 포함).
 - 엔진 코드를 건드리지 않아 러너 블록(`wie_validate` 픽스처)은 돌리지 않았다.
 - 회차를 닫을 때 이 회차가 띄운 프로세스 0(`pgrep -f` — 남은 `wie_validate` 3개는 주간 census 의 것이다 · 부모 pid 로 확인).
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
