@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-29",
+  "task": "wie-perf-regression-bisect-2e66f9d6-to-7e8bc4f9",
+  "title": "주간 속도 경보 4칸 귀속 — 835acd535a5f 두 칸은 #603 · 쉬는 tick 두 칸은 #589 의 틱당 부기에서 S3 병합의 내림을 뺀 값 · 고칠 것 없음",
+  "summary": "2e66f9d6..7e8bc4f9(first-parent 63커밋)에서 주간 감시가 낸 퇴행 4칸을 커밋에 귀속했다. 835acd535a5f 의 browser · native/paint 두 칸은 b52f6c46f(#603) 하나가 낸다 — 프레임 주기 28.0 → 33.0 ms, 0573 이 «게임이 요청한 주기로의 복귀»로 이미 판정한 변화이고 부하 착시가 아니다(두 쪽 CPU 몫 0.994 ~ 0.999). 8238f5449347 · 0606d43702e7 의 +8.5 · +6.8% 는 3c3986da9(#589 · 호스트 깨움)가 System::tick_for 한 번의 고정비를 +19 ~ 20%(틱당 27 · 42 ns) 올린 것에서 S3 병합(de0969794)의 −9 ~ 11% 를 뺀 순값이다. 게임이 벽시계 1초에 그린 수는 같다. 네이티브 ARM AOT 연작의 기여는 0. 코드 변경 0.",
+  "report": "docs/report/0615--2026-11-29--wie-perf-regression-bisect-2e66f9d6-to-7e8bc4f9.md",
+  "limits": [
+    "load1 < 3 에서의 A/B 재측은 하지 못했다 — 회차 내내 3.0 ~ 10.9(주간 census 가 같이 돌았다) · A/B 직접 짝은 4.0 ~ 6.1 에서 쟀다. 부하 착시 여부는 두 쪽이 받은 CPU 몫으로 갈랐다",
+    "perf-watch.sh compare 의 회별 임대를 거치지 않았다 — long 풀 1칸을 주간 census 가 쥐고 있어, 같은 도구의 run --only 를 임대 1건에 묶어 불렀다",
+    "#589 의 어느 줄이 틱당 몇 ns 인지는 코드 읽기다 — 그 줄들을 뺀 판으로 재지 않았다"
+  ],
+  "proposals": [
+    {
+      "kind": "meta",
+      "title": "perf-watch — tick 표본의 경보 옆에 «벽시계 초당 paints» 를 찍고, 같으면 tick-cost 로 가른다",
+      "plainSummary": "주간 속도 감시의 native 축은 «5천만 tick 당 CPU 시간» 으로 잰다. 쉬는 판에서는 그 값이 «빈 host tick 한 번의 값» 이라, 엔진의 틱 진입부에 잠금 몇 번이 더해지면 게임이 한 일은 같은데도 +20% 로 운다. 증적 md 의 tick 표본 행에 두 쪽의 «벽시계 초당 paints» 를 나란히 찍고, 그 값이 같은(예: ±2%) 경보는 원장 줄에서 tick-cost 로 따로 센다.",
+      "userBenefit": "이용자가 보는 변화는 없다. 운영자가 주간 경보를 읽을 때 «게임이 느려진 칸» 과 «빈 걸음의 값이 오른 칸» 을 증적 한 장에서 가른다 — 이번 4칸 중 2칸이 뒤쪽이었고 귀속 회차 하나를 썼다.",
+      "why": "같은 꼴의 경보가 두 번째다(10월 #527 +25.7% — docs/report/0529 §2 · 이번 #589 +19 ~ 20% — docs/report/0615 §3). 두 번 다 판정은 «고칠 것 없음» 이었고, 이번 판정은 원자료에 이미 있던 두 수(paints · 벽시계 ms)로 났다: 0606d43702e7 은 두 쪽 모두 초당 19.2 ~ 19.5 장이다. 티켓이 «감시 도구의 표본 · 단위가 원인이면 후속 제안으로» 라고 적었다.",
+      "tradeoff": "꼬리표는 «게임 박자가 같다» 까지만 말한다 — 박자에 묶인 판은 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 초당 paints 가 안 움직이므로(0588 §4 ⑵) tick-cost 를 «무해» 로 읽으면 안 된다. 경보를 지우지 않고 가르기만 해야 한다. 한 장 그리고 쉬는 8238f5449347 은 paints 가 1 이라 이 칸으로 가를 수 없고 표본 주석(빈 걸음 값)에 기댄다.",
+      "effort": "S — scripts/perf-watch.mjs 의 report() · judge() 에 칸 하나와 꼬리표, selftest 2 ~ 3건, perf-watch.sh 의 원장 줄에 tickcost=<k>",
+      "target": "scripts/perf-watch.mjs · scripts/perf-watch.sh"
+    }
+  ],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}
