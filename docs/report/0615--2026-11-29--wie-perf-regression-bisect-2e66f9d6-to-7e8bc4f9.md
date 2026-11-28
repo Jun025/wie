@@ -142,3 +142,5 @@
 - 엔진 코드를 건드리지 않아 러너 블록(`wie_validate` 픽스처)은 돌리지 않았다.
 - 회차를 닫을 때 이 회차가 띄운 프로세스 0(`pgrep -f` — 남은 `wie_validate` 3개는 주간 census 의 것이다 · 부모 pid 로 확인).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=da6602c00fd1c66b B=0/0 P=0/0 S=0/0 -->
