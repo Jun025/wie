@@ -65,3 +65,4 @@
 - 만진 축 단독: `node scripts/perf-watch.mjs selftest` rc=0 · 37/37 · `bash scripts/perf-watch.sh selftest` rc=0 · 37/37 + 드라이버 8/8(모래상자 — 실제 원장 · 주간 경로는 돌리지 않았다). 이 둘은 CI 에 걸려 있지 않다(local only).
 - `scripts/` 를 만졌으므로: `node scripts/check-engine-contract.mjs` rc=0(143 pass · 0 violation) · `npm run audit` rc=0. `node scripts/check-docs-report-serial.mjs` OK(0616 · 열린 PR claim 충돌 0) · `node scripts/check-worklog-json.mjs` OK(제안 상한 검사 포함).
 - 엔진 코드를 건드리지 않아 러너 블록(`wie_validate` 픽스처)은 돌리지 않았다. 에뮬레이터 실행 0 — §1 은 이미 디스크에 있던 행의 재판정이다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 4파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
