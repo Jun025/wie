@@ -37,6 +37,12 @@
 // A median ≥ 5 % under a threshold its own spread raised is `noisy`, not ok: the spread hid it (classify()).
 // The shell driver re-measures an alarmed sample once more (the pair, as the compat census does) and
 // only a sample that alarms again is a regression; an alarm the pair could not measure is unmeasured (pairUp()).
+// ★A per-tick alarm is split, never dropped (tickCost()): CPU per tick also rises when only the fixed cost of a tick
+// rose and the game did the same work (#527 · #589 — docs/report/0529 §2 · 0615 §3). Each per-tick row carries both
+// sides' paints per WALL-CLOCK second; an alarm whose two values agree within PACE_SAME is tagged tick-cost, and one
+// that painted ≤ 1 frame has no pace to compare (`tickcost=n/a`, never counted as tick-cost). The tag says «the game
+// kept its pace» and no more — a title bound to a timer keeps it until the engine is slow enough to miss the beat
+// (docs/report/0588 §4 ⑵). The verdict, the regression count and the exit code do not read it.
 // A round owes every SAMPLES row on each axis it ran. Fewer than half judged is no round: report exits 3,
 // writes no judge.json, and the next round keeps this round's A — a missing corpus never moves the baseline (tally()).
 import { spawn } from 'node:child_process';
@@ -70,6 +76,7 @@ export const SAMPLES = [
 const FLOOR = 5; // percent
 const TICKS = 50e6;
 const TOGETHER_MS = 1000; // a per-paint pair's two launches, each stamped by its own nativeOne()
+const PACE_SAME = 2; // percent: A's and B's paints per wall-clock second this close = the same pace (tickCost())
 
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
@@ -90,6 +97,14 @@ export function classify(slow) {
   return { median: r1(med), dev: r1(dev), threshold: r1(threshold), verdict: med >= threshold ? 'alarm' : med >= FLOOR ? 'noisy' : 'ok' };
 }
 
+// pps: [A, B] paints per wall-clock second of every counted pair of one per-tick sample (null = that run has no pace).
+export function tickCost(pps) {
+  if (!pps.length || pps.flat().includes(null)) return { tickcost: 'n/a' };
+  const same = Math.abs(median(pps.map(([a, b]) => (100 * (b - a)) / a))) <= PACE_SAME;
+  return { pps: [0, 1].map((k) => r1(median(pps.map((p) => p[k])))), tickcost: same ? 'yes' : 'no' };
+}
+const pace = (r) => (r.paints > 1 && r.ms > 0 ? (r.paints * 1000) / r.ms : null); // one paint is a frame, not a pace
+
 // rows: { axis, rep, sample, side: 'a'|'b', metric|null } -> per axis × sample verdict.
 export function judge(rows, reps = null) {
   const keep = rows.filter((r) => !reps || (r.rep >= reps[0] && r.rep <= reps[1]));
@@ -104,6 +119,7 @@ export function judge(rows, reps = null) {
   for (const [k, byRep] of groups) {
     const [axis, sample] = k.split(' ');
     const slow = [];
+    const pps = [];
     let per;
     for (const { a, b } of byRep.values()) {
       per = b?.per ?? a?.per ?? per; // also when no pair counts: an unmeasured per-paint sample still names its unit
@@ -111,17 +127,23 @@ export function judge(rows, reps = null) {
       // Paints move with the host's load: a per-paint pair that was not one side-by-side launch says nothing.
       if ((a.per === 'paint' || b.per === 'paint') && !(a.per === b.per && Math.abs(a.t0 - b.t0) <= TOGETHER_MS)) continue;
       slow.push(100 * (axis === 'native' ? b.metric / a.metric - 1 : a.metric / b.metric - 1));
+      pps.push([pace(a), pace(b)]);
     }
-    out.push({ axis, sample, per, pairs: slow.length, slow: slow.map(r1), ...classify(slow) });
+    out.push({ axis, sample, per, pairs: slow.length, slow: slow.map(r1), ...classify(slow), ...(axis === 'native' && !per && tickCost(pps)) });
   }
   return out.sort((x, y) => (x.axis + x.sample).localeCompare(y.axis + y.sample));
 }
 
 // first = judge(reps 1–3), pair = judge(reps 4–6).
+// A regression's tick-cost tag is both rounds': 'no' from either wins, then 'n/a', and only two 'yes' make a 'yes'.
 export function pairUp(first, pair) {
-  const again = (v) => pair.find((p) => p.axis === v.axis && p.sample === v.sample)?.verdict;
+  const of = (v) => pair.find((p) => p.axis === v.axis && p.sample === v.sample);
+  const both = (x, y) => x && (['no', 'n/a', 'yes'].find((t) => t === x || t === y));
   const alarms = first.filter((v) => v.verdict === 'alarm');
-  return { regressions: alarms.filter((v) => again(v) === 'alarm'), unconfirmed: alarms.filter((v) => !again(v) || again(v) === 'unmeasured') };
+  return {
+    regressions: alarms.filter((v) => of(v)?.verdict === 'alarm').map((v) => ({ ...v, tickcost: both(v.tickcost, of(v).tickcost) })),
+    unconfirmed: alarms.filter((v) => !of(v) || of(v).verdict === 'unmeasured'),
+  };
 }
 
 // What the round owes (SAMPLES × the axes it ran) against what it judged.
@@ -135,6 +157,8 @@ export function tally(first, pair, axes) {
     unmeasured,
     expected: expected.length,
     noisy: first.filter((v) => v.verdict === 'noisy').length,
+    tickcost: regressions.filter((v) => v.tickcost === 'yes').length, // counted beside the regressions, not out of them
+    tickcostNa: regressions.filter((v) => v.tickcost === 'n/a').length,
     complete: 2 * (expected.length - unmeasured) >= expected.length && expected.length > 0,
   };
 }
@@ -253,18 +277,20 @@ function report(o) {
   L.push(`# wie 주간 속도 감시 — ${o.date}`, '');
   L.push(`- 기준(A) \`${pin(o['a-pin'])}\` → 대상(B) \`${pin(o['b-pin'])}\` · 도구 \`${o['tool-pin'].slice(0, 8)}\` · load1 ${loads.length ? `${Math.min(...loads)}~${Math.max(...loads)}` : '–'}`);
   if (!t.complete) L.push(`- ★**미완 — 판정하지 않았다.** 미측정 ${t.unmeasured}/${t.expected}(절반 넘게 못 잼). 다음 회차의 기준(A)은 이 회차로 옮기지 않는다.`);
-  L.push(`- 판정: 느려짐 중앙값 ≥ max(${FLOOR}%, 2×편차) 이고 짝 재측(회 4~6)에서도 같으면 퇴행. **퇴행 ${t.regressions.length}** · 1차 경보 ${first.filter((v) => v.verdict === 'alarm').length} · 미측정 ${t.unmeasured}/${t.expected} · 편차에 묻힘(noisy) ${t.noisy}`);
+  L.push(`- 판정: 느려짐 중앙값 ≥ max(${FLOOR}%, 2×편차) 이고 짝 재측(회 4~6)에서도 같으면 퇴행. **퇴행 ${t.regressions.length}**(그 가운데 tick-cost ${t.tickcost} · 가를 수 없음 ${t.tickcostNa}) · 1차 경보 ${first.filter((v) => v.verdict === 'alarm').length} · 미측정 ${t.unmeasured}/${t.expected} · 편차에 묻힘(noisy) ${t.noisy}`);
   L.push('- 축: native = 50M tick 당 CPU ms(높을수록 느림) · browser = 30 s paints(낮을수록 느림). 느려짐 % 는 «B 가 A 보다 얼마나 느린가».');
   L.push('- ★native 의 판정 단위는 둘이다: Java 로 돌며 그리는 표본(표의 `native/paint`)은 tick 이 아니라 «1000 paints 당 CPU ms» — tick 은 게임이 자는 동안에도 늘어, Java 실행 비용이 바뀌면 같은 단위가 아니다(`perf-watch.mjs` 머리).');
   L.push('- ★Java 표본의 `ok` 가 뜻하지 않는 것(`docs/report/0588` §4): `d1234e0ddb75` 의 ok 는 «Java 가 안 느려졌다» 가 아니다 — 타이머 박자에 묶인 판이라 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 값이 안 움직인다 · tick 으로 남긴 `8238f5449347` 은 빈 걸음 값이라 Java 실행 비용을 보지 못한다.');
+  L.push(`- ★\`tick-cost\` 꼬리표: tick 표본의 경보 가운데 두 쪽의 «벽시계 초당 paints» 가 같은(±${PACE_SAME}%) 칸 — 게임이 그린 박자는 같고 tick 한 번의 값이 올랐다. 경보는 그대로 센다. «박자가 같다» 까지만 말한다: 박자에 묶인 판은 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 초당 paints 가 안 움직인다(\`docs/report/0588\` §4 ⑵). \`tickcost=n/a\` 는 paints ≤ 1 이라 가를 수 없는 칸이다(tick-cost 로 세지 않는다).`);
   L.push('- ★`835acd535a5f` 는 같은 빌드 짝의 부호가 호스트 부하로 바뀐다(`docs/report/0588` §4 ⑴ · ⑸): 한가하면 게임이 자는 길이(박자)를, 바쁘면 같은 CPU 몫으로 그린 장수를 읽는다 — 1차와 짝 재측이 같은 부하 형상이면 Java 실행 비용이 늘지 않았어도 거짓 퇴행(박자를 읽은 경보)이 설 수 있다. 이 표본의 경보 · ok 는 원자료의 CPU ms(60초 가운데 받은 몫)와 load1 을 같이 읽어라.', '');
-  L.push('| 축 | 표본 | 쌍 | 회별 느려짐 % | 중앙값 | 편차 | 문턱 | 판정 | 짝 재측 |', '|---|---|---|---|---|---|---|---|---|');
+  L.push('| 축 | 표본 | 쌍 | 회별 느려짐 % | 중앙값 | 편차 | 문턱 | 초당 paints A | 초당 paints B | 판정 | 짝 재측 |', '|---|---|---|---|---|---|---|---|---|---|---|');
+  const tag = (v) => (v.verdict !== 'alarm' ? '' : v.tickcost === 'yes' ? ' · tick-cost' : v.tickcost === 'n/a' ? ' · tickcost=n/a' : '');
   for (const v of first) {
     const p = pair.find((x) => x.axis === v.axis && x.sample === v.sample);
-    L.push(`| ${v.axis}${v.per ? `/${v.per}` : ''} | \`${v.sample}\` | ${v.pairs} | ${v.slow.join(' · ')} | ${v.median ?? '–'} | ${v.dev ?? '–'} | ${v.threshold ?? '–'} | ${v.verdict} | ${p ? `${p.verdict} ${p.median ?? ''}` : '–'} |`);
+    L.push(`| ${v.axis}${v.per ? `/${v.per}` : ''} | \`${v.sample}\` | ${v.pairs} | ${v.slow.join(' · ')} | ${v.median ?? '–'} | ${v.dev ?? '–'} | ${v.threshold ?? '–'} | ${v.pps?.[0] ?? '–'} | ${v.pps?.[1] ?? '–'} | ${v.verdict}${tag(v)} | ${p ? `${p.verdict} ${p.median ?? ''}${tag(p)}` : '–'} |`);
   }
-  L.push('', '<details><summary>원자료(회 · 표본 · 쪽 · 값)</summary>', '', '| 축 | 회 | 표본 | 쪽 | 값 | CPU ms · ticks · paints | stop/error | load1 |', '|---|---|---|---|---|---|---|---|');
-  for (const r of rows) L.push(`| ${r.axis}${r.per ? `/${r.per}` : ''} | ${r.rep} | \`${r.sample}\` | ${r.side} | ${r.metric ?? '–'} | ${[r.cpuMs, r.ticks, r.paints].map((x) => x ?? '–').join(' · ')} | ${r.stop ?? r.error ?? r.note ?? ''} | ${r.load1} |`);
+  L.push('', '<details><summary>원자료(회 · 표본 · 쪽 · 값)</summary>', '', '| 축 | 회 | 표본 | 쪽 | 값 | CPU ms · ticks · paints · 벽시계 ms | stop/error | load1 |', '|---|---|---|---|---|---|---|---|');
+  for (const r of rows) L.push(`| ${r.axis}${r.per ? `/${r.per}` : ''} | ${r.rep} | \`${r.sample}\` | ${r.side} | ${r.metric ?? '–'} | ${[r.cpuMs, r.ticks, r.paints, r.ms].map((x) => x ?? '–').join(' · ')} | ${r.stop ?? r.error ?? r.note ?? ''} | ${r.load1} |`);
   L.push('', '</details>', '');
   writeFileSync(o.md, L.join('\n'));
   if (t.complete) writeFileSync(join(o.out, 'judge.json'), JSON.stringify({ first, pair, regressions: t.regressions }, null, 1) + '\n');
@@ -360,14 +386,16 @@ async function selftest() {
   const t1 = tally(judge(lost, [1, 3]), judge(lost, [4, 6]), ['native']);
   cases.push(['그 unconfirmed 는 원장의 unmeasured 로 센다', t1.unmeasured === t1.expected && t1.regressions.length === 0]);
   // The round, through report(): a missing corpus or a broken validator is INCOMPLETE and leaves no judge.json.
-  const round = (name, metric) => {
+  // over: { sha12: { a, b } } replaces that sample's two sides and gives it reps 4–6 as well (the pair re-measure).
+  const round = (name, metric, over = {}) => {
     const out = join(tmpdir(), `perf-watch-selftest-${process.pid}-${name}`);
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
     const lines = [];
     if (metric !== undefined)
       for (const s of SAMPLES.filter((x) => x.axes.includes('native')))
-        for (const rep of [1, 2, 3]) for (const side of ['a', 'b']) lines.push(JSON.stringify({ axis: 'native', rep, sample: s.sha12, side, load1: 1, metric: metric && (side === 'a' ? 6000 : 6060) }));
+        for (const rep of over[s.sha12] ? [1, 2, 3, 4, 5, 6] : [1, 2, 3])
+          for (const side of ['a', 'b']) lines.push(JSON.stringify({ axis: 'native', rep, sample: s.sha12, side, load1: 1, metric: metric && (side === 'a' ? 6000 : 6060), ...over[s.sha12]?.[side] }));
     writeFileSync(join(out, 'native.jsonl'), lines.join('\n') + (lines.length ? '\n' : ''));
     const t = report({ out, md: join(out, 'perf.md'), 'a-pin': 'a'.repeat(40), 'b-pin': 'b'.repeat(40), 'tool-pin': 'c'.repeat(40), date: 'selftest', axes: 'native' });
     const r = { ...t, judged: existsSync(join(out, 'judge.json')), md: readFileSync(join(out, 'perf.md'), 'utf8') };
@@ -384,6 +412,27 @@ async function selftest() {
     ['측정 행 전부 null → 미완 · judge.json 없음', !allnull.complete && allnull.unmeasured === expected && !allnull.judged],
     ['전 표본 +1% → 완료 · unmeasured 0 · judge.json 있음', full.complete && full.unmeasured === 0 && full.regressions.length === 0 && full.judged],
     ['증적 md 머리(표 앞)가 Java 세 표본의 ok 가 뜻하지 않는 것 · 부하로 부호가 바뀜 · 0588 §4 를 적는다', ['835acd535a5f', 'd1234e0ddb75', '8238f5449347', '부하로 바뀐다', '거짓 퇴행', '`docs/report/0588` §4'].every((w) => full.md.split('| 축 |')[0].includes(w))],
+  );
+  // tick-cost: three per-tick samples, each +20 % CPU per tick on all six reps. Only the paints per wall-clock second differ.
+  const split = round('tickcost', 1, {
+    '0606d43702e7': { a: { metric: 10400, paints: 201, ms: 10400 }, b: { metric: 12480, paints: 241, ms: 12480 } }, // ran 20 % longer, drew 20 % more: 19.3/s both
+    '155972cac664': { a: { metric: 10400, paints: 201, ms: 10400 }, b: { metric: 12480, paints: 217, ms: 12480 } }, // 19.3 → 17.4/s: the game slowed too
+    '8238f5449347': { a: { metric: 6000, paints: 1, ms: 60000 }, b: { metric: 7200, paints: 1, ms: 60000 } }, // one frame on both: equal, and no pace
+  });
+  const tc = Object.fromEntries(split.regressions.map((x) => [x.sample, x.tickcost]));
+  const mdRow = (sha12) => split.md.split('\n').find((l) => l.startsWith('| native |') && l.includes(sha12)) ?? '';
+  cases.push(
+    ['tick-cost ⒜ paints/s 같음 · tick 비용 +20% → 퇴행 그대로 3(꼬리표가 경보를 삼키지 않는다) + tickcost=1', split.regressions.length === 3 && split.tickcost === 1 && tc['0606d43702e7'] === 'yes'],
+    ['tick-cost ⒝ paints/s −10% → 퇴행 유지 · tick-cost 아님', tc['155972cac664'] === 'no'],
+    ['tick-cost ⒞ paints ≤ 1 → n/a(tick-cost 로 세지 않는다 · 따로 센다)', tc['8238f5449347'] === 'n/a' && split.tickcostNa === 1],
+    ['증적 md 의 tick 표본 행: 두 쪽 초당 paints 두 칸 + 판정 · 짝 재측 칸의 꼬리표', mdRow('0606d43702e7').includes('| 19.3 | 19.3 | alarm · tick-cost | alarm 20 · tick-cost |') && mdRow('155972cac664').includes('| 19.3 | 17.4 | alarm | alarm 20 |') && mdRow('8238f5449347').includes('| – | – | alarm · tickcost=n/a | alarm 20 · tickcost=n/a |')],
+    [`동일 판정 임계 = ±${PACE_SAME}% 경계 포함(−2 · +2 는 같음, −2.1 은 다름)`, tickCost([[100, 98]]).tickcost === 'yes' && tickCost([[100, 102]]).tickcost === 'yes' && tickCost([[100, 97.9]]).tickcost === 'no'],
+    ['1차는 같고 짝 재측에서 paints/s 가 갈리면 tick-cost 아님 · 한쪽이 n/a 면 n/a', (() => {
+      const f = [{ axis: 'native', sample: 'x', verdict: 'alarm', tickcost: 'yes' }, { axis: 'native', sample: 'y', verdict: 'alarm', tickcost: 'yes' }];
+      const p = [{ ...f[0], tickcost: 'no' }, { ...f[1], tickcost: 'n/a' }];
+      return pairUp(f, p).regressions.map((x) => x.tickcost).join() === 'no,n/a';
+    })()],
+    ['꼬리표는 tick 표본에만 — per paint · browser 행에는 없다', jv.hidden.verdict === 'alarm' && jv.hidden.tickcost === undefined && v['browser/fewer'].tickcost === undefined],
   );
   let fail = 0;
   for (const [name, ok] of cases) {
@@ -411,9 +460,9 @@ else if (cmd === 'judge') {
   const v = judge(readRows(o.out), o.reps ? o.reps.split('-').map(Number) : null).filter((x) => !o.axis || x.axis === o.axis);
   console.log(v.filter((x) => x.verdict === 'alarm').map((x) => x.sample).join(','));
 } else if (cmd === 'report') {
-  // stdout: <regressions> <unmeasured> <expected> <noisy>; exit 3 = incomplete (no judge.json written).
+  // stdout: <regressions> <unmeasured> <expected> <noisy> <tick-cost> <tickcost n/a>; exit 3 = incomplete (no judge.json written).
   const t = report(o);
-  console.log(`${t.regressions.length} ${t.unmeasured} ${t.expected} ${t.noisy}`);
+  console.log(`${t.regressions.length} ${t.unmeasured} ${t.expected} ${t.noisy} ${t.tickcost} ${t.tickcostNa}`);
   if (!t.complete) process.exit(3);
 }
 else {

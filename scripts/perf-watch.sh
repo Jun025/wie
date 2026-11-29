@@ -20,7 +20,9 @@
 # 3. reps 1–3 × axes, ONE build-slot --long lease per phase (≈ 4–6 min); the samples' A and B run together.
 # 4. a sample that alarms is re-measured (reps 4–6); one that alarms again is a regression.
 # 5. evidence md (sha12 only) + one ledger line: WIE_PERF_REGRESSION n=<n> | WIE_PERF_CLEAR, both with unmeasured=<k>/<owed>
-#    noisy=<j>; fewer than half the owed axis × sample judged → WIE_PERF_INCOMPLETE stage=measure, and no judge.json, so
+#    noisy=<j>; the regression line also carries tickcost=<k> tickcost_na=<m> — of the n, the per-tick alarms whose
+#    paints per wall-clock second held on both sides (the game kept its pace; still counted in n), and the ones that
+#    painted ≤ 1 frame and cannot be told apart (perf-watch.mjs tickCost()); fewer than half the owed axis × sample judged → WIE_PERF_INCOMPLETE stage=measure, and no judge.json, so
 #    the next round keeps this round's A (perf-watch.mjs tally()).
 # Resumable: the same date reuses every build and every row on disk. WIE_PERF_AXES=native skips the browser.
 set -u
@@ -52,6 +54,18 @@ if [[ ${1:-} == selftest ]]; then
   check '… streak 은 측정한 회차에서 지워진다' "$(cat "$S/root/perf/skips" 2>/dev/null)" ''
   t env WIE_PERF_DATE=2026-11-08 WIE_CORPUS="$S/none" WIE_OSS_JARS="$S/none" bash "$0"
   check '같은 날 재실행도 INCOMPLETE(CLEAR 로 접히지 않음)' "$(last)" 'WIE_PERF_INCOMPLETE stage=measure unmeasured=7/7'
+  # A judged round, off rows already on disk (the corpus is still empty, so nothing runs): three samples +20 % per tick
+  # on reps 1–6 — one at the same paints per wall-clock second, one drawing 10 % fewer, one that paints a single frame.
+  D=$S/root/perf/2026-11-15 && mkdir -p "$D" && echo "$S/ab/a" >"$D/a-pin" && echo "$S/ab/b" >"$D/b-pin"
+  row() { printf '{"axis":"native","rep":%s,"sample":"%s","side":"a","load1":1,"metric":6000,"paints":%s,"ms":60000}\n{"axis":"native","rep":%s,"sample":"%s","side":"b","load1":1,"metric":%s,"paints":%s,"ms":60000}\n' "$1" "$2" "$3" "$1" "$2" "$4" "$5"; }
+  for rep in 1 2 3 4 5 6; do
+    for s in 835acd535a5f d1234e0ddb75 1065985081fc 3cc7a9b4cb15; do row $rep $s 1150 6000 1150; done
+    row $rep 0606d43702e7 1150 7200 1150
+    row $rep 155972cac664 1150 7200 1035
+    row $rep 8238f5449347 1 7200 1
+  done >"$D/native.jsonl"
+  t env WIE_PERF_DATE=2026-11-15 WIE_CORPUS="$S/none" WIE_OSS_JARS="$S/none" bash "$0"
+  check '퇴행 3 가운데 초당 paints 같은 칸 1 · paints 1장 칸 1 → n=3 그대로 + tickcost=1 tickcost_na=1' "$(tail -1 "$S/ledger" | cut -d' ' -f1-4)" 'WIE_PERF_REGRESSION n=3 tickcost=1 tickcost_na=1'
   rm -rf "$S"
   echo "perf-watch driver selftest $pass/$((pass + fail))"
   ((fail == 0)) || exit 1
@@ -161,9 +175,9 @@ measure "$a" "$b" "$R" || incomplete measure
 rm -f "$SKIPS" # this round got past the guard: the skip streak ends here, measured or not
 res=$(node scripts/perf-watch.mjs report --out "$R" --md "$MD" --axes "$(IFS=,; echo "${AXES[*]}")" --a-pin "$A_PIN" --b-pin "$B_PIN" --tool-pin "$(git rev-parse HEAD)" --date "$DATE")
 rc=$?
-read -r n k e j <<<"$res"
+read -r n k e j tc tna <<<"$res"
 ((rc == 3)) && incomplete "measure unmeasured=$k/$e noisy=$j pin=${B_PIN:0:8} prev=${A_PIN:0:8} evidence=$MD"
 ((rc == 0)) || incomplete report
 # Keep the builds the next round can use (this round's B) and BASE; the rest are ≈ 40 MB each.
 ls -d "$PERF"/builds/*/ 2>/dev/null | grep -v -e "/${B_PIN:0:12}/" -e "/$(git rev-parse "$BASE" | cut -c1-12)/" | while read -r d; do rm -rf "$d"; done
-if ((n > 0)); then note "WIE_PERF_REGRESSION n=$n unmeasured=$k/$e noisy=$j pin=${B_PIN:0:8} prev=${A_PIN:0:8} evidence=$MD"; else note "WIE_PERF_CLEAR unmeasured=$k/$e noisy=$j pin=${B_PIN:0:8} prev=${A_PIN:0:8}"; fi
+if ((n > 0)); then note "WIE_PERF_REGRESSION n=$n tickcost=$tc tickcost_na=$tna unmeasured=$k/$e noisy=$j pin=${B_PIN:0:8} prev=${A_PIN:0:8} evidence=$MD"; else note "WIE_PERF_CLEAR unmeasured=$k/$e noisy=$j pin=${B_PIN:0:8} prev=${A_PIN:0:8}"; fi
