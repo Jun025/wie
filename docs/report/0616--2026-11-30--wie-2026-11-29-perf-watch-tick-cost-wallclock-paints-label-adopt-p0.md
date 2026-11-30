@@ -81,5 +81,6 @@
 
 - 검수의 minor 발견(F2 · F3)은 티켓이 범위 밖으로 뒀다 — 손대지 않았다. §2 표와 §5 의 «드라이버 8/8» 은 그 시점 값이고 지금은 9/9 다.
 - 검증(이 회차 트리): 네 게이트 + beta(`build-slot run --` short) — `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(73 스위트 · 1075 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0(cargo 1.101.0-beta.3). `node scripts/perf-watch.mjs selftest` rc=0 · 37/37 · `bash scripts/perf-watch.sh selftest` rc=0 · 37/37 + 드라이버 9/9(모래상자 · 실제 원장과 주간 경로는 돌리지 않았다 · 둘 다 local only). `node scripts/check-engine-contract.mjs` rc=0(143 pass · 0 violation) · `npm run audit` rc=0 · `check-docs-report-serial` OK · `check-worklog-json` OK. 에뮬레이터 실행 0.
+- 게임 파일명 유입(수정 회차 뒤 다시 · `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 4파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED).
 
 <!-- corpus-name-inflow v1 subjects=4 tree=b9c4a156673f6007 B=0/0 P=0/0 S=0/0 -->
