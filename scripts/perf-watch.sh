@@ -66,6 +66,14 @@ if [[ ${1:-} == selftest ]]; then
   done >"$D/native.jsonl"
   t env WIE_PERF_DATE=2026-11-15 WIE_CORPUS="$S/none" WIE_OSS_JARS="$S/none" bash "$0"
   check '퇴행 3 가운데 초당 paints 같은 칸 1 · paints 1장 칸 1 → n=3 그대로 + tickcost=1 tickcost_na=1' "$(tail -1 "$S/ledger" | cut -d' ' -f1-4)" 'WIE_PERF_REGRESSION n=3 tickcost=1 tickcost_na=1'
+  # Every regression is tick-cost (the #527 · #589 shape): the alarm line stays — a branch on n − tickcost would say CLEAR.
+  D=$S/root/perf/2026-11-22 && mkdir -p "$D" && echo "$S/ab/a" >"$D/a-pin" && echo "$S/ab/b" >"$D/b-pin"
+  for rep in 1 2 3 4 5 6; do
+    for s in 835acd535a5f d1234e0ddb75 1065985081fc 3cc7a9b4cb15 155972cac664 8238f5449347; do row $rep $s 1150 6000 1150; done
+    row $rep 0606d43702e7 1150 7200 1150
+  done >"$D/native.jsonl"
+  t env WIE_PERF_DATE=2026-11-22 WIE_CORPUS="$S/none" WIE_OSS_JARS="$S/none" bash "$0"
+  check '퇴행 1 이 전부 tick-cost → 경보 줄 그대로 n=1 tickcost=1 tickcost_na=0(CLEAR 아님)' "$(tail -1 "$S/ledger" | cut -d' ' -f1-4)" 'WIE_PERF_REGRESSION n=1 tickcost=1 tickcost_na=0'
   rm -rf "$S"
   echo "perf-watch driver selftest $pass/$((pass + fail))"
   ((fail == 0)) || exit 1

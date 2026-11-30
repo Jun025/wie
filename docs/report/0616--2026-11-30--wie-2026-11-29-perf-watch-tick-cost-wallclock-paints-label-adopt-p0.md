@@ -67,4 +67,19 @@
 - 엔진 코드를 건드리지 않아 러너 블록(`wie_validate` 픽스처)은 돌리지 않았다. 에뮬레이터 실행 0 — §1 은 이미 디스크에 있던 행의 재판정이다.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 4파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
 
+### 6. 게이트② 수정 회차 (2026-11-30 · `…-p0-fix`) — «퇴행 전부가 tick-cost» 회차를 드라이버 selftest 에 더했다
+
+- 반려 사유(F1): 원장 줄을 정하는 분기(`perf-watch.sh` 의 `if ((n > 0))`)를 `n − tickcost` 나 `n − tickcost − tickcost_na` 로 바꿔도 두 selftest 가 green 이었다. §2 의 드라이버 픽스처에는 박자까지 느려진 `155972cac664` 가 늘 섞여 있어 그 차가 0 이 되는 회차가 없었다 — 이 기능이 겨냥한 #527 · #589 가 바로 그 형상이다.
+- 고친 것(시험만 · 판정 분기와 `perf-watch.mjs` 는 0줄): 드라이버 selftest 에 2026-11-22 회차 1개 — 일곱 표본 가운데 `0606d43702e7` 만 틱당 +20% · 초당 paints 같음. 기대 줄 머리 `WIE_PERF_REGRESSION n=1 tickcost=1 tickcost_na=0`. tick-cost «단독» 이어야 두 개악이 다 죽는다(n/a 가 섞이면 `n − tickcost` 가 1 로 남는다).
+
+| 개악(경보 분기 한 줄) | `bash scripts/perf-watch.sh selftest` |
+|---|---|
+| 무변조 | rc=0 · 37/37 · 드라이버 9/9 |
+| `if ((n - tc > 0))` | rc=1 · 드라이버 8/9 — 새 회차 FAIL, got «`WIE_PERF_CLEAR unmeasured=0/7 noisy=0 …`» |
+| `if ((n - tc - tna > 0))` | rc=1 · 드라이버 8/9 — 같은 FAIL |
+| 원복(바이트 대조 same) | rc=0 · 37/37 · 드라이버 9/9 |
+
+- 검수의 minor 발견(F2 · F3)은 티켓이 범위 밖으로 뒀다 — 손대지 않았다. §2 표와 §5 의 «드라이버 8/8» 은 그 시점 값이고 지금은 9/9 다.
+- 검증(이 회차 트리): 네 게이트 + beta(`build-slot run --` short) — `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(73 스위트 · 1075 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0(cargo 1.101.0-beta.3). `node scripts/perf-watch.mjs selftest` rc=0 · 37/37 · `bash scripts/perf-watch.sh selftest` rc=0 · 37/37 + 드라이버 9/9(모래상자 · 실제 원장과 주간 경로는 돌리지 않았다 · 둘 다 local only). `node scripts/check-engine-contract.mjs` rc=0(143 pass · 0 violation) · `npm run audit` rc=0 · `check-docs-report-serial` OK · `check-worklog-json` OK. 에뮬레이터 실행 0.
+
 <!-- corpus-name-inflow v1 subjects=4 tree=b9c4a156673f6007 B=0/0 P=0/0 S=0/0 -->
