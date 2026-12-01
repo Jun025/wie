@@ -496,8 +496,29 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     const magic = new TextDecoder().decode(blob.slice(0, 8));
     check("A: export_saves() readable after exit → Uint8Array", blob instanceof Uint8Array, `${blob?.length} bytes`);
     check(`A: save blob magic "${contract.saveMagic}"`, magic === contract.saveMagic, `got "${magic}"`);
+    // saves_generation(): the number the shell polls instead of exporting and hashing (savesGenerationNote).
+    const gen0 = emu.saves_generation();
+    emu.export_saves();
+    emu.has_saves();
+    check("A: saves_generation() is a number that reading does not move", Number.isInteger(gen0) && emu.saves_generation() === gen0, `${gen0} → ${emu.saves_generation()}`);
     check("A: import_saves(exported blob) → true", emu.import_saves(blob) === true);
+    const gen1 = emu.saves_generation();
+    check("A: saves_generation() moves on import_saves", gen1 !== gen0, `${gen0} → ${gen1}`);
     check("A: import_saves(garbage) → false (no throw)", emu.import_saves(new Uint8Array([1, 2, 3])) === false);
+    check("A: saves_generation() stays put on a refused import", emu.saves_generation() === gen1, `${gen1} → ${emu.saves_generation()}`);
+    // Both halves of the count, so neither can drop out of the sum unseen (a count without the record store
+    // missed every save of two real titles and passed every check here): `import_fs` writes the file store
+    // alone, `import_saves` writes the file store AND the record store — so it has to move the count further.
+    const genF = emu.saves_generation();
+    emu.import_fs(emu.export_fs());
+    const fsStep = emu.saves_generation() - genF;
+    check("A: saves_generation() moves on import_fs — the file store is in the count", fsStep > 0, `+${fsStep}`);
+    const genS = emu.saves_generation();
+    emu.import_saves(blob);
+    const savesStep = emu.saves_generation() - genS;
+    check("A: import_saves moves saves_generation() further than import_fs — the record store is in the count", savesStep > fsStep, `+${savesStep} against +${fsStep}`);
+    const again = emu.export_saves();
+    check("A: export → import → export gives the same bytes", again.length === blob.length && again.every((v, i) => v === blob[i]), `${blob.length} vs ${again.length} bytes`);
     check("A: has_saves() is boolean", typeof emu.has_saves() === "boolean");
     emu.free();
     check("A: free() (no throw)", true);
@@ -517,6 +538,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     check("I: identify(LGT zip) → platform LGT · model clet · zip:<md5>", idB.platform === "LGT" && idB.model === "clet" && /^zip:[0-9a-f]{32}$/.test(idB.contentKey), JSON.stringify(idB));
     const b = await bootFixture(mod2, "helloworld_lgt.zip");
     check("B: import_saves(seeded DB record) → true", b.emu.import_saves(seed) === true);
+    const genB = b.emu.saves_generation();
     check('B: platform_kind() === "LGT"', b.emu.platform_kind() === "LGT", `got ${b.emu.platform_kind()}`);
     check('B: lgt_compile_model() === "clet"', b.emu.lgt_compile_model() === "clet", `got ${b.emu.lgt_compile_model()}`);
     const runB = await tickLoop(b.emu, b.canvas, 20_000);
@@ -528,6 +550,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     // relaunched title sees no marker and shows its notice forever.
     const afterExit = b.emu.export_saves();
     check("B: DB survives the clean exit (export == seed)", afterExit.length === seed.length && afterExit.every((v, i) => v === seed[i]), `${afterExit.length} vs ${seed.length} bytes`);
+    check("B: saves_generation() unmoved by a run that saved nothing", b.emu.saves_generation() === genB, `${genB} → ${b.emu.saves_generation()}`);
     b.emu.free();
     check("B: free() (no throw)", true);
     const b2 = await bootFixture(mod2, "helloworld_lgt.zip");

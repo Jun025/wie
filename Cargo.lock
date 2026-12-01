@@ -5525,7 +5525,6 @@ dependencies = [
  "jvm-class-proto",
  "jvm-types",
  "rustjava-runtime",
- "smaf-player",
  "test-utils",
  "tracing",
  "wie-backend",
@@ -5694,6 +5693,7 @@ version = "0.2.32"
 dependencies = [
  "async-trait",
  "console_error_panic_hook",
+ "futures-test",
  "getrandom 0.4.3",
  "js-sys",
  "log",

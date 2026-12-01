@@ -2,7 +2,7 @@
 
 use alloc::{string::String, vec};
 
-use wie_backend::canvas::{Clip, Color, FONT_SIZE, Image, PixelType, Rgb8Pixel};
+use wie_backend::canvas::{Clip, Color, FONT_SIZE, Image, PixelType, Rgb8Pixel, text_bounds};
 use wie_util::{Result, read_null_terminated_string_bytes};
 
 use crate::{WIPICContext, api::graphics::FrameBuffer};
@@ -196,8 +196,13 @@ pub fn draw_text(context: &mut dyn WIPICContext, framebuffer: &FrameBuffer, stri
     let font = context.system().platform().font().clone();
     // WIPI supplies a baseline; the canvas adds the fixed font size to its input y.
     let y = y.wrapping_sub(FONT_SIZE as i32);
-    // glyph extents are the font's business: the whole clip
-    write_canvas(context, framebuffer, None, clip, |canvas, clip| {
+    // Only the glyphs' box goes between guest memory and the canvas. The whole clip — a screen each way,
+    // every call — was 78% of this function, and 17% of what one KTF title spent outside the runner's
+    // idle loop (docs/report/0618).
+    let Some(glyphs) = text_bounds(&font, string, x, y) else {
+        return Ok(());
+    };
+    write_canvas(context, framebuffer, Some(glyphs), clip, |canvas, clip| {
         canvas.draw_text(&font, string, x, y, wie_backend::canvas::TextAlignment::Left, color, clip)
     })
 }
@@ -413,7 +418,9 @@ mod tests {
 mod region_tests {
     use alloc::{boxed::Box, vec::Vec};
 
-    use wie_backend::canvas::{ArgbPixel, Canvas, Clip, Color, Image, ImageBufferCanvas, PixelType, Rgb565Pixel, VecImageBuffer};
+    use test_utils::TestPlatform;
+    use wie_backend::canvas::{ArgbPixel, Canvas, Clip, Color, Image, ImageBufferCanvas, PixelType, Rgb565Pixel, TextAlignment, VecImageBuffer};
+    use wie_backend::{DefaultTaskRunner, System};
     use wie_util::Result;
 
     use super::*;
@@ -457,7 +464,9 @@ mod region_tests {
     }
 
     fn sweep(bpp: u32, w: u32, h: u32, seed: u32) -> Result<()> {
-        let mut context = TestContext::new();
+        // a system, for the platform's font
+        let system = System::new(Box::new(TestPlatform::new()), "test-pid", "test-aid", DefaultTaskRunner);
+        let mut context = TestContext::with_system(system);
         let framebuffer = FrameBuffer::new(&mut context, w, h, bpp)?;
         let mut rng = Lcg(seed);
         let pattern: Vec<u8> = (0..w * h * bpp / 8).map(|_| rng.next() as u8).collect();
@@ -500,6 +509,9 @@ mod region_tests {
             let (sx, sy) = (rng.coord(sw), rng.coord(sh));
             let color = rng.color();
             let kind = round % 10;
+            // text: on and around the buffer, not at the i32 extremes (the glyph walk adds to x and y unchecked)
+            let (tx, ty) = (x.clamp(-40, w as i32 + 8), y.clamp(-8, h as i32 + 24));
+            let font = context.system().platform().font().clone();
 
             let op = |canvas: &mut dyn Canvas| match kind {
                 0 => canvas.put_pixel(x, y, color, clip),
@@ -514,7 +526,7 @@ mod region_tests {
                     let copy = VecImageBuffer::<ArgbPixel>::from_raw(w, h, image.colors().into_iter().map(ArgbPixel::from_color).collect());
                     canvas.draw(x, y, cw, ch, &copy, sx, sy, clip)
                 }
-                _ => {}
+                _ => canvas.draw_text(&font, "A가 g.", tx, ty - FONT_SIZE as i32, TextAlignment::Left, color, clip),
             };
             let expected = match bpp {
                 16 => reference::<Rgb565Pixel>(&pattern, w, h, &op),
@@ -531,7 +543,7 @@ mod region_tests {
                 6 => draw_image(&mut context, &framebuffer, x, y, cw, ch, &*source, sx, sy, clip)?,
                 7 => copy_area(&mut context, &framebuffer, x, y, cw, ch, sx, sy, clip)?,
                 8 => copy_framebuffer(&mut context, &framebuffer, x, y, cw, ch, &source_framebuffer, sx, sy, clip)?,
-                _ => {}
+                _ => draw_text(&mut context, &framebuffer, "A가 g.", tx, ty, color, clip)?,
             }
 
             let actual = framebuffer.image(&mut context)?.raw().into_owned();

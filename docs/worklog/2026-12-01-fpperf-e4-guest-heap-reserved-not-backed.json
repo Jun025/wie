@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-01",
+  "task": "wie-fpperf-e4-memory-footprint-heap-premap-measure-and-land",
+  "title": "fpperf E4 — 게스트 힙 256 MB 를 매핑만 하고 쓰는 쪽부터 잡는다 · KTF · LGT 의 wasm 메모리 264 ~ 269 → 11 ~ 21 MiB",
+  "summary": "ARM 플랫폼(KTF · LGT)이 부팅 때 게스트 힙 256 MB 를 64 KB 쪽 4,096장으로 전부 잡던 것을 예약(읽으면 0 · 첫 쓰기에 그 쪽을 잡는다)으로 바꿨다. 게스트가 보는 것은 같다. 브라우저 첫 화면 시점의 WebAssembly.Memory 가 표본 넷에서 264.5 ~ 269.2 → 11.0 ~ 21.2 MiB(−92.1 ~ −95.8%), 생성자가 95 ~ 108 ms 짧아졌다. 네이티브에서는 선할당이 원래 공짜에 가까웠다(최대 RSS −2 ~ −8%). SKT · J2ME 는 ARM 힙을 잡지 않아 변화가 없다. 실행기(ARM AOT)가 붙은 엔진은 종전대로 전부 잡는다.",
+  "report": "docs/report/0623--2026-12-01--wie-fpperf-e4-memory-footprint-heap-premap-measure-and-land.md",
+  "changes": [
+    "wie-core-arm: EmulatedMemory::reserve · ArmEngine::mem_reserve · ArmCore::reserve — Allocator::init 이 map 대신 부른다",
+    "scripts/audio-probe.mjs: wasm 메모리(적재 뒤 · 첫 화면 · 끝) · 생성자 ms · 첫 화면까지 엔진 안에서 쓴 ms"
+  ],
+  "limits": [
+    "모바일 실기 · iOS Safari 에서 재지 않았다 — 「탭이 덜 죽는다」는 바이트에서 나오는 기대다",
+    "실행기가 붙은 엔진(네이티브 검증 러너 기본값)은 256 MB 를 그대로 잡는다. 브라우저에 AOT 를 배선하면 그 탭은 다시 265 MiB 다(0623 §5)",
+    "예약 범위는 하나(게스트 힙)다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

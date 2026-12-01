@@ -482,6 +482,17 @@ where
         T::to_color(raw)
     }
 
+    fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
+        let offset = (((y as u32) * self.width() + (x as u32)) * self.bytes_per_pixel()) as usize;
+
+        let mut raw = vec![T::DataType::zeroed(); colors.len()];
+        self.raw_buffer.read(offset, bytemuck::cast_slice_mut(&mut raw)).unwrap();
+
+        for (color, raw) in colors.iter_mut().zip(raw) {
+            *color = T::to_color(raw);
+        }
+    }
+
     fn raw(&self) -> Cow<'_, [u8]> {
         let size = self.width() * self.height() * self.bytes_per_pixel();
         let mut buffer = vec![0; size as usize];
@@ -852,6 +863,12 @@ mod tests {
         let colors = [T::to_color(pixels[1]), T::to_color(pixels[0])];
         buffer.put_pixels(0, 0, 2, &colors);
         assert_eq!(&*buffer.raw(), bytemuck::cast_slice(&[pixels[1], pixels[0]]));
+        let mut row = [Color { a: 0, r: 0, g: 0, b: 0 }; 2];
+        buffer.get_pixels(0, 0, &mut row);
+        for (x, color) in row.into_iter().enumerate() {
+            let expected = buffer.get_pixel(x as i32, 0);
+            assert_eq!((color.a, color.r, color.g, color.b), (expected.a, expected.r, expected.g, expected.b));
+        }
         let output = jvm.instantiate_array("I", 2).await?;
         let _: () = jvm
             .invoke_virtual(

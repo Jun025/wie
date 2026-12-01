@@ -61,6 +61,11 @@
 //     interval median · p95 · max over the same span. "-" for a build without the export.
 //   busy % · wake ticks — the share of wall time spent inside `tick()` and `wake_tick()` (the main
 //     thread the engine holds: what heats a phone), and how many `wake_tick()`s ran.
+//   wasm memory — `WebAssembly.Memory` bytes (the engine's whole heap: guest memory, game file, saves) once
+//     the module is loaded, when the first frame is shown, and at the end; «sizes seen» counts how often a
+//     tick left it a different size (a floor on `memory.grow` calls — several in one tick count once).
+//     build = the `WieEmulator` constructor; main thread to first paint = that plus every `tick()` up to the
+//     first frame, time inside the engine only (docs/report/0623).
 //   ticks · paints · tick max / p99 ms · ticks over 50 ms — paints are the engine's putImageData
 //     calls (one per guest frame shown); tick times are the wall time of each `emu.tick()`, the call the
 //     shell makes once per frame: the page can paint and take input only between two of them.
@@ -271,8 +276,9 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const probe = window.__probe;
   const mod = await import(`/wasm/${wasmIdx}/wie_web.js`);
   const wasm = await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
-  const memBytes = () => wasm?.memory?.buffer.byteLength ?? null;
   if (typeof mod.init === "function") mod.init();
+  const memBytes = () => wasm.memory.buffer.byteLength;
+  const memLoad = memBytes();
 
   const ctx = new AudioContext();
   await ctx.resume();
@@ -290,7 +296,11 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const ctorStart = performance.now();
   const emu = new mod.WieEmulator(gameName, bytes, canvas, ctx, master, width, height, soundfontUrl);
   const ctorMs = performance.now() - ctorStart;
+  const buildMs = ctorMs; // the same span under the name the memory line (0623) reads
   const wasmMemBoot = memBytes();
+  let memLast = wasmMemBoot;
+  let memSteps = memLast === memLoad ? 0 : 1;
+  let firstPaint = null; // wasm memory and main-thread time spent when the first frame was shown
   let boot = null; // { ticks, busyMs } when the first paint arrived
   let keyWait = null; // the last key_down still waiting for a paint
   const keyToPaint = [];
@@ -347,6 +357,11 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
       emu.tick();
       tickMs.push(performance.now() - t);
       busyMs += tickMs.at(-1);
+      if (memBytes() !== memLast) {
+        memLast = memBytes();
+        memSteps++;
+      }
+      if (firstPaint === null && probe.paints > 0) firstPaint = { mem: memLast, busyMs: buildMs + busyMs, ticks: tickMs.length };
       armWake();
       if (!boot && probe.paints) boot = { ticks: tickMs.length, busyMs };
       if (probe.plays > plays) {
@@ -469,6 +484,13 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     wakeTicks,
     margin: margin ?? null,
     paints: probe.paints,
+    memLoad,
+    memFirstPaint: firstPaint?.mem ?? null,
+    memEnd: memBytes(),
+    memSteps,
+    buildMs,
+    busyToFirstPaintMs: firstPaint?.busyMs ?? null,
+    ticksToFirstPaint: firstPaint?.ticks ?? null,
     speed: appliedSpeed,
     paintsWindow: win ? probe.paintAt.filter((t) => t - start >= (win[0] * 1000) / rate && t - start < (win[1] * 1000) / rate).length : null,
     tickMaxMs: Math.round(Math.max(0, ...tickMs)),
@@ -553,6 +575,7 @@ await Promise.all(
 server.close();
 
 const f4 = (v) => (typeof v === "number" ? v.toFixed(4) : "-");
+const mib = (v) => (typeof v === "number" ? (v / 2 ** 20).toFixed(1) : "-");
 for (const r of results) {
   if (opt.json) continue; // printed as each run finished
   console.log(`\n■ ${path.basename(r.game)}  @ ${path.relative(root, r.wasm) || r.wasm}${r.speed ? `  ×${r.speed}` : ""}${r.throttle ? `  cpu/${r.throttle}` : ""}${r.margin !== undefined && opt.margins.length ? `  wake ${r.margin ?? "off"}` : ""}  [${opt.browser}]`);
@@ -563,6 +586,7 @@ for (const r of results) {
   console.log(`  MIDI plays ${r.midiPlays} (soundfont ${r.sfPlays}) · songs ${r.songs} (repeated ${r.repeatedSongs}) · first≠next ${r.firstVsNext} · mixed ${r.mixed} · hold max ${r.holdMaxMs} ms · dropped while held ${r.drops.length} · soundfont ${r.sfReady ? `${r.sfReady.ok ? "ready" : "failed"} at ${r.sfReady.at} ms` : "-"}`);
   console.log(`  busy ${r.busyPct.toFixed(1)}% · wake ticks ${r.wakeTicks}`);
   console.log(`  ticks ${r.ticks} · paints ${r.paints}${r.paintsWindow === null ? "" : ` (guest ${opt.window.join("–")} s: ${r.paintsWindow})`} · tick max ${r.tickMaxMs} ms · p99 ${r.tickP99Ms} ms · over 50 ms ${r.ticksOver50Ms}`);
+  console.log(`  wasm memory MiB: loaded ${mib(r.memLoad)} · first paint ${mib(r.memFirstPaint)} · end ${mib(r.memEnd)} (${r.memSteps} sizes seen) · build ${r.buildMs.toFixed(1)} ms · main thread to first paint ${r.busyToFirstPaintMs === null ? "-" : `${r.busyToFirstPaintMs.toFixed(1)} ms in ${r.ticksToFirstPaint} ticks`}`);
   console.log(`  achieved median ${f4(r.achievedMedian)} · min ${f4(r.achievedMin)} · under 0.9×speed ${r.achievedUnder === null ? "-" : `${Math.round(r.achievedUnder * 100)}%`} · frame median ${r.frameMedianMs} ms · p95 ${r.frameP95Ms} ms · max ${r.frameMaxMs} ms`);
   const n1 = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
   console.log(`  identify ${n1(r.identifyMs)} ms · constructor ${n1(r.ctorMs)} ms · first paint ${n1(r.firstPaintMs)} ms (${r.bootTicks ?? "-"} ticks, ${n1(r.bootBusyMs)} ms in tick) · present ${n1(r.presentMs)} ms / ${r.presentBytes} B · wasm memory ${r.wasmMemBoot ?? "-"} → ${r.wasmMemEnd ?? "-"} B`);

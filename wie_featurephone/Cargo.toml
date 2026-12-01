@@ -75,3 +75,12 @@ wie-ktf = { workspace = true }
 wie-lgt = { workspace = true }
 wie-skt = { workspace = true }
 wie_identify = { path = "../wie_identify" }
+
+# tests/save_store.rs compiles the save stores (src/store.rs · database.rs · filesystem.rs) by path and
+# drives them natively — the only place `cargo test --all` reaches this crate's code. The library's own
+# dependencies above are wasm32-only, so the test names what those three files need.
+[dev-dependencies]
+async-trait = { workspace = true }
+futures-test = { workspace = true }
+tracing = { workspace = true }
+wie-backend = { workspace = true }

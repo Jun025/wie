@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-01",
+  "task": "wie-fpperf-a3-save-store-export-cost-and-change-signal",
+  "title": "세이브 내보내기 — saves_generation() 을 더해 변화 없는 폴링을 0 으로 · export_saves 는 미리 잰 크기로 한 번에",
+  "summary": "캠페인 fpperf-2026-12 의 A3. 브라우저 호스트의 두 세이브 저장소를 «쓰기 횟수를 세는 자물쇠»(store.rs)로 감싸고 그 수를 saves_generation() 으로 낸다 — 두 시점의 값이 같으면 그 사이 export_saves() 의 바이트와 has_saves() 의 답이 같다. 기존 표면과 WIESAV01 형식은 그대로다(추가 1). export_saves 는 크기를 먼저 세어 버퍼를 한 번에 잡는다: 1회 CPU 가 4 MB 에서 세 번 재서 −9.7 · −11.6 · −3.6%(400 KB 이하는 재현 폭 ±6% 안 — 그대로). 변화 없는 폴링 30회는 4 MB 에서 18,183 µs 이고 셸이 새 수만 읽으면 0.3 µs 다. 글루 41,667 → 41,836 B(상한 42,000 안).",
+  "report": "docs/report/0620--2026-12-01--wie-fpperf-a3-save-store-export-cost-and-change-signal.md",
+  "changes": [
+    "wie_featurephone/src/store.rs — Store<T>: read() 는 읽기 전용 가드, write() 는 수를 올리고 가변 가드",
+    "wie_featurephone/src/{database,filesystem}.rs — 저장소를 Store 로 · 바꾸지 않는 쓰기는 write() 를 부르지 않는다",
+    "wie_featurephone/src/lib.rs — saves_generation() · export_saves 의 Vec::with_capacity",
+    "wie_featurephone/tests/save_store.rs — 저장소 메서드 전부를 네이티브로 지나는 시험 2개(이 코드의 첫 시험) + [dev-dependencies]",
+    "docs/contracts/featurephone-engine-contract.json — methods 에 saves_generation · savesGenerationNote",
+    "scripts/contract-roundtrip.mjs — 검사 5개(73 → 78)",
+    "scripts/save-export-probe.mjs — 내보내기 · 폴링의 CPU µs, --game 은 실제 판에서 «놓침 0» 확인(로컬)",
+    "수정 회차(게이트② R1): contract-roundtrip 검사 2건(78 → 80) — import_fs 가 수를 움직이고 import_saves 가 그보다 더 움직인다 = 합산의 두 절반을 CI 가 본다 · 계약 note 에 typeof 가드 · AGENTS.md 에 탐침 안내"
+  ],
+  "limits": [
+    "브라우저 안에서 게스트가 저장하는 실행은 CI 에 없다(세이브를 쓰는 커밋 픽스처가 없다) — 저장소 메서드는 네이티브 시험이, 표면은 브라우저 왕복이 보고, 실제 판은 로컬 실행이 근거다",
+    "엔진 쪽 절대값은 작다(4 MB 에서 1분 폴링 18 ms) — 값은 셸이 채택해야 나온다",
+    "WIPI-C stream_write 의 통째 저장은 고치지 않았다(표본 넷에서 판당 0 ~ 2회 · 합 150 B 남짓)",
+    "셸 쪽 채택은 카드로 올리지 않았다 — 이 PR 의 착지를 기다리는 일이고, 회신의 surface_added 줄이 그 발권의 근거다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

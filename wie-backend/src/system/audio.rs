@@ -1,4 +1,10 @@
-use alloc::{boxed::Box, collections::BTreeMap, collections::BTreeSet, sync::Arc, vec, vec::Vec};
+use alloc::{
+    boxed::Box,
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Weak},
+    vec,
+    vec::Vec,
+};
 
 use smaf_player::{SmafEvent, parse_smaf};
 
@@ -19,6 +25,14 @@ pub struct Audio {
     volumes: BTreeMap<AudioHandle, f32>,
     /// Volume the game set for all its sound (0.0..=1.0) — multiplies every handle's.
     master_volume: f32,
+    /// What is decoded and still held, by the bytes it was decoded from — `[load, load_smaf]`, which
+    /// read a MIDI file differently. A title loads the same clip again for every play (a new
+    /// `Clip` or `Player` each time, never closed): each load decoded it again and kept another copy
+    /// for the session. Now such loads share one decoded sequence, and a handle the game leaks costs
+    /// a map entry. The key is the bytes themselves, not a hash of them — nothing to collide.
+    /// ponytail: held only while a handle (or the sink) holds the sequence — a clip closed before
+    /// it is loaded again is decoded again (20 µs for a typical clip); a small strong LRU if that costs.
+    decoded: [BTreeMap<Box<[u8]>, Weak<AudioSequence>>; 2],
 }
 
 impl Audio {
@@ -30,27 +44,49 @@ impl Audio {
             last_audio_handle: 0,
             volumes: BTreeMap::new(),
             master_volume: 1.0,
+            decoded: [BTreeMap::new(), BTreeMap::new()],
         }
     }
 
     pub fn load_smaf(&mut self, data: &[u8]) -> Result<AudioHandle, AudioError> {
-        Ok(self.load_sequence(convert_smaf_events(parse_smaf_in(data))))
+        Ok(self.load_decoded(1, data, |data| convert_smaf_events(parse_smaf_in(data))))
     }
 
     /// A clip whose format is told by its first bytes: Standard MIDI File, PCM WAV, else SMAF —
     /// what MIDP's `Manager.createPlayer` gets, where the declared type is often wrong or null.
     pub fn load(&mut self, data: &[u8]) -> Result<AudioHandle, AudioError> {
-        match audio_formats::parse_midi(data).or_else(|| audio_formats::parse_wav(data)) {
-            Some(sequence) => Ok(self.load_sequence(sequence)),
-            None => self.load_smaf(data),
+        // PCM is not shared: decoding it is little more than a copy, and the bytes kept as the key
+        // would be half as much again as the samples (measured: +50% held by 835acd535a5f's two WAVs).
+        if let Some(sequence) = audio_formats::parse_wav(data) {
+            return Ok(self.load_sequence(sequence));
         }
+
+        Ok(self.load_decoded(0, data, |data| {
+            audio_formats::parse_midi(data).unwrap_or_else(|| convert_smaf_events(parse_smaf_in(data)))
+        }))
+    }
+
+    fn load_decoded(&mut self, reader: usize, data: &[u8], decode: impl FnOnce(&[u8]) -> AudioSequence) -> AudioHandle {
+        let decoded = &mut self.decoded[reader];
+        let sequence = decoded.get(data).and_then(Weak::upgrade).unwrap_or_else(|| {
+            let sequence = Arc::new(decode(data));
+            decoded.retain(|_, held| held.strong_count() > 0);
+            decoded.insert(data.into(), Arc::downgrade(&sequence));
+            sequence
+        });
+
+        self.load_shared(sequence)
     }
 
     pub fn load_sequence(&mut self, sequence: AudioSequence) -> AudioHandle {
+        self.load_shared(Arc::new(sequence))
+    }
+
+    fn load_shared(&mut self, sequence: Arc<AudioSequence>) -> AudioHandle {
         let audio_handle = self.last_audio_handle;
 
         self.last_audio_handle += 1;
-        self.files.insert(audio_handle, Arc::new(sequence));
+        self.files.insert(audio_handle, sequence);
 
         audio_handle
     }
@@ -101,6 +137,20 @@ impl Audio {
         Ok(())
     }
 
+    /// Drops what `audio_handle` holds without stopping it — for a clip that is given new data
+    /// while its last play may still sound. The sink holds its own reference to a playing sequence,
+    /// so that sound runs to its end as it always did; the handle just cannot be played again.
+    /// Until 2026-12-01 nothing dropped it: a WIPI-C title puts its data again before every play,
+    /// each put is a new handle, and every one stayed loaded for the session (docs/report/0619).
+    /// A handle still in `playing` keeps its volume: a one-shot never leaves that set, and a master
+    /// volume change must reach it with the gain it had.
+    pub fn release(&mut self, audio_handle: AudioHandle) {
+        self.files.remove(&audio_handle);
+        if !self.playing.contains(&audio_handle) {
+            self.volumes.remove(&audio_handle);
+        }
+    }
+
     /// The game's volume for one handle, `0.0..=1.0`. Takes effect at once if it is playing.
     pub fn set_volume(&mut self, audio_handle: AudioHandle, volume: f32) -> Result<(), AudioError> {
         if !self.files.contains_key(&audio_handle) {
@@ -143,10 +193,9 @@ impl Audio {
 // Since smaf 0.1.4 (2026-11-23 upstream merge) the parser itself stops at that length, so a header
 // that understates it no longer parses whole: a declared 0 is an empty sequence. Of 6,692 SMAF
 // entries in the local corpus 172 understate their length and none declares 0 (docs/report/0586).
-// Public because MIDP's `SmafPlayer` measures the clip length off the same events.
 // The declared length is a u32 straight from the file: `saturating_add`, or a broken header near
 // u32::MAX overflows (a debug panic on wasm32, where usize is 32 bits).
-pub fn parse_smaf_in(data: &[u8]) -> Vec<(usize, SmafEvent)> {
+fn parse_smaf_in(data: &[u8]) -> Vec<(usize, SmafEvent)> {
     let events = parse_smaf(data);
     match data {
         [b'M', b'M', b'M', b'D', a, b, c, d, ..] if events.is_empty() => {
@@ -342,6 +391,7 @@ mod tests {
         assert_eq!(commands.lock().unwrap()[1], AudioCommand::Stop { handle });
         assert!(audio.play(handle, false).is_err());
     }
+
     struct GainSink(Arc<Mutex<Vec<(&'static str, u32, f32)>>>);
 
     impl AudioSink for GainSink {
@@ -388,5 +438,75 @@ mod tests {
         assert!(audio.set_volume(99, 0.5).is_err());
         audio.close(a).unwrap();
         assert_eq!(audio.volume(a), 1.0);
+    }
+
+    // A released handle is gone for the game — no play, no length — but its last play is not cut,
+    // and the master volume still reaches that play with the handle's own volume.
+    #[test]
+    fn release_drops_the_sequence_without_stopping_its_play() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut audio = Audio::new(Box::new(GainSink(log.clone())));
+        let played = audio.load_smaf(&[]).unwrap();
+        let idle = audio.load_smaf(&[]).unwrap();
+        audio.set_volume(played, 0.5).unwrap();
+        audio.set_volume(idle, 0.5).unwrap();
+
+        audio.play(played, false).unwrap();
+        audio.release(played);
+        audio.release(idle);
+        audio.set_master_volume(0.4);
+
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![("gain", played, 0.5), ("play", played, 0.0), ("gain", played, 0.2)]
+        );
+        assert!(audio.play(played, false).is_err());
+        assert_eq!((audio.duration(played), audio.duration(idle)), (None, None));
+        assert_eq!((audio.volume(played), audio.volume(idle)), (0.5, 1.0));
+    }
+
+    fn note_clip(note: u8) -> Vec<u8> {
+        let seq = [0x00, 0x90, note, 0x40, 0x10, 0x00, 0xff, 0x2f, 0x00];
+        let mut mtr = vec![0x02, 0x00, 0x02, 0x02];
+        mtr.extend([0; 16]);
+        mtr.extend(b"Mtsq");
+        mtr.extend((seq.len() as u32).to_be_bytes());
+        mtr.extend(seq);
+        let mut file = b"MMMD".to_vec();
+        file.extend((8 + mtr.len() as u32 + 2).to_be_bytes());
+        file.extend(b"MTR\x05");
+        file.extend((mtr.len() as u32).to_be_bytes());
+        file.extend(mtr);
+        file.extend([0, 0]);
+        file
+    }
+
+    // The same bytes loaded again get their own handle and the one decoded sequence; other bytes,
+    // and the same bytes read by the other loader, do not share it; once every handle is gone so is
+    // the sequence.
+    #[test]
+    fn loading_the_same_clip_again_shares_what_was_decoded() {
+        let mut audio = Audio::new(Box::new(RecordingSink(Arc::new(Mutex::new(Vec::new())))));
+        let (clip, other) = (note_clip(0x3c), note_clip(0x3e));
+        let first = audio.load_smaf(&clip).unwrap();
+        let again = audio.load_smaf(&clip).unwrap();
+        let different = audio.load_smaf(&other).unwrap();
+        let by_content = audio.load(&clip).unwrap();
+
+        assert_ne!(first, again);
+        assert!(!audio.files[&first].events.is_empty());
+        assert!(Arc::ptr_eq(&audio.files[&first], &audio.files[&again]));
+        assert!(!Arc::ptr_eq(&audio.files[&first], &audio.files[&different]));
+        assert!(!Arc::ptr_eq(&audio.files[&first], &audio.files[&by_content]));
+        assert_eq!(audio.files[&first], audio.files[&by_content]);
+
+        let held = Arc::downgrade(&audio.files[&first]);
+        audio.close(first).unwrap();
+        assert!(held.upgrade().is_some());
+        audio.release(again);
+        assert!(held.upgrade().is_none());
+        // the entry of the dropped sequence goes at the next load that decodes
+        audio.load_smaf(&note_clip(0x40)).unwrap();
+        assert_eq!(audio.decoded[1].len(), 2);
     }
 }
