@@ -483,13 +483,19 @@ where
     }
 
     fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
-        let offset = (((y as u32) * self.width() + (x as u32)) * self.bytes_per_pixel()) as usize;
+        let mut offset = (((y as u32) * self.width() + (x as u32)) * self.bytes_per_pixel()) as usize;
 
-        let mut raw = vec![T::DataType::zeroed(); colors.len()];
-        self.raw_buffer.read(offset, bytemuck::cast_slice_mut(&mut raw)).unwrap();
+        // Read through a buffer on the stack, one backing-array read a screen row: a fresh Vec per row was a
+        // quarter of what presenting a frame costs here (docs/report/0626).
+        let mut raw = [T::DataType::zeroed(); 256];
+        for colors in colors.chunks_mut(raw.len()) {
+            let raw = &mut raw[..colors.len()];
+            self.raw_buffer.read(offset, bytemuck::cast_slice_mut(raw)).unwrap();
+            offset += size_of_val(raw);
 
-        for (color, raw) in colors.iter_mut().zip(raw) {
-            *color = T::to_color(raw);
+            for (color, &raw) in colors.iter_mut().zip(raw.iter()) {
+                *color = T::to_color(raw);
+            }
         }
     }
 
@@ -920,6 +926,28 @@ mod tests {
             check_pixel_buffer::<Rgb332Pixel>(&jvm, [0x13, 0xe7]).await?;
             check_pixel_buffer::<Rgb565Pixel>(&jvm, [0x1234, 0xabcd]).await?;
             check_pixel_buffer::<ArgbPixel>(&jvm, [0x10203040, 0x80abcdef]).await?;
+            Ok(())
+        })
+    }
+
+    // `get_pixels` reads through a 256-pixel buffer: a longer row comes back whole, each piece from its own offset.
+    #[test]
+    fn get_pixels_reads_a_row_longer_than_its_buffer() -> wie_util::Result<()> {
+        test_utils::run_jvm_test(Box::new([crate::get_protos().into()]), |jvm| async move {
+            let pixels: Vec<u16> = (0..600u32).map(|i| (i * 40503) as u16).collect();
+            let image = Image::create_image_instance(&jvm, 300, 2, bytemuck::cast_slice(&pixels), 2).await?;
+            let buffer = JavaImageBuffer::<Rgb565Pixel>::new(&jvm, &image).await?;
+            let mut row = [Color { a: 0, r: 0, g: 0, b: 0 }; 297];
+            buffer.get_pixels(3, 1, &mut row);
+            for (i, color) in row.into_iter().enumerate() {
+                let expected = Rgb565Pixel::to_color(pixels[300 + 3 + i]);
+                assert_eq!(
+                    (color.a, color.r, color.g, color.b),
+                    (expected.a, expected.r, expected.g, expected.b),
+                    "x {}",
+                    3 + i
+                );
+            }
             Ok(())
         })
     }
