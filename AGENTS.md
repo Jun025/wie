@@ -471,6 +471,10 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   `wasm-opt -Oz -g` build — its header); the second times `WebAssembly.compile` and the glue's `init` in Chromium and
   WebKit, several builds in one invocation. What the artifact is built with: `Cargo.toml` `[profile.featurephone]` (`docs/report/0617`).
 
+- **`scripts/save-export-probe.mjs` — local tool, zero callers.** Main-thread CPU of `export_saves()` and of the shell's save
+  poll at three store sizes (no game file), and with `--game <file>` (local only — game bytes) whether `saves_generation()`
+  ever misses a change on a real title: `MISSED` must be 0 (`docs/report/0620`).
+
 ### Documented-command liveness — one weekly scheduled job, decided 2026-09-10
 
 `.github/workflows/doc-liveness.yml` (weekly schedule + `workflow_dispatch` + a `pull_request`

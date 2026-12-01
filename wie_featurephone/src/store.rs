@@ -29,7 +29,9 @@ impl<T> Deref for Read<'_, T> {
 
 impl<T> Store<T> {
     fn lock(&self) -> MutexGuard<'_, T> {
-        self.inner.try_lock().expect("a save store was locked while its guard was still held")
+        self.inner
+            .try_lock()
+            .expect("a save store was locked while its guard was still held, or a holder panicked")
     }
 
     pub fn read(&self) -> Read<'_, T> {

@@ -506,6 +506,17 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     check("A: saves_generation() moves on import_saves", gen1 !== gen0, `${gen0} → ${gen1}`);
     check("A: import_saves(garbage) → false (no throw)", emu.import_saves(new Uint8Array([1, 2, 3])) === false);
     check("A: saves_generation() stays put on a refused import", emu.saves_generation() === gen1, `${gen1} → ${emu.saves_generation()}`);
+    // Both halves of the count, so neither can drop out of the sum unseen (a count without the record store
+    // missed every save of two real titles and passed every check here): `import_fs` writes the file store
+    // alone, `import_saves` writes the file store AND the record store — so it has to move the count further.
+    const genF = emu.saves_generation();
+    emu.import_fs(emu.export_fs());
+    const fsStep = emu.saves_generation() - genF;
+    check("A: saves_generation() moves on import_fs — the file store is in the count", fsStep > 0, `+${fsStep}`);
+    const genS = emu.saves_generation();
+    emu.import_saves(blob);
+    const savesStep = emu.saves_generation() - genS;
+    check("A: import_saves moves saves_generation() further than import_fs — the record store is in the count", savesStep > fsStep, `+${savesStep} against +${fsStep}`);
     const again = emu.export_saves();
     check("A: export → import → export gives the same bytes", again.length === blob.length && again.every((v, i) => v === blob[i]), `${blob.length} vs ${again.length} bytes`);
     check("A: has_saves() is boolean", typeof emu.has_saves() === "boolean");

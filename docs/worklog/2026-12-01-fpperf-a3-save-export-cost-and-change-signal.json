@@ -11,7 +11,8 @@
     "wie_featurephone/tests/save_store.rs — 저장소 메서드 전부를 네이티브로 지나는 시험 2개(이 코드의 첫 시험) + [dev-dependencies]",
     "docs/contracts/featurephone-engine-contract.json — methods 에 saves_generation · savesGenerationNote",
     "scripts/contract-roundtrip.mjs — 검사 5개(73 → 78)",
-    "scripts/save-export-probe.mjs — 내보내기 · 폴링의 CPU µs, --game 은 실제 판에서 «놓침 0» 확인(로컬)"
+    "scripts/save-export-probe.mjs — 내보내기 · 폴링의 CPU µs, --game 은 실제 판에서 «놓침 0» 확인(로컬)",
+    "수정 회차(게이트② R1): contract-roundtrip 검사 2건(78 → 80) — import_fs 가 수를 움직이고 import_saves 가 그보다 더 움직인다 = 합산의 두 절반을 CI 가 본다 · 계약 note 에 typeof 가드 · AGENTS.md 에 탐침 안내"
   ],
   "limits": [
     "브라우저 안에서 게스트가 저장하는 실행은 CI 에 없다(세이브를 쓰는 커밋 픽스처가 없다) — 저장소 메서드는 네이티브 시험이, 표면은 브라우저 왕복이 보고, 실제 판은 로컬 실행이 근거다",

@@ -117,7 +117,7 @@
 
 ### 8. 한계
 
-- **브라우저 안에서 게스트가 저장하는 실행은 CI 에 없다.** 커밋된 픽스처 가운데 세이브를 쓰는 판이 없다. CI 가 보는 것은 둘이다 — 저장소의 메서드마다 수가 맞게 움직인다(`tests/save_store.rs` · 네이티브), `import_saves` · 읽기 · 저장 없는 실행에서 수가 맞게 움직인다(브라우저 왕복). 게스트의 저장 호출이 그 메서드에 닿는 실제 실행은 §4 다(로컬 · 게임 파일).
+- **브라우저 안에서 게스트가 저장하는 실행은 CI 에 없다.** 커밋된 픽스처 가운데 세이브를 쓰는 판이 없다. CI 가 보는 것은 셋이다 — 저장소의 메서드마다 수가 맞게 움직인다(`tests/save_store.rs` · 네이티브), `import_saves` · 읽기 · 저장 없는 실행에서 수가 맞게 움직인다(브라우저 왕복), 표면의 수가 두 저장소의 합이다(브라우저 왕복 — `import_fs` 가 움직이고 `import_saves` 가 그보다 더 움직인다 · §11). 게스트의 저장 호출이 그 메서드에 닿는 실제 실행은 §4 다(로컬 · 게임 파일).
 - 수가 달라도 바이트가 같을 수 있다(빈 DB 생성 · 썼다가 되돌린 쓰기 · 한 폴링 사이에 두 번 바뀌어 원래대로). 그 판정은 종전처럼 셸의 몫이다.
 - 엔진 쪽 절대값이 작다(§2). 이 회차의 값은 셸이 채택해야 나온다 — 셸의 폴링 루프는 이 repo 밖이다(S4).
 - CPU µs 는 이 맥의 Chromium 값이다. WebKit 은 재지 않았다(CDP 의 스레드 시계가 없다).
@@ -136,4 +136,28 @@
 - 호스트는 회차 내내 바빴다(load1 12 ~ 86). 빌드 · 시험 · 측정은 전부 `build-slot` 경유이고, 8표본 실행은 긴 임대를 53분 기다려 받았다.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 12파일): BOUNDED 3건 · 판단 필요 0건(SUFFIX-ATTACHED). 3건은 전부 `wie_featurephone/src/lib.rs` 에 원래 있던 주석이다 — 도구는 고친 파일을 통째로 읽는다. 세 이름 모두 `origin/main` 의 그 파일에 같은 횟수로 있고 이 브랜치가 더한 줄에는 0번이다(`git diff origin/main` 의 `+` 줄로 셌다). 이 회차가 들인 것은 0건이다. 표본은 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=12 tree=4a483084d0a3e93a B=3/3 P=7/2 S=0/0 -->
+### 11. 수정 회차 — 게이트② 반려 R1(`wie-fpperf-a3-save-store-export-cost-and-change-signal-fix`)
+
+**R1: `saves_generation()` 의 합산이 CI 에 잠겨 있지 않았다.** 검수가 `fs_store.writes() + db_store.writes()` 에서 레코드 저장소 쪽을 뺀 빌드를 만들었더니 계약 검사 144 pass · 왕복 78건이 그대로 green 이었고, 그 빌드에서 실제 판 둘(j2me `835acd535a5f` · lgt `3cc7a9b4cb15`)은 세이브 변화를 전부 놓쳤다. §8 의 «표면은 브라우저 왕복이 본다» 는 `import_saves` 가 «움직였다» 까지였다 — `import_saves` 는 두 저장소를 한 번씩 쓰므로 어느 한쪽만 세어도 참이다.
+
+- **고친 것**(`scripts/contract-roundtrip.mjs` · 검사 2건 · 78 → 80): ⑴ `import_fs(export_fs())` 가 수를 움직인다 — 파일 저장소 몫 ⑵ `import_saves` 가 `import_fs` 보다 «더» 움직인다 — 레코드 저장소 몫. 제품 Rust 의 합산 줄은 그대로다.
+- **개악 대조**(main `d70326805` 을 당긴 이 가지 · 빌드마다 `bash scripts/build-wasm.sh` → 두 검사):
+
+  | 빌드 | `check-engine-contract.mjs` | `contract-roundtrip.mjs` | 걸린 줄 |
+  |---|---|---|---|
+  | 합산에서 `db_store` 절반 제거 | 144 pass · rc=0 | **rc=1** · 79 ✓ · 1 ✗ | `import_saves moves saves_generation() further than import_fs` — `+1 against +1` |
+  | 합산에서 `fs_store` 절반 제거 | 144 pass · rc=0 | **rc=1** · 79 ✓ · 1 ✗ | `saves_generation() moves on import_fs` — `+0` |
+  | 되돌림(이 커밋) | 144 pass · rc=0 | rc=0 · 80 ✓ · 0 ✗ | `+1` · `+2 against +1` |
+
+  정적 계약 검사는 두 개악을 못 본다(메서드가 있는지만 본다) — 잡는 것은 왕복이고, 왕복은 `contract` 잡(PR)과 `publish-artifact`(릴리스)가 돈다.
+- **main 을 당겼다**(merge · `d70326805` = B3 #649 착지분). 착지 형상: 글루 `wie_web.js` **41,832 B**(상한 42,000 · 여유 168 B) · `wie_web_bg.wasm` 12,541,145 B(상한 16,000,000). 이 회차의 Rust 변경은 panic 문구 한 줄이라 글루는 당기기 전 계산값(41,663 + 169)과 같다.
+- **개선 수치는 그대로다**(Contract 2 — 착지 형상에서 다시 쟀다 · main 빌드 ↔ 이 가지 · 5회 · load1 61):
+
+  | 저장소 | `export_saves` 1회 µs | 폴링 30회 µs(셸 그대로) | `saves_generation()` 30회 µs | 첫 내보내기 메모리 증가 B |
+  |---|---|---|---|---|
+  | 4 KB | 1.1 → 1.1 | 86 → 94 | 0.8 | 0 → 0 |
+  | 400 KB | 61.2 → 60.7 | 1,709 → 1,745 | 0.3 | 589,824 → 0 |
+  | 4 MB | 696 → 662(−4.9%) | 20,097 → 18,421(−8.3%) | 0.2 | 0 → 0 |
+
+  §3 의 세 호출(−9.7 · −11.6 · −3.6%)과 검수의 값(−8.4%)이 놓인 폭 안이다.
+- **검수의 그 밖 여섯**: ① 계약 `savesGenerationNote` 에 «이 메서드가 없는 엔진 핀이 있다 — `typeof` 로 가른다» 를 넣었다. ② `poll30_cpu_*` 세 줄은 셸이 채택했을 때의 값이다 — 이 PR 만 착지한 값은 `poll30_export_cpu_4m` 한 줄이다. 줄은 앞 회차 회신의 것이라 이 회차 회신에서 그 셋을 `verdict=blocked`(셸 채택 대기)로 다시 낸다. ③ 위 «main 을 당겼다». ④ `Store::lock` 의 `expect` 문구에 «or a holder panicked» 를 더했다(poison 도 그 문구로 나온다). ⑤ `debug_assert_eq!(out.len(), size)` 는 그대로 둔다 — 크기 식이 어긋나도 결과는 재할당 1회이고 바이트는 같다(왕복 동일 검사가 바이트를 본다). 배포 빌드에서 세게 만들면 그 어긋남이 이용자의 저장을 panic 으로 바꾼다. ⑥ `AGENTS.md` 의 로컬 전용 안내에 `save-export-probe.mjs` 한 항을 더했다(845 → 849줄 · 상한 850).
