@@ -211,6 +211,12 @@ impl<P: PixelType> WindowImageBuffer<P> {
         (x >= 0 && y >= 0 && (x as u32) < self.region.width && (y as u32) < self.region.height)
             .then(|| (y as u32 * self.region.width + x as u32) as usize)
     }
+
+    /// Where `len` pixels of row `y` from `x` on sit in `data`, when the whole span is inside the window.
+    fn row(&self, x: i32, y: i32, len: usize) -> Option<core::ops::Range<usize>> {
+        let (start, end) = (self.index(x, y)?, self.index(x.checked_add(len.checked_sub(1)? as i32)?, y)?);
+        Some(start..end + 1)
+    }
 }
 
 impl<P: PixelType + 'static> Image for WindowImageBuffer<P> {
@@ -230,6 +236,18 @@ impl<P: PixelType + 'static> Image for WindowImageBuffer<P> {
         P::to_color(self.index(x, y).map_or(<P::DataType as Zeroable>::zeroed(), |i| self.data[i]))
     }
 
+    fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
+        if let Some(row) = self.row(x, y, colors.len()) {
+            for (color, &raw) in colors.iter_mut().zip(&self.data[row]) {
+                *color = P::to_color(raw);
+            }
+            return;
+        }
+        for (i, color) in colors.iter_mut().enumerate() {
+            *color = self.get_pixel(x + i as i32, y);
+        }
+    }
+
     fn raw(&self) -> Cow<'_, [u8]> {
         cast_slice(&self.data).into()
     }
@@ -247,6 +265,14 @@ impl<P: PixelType + 'static> ImageBuffer for WindowImageBuffer<P> {
     }
 
     fn put_pixels(&mut self, x: i32, y: i32, width: u32, colors: &[Color]) {
+        if colors.len() <= width as usize
+            && let Some(row) = self.row(x, y, colors.len())
+        {
+            for (raw, &color) in self.data[row].iter_mut().zip(colors) {
+                *raw = P::from_color(color);
+            }
+            return;
+        }
         for (i, color) in colors.iter().enumerate() {
             self.put_pixel(x + (i as i32 % width as i32), y + (i as i32 / width as i32), *color);
         }
