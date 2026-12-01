@@ -174,4 +174,4 @@
 - 이 회차가 띄운 프로세스 0(`pgrep -f` — 이 워크트리 경로를 argv 에 가진 것 0건). 스크래치는 `target/fpperf-b3/`(git-ignore) · 측정 행과 표본 경로는 `game_lab/fpperf-b3/`(repo 밖).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 13파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=13 tree=a2bd584c169fcf12 B=0/0 P=10/2 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=3 tree=dadae76d4b489fd6 B=6/6 P=8/1 S=0/0 -->
