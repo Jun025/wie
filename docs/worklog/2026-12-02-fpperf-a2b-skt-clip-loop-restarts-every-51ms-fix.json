@@ -2,7 +2,7 @@
   "date": "2026-12-02",
   "task": "wie-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix",
   "title": "SKT AudioClip.loop() — 소리 스레드에서는 반복이 끝날 때까지 돌아오지 않는다 · 배경음을 51 ms 마다 처음부터 다시 틀던 판을 고쳤다",
-  "summary": "캠페인 fpperf-2026-12 의 A2 회차(0619)가 올린 결함 제안 2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0 을 채택해 고쳤다. c6cadf75c454 의 소리 스레드는 open → loop → close → sleep(50) 을 되풀이하고 곡을 바꿀 때 게임 스레드가 stop() 을 부른다 — loop() 가 누가 멈출 때까지 돌아오지 않는다는 전제로 쓰였다. loop() 가 곧바로 돌아와서 7,688 ms 짜리 반복 곡을 50 ms 마다 다시 열었다. 0465 가 play() 에 넣은 기다림을 loop() 에도 건다(소리 스레드에서만 · stop/close 는 UserStopException · open 은 정상 반환). 60초 짝 실행에서 그 곡의 시작이 774 → 2회, Play 778 → 6, Stop 777 → 5 다. 같은 결함의 다른 얼굴 둘(14a62a8521a0 · 2b6d78567795 — 스레드 자신의 stop() 이 방금 튼 반복 곡을 0 ~ 19 ms 만에 끊었다)이 함께 고쳐졌다. SKT 코퍼스 82판을 정적으로 세면 loop() 지점 77곳이 전부 소리 스레드의 run()(69) 또는 그 도우미(8) 안이고 전부 catch (Exception) 안이다.",
+  "summary": "캠페인 fpperf-2026-12 의 A2 회차(0619)가 올린 결함 제안 2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0 을 채택해 고쳤다. c6cadf75c454 의 소리 스레드는 open → loop → close → sleep(50) 을 되풀이하고 곡을 바꿀 때 게임 스레드가 stop() 을 부른다 — loop() 가 누가 멈출 때까지 돌아오지 않는다는 전제로 쓰였다. loop() 가 곧바로 돌아와서 7,688 ms 짜리 반복 곡을 50 ms 마다 다시 열었다. 0465 가 play() 에 넣은 기다림을 loop() 에도 건다(소리 스레드에서만 · stop/close 는 UserStopException · open 은 정상 반환). 60초 짝 실행에서 그 곡의 시작이 774 → 2회, Play 778 → 6, Stop 777 → 5 다. 티켓의 판과 같은 꼴인 f2ae515201f2 는 30초에 반복 재생 210 → 2번이다. 같은 결함의 다른 얼굴 둘(14a62a8521a0 · 2b6d78567795 — 스레드 자신의 stop() 이 방금 튼 반복 곡을 0 ~ 19 ms 만에 끊었다)이 함께 고쳐졌다. SKT 코퍼스 82판을 정적으로 세면 loop() 지점 77곳이 전부 소리 스레드의 run()(69) 또는 그 도우미(8) 안이고 전부 catch (Exception) 안이다.",
   "changes": [
     "wie-skvm/src/classes/net/wie/wie_audio_clip.rs — loop() 가 소리 스레드에서 wait_until_done 을 탄다 · 그 기다림은 looping 인 동안 끝나지 않는다 · 시험 loop_on_a_sound_thread_blocks_until_another_thread_ends_it",
     "docs/report/0624 · docs/player-updates/2026-12-02-skt-background-music-no-longer-restarts-or-cuts.json"
@@ -10,7 +10,7 @@
   "limits": [
     "close() 가 막힌 loop() 를 예외로 끝낸다(0465 의 play() 와 같다). 9a2cf5ffc9d3 은 깃발을 건드리지 않고 close() 만 부르는 자리에서 곡이 처음부터 다시 시작한다 — 종전에는 닫힌 클립의 곡이 그대로 흘렀다. 실제 기기에서 그 자리가 어떻게 들리는지는 재지 못했다.",
     "KEmulator 의 loop() 는 막지 않는다. 실제 기기에서 잰 것이 아니라 SDK 인터페이스 선언(loop() throws UserStopException)과 코퍼스 82판의 호출 꼴에서 읽은 의미다.",
-    "짝 실행은 표본 4판 60초 + 정적 조사가 가른 꼴의 판 30초이고 판당 한 번이다."
+    "짝 실행은 표본 4판 60초 + 정적 조사가 가른 꼴의 29판 30초다. 2b6d78567795(프레임 상한 없는 판)는 세 번의 짝 실행 모두 «후» 의 paints 가 5.7 ~ 12.6% 적었고 까닭을 가르지 못했다 — 기다리는 스레드의 20 ms 폴링이거나 배경음이 나는 중의 게임 동작이다."
   ],
   "proposals": [
     {
@@ -24,6 +24,8 @@
       "kind": "product"
     }
   ],
-  "adoptedProposals": ["2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0"],
+  "adoptedProposals": [
+    "2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0"
+  ],
   "declinedProposals": []
 }

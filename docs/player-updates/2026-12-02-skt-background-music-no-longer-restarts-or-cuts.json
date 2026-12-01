@@ -3,9 +3,10 @@
   "kind": "sound",
   "titles": [
     "c6cadf75c454638e2c14f7549a2062e7c37680c1eaf9536ec0d4bfb20acfe3c2",
+    "f2ae515201f27ba30ad4c2324a40cf236fdd64c3b6dbd9510a6634644b2f0168",
     "14a62a8521a0d434f8fffc7b85c1d2427335dac5d81e9f6b966f12d42ce5abce",
     "2b6d785677955bb74adb52a791d545bf4f846fcee3b53d80bbf961e1924ad227"
   ],
-  "summary_ko": "SKT 게임 세 개의 배경음악을 고쳤어요. 한 게임은 음악이 앞부분만 계속 되풀이됐고 두 게임은 음악이 시작하자마자 끊겼는데, 이제 끝까지 이어져요.",
+  "summary_ko": "SKT 게임 네 개의 배경음악을 고쳤어요. 두 게임은 음악이 앞부분만 계속 되풀이됐고 두 게임은 음악이 시작하자마자 끊겼는데, 이제 끝까지 이어져요.",
   "pr": "https://github.com/Jun025/wie/pull/656"
 }
