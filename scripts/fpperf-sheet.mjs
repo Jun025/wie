@@ -37,7 +37,7 @@
 // where the ruler is finer than that; with --same-engine the pair difference is noise and raises it the same way.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -438,6 +438,16 @@ function selftest() {
 Total number in stack (recursive counted multiple, when >=5):
 `;
   const g = aggregate(graph);
+  // API frames nested in each other: 100 of class loading, 60 of them unpacking the archive underneath.
+  const nested = aggregate(`Call graph:
+    100 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)
+    + 100 main  (in wie_validate) + 100
+    100 Thread_2
+    + 100 <wie_backend::executor::Executor>::tick_for  (in wie_validate) + 10
+    +   100 <jvm::class_loader::ClassLoader>::load_class  (in wie_validate) + 4
+    +   ! 60 <zip::read::ZipArchive<R>>::by_name  (in wie_validate) + 4
+    +   ! : 60 miniz_oxide::inflate::core::decompress  (in wie_validate) + 4
+`);
   const v = nativeValues({ cpuMs: 30000, paints: 600, ticks: 20e6, stop: 'deadline', footprint: 123, pacing: { gcs: 6, starved_ticks: 2, timer_late_p95: 3 }, ...g });
   const row = (side, rep, vals, sample = '155972cac664', axis = 'native') => ({ axis, rep, sample, side, load1: 10, v: vals });
   const rows = [row('a', 1, v), row('a', 2, { ...v, arm_cpu_ms_per_1000_paints: v.arm_cpu_ms_per_1000_paints * 1.1 }), row('b', 1, v), row('b', 2, v)];
@@ -447,6 +457,7 @@ Total number in stack (recursive counted multiple, when >=5):
     ['일꾼 스레드를 고른다(main 아님) · 표본 1000', g.total === 1000],
     ['시계 읽기 + 빈 바퀴 = spin 400 · 검증기 화면 100', g.share.spin === 400 && g.share.validator === 100],
     ['ARM → Java → 캔버스 는 캔버스 200 — 그 아래 ARM 코어의 메모리 쓰기도 캔버스(API 는 바깥 프레임이 갖는다)', g.share.draw === 200],
+    ['API 가 겹치면 가장 바깥 API 프레임이 갖는다: 클래스 적재 아래의 꾸러미 풀기 60 은 클래스 적재 100 의 일부다(꾸러미 0)', nested.share.classload === 100 && nested.share.archive === 0],
     ['이벤트 루프가 감싼 게임 코드는 이벤트가 아니다(계층은 안쪽이 갖는다): Java 100 · ARM 150 · 이벤트 0 · 실행기 50 · 남는 것 0', g.share.jvm === 100 && g.share.arm === 150 && g.share.event === 0 && g.share.executor === 50 && g.share.other === 0],
     ['몫의 분모는 spin · 검증기를 뺀 500: 캔버스 40 % · ARM 30 %', v.draw_share_pct === 40 && v.arm_share_pct === 30],
     ['1000 paints 당 CPU ms = 몫 × CPU ms ÷ paints: 캔버스 10000 · 엔진 일 25000', v.draw_cpu_ms_per_1000_paints === 10000 && v.engine_work_cpu_ms_per_1000_paints === 25000],
@@ -479,7 +490,8 @@ function usage() {
   process.exit(2);
 }
 
-if (process.argv[1] === SELF) {
+// realpath: argv[1] keeps a symlinked path (/var/folders → /private/var) that import.meta.url has already resolved.
+if (process.argv[1] && realpathSync(process.argv[1]) === SELF) {
   const [cmd, ...rest] = process.argv.slice(2);
   const o = { _: [] };
   for (let i = 0; i < rest.length; i++) {
