@@ -137,3 +137,4 @@ long 풀은 1칸이고 캠페인의 다른 레인이 같이 줄을 섰다(대기
 - 네 게이트 + beta(`build-slot run --` short · `ff11f27f0` 트리 · 이 PR 은 그 위에 문서 둘만 더한다): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(80 스위트 · 1075 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0.
 - 측정 바이너리: 위 트리의 `cargo build --release -p wie_cli --bin wie_validate`. `WIE_AOT=off` 는 census 가 스스로 넘긴다.
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f wie_validate` 로 pid 만 확인).
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
