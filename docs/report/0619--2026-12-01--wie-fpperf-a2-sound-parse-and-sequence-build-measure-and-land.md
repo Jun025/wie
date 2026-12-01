@@ -161,3 +161,5 @@
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치의 추가 · 수정 11파일 × 코퍼스 고유 이름 451개): 유입 9건(BOUNDED · 16회) + 판단 필요 0건(SUFFIX-ATTACHED). 16회 전부 이 회차가 고친 세 파일(`wie-backend/src/system.rs` · `wie-midp/.../smaf_player.rs` · `wie-skvm/.../wie_audio_clip.rs`)에 원래 있던 주석 줄이다 — 도구는 고친 파일의 본문 전체를 읽는다. 이 diff 가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0회다. 이 회차의 판은 전부 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=11 tree=65fcbd60dff2a59e B=16/9 P=0/0 S=0/0 -->
