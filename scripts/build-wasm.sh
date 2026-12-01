@@ -3,7 +3,7 @@
 # Reproducible wasm build for the wie web frontend.
 #
 # 0. bundle the soundfont prelude (spessasynth_core → one IIFE) that the audio worklet carries
-# 1. compile the wie_featurephone cdylib for wasm32 (build.rs embeds the prelude)
+# 1. compile the wie_featurephone cdylib for wasm32 with [profile.featurephone] (build.rs embeds the prelude)
 # 2. run wasm-bindgen (--target web) to emit the ES-module glue + bindings wasm
 # 3. optionally shrink with wasm-opt if binaryen is installed
 #
@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 OUT_DIR="web/src/wasm"
-WASM_IN="target/wasm32-unknown-unknown/release/wie_featurephone.wasm"
+WASM_IN="target/wasm32-unknown-unknown/featurephone/wie_featurephone.wasm"
 
 echo "==> soundfont prelude (docs/worklog/2026-09-28-featurephone-soundfont-lazy-load.json)"
 # Not optional: an artifact without it silently loses the soundfont, and check-engine-contract.mjs
@@ -34,8 +34,10 @@ PRELUDE="$REPO_ROOT/target/wie-soundfont/soundfont_prelude.js"
 node scripts/build-soundfont-prelude.mjs "$PRELUDE"
 export WIE_SOUNDFONT_PRELUDE="$PRELUDE"
 
-echo "==> cargo build (wasm32, release)"
-cargo build --target wasm32-unknown-unknown --release -p wie_featurephone
+echo "==> cargo build (wasm32, profile featurephone)"
+# `[profile.featurephone]` (Cargo.toml): fat LTO, and opt-level "s" on the Java class-table crates only.
+# Against `--release` the artifact is a third smaller with the browser speed watch unmoved (docs/report/0617).
+cargo build --target wasm32-unknown-unknown --profile featurephone -p wie_featurephone
 
 echo "==> wasm-bindgen"
 # --out-name stays wie_web ON PURPOSE: the artifact pair wie_web.js +
