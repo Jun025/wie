@@ -139,4 +139,4 @@
 - 게임 파일 바이트 수정 0(읽기만 — 띠 측정을 위해 KTF 99판의 jar 를 임시 디렉터리에 풀어 클래스 이름과 ADF 한 줄을 읽고 지웠다).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=2 tree=840c028300cedbab B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=2 tree=1e1e2144b5d5dd6e B=0/0 P=0/0 S=0/0 -->
