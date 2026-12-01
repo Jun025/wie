@@ -72,6 +72,13 @@
 //     A run whose page has not answered 60 s past --secs reports «a tick never returned» rather
 //     than waiting on it (a guest that never yields holds the tick, and the page with it).
 //
+//   boot · present · memory · key→paint · play tick · saves (fpperf-sheet.mjs reads these; --json carries them all) —
+//     `identify()` and the constructor in ms; first paint in ms from the constructor, with the ticks and the
+//     tick time spent before it (the engine's share of «file → first screen»); putImageData time and bytes;
+//     `WebAssembly.Memory` bytes after the constructor and at the end; per key, the ticks and ms until the next
+//     paint (only a title that paints in answer to a key says anything here — test_data/keydraw_*); the duration
+//     of the ticks that posted a `play` (the request and the post are inside one tick) and the bytes posted to
+//     the worklet; `export_saves()` in ms (mean of 20 calls) and its size. All on the page's clock.
 // Read RMS as a comparison, never as an absolute: it depends on the key cycle, on where the game
 // is when a key lands, and on host load (ticks per second). Compare builds only inside one
 // invocation. Needs `npx playwright install chromium` once.
@@ -129,7 +136,7 @@ function usage(err) {
   const help = readFileSync(fileURLToPath(import.meta.url), "utf8")
     .split("\n")
     .filter((l) => l.startsWith("//"))
-    .slice(0, 70)
+    .slice(0, 77)
     .map((l) => l.slice(3))
     .join("\n");
   if (err) console.error(`audio-probe: ${err}\n`);
@@ -174,13 +181,17 @@ const base = `http://127.0.0.1:${server.address().port}`;
 // Installed before any page script: count what audio.rs posts to the worklet, and keep the
 // worklet node so the probe can ask it for `stats`.
 const INIT = () => {
-  const probe = (window.__probe = { plays: 0, stops: 0, evicts: 0, gains: new Set(), evHandles: new Set(), nodes: [], stats: null, song: new Map(), playLog: [], drops: [], sfReady: null, t0: performance.now(), paints: 0, paintAt: [] });
+  const probe = (window.__probe = { plays: 0, stops: 0, evicts: 0, gains: new Set(), evHandles: new Set(), nodes: [], stats: null, song: new Map(), playLog: [], drops: [], sfReady: null, t0: performance.now(), paints: 0, paintAt: [], presentMs: 0, presentBytes: 0, postBytes: 0 });
   // WebScreen::paint puts each guest frame into its back canvas with putImageData — one call a paint.
   const putImageData = CanvasRenderingContext2D.prototype.putImageData;
   CanvasRenderingContext2D.prototype.putImageData = function (...args) {
     probe.paints++;
-    probe.paintAt.push(performance.now());
-    return putImageData.apply(this, args);
+    const t = performance.now();
+    probe.paintAt.push(t);
+    const r = putImageData.apply(this, args);
+    probe.presentMs += performance.now() - t;
+    probe.presentBytes += args[0]?.data?.length ?? 0;
+    return r;
   };
   // FNV-1a over a play's events: one id per song, whatever handle carries it.
   const songOf = (ev) => {
@@ -226,8 +237,11 @@ const INIT = () => {
     return addModule.call(this, url, options);
   };
   const post = MessagePort.prototype.postMessage;
+  // Payload bytes of a message, roughly: typed arrays by length, numbers as 8, strings by length.
+  const size = (v) => (ArrayBuffer.isView(v) ? v.byteLength : typeof v === "number" ? 8 : typeof v === "string" ? v.length : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + size(x), 0) : 0);
   MessagePort.prototype.postMessage = function (msg, ...rest) {
     if (msg && typeof msg === "object" && typeof msg.t === "string") {
+      probe.postBytes += size(msg);
       if (msg.t === "play") {
         probe.plays++;
         if (msg.ev) {
@@ -277,12 +291,21 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const bytes = new Uint8Array(await (await fetch(`/game/${gameIdx}`)).arrayBuffer());
   const canvas = document.createElement("canvas");
   document.body.appendChild(canvas);
-  const built = performance.now();
+  const tIdentify = performance.now();
+  if (typeof mod.identify === "function") mod.identify(gameName, bytes);
+  const ctorStart = performance.now();
   const emu = new mod.WieEmulator(gameName, bytes, canvas, ctx, master, width, height, soundfontUrl);
-  const buildMs = performance.now() - built;
-  let memLast = memBytes();
+  const ctorMs = performance.now() - ctorStart;
+  const buildMs = ctorMs; // the same span under the name the memory line (0623) reads
+  const wasmMemBoot = memBytes();
+  let memLast = wasmMemBoot;
   let memSteps = memLast === memLoad ? 0 : 1;
   let firstPaint = null; // wasm memory and main-thread time spent when the first frame was shown
+  let boot = null; // { ticks, busyMs } when the first paint arrived
+  let keyWait = null; // the last key_down still waiting for a paint
+  const keyToPaint = [];
+  const playTickMs = [];
+  let firstPlayMs = null;
   const appliedSpeed = speed === undefined ? null : emu.set_speed(speed);
   // The host-wake loop (--wake-margin): what the shell does after every tick.
   let busyMs = 0;
@@ -330,6 +353,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     const now = performance.now();
     try {
       const t = performance.now();
+      const plays = probe.plays;
       emu.tick();
       tickMs.push(performance.now() - t);
       busyMs += tickMs.at(-1);
@@ -339,6 +363,15 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
       }
       if (firstPaint === null && probe.paints > 0) firstPaint = { mem: memLast, busyMs: buildMs + busyMs, ticks: tickMs.length };
       armWake();
+      if (!boot && probe.paints) boot = { ticks: tickMs.length, busyMs };
+      if (probe.plays > plays) {
+        playTickMs.push(tickMs.at(-1));
+        firstPlayMs ??= t - ctorStart;
+      }
+      if (keyWait && probe.paints > keyWait.paints) {
+        keyToPaint.push({ ticks: tickMs.length - keyWait.tick, ms: probe.paintAt[keyWait.paints] - keyWait.t });
+        keyWait = null;
+      }
     } catch (e) {
       error = String(e);
       break;
@@ -354,6 +387,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     if (keyMs > 0 && now >= nextKey) {
       const k = keys[keyIdx++ % keys.length];
       emu.key_down(k);
+      keyWait = { tick: tickMs.length, t: performance.now(), paints: probe.paints };
       setTimeout(() => emu.key_up(k), 100);
       nextKey += keyMs;
     }
@@ -395,6 +429,12 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const rms = perSecond.map((x) => (x && x[1] ? Math.sqrt(x[0] / x[1]) : 0));
   const mean = (a) => (a.length ? a.reduce((p, c) => p + c, 0) / a.length : 0);
   const pct = (a, p) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : null);
+  let saves = null;
+  if (!error && typeof emu.export_saves === "function") {
+    const t = performance.now();
+    for (let i = 0; i < 20; i++) saves = emu.export_saves();
+    saves = { ms: (performance.now() - t) / 20, bytes: emu.has_saves() ? (saves?.length ?? 0) : 0 }; // an empty store still exports its 16-byte header
+  }
   await ctx.close();
   return {
     error,
@@ -420,6 +460,27 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     holdMaxMs: Math.max(0, ...midiPlays.map((p) => p.holdMs)),
     ticks: tickMs.length,
     busyPct: (busyMs * 100) / elapsedMs,
+    busyMs,
+    elapsedMs,
+    identifyMs: ctorStart - tIdentify,
+    ctorMs,
+    firstPaintMs: probe.paintAt.length ? probe.paintAt[0] - ctorStart : null,
+    bootTicks: boot?.ticks ?? null,
+    bootBusyMs: boot?.busyMs ?? null,
+    presentMs: probe.presentMs,
+    presentBytes: probe.presentBytes,
+    wasmMemBoot,
+    wasmMemEnd: memBytes(),
+    keyToPaintN: keyToPaint.length,
+    keyToPaintTicks: pct(keyToPaint.map((k) => k.ticks), 0.5),
+    keyToPaintMs: pct(keyToPaint.map((k) => k.ms), 0.5),
+    playTickMsMedian: pct(playTickMs, 0.5),
+    playTickMsMax: playTickMs.length ? Math.max(...playTickMs) : null,
+    tickMedianMs: pct(tickMs, 0.5),
+    firstPlayMs,
+    postBytes: probe.postBytes,
+    exportSavesMs: saves?.ms ?? null,
+    exportSavesBytes: saves?.bytes ?? null,
     wakeTicks,
     margin: margin ?? null,
     paints: probe.paints,
@@ -527,6 +588,9 @@ for (const r of results) {
   console.log(`  ticks ${r.ticks} · paints ${r.paints}${r.paintsWindow === null ? "" : ` (guest ${opt.window.join("–")} s: ${r.paintsWindow})`} · tick max ${r.tickMaxMs} ms · p99 ${r.tickP99Ms} ms · over 50 ms ${r.ticksOver50Ms}`);
   console.log(`  wasm memory MiB: loaded ${mib(r.memLoad)} · first paint ${mib(r.memFirstPaint)} · end ${mib(r.memEnd)} (${r.memSteps} sizes seen) · build ${r.buildMs.toFixed(1)} ms · main thread to first paint ${r.busyToFirstPaintMs === null ? "-" : `${r.busyToFirstPaintMs.toFixed(1)} ms in ${r.ticksToFirstPaint} ticks`}`);
   console.log(`  achieved median ${f4(r.achievedMedian)} · min ${f4(r.achievedMin)} · under 0.9×speed ${r.achievedUnder === null ? "-" : `${Math.round(r.achievedUnder * 100)}%`} · frame median ${r.frameMedianMs} ms · p95 ${r.frameP95Ms} ms · max ${r.frameMaxMs} ms`);
+  const n1 = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
+  console.log(`  identify ${n1(r.identifyMs)} ms · constructor ${n1(r.ctorMs)} ms · first paint ${n1(r.firstPaintMs)} ms (${r.bootTicks ?? "-"} ticks, ${n1(r.bootBusyMs)} ms in tick) · present ${n1(r.presentMs)} ms / ${r.presentBytes} B · wasm memory ${r.wasmMemBoot ?? "-"} → ${r.wasmMemEnd ?? "-"} B`);
+  console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B`);
   console.log(`  rms mean ${f4(r.rmsMean)} · 2nd half ${f4(r.rmsSecondHalf)} · max ${f4(r.rmsMax)} · silent ${r.silentSeconds}/${r.seconds}s`);
   if (r.pageErrors?.length) console.log(`  page errors: ${r.pageErrors.slice(0, 3).join(" | ")}`);
 }

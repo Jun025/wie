@@ -47,7 +47,7 @@
 // writes no judge.json, and the next round keeps this round's A — a missing corpus never moves the baseline (tally()).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -444,13 +444,16 @@ async function selftest() {
 }
 
 // --- cli -----------------------------------------------------------------------------------------------
-const [cmd, ...rest] = process.argv.slice(2);
+// Only when run as a script: fpperf-sheet.mjs imports SAMPLES from here. realpath: argv[1] keeps a symlinked path
+// (/var/folders → /private/var) that import.meta.url has already resolved.
+const [cmd, ...rest] = process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url) ? process.argv.slice(2) : ['import'];
 const o = { _: [] };
 for (let i = 0; i < rest.length; i++) {
   if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i];
   else o._.push(rest[i]);
 }
-if (cmd === 'selftest') process.exit(await selftest());
+if (cmd === 'import');
+else if (cmd === 'selftest') process.exit(await selftest());
 else if (cmd === 'resolve') {
   const missing = resolveSamples(o.out, o._);
   if (missing) console.error(`perf-watch: ${missing} sample(s) not found in the corpus`);

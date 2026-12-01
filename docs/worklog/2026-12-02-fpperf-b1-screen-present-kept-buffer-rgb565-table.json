@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-b1-screen-present-copy-path-measure-and-land",
+  "title": "화면 표출 경로 — 프레임 버퍼를 쥐고 행 단위로 한 번에 채운다 · RGB565 색 변환은 표 찾기 · Java 이미지 행 읽기는 스택 버퍼",
+  "summary": "fpperf-2026-12 캠페인 B1. 게임이 다 그린 프레임을 브라우저 캔버스로 옮기는 WebScreen::paint 는 시작 핀 ff11f27f0 에서 장당 241 ~ 479 µs 였고, 240×320 화면에서 그 77 ~ 83% 가 브라우저 호출이 아니라 wasm 쪽 형식 변환이었다(바이트마다의 Vec::push 약 180 µs · Image::colors() 73 ~ 211 µs · 화면 크기 버퍼 2 ~ 4개를 페인트마다 새로 잡는다). WebScreen 이 RGBA 버퍼를 쥐고 행 단위로 채우게 하고, Rgb565Pixel::to_color 의 나눗셈 셋을 표 찾기로, JavaImageBuffer::get_pixels 의 행마다 Vec 를 스택 버퍼로 바꿨다. 계측 빌드 셋(핀 · main · 브랜치)을 같은 순간에 띄운 2회에서 표출 경로는 여덟 표본 모두 장당 −33 ~ −54%(150 ~ 225 µs), paint 안의 wasm 힙 할당은 1,228,800 B · 4회(Java 판) / 614,400 B · 2회(16bpp 판) → 약 1 KB · 1회다. 화면 픽셀은 같다.",
+  "report": "docs/report/0626--2026-12-02--wie-fpperf-b1-screen-present-copy-path-measure-and-land.md",
+  "changes": [
+    "wie_featurephone/src/screen.rs — WebScreen 이 RGBA 버퍼를 쥔다 · Image::get_pixels 로 한 행씩 읽어 4바이트씩 쓴다(colors() 와 push 루프 제거)",
+    "wie-backend/src/canvas.rs — Rgb565Pixel::to_color 가 32칸 · 64칸 표를 찾는다(값은 종전 식 그대로 · u16 65,536개 전수 시험)",
+    "wie-midp/src/classes/javax/microedition/lcdui/image.rs — JavaImageBuffer::get_pixels 가 스택 버퍼(256픽셀)로 읽는다(그보다 긴 행은 나눠 읽는다 · 시험)"
+  ],
+  "limits": [
+    "기준선 시트(#654)의 B1 지표는 이 변경을 못 본다 — 그 자는 putImageData 안의 시간만 재는데, 고친 것은 그 호출 앞의 wasm 쪽 변환이다. 전/후는 paint 를 감싼 계측 빌드(커밋하지 않음 · game_lab/fpperf-b1/instr.py)로 쟀다",
+    "표출 경로의 µs 는 벽시계다(load1 23 ~ 112) — 같은 순간에 띄운 짝의 비율과 바이트 · 횟수로 판정했다. 절대값은 한가한 호스트에서 더 작다",
+    "브라우저 paints / 30 s 는 그대로다 — 이 호스트에서는 여덟 표본 모두 제 박자대로 그린다. 표출 경로는 틱 안 시간의 0.8 ~ 3.9%(고친 뒤 0.4 ~ 2.5%)라 프레임 전체로는 작은 항이다",
+    "headless Chromium(소프트웨어 캔버스)에서 쟀다 — GPU 가속 캔버스가 뒤로 미루는 일과 WebKit 은 재지 않았다",
+    "남긴 것: 형식을 아는 한 번 훑기(장당 30 ~ 40 µs 더) · ImageData 를 쥐기(재 보니 4 µs 느리다) · 바뀌지 않은 프레임 건너뛰기 — 수치와 이유는 회차 기록 §4 · §6 · §8"
+  ],
+  "proposals": [
+    {
+      "kind": "product",
+      "title": "바뀌지 않은 프레임은 캔버스에 다시 올리지 않기 — 키 없는 화면에서 페인트의 50 ~ 100% 가 직전과 같은 프레임",
+      "plainSummary": "게임이 화면을 다시 그렸다고 알릴 때마다 엔진은 그 화면을 브라우저에 다시 올립니다. 그런데 타이틀 · 메뉴 · 대기 화면에서는 그렇게 올린 화면의 절반에서 전부가 바로 앞 화면과 한 픽셀도 다르지 않았습니다.",
+      "userBenefit": "가만히 있는 화면(타이틀 · 메뉴 · 대기)에서 화면 올리기가 하는 일이 줄어 기기가 덜 일합니다. 엔진 쪽만으로 화면 올리기 값의 3분의 1에서 절반이 그 프레임들에서 빠지고, 셸이 그 뒤에 하는 표시용 복사도 같은 판정으로 건너뛸 수 있습니다.",
+      "why": "0626 §7 · §8 실측(계측 없는 빌드 · 키 없이 20초 · putImageData 에 넘어온 RGBA 전체의 해시): 직전 페인트와 같은 프레임이 표본 여덟에서 777/780 · 488/491 · 604/642 · 91/99 · 259/346 · 287/394 · 365/596 · 192/384, 키를 누르는 픽스처 둘에서도 67/95 · 39/67 이다. 고친 뒤 표출 경로(장당 150 ~ 225 µs)에서 브라우저 호출 셋(new ImageData · putImageData · drawImage)이 63 ~ 88 µs(34 ~ 57%)이고, 같은 프레임이면 이 셋이 통째로 필요 없다. 이 회차에 WebScreen 이 직전 프레임(RGBA)을 쥐게 됐으므로 같은지는 행을 쓰기 직전에 볼 수 있다.",
+      "tradeoff": "캠페인의 자(perf-watch browser 축 · 기준선 시트 · audio-probe)가 전부 putImageData 호출 수를 paints 로 센다 — 건너뛰면 그 수가 판에 따라 절반 ~ 0 으로 떨어져 종전 값과 견줄 수 없게 된다. 그래서 같은 티켓에서 자를 frames_painted() 로 옮겨야 하고, frames_painted() 가 «게임이 낸 프레임» 을 계속 셀지(셸의 초당 프레임 표시가 이 수의 차다) 를 정해야 한다. 비교 자체의 값(쥔 행과 견주기)은 재지 않았다.",
+      "effort": "S ~ M — screen.rs 의 행 쓰기 앞에 비교 1곳 + audio-probe · perf-watch 의 paints 세는 자리 이전 + contract-roundtrip 확인 · 측정은 game_lab/fpperf-b1 의 probe.mjs --hash 와 계측 빌드 그대로",
+      "target": "wie — wie_featurephone/src/screen.rs · scripts/audio-probe.mjs(셸 쪽 표시용 복사 건너뛰기는 otterpebble S2 자리)"
+    }
+  ],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

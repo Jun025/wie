@@ -187,15 +187,27 @@ impl PixelType for Rgb565Pixel {
     }
 
     fn to_color(raw: Self::DataType) -> Color {
-        let r = ((raw >> 11) & 0x1f) as u8;
-        let g = ((raw >> 5) & 0x3f) as u8;
-        let b = (raw & 0x1f) as u8;
+        // A channel of N levels widened to 8 bits, rounded: `(v * 255 + (N - 1) / 2) / (N - 1)`. Looked up:
+        // computed per pixel, the three divisions were half of presenting a 16bpp frame (docs/report/0626).
+        const fn widen<const N: usize>() -> [u8; N] {
+            let mut table = [0; N];
+            let mut v = 0;
+            while v < N {
+                table[v] = ((v * 255 + (N - 1) / 2) / (N - 1)) as u8;
+                v += 1;
+            }
+            table
+        }
+        const WIDEN5: [u8; 32] = widen();
+        const WIDEN6: [u8; 64] = widen();
 
-        let r = ((r as u32 * 255 + 15) / 31) as u8;
-        let g = ((g as u32 * 255 + 31) / 63) as u8;
-        let b = ((b as u32 * 255 + 15) / 31) as u8;
-
-        Color { a: 0xff, r, g, b }
+        let raw = raw as usize;
+        Color {
+            a: 0xff,
+            r: WIDEN5[raw >> 11],
+            g: WIDEN6[(raw >> 5) & 0x3f],
+            b: WIDEN5[raw & 0x1f],
+        }
     }
 
     fn xor_color(raw: Self::DataType, color: Color) -> Self::DataType {
@@ -2039,6 +2051,20 @@ mod tests {
         for (v, (r, g, b)) in cases {
             let color = Rgb565Pixel::to_color(Rgb565Pixel::from_color(gray(v)));
             assert_eq!((color.a, color.r, color.g, color.b), (0xff, r, g, b), "roundtrip({v})");
+        }
+    }
+
+    // `to_color` looks each channel up; every 16-bit value must come out as the arithmetic it replaced gives it.
+    #[test]
+    fn test_rgb565_to_color_is_the_rounded_division_for_every_value() {
+        for raw in 0..=u16::MAX {
+            let color = Rgb565Pixel::to_color(raw);
+            let (r, g, b) = ((raw >> 11) as u32, ((raw >> 5) & 0x3f) as u32, (raw & 0x1f) as u32);
+            assert_eq!(
+                (color.a, color.r as u32, color.g as u32, color.b as u32),
+                (0xff, (r * 255 + 15) / 31, (g * 255 + 31) / 63, (b * 255 + 15) / 31),
+                "to_color({raw:#06x})"
+            );
         }
     }
 
