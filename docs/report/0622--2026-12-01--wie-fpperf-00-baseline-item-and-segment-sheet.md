@@ -12,7 +12,7 @@
 node scripts/fpperf-sheet.mjs run <rev A> <rev B> <out dir>     # 예: run ff11f27f0 origin/main game_lab/fpperf-f1/main
 ```
 
-- 두 rev 를 `perf-watch.sh build` 로 짓고(sha12 로 보관 · 이미 있으면 그대로 쓴다), 회(rep)마다 `build-slot run --long` 임대 1건(네이티브 → 브라우저 · 약 19분)을 잡아 재고, `<out dir>/sheet.tsv`(이 회차의 `baseline.tsv` 와 같은 열) · `sheet.md` 를 쓴다. 이어 돌리면 디스크에 있는 행은 다시 재지 않는다.
+- 두 rev 를 `perf-watch.sh build` 로 짓고(sha12 로 보관 · 이미 있으면 그대로 쓴다), 회(rep)마다 `build-slot run --long` 임대 1건(네이티브 → 브라우저 → 산출물 · 약 21분)을 잡아 재고, `<out dir>/sheet.tsv`(이 회차의 `baseline.tsv` 와 같은 열) · `sheet.md` 를 쓴다. 이어 돌리면 디스크에 있는 행은 다시 재지 않는다.
 - `<out dir>` 에는 게임 경로가 든 표본 목록과 콜 그래프가 남는다 — `game_lab/` 아래에 둔다.
 - A 와 B 는 표본마다 **같은 순간에** 뜬다. 값은 «같은 행의 A 대 B» 로만 읽는다 — 다른 날 잰 표의 절대값과 견주지 않는다(§7).
 
@@ -73,7 +73,7 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 
 **두 핀은 같은 엔진이다.** `git diff 7e8bc4f9 ff11f27f0` 는 `docs/` · `scripts/` · `*.md` 밖에서 비어 있고(그 사이 커밋 11개는 전부 `perf-watch` 와 회차 문서), 두 rev 로 지은 wasm 은 바이트가 같다(둘 다 18,397,097 B · sha256 앞 12자 `1e92d05fcec2`). 제품 매니페스트의 18,443,513 B 는 같은 소스를 CI 의 도구로 지은 값이다. 그래서 아래 표의 A 대 B 는 «전/후» 가 아니라 **같은 엔진을 같은 순간에 두 번 잰 것** 이고, 두 열의 차는 전부 자의 잡음이다 — §6 이 그것을 문턱으로 쓴다. 캠페인의 «전» 값은 두 열 어느 쪽이든 같다.
 
-잰 때: 2026-12-01 20:53 ~ 22:48 · 2회(임대 2건) · load1 20 ~ 76(캠페인 첫날 — 전수 실행과 다른 레인의 측정이 같이 돌았다).
+잰 때: 2026-12-01 22:07 ~ 22:48 · 2회(임대 2건) · load1 20 ~ 76(캠페인 첫날 — 전수 실행과 다른 레인의 측정이 같이 돌았다).
 
 요약(행 전체는 아래 접힌 표 · `~/orchestrator/reports/evidence/wie-fpperf-00-baseline-item-and-segment-sheet/baseline.tsv` 와 같은 내용):
 
@@ -517,7 +517,7 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 - 버킷 규칙을 A1 회차의 콜 그래프 7개에 돌려 그리기 몫이 맞는 것을 봤다(§2).
 - 탐침의 새 칸은 두 핀의 wasm 과 픽스처 둘로 먼저 돌렸다(`keydraw_ktf` 37 paints · 키 12개 전부 1틱).
 - 게이트: `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · `RUST_MIN_STACK=4194304 cargo test --all`(결과 줄 73 · 실패 0) · `cargo +beta clippy --all -- -D warnings` 전부 rc=0. `node scripts/check-engine-contract.mjs` 143 pass · 0 violation(이 트리로 다시 지은 12,536,854 B 산출물) · `npm run audit` PASSED · `check-doc-liveness-parity` OK.
-- 측정 실행은 전부 `build-slot run --long` 임대 안에서 돌렸다(임대 3건: 1회차 · 2회차 + slow16 대조 · 나머지 대조 — 각각 18 ~ 26분 · 대기 1시간 안팎). 짝은 한 번에 하나(프로세스 2개)다.
+- 측정 실행은 전부 `build-slot run --long` 임대 안에서 돌렸다(임대 3건: 1회차 21분 · 2회차 + slow16 대조 24분 · 나머지 대조 8분 — 대기는 각각 83 · 101 · 57분). 짝은 한 번에 하나(프로세스 2개)다. ★두 임대를 같이 줄 세워 둔 탓에, 2회차 임대가 «대기 상한 초과 임대» 로 1회차가 끝나기 3분 24초 전(22:25 ~ 22:28)에 시작됐다 — 그 사이 내 프로세스가 넷(에뮬레이터 2 + 픽스처 브라우저 2)이었다. 2회차의 네이티브 첫 세 짝이 그 구간에 걸린다.
 
 ### 12. 후속 제안
 
@@ -525,4 +525,3 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 6파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 와 픽스처 이름으로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=6 tree=3ca51a7d5b4b2493 B=0/0 P=0/0 S=0/0 -->

@@ -6,7 +6,7 @@
 //
 //   node scripts/fpperf-sheet.mjs run <rev A> <rev B> <out dir> [--reps 2]
 //        builds both (`perf-watch.sh build`, kept by sha12), then one `build-slot run --long` lease per rep
-//        (≈ 19 min: native, browser, static), then writes <out dir>/sheet.tsv and sheet.md. Resumable: rows on disk
+//        (≈ 21 min: native, browser, static), then writes <out dir>/sheet.tsv and sheet.md. Resumable: rows on disk
 //        are not measured again.
 //   node scripts/fpperf-sheet.mjs phase --out <dir> --a <build dir> --b <build dir> --rep <n>
 //        [--axis native|browser|static] [--only <sha12,…>]   one lease's work (what `run` leases)
