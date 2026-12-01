@@ -11,8 +11,8 @@ use wie_jvm_support::WieJavaClassProto;
 // They were, from 2026-07-02 (`5603a7f9`), because the Jun025/RustJava fork pinned at the time
 // did not carry them and KTF's `MExe_init` aborts the guest if a preloaded class does not
 // resolve. The pin moved to `dlunch/RustJava@5b84dd1` on 2026-09-04 (`1762a32c`), which
-// registers all four, and `JvmSupport::new_jvm` builds `java.class.path` as
-// `RT_RUSTJAR : WIE_RUSTJAR : <jar>` — runtime first, so the copies here were unreachable.
+// registers all four, and the runtime's classes are the bootstrap loader's, which every loader
+// asks first — so the copies here were unreachable.
 // Measured, not reasoned: with them still registered, `new java/lang/VirtualMachineError()`
 // already threw `InstantiationError`, which only the runtime's ABSTRACT definition does.
 // Locked by `tests/preload_classes_come_from_the_runtime.rs`.
