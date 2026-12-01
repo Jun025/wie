@@ -53,4 +53,6 @@
 
 ### 6. 게임 파일명 유입
 
-INFLOW_PLACEHOLDER
+`node scripts/corpus-name-inflow.mjs --corpus <레인 트리의 game_lab>`(이 브랜치가 `origin/main` 에 더하거나 고친 4파일 · 모집단 457 stem · 별 워크트리라 코퍼스 경로를 넘겼다): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=25abf6add1d12826 B=0/0 P=0/0 S=0/0 -->
