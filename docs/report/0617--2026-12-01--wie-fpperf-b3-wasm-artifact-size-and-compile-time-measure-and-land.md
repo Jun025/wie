@@ -135,7 +135,7 @@
 
 ### 6. 발행 워크플로 · CI
 
-- `scripts/build-wasm.sh` 를 부르는 곳은 넷이고 전부 같은 스크립트다: `publish-artifact.yml`(릴리스) · `engine-contract.yml` 의 `contract`(PR) · `web.yml` 의 `build-web`(`npm run build`) · `doc-liveness.yml`(주간 · `npm run build:wasm`). 따라서 프로필 변경은 네 곳에 같이 닿는다. 넷 다 binaryen 119 를 받아 쓴다(로컬은 130). (2026-12-02 정정: 종전 «셋» — `doc-liveness.yml` 을 빠뜨렸고 그 캐시 키는 0632 가 맞췄다.)
+- `scripts/build-wasm.sh` 를 부르는 곳은 넷이고 전부 같은 스크립트다: `publish-artifact.yml`(릴리스) · `engine-contract.yml` 의 `contract`(PR) · `web.yml` 의 `build-web`(`npm run build`) · `doc-liveness.yml`(주간 · `npm run build:wasm`). 따라서 프로필 변경은 네 곳에 같이 닿는다. 넷 다 binaryen 119 를 받아 쓴다(로컬은 130). (2026-12-02 정정: 종전 «셋» — `doc-liveness.yml` 을 빠뜨렸고 그 캐시 키는 0632 가 맞췄다. 이 정정으로 문서 끝의 유입 표식은 0632 브랜치의 것으로 갈렸다 — 그 `B=6/6` 은 `doc-liveness.yml` 에 종전부터 있던 시험 픽스처 파일명이고 이 회차 13파일의 수(0건)가 아니다.)
 - **캐시 키를 바꿨다**(`-publish-wasm-` → `-publish-wasm-fp-` · `-web-wasm-` → `-web-wasm-fp-`). 키가 `Cargo.lock` 해시뿐이고 `actions/cache` 는 키가 정확히 맞으면 다시 저장하지 않는다 — 이 PR 은 잠금 파일을 안 바꾸므로, 종전 이름이면 새 프로필의 `target/…/featurephone/` 이 캐시에 영영 안 들어가고 잠금 파일이 다음에 움직일 때까지 매 실행이 의존성 전부를 처음부터 짓는다.
 - 빌드 시간(GitHub 러너 · 스텝 길이): `contract` 의 wasm 빌드 스텝이 main(`7e8bc4f9` · run 45961103078 · 캐시 적중 · `--release`) 317 s ↔ 이 PR 첫 커밋(run 46609298308 · 새 키라 캐시 없음) 316 s. `build-web` 의 프런트 빌드 스텝은 main 313 ~ 320 s ↔ 이 PR 359 s(캐시 없음). `publish-artifact` 의 같은 스텝은 main 334 s 였다. 캐시가 든 실행의 값은 이 PR 의 두 번째 커밋부터 보인다.
 - CI 가 지은 산출물(binaryen 119): 12,562,063 B — 라이브 핀 발행본 18,443,513 B 의 −31.9%. 로컬 130 값(12,536,854)과 0.2% 차이.
