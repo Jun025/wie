@@ -188,7 +188,7 @@ impl PixelType for Rgb565Pixel {
 
     fn to_color(raw: Self::DataType) -> Color {
         // A channel of N levels widened to 8 bits, rounded: `(v * 255 + (N - 1) / 2) / (N - 1)`. Looked up:
-        // computed per pixel, the three divisions were half of presenting a 16bpp frame (docs/report/0624).
+        // computed per pixel, the three divisions were half of presenting a 16bpp frame (docs/report/0626).
         const fn widen<const N: usize>() -> [u8; N] {
             let mut table = [0; N];
             let mut v = 0;

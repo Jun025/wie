@@ -46,7 +46,7 @@ pub struct WebScreen {
     frames: FrameCount,
     // The frame as the canvas takes it (RGBA), kept between paints: `paint` used to allocate it anew and
     // fill it from a second fresh buffer, `Image::colors()` — two to four screen-sized allocations and as many
-    // passes a frame (docs/report/0624).
+    // passes a frame (docs/report/0626).
     rgba: RefCell<Vec<u8>>,
 }
 

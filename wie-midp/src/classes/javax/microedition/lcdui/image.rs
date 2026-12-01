@@ -486,7 +486,7 @@ where
         let mut offset = (((y as u32) * self.width() + (x as u32)) * self.bytes_per_pixel()) as usize;
 
         // Read through a buffer on the stack, one backing-array read a screen row: a fresh Vec per row was a
-        // quarter of what presenting a frame costs here (docs/report/0624).
+        // quarter of what presenting a frame costs here (docs/report/0626).
         let mut raw = [T::DataType::zeroed(); 256];
         for colors in colors.chunks_mut(raw.len()) {
             let raw = &mut raw[..colors.len()];
