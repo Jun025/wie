@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix",
+  "title": "SKT AudioClip.loop() — 소리 스레드에서는 반복이 끝날 때까지 돌아오지 않는다 · 배경음을 51 ms 마다 처음부터 다시 틀던 판을 고쳤다",
+  "summary": "캠페인 fpperf-2026-12 의 A2 회차(0619)가 올린 결함 제안 2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0 을 채택해 고쳤다. c6cadf75c454 의 소리 스레드는 open → loop → close → sleep(50) 을 되풀이하고 곡을 바꿀 때 게임 스레드가 stop() 을 부른다 — loop() 가 누가 멈출 때까지 돌아오지 않는다는 전제로 쓰였다. loop() 가 곧바로 돌아와서 7,688 ms 짜리 반복 곡을 50 ms 마다 다시 열었다. 0465 가 play() 에 넣은 기다림을 loop() 에도 건다(소리 스레드에서만 · stop/close 는 UserStopException · open 은 정상 반환). 60초 짝 실행에서 그 곡의 시작이 774 → 2회, Play 778 → 6, Stop 777 → 5 다. 같은 결함의 다른 얼굴 둘(14a62a8521a0 · 2b6d78567795 — 스레드 자신의 stop() 이 방금 튼 반복 곡을 0 ~ 19 ms 만에 끊었다)이 함께 고쳐졌다. SKT 코퍼스 82판을 정적으로 세면 loop() 지점 77곳이 전부 소리 스레드의 run()(69) 또는 그 도우미(8) 안이고 전부 catch (Exception) 안이다.",
+  "changes": [
+    "wie-skvm/src/classes/net/wie/wie_audio_clip.rs — loop() 가 소리 스레드에서 wait_until_done 을 탄다 · 그 기다림은 looping 인 동안 끝나지 않는다 · 시험 loop_on_a_sound_thread_blocks_until_another_thread_ends_it",
+    "docs/report/0624 · docs/player-updates/2026-12-02-skt-background-music-no-longer-restarts-or-cuts.json"
+  ],
+  "limits": [
+    "close() 가 막힌 loop() 를 예외로 끝낸다(0465 의 play() 와 같다). 9a2cf5ffc9d3 은 깃발을 건드리지 않고 close() 만 부르는 자리에서 곡이 처음부터 다시 시작한다 — 종전에는 닫힌 클립의 곡이 그대로 흘렀다. 실제 기기에서 그 자리가 어떻게 들리는지는 재지 못했다.",
+    "KEmulator 의 loop() 는 막지 않는다. 실제 기기에서 잰 것이 아니라 SDK 인터페이스 선언(loop() throws UserStopException)과 코퍼스 82판의 호출 꼴에서 읽은 의미다.",
+    "짝 실행은 표본 4판 60초 + 정적 조사가 가른 꼴의 판 30초이고 판당 한 번이다."
+  ],
+  "proposals": [
+    {
+      "title": "SKT — close() 로만 소리를 끊는 판에서 «멈춤» 뒤에 곡이 계속 나는지 11판을 가른다",
+      "plainSummary": "SKT 게임 가운데 11개는 소리를 멈출 때 stop() 없이 close() 만 불러요. 그중 하나(9a2cf5ffc9d3)는 게임이 음악을 멈추려는 자리에서 음악이 멎지 않아요. 고치기 전에는 그대로 흘렀고 지금은 처음부터 다시 시작해요. 나머지 10개가 같은 꼴인지는 아직 몰라요.",
+      "userBenefit": "게임이 음악을 멈춘 장면에서 음악이 계속 나는 판이 조용해져요.",
+      "why": "이 회차의 30초 짝 실행에서 9a2cf5ffc9d3 이 8.1초에 close() 한 번을 부른 뒤 «전» 은 닫힌 클립의 곡이 0.6초 더 흐르고 «후» 는 같은 곡이 처음부터 다시 시작했다. 그 판의 스레드는 «틀어라» 깃발을 loop()/play() 가 정상으로 돌아왔을 때만 내리고, 멈춤 함수는 소리가 켜져 있으면 close() 만 부른다. close() 가 기다리던 호출을 예외로 끝내면(0465 · 이 회차) 깃발이 살아 다시 틀고, 정상 반환으로 끝내면 새 소리를 청하는 길이 깨진다(스레드가 방금 적힌 깃발을 내린다). 정적 조사로는 close() 로만 끊는 판이 11개다(docs/report/0624 §2 · §6).",
+      "tradeoff": "close() 의 의미를 판마다 다르게 둘 수는 없으니, 11판의 스레드가 예외와 정상 반환 뒤에 각각 무엇을 하는지 먼저 갈라야 한다. 71d1d8235bd1 은 예외여야 교착이 풀린다(0465) — 두 요구가 부딪치면 «멈춤» 을 다른 신호(닫힌 클립의 소리를 끊는다)로 풀어야 할 수 있다.",
+      "effort": "S — javap 로 11판의 run() 과 close() 호출 함수를 읽고(이 회차의 스크래치 조사 도구로 30분), 갈린 꼴마다 30초 짝 실행 한 번.",
+      "target": "wie-skvm/src/classes/net/wie/wie_audio_clip.rs close · wait_until_done",
+      "kind": "product"
+    }
+  ],
+  "adoptedProposals": ["2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0"],
+  "declinedProposals": []
+}
