@@ -1,5 +1,5 @@
 use alloc::{
-    collections::BTreeMap,
+    borrow::ToOwned,
     format,
     string::{String, ToString},
     vec::Vec,
@@ -7,7 +7,7 @@ use alloc::{
 
 use encoding_rs::EUC_KR;
 
-use wie_backend::extract_zip;
+use wie_backend::ZipIndex;
 use wie_util::{Result, WieError};
 
 pub struct KtfAdf {
@@ -67,11 +67,10 @@ fn parse_display_size(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 pub fn find_client_bin(jar: &[u8]) -> Result<(String, Vec<u8>)> {
-    let files: BTreeMap<String, Vec<u8>> = extract_zip(jar)?;
-
-    files
-        .into_iter()
-        .find(|(name, _)| name.starts_with("client.bin"))
+    let mut jar = ZipIndex::new(jar)?;
+    // Only this entry is inflated: the rest of the jar is the class loader's to read.
+    let name = jar.names().find(|name| name.starts_with("client.bin")).map(str::to_owned);
+    name.and_then(|name| jar.read(&name).map(|data| (name, data)))
         .ok_or_else(|| WieError::FatalError("client.bin* not found in jar".to_string()))
 }
 

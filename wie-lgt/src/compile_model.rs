@@ -34,11 +34,11 @@
 //! render" one either (`broken/lgt` holds 22 clets that fail). Do not use this
 //! enum as a runnability gate; it answers a static question only.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::{borrow::Cow, borrow::ToOwned, collections::BTreeMap, string::String, vec::Vec};
 
 use elf::{ElfBytes, endian::AnyEndian};
 
-use wie_backend::extract_zip;
+use wie_backend::ZipIndex;
 
 /// Which compile model an LGT app uses. `as_str` gives the stable wire label the
 /// web surface exposes.
@@ -81,23 +81,30 @@ pub fn detect_compile_model(files: &BTreeMap<String, Vec<u8>>) -> Option<LgtComp
     Some(scan_binary_mod(&binary_mod))
 }
 
-fn find_binary_mod(files: &BTreeMap<String, Vec<u8>>) -> Option<Vec<u8>> {
+/// `detect_compile_model` for a jar uploaded on its own: what it answers for that jar's entries,
+/// with only the `binary.mod` it reads inflated. `None` if the jar holds none.
+pub fn detect_jar_compile_model(jar: &[u8]) -> Option<LgtCompileModel> {
+    let mut jar = ZipIndex::new(jar).ok()?;
+    let name = jar.names().find(|name| is_binary_mod(name))?.to_owned();
+    Some(scan_binary_mod(&jar.read(&name)?))
+}
+
+fn is_binary_mod(name: &str) -> bool {
+    let name = name.trim_start_matches("P/");
+    name == "binary.mod" || name.ends_with("/binary.mod")
+}
+
+fn find_binary_mod(files: &BTreeMap<String, Vec<u8>>) -> Option<Cow<'_, [u8]>> {
     // Some containers hold binary.mod at the top level; most nest it in the jar.
-    for (name, data) in files {
-        let name = name.trim_start_matches("P/");
-        if name == "binary.mod" || name.ends_with("/binary.mod") {
-            return Some(data.clone());
-        }
+    if let Some((_, data)) = files.iter().find(|(name, _)| is_binary_mod(name)) {
+        return Some(Cow::Borrowed(data));
     }
-    for (name, data) in files {
-        if name.to_ascii_lowercase().ends_with(".jar")
-            && let Ok(inner) = extract_zip(data)
-            && let Some(bm) = inner.get("binary.mod")
-        {
-            return Some(bm.clone());
-        }
-    }
-    None
+    // Of the jar, this one entry is inflated — not the whole jar to pick it out.
+    files
+        .iter()
+        .filter(|(name, _)| name.to_ascii_lowercase().ends_with(".jar"))
+        .find_map(|(_, jar)| ZipIndex::new(jar).ok()?.read("binary.mod"))
+        .map(Cow::Owned)
 }
 
 fn scan_binary_mod(data: &[u8]) -> LgtCompileModel {

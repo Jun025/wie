@@ -9,7 +9,7 @@ use alloc::{
 
 use jvm::{Result as JvmResult, runtime::JavaLangString};
 
-use wie_backend::{DefaultTaskRunner, Emulator, Event, Pacing, Platform, System, extract_zip};
+use wie_backend::{DefaultTaskRunner, Emulator, Event, Pacing, Platform, System, ZipIndex, extract_zip};
 use wie_jvm_support::{JvmSupport, RustJavaJvmImplementation};
 use wie_util::{Result, WieError};
 
@@ -45,36 +45,36 @@ impl J2MEEmulator {
         let id = descriptor.properties.get("MIDlet-Name").cloned().unwrap_or_default();
 
         let files = [(jar_filename.to_owned(), jar)].into_iter().collect();
-        Self::load(platform, &jar_filename, &id, descriptor, &files)
+        Self::load(platform, &jar_filename, &id, descriptor, files)
     }
 
     pub fn from_jar(platform: Box<dyn Platform>, jar_filename: &str, jar: Vec<u8>) -> Result<Self> {
-        let contents = extract_zip(&jar)?;
-        let (_, manifest) = contents
-            .iter()
-            .find(|(path, _)| path.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
+        // The manifest alone is inflated; the class loader reads the rest.
+        let mut index = ZipIndex::new(&jar)?;
+        let manifest = index
+            .names()
+            .find(|path| path.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
+            .map(str::to_owned);
+        let manifest = manifest
+            .and_then(|path| index.read(&path))
             .ok_or_else(|| WieError::FatalError("JAR manifest not found".into()))?;
-        let descriptor = J2MEDescriptor::parse(manifest);
+        drop(index);
+        let descriptor = J2MEDescriptor::parse(&manifest);
         let files = [(jar_filename.to_owned(), jar)].into_iter().collect();
 
         // fork: a bare jar keeps the file name as its storage id (same reason as `from_jad_jar`).
-        Self::load(platform, jar_filename, jar_filename, descriptor, &files)
+        Self::load(platform, jar_filename, jar_filename, descriptor, files)
     }
 
-    fn load(
-        platform: Box<dyn Platform>,
-        jar_filename: &str,
-        id: &str,
-        descriptor: J2MEDescriptor,
-        files: &BTreeMap<String, Vec<u8>>,
-    ) -> Result<Self> {
+    fn load(platform: Box<dyn Platform>, jar_filename: &str, id: &str, descriptor: J2MEDescriptor, files: BTreeMap<String, Vec<u8>>) -> Result<Self> {
         if descriptor.name.is_empty() || descriptor.main_class_name.is_empty() {
             return Err(WieError::FatalError("MIDlet-1 name or main class not found".into()));
         }
         let system = System::new(platform, id, id, DefaultTaskRunner);
 
+        // Each file moves into the filesystem: the map is this loader's own.
         for (path, data) in files {
-            system.filesystem().add_virtual(path, data.clone());
+            system.filesystem().add_virtual(&path, data);
         }
 
         let mut system_clone = system.clone();

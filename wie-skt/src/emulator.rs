@@ -169,26 +169,32 @@ impl SktEmulator {
                 tracing::warn!("Ignoring unsupported display size {width}x{height}: {error}");
             }
         }
-        if let Some(jar) = jar.cloned() {
-            drop_orphan_entries(&mut files, &jar, ORPHAN_ENTRIES);
-            turn_owner_sound_on(&mut files, &jar);
+        if let Some(jar_md5) = jar.map(|jar| wie_backend::owner_files::jar_md5(jar)) {
+            drop_orphan_entries(&mut files, jar_md5, ORPHAN_ENTRIES);
+            turn_owner_sound_on(&mut files, jar_md5);
         }
 
-        Self::load(platform, &jar_filename, &msd.id, Some(msd.main_class), msd.properties, &files)
+        Self::load(platform, &jar_filename, &msd.id, Some(msd.main_class), msd.properties, files)
     }
 
     pub fn from_jar(platform: Box<dyn Platform>, jar_filename: &str, jar: Vec<u8>, id: &str) -> Result<Self> {
-        let (_, manifest) = extract_zip(&jar)?
-            .into_iter()
-            .find(|(path, _)| path.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
+        // The manifest alone is inflated; the class loader reads the rest.
+        let mut index = wie_backend::ZipIndex::new(&jar)?;
+        let manifest = index
+            .names()
+            .find(|path| path.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
+            .map(str::to_owned);
+        let manifest = manifest
+            .and_then(|path| index.read(&path))
             .ok_or_else(|| WieError::FatalError("JAR manifest not found".into()))?;
+        drop(index);
         // Manifest values wrap onto continuation lines that start with a space.
         let manifest = String::from_utf8_lossy(&manifest).replace("\r\n ", "").replace("\n ", "");
         let msd = SktMsd::parse(jar_filename, manifest.as_bytes());
         let main_class_name = (!msd.main_class.is_empty()).then_some(msd.main_class);
         let files = [(jar_filename.to_owned(), jar)].into_iter().collect();
 
-        Self::load(platform, jar_filename, id, main_class_name, msd.properties, &files)
+        Self::load(platform, jar_filename, id, main_class_name, msd.properties, files)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -233,12 +239,16 @@ impl SktEmulator {
     pub fn loadable_jar(jar: &[u8]) -> bool {
         // A plain JAR is an SKVM app when its class constant pools reference SKVM-only packages.
         jar.starts_with(b"\x20\x00\x00\x00\x00\x00\x00\x00")
-            || extract_zip(jar).is_ok_and(|files| {
-                files.iter().any(|(filename, data)| {
-                    filename.ends_with(".class")
-                        && [b"com/skt/m/".as_slice(), b"com/xce/"]
+            || wie_backend::ZipIndex::new(jar).is_ok_and(|mut jar| {
+                // Classes only, one at a time, up to the first that names such a package: not the
+                // jar's images and sounds, which have no constant pool to look in.
+                let classes = jar.names().filter(|name| name.ends_with(".class")).map(str::to_owned).collect::<Vec<_>>();
+                classes.iter().any(|name| {
+                    jar.read(name).is_some_and(|data| {
+                        [b"com/skt/m/".as_slice(), b"com/xce/"]
                             .iter()
                             .any(|package| data.windows(package.len()).any(|x| x == *package))
+                    })
                 })
             })
     }
@@ -249,12 +259,13 @@ impl SktEmulator {
         id: &str,
         main_class_name: Option<String>,
         properties: BTreeMap<String, String>,
-        files: &BTreeMap<String, Vec<u8>>,
+        files: BTreeMap<String, Vec<u8>>,
     ) -> Result<Self> {
         let system = System::new(platform, id, id, DefaultTaskRunner);
 
+        // Each file moves into the filesystem: the archive map is this loader's own.
         for (filename, data) in files {
-            system.filesystem().add_virtual(filename, data.clone())
+            system.filesystem().add_virtual(&filename, data)
         }
 
         let mut system_clone = system.clone();

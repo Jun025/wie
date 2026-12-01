@@ -20,6 +20,7 @@ pub mod text_layout;
 #[cfg(test)]
 mod tick_occupancy;
 mod time;
+mod zip_index;
 
 pub use self::{
     audio_sink::{AudioCommand, AudioEventData, AudioHandle, AudioSequence, AudioSink, TimedAudioEvent},
@@ -36,6 +37,7 @@ pub use self::{
     task::YieldFuture,
     task_runner::{DefaultTaskRunner, TaskRunner},
     time::Instant,
+    zip_index::ZipIndex,
 };
 
 use alloc::{
@@ -140,7 +142,7 @@ pub fn zip_entry(zip: &[u8], name: &str) -> Option<Vec<u8>> {
 /// exactly one directory holds one, that directory IS the game: re-root there and drop what lies
 /// outside it. Measured 2026-09-27: 3 KTF titles nest the game two or three levels deep, two of
 /// them next to a stray screenshot at the root, which the single-wrapper strip below cannot reach.
-fn reroot_at_marker(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+fn reroot_at_marker<T>(files: BTreeMap<String, T>) -> BTreeMap<String, T> {
     let is_marker = |path: &str| {
         let name = path.rsplit('/').next().unwrap_or(path);
         name == "__adf__" || name == "app_info" || name.ends_with(".msd")
@@ -170,7 +172,7 @@ fn reroot_at_marker(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8
 /// game look unrecognized. If — and only if — every entry shares the same first
 /// path component, strip it so the contents sit at the root. A multi-root
 /// archive (no shared prefix) is returned unchanged.
-fn strip_common_wrapper_dir(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+fn strip_common_wrapper_dir<T>(files: BTreeMap<String, T>) -> BTreeMap<String, T> {
     if files.is_empty() {
         return files;
     }

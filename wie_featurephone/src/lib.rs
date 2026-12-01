@@ -85,7 +85,7 @@ use web_sys::{AudioContext, GainNode, HtmlCanvasElement};
 use wie_backend::{AchievedSpeed, Emulator, Event, FramePacer, Instant, KeyCode, Options, SpeedClock, extract_zip};
 use wie_j2me::J2MEEmulator;
 use wie_ktf::KtfEmulator;
-use wie_lgt::{LgtEmulator, detect_compile_model};
+use wie_lgt::{LgtEmulator, detect_compile_model, detect_jar_compile_model};
 use wie_skt::SktEmulator;
 
 use crate::database::{DbStore, WebDatabaseRepository};
@@ -653,7 +653,7 @@ fn build_emulator(
             ))
         } else if LgtEmulator::loadable_jar(&data) {
             // The jar is itself a zip; its extracted contents hold binary.mod.
-            let model = extract_zip(&data).ok().and_then(|inner| detect_compile_model(&inner)).map(|m| m.as_str());
+            let model = detect_jar_compile_model(&data).map(|m| m.as_str());
             Ok((
                 Box::new(
                     LgtEmulator::from_jar(platform, name, data, name_without_ext, name_without_ext, None, options).map_err(|e| format!("{e:?}"))?,

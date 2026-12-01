@@ -5714,7 +5714,9 @@ name = "wie_identify"
 version = "0.2.32"
 dependencies = [
  "md5",
+ "test-utils",
  "wie-backend",
+ "wie-j2me",
  "wie-ktf",
  "wie-lgt",
  "wie-skt",

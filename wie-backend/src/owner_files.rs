@@ -318,18 +318,24 @@ pub const ORPHAN_ENTRIES: &[OrphanEntry] = &[
 /// show that, since the real jars are game bytes.
 pub const WIRING_PROBE_JAR: &[u8] = b"wie owner-files wiring probe";
 
+/// What every list here is keyed by: the MD5 of the title's jar. A loader takes it once per package
+/// and hands it to each list — hashed inside each call, a jar was read four or five times over
+/// before it was mounted (docs/report/0629).
+pub fn jar_md5(jar: &[u8]) -> [u8; 16] {
+    md5::compute(jar).0
+}
+
 /// Start the title with the sound on where the owner left it off: the three sound lists above, for this jar.
-pub fn turn_owner_sound_on(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8]) {
-    drop_owner_files(files, jar, OWNER_SOUND_OFF_SETTINGS);
-    rewrite_owner_bytes(files, jar, OWNER_SOUND_OFF_BYTES);
-    xor_owner_bytes(files, jar, OWNER_SOUND_OFF_XOR);
+pub fn turn_owner_sound_on(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16]) {
+    drop_owner_files(files, jar_md5, OWNER_SOUND_OFF_SETTINGS);
+    rewrite_owner_bytes(files, jar_md5, OWNER_SOUND_OFF_BYTES);
+    xor_owner_bytes(files, jar_md5, OWNER_SOUND_OFF_XOR);
 }
 
 /// Remove the files `table` names for this jar, bare and under either private directory spelling
 /// (KTF mounts all three at the same path; SKT ships them bare).
-pub fn drop_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], table: &[([u8; 16], &[&str])]) {
-    let hash = md5::compute(jar).0;
-    for (_, names) in table.iter().filter(|(md5, _)| *md5 == hash) {
+pub fn drop_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[([u8; 16], &[&str])]) {
+    for (_, names) in table.iter().filter(|(md5, _)| *md5 == jar_md5) {
         for name in *names {
             for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
                 if files.remove(&key).is_some() {
@@ -343,10 +349,9 @@ pub fn drop_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], table
 /// Remove the save flags `table` names for this jar, unless data they flag is in the archive too.
 /// Both are looked up bare and under `P/`: LGT mounts those two spellings at the same path, SKT
 /// ships them bare.
-pub fn drop_orphan_entries(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], table: &[OrphanEntry]) {
-    let hash = md5::compute(jar).0;
+pub fn drop_orphan_entries(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[OrphanEntry]) {
     let keys = |name: &str| [name.to_owned(), format!("P/{name}")];
-    for entry in table.iter().filter(|entry| entry.jar_md5 == hash) {
+    for entry in table.iter().filter(|entry| entry.jar_md5 == jar_md5) {
         if entry
             .unless_present
             .iter()
@@ -363,9 +368,8 @@ pub fn drop_orphan_entries(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], ta
 }
 
 /// Rewrite the bytes `table` names for this jar, wherever `drop_owner_files` would look.
-pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], table: &[([u8; 16], &str, usize, &[u8])]) {
-    let hash = md5::compute(jar).0;
-    for (_, name, offset, value) in table.iter().filter(|(md5, ..)| *md5 == hash) {
+pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[([u8; 16], &str, usize, &[u8])]) {
+    for (_, name, offset, value) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
         for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
             if let Some(bytes) = files.get_mut(&key).and_then(|data| data.get_mut(*offset..offset + value.len())) {
                 bytes.copy_from_slice(value);
@@ -376,9 +380,8 @@ pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], ta
 }
 
 /// XOR the bytes `table` names for this jar into the file, only while it is the file shipped.
-pub fn xor_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8], table: &[XorRow]) {
-    let hash = md5::compute(jar).0;
-    for (_, name, shipped, edits) in table.iter().filter(|(md5, ..)| *md5 == hash) {
+pub fn xor_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[XorRow]) {
+    for (_, name, shipped, edits) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
         for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
             let Some(data) = files.get_mut(&key).filter(|data| md5::compute(&data[..]).0 == *shipped) else {
                 continue;
@@ -423,17 +426,17 @@ mod tests {
         let table: &[([u8; 16], &[&str])] = &[(md5::compute(b"listed").0, &["res/save.sav", "res/savem.sav"])];
 
         let mut files = archive(&["A.jar", "__adf__", "P/res/save.sav", "res/savem.sav", "P/res/other.sav"]);
-        drop_owner_files(&mut files, b"listed", table);
+        drop_owner_files(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files.keys().collect::<Vec<_>>(), ["A.jar", "P/res/other.sav", "__adf__"]);
 
         // A lowercase private directory is mounted at the same path, so it is dropped the same way.
         let mut files = archive(&["A.jar", "p/res/save.sav", "p/res/other.sav"]);
-        drop_owner_files(&mut files, b"listed", table);
+        drop_owner_files(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files.keys().collect::<Vec<_>>(), ["A.jar", "p/res/other.sav"]);
 
         // Any other jar — every other title — mounts exactly what it shipped.
         let mut files = archive(&["A.jar", "P/res/save.sav", "P/res/savem.sav"]);
-        drop_owner_files(&mut files, b"other", table);
+        drop_owner_files(&mut files, super::jar_md5(b"other"), table);
         assert_eq!(files.len(), 3);
     }
 
@@ -447,17 +450,17 @@ mod tests {
         };
 
         let mut files = archive();
-        rewrite_owner_bytes(&mut files, b"listed", table);
+        rewrite_owner_bytes(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files["P/s.db"], [1, 9, 9, 4]);
         assert_eq!(files["t.db"], [1, 2, 3, 4]);
 
         let mut files = archive();
-        rewrite_owner_bytes(&mut files, b"other", table);
+        rewrite_owner_bytes(&mut files, super::jar_md5(b"other"), table);
         assert_eq!(files, archive());
 
         // The real lists touch nothing for a jar they do not name.
         let mut files = archive();
-        turn_owner_sound_on(&mut files, b"other");
+        turn_owner_sound_on(&mut files, super::jar_md5(b"other"));
         assert_eq!(files, archive());
     }
 
@@ -468,19 +471,19 @@ mod tests {
         let archive = |data: &[u8]| [("P/s.sav".to_string(), data.to_vec())].into_iter().collect::<BTreeMap<_, _>>();
 
         let mut files = archive(&shipped);
-        xor_owner_bytes(&mut files, b"listed", table);
+        xor_owner_bytes(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files["P/s.sav"], [1, 0x0d, 3, 5]);
 
         // Applied once: the rewritten file is no longer the shipped one.
-        xor_owner_bytes(&mut files, b"listed", table);
+        xor_owner_bytes(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files["P/s.sav"], [1, 0x0d, 3, 5]);
 
         // Another owner's save under the same name, or another jar, is left as it came.
         let mut files = archive(&[1, 2, 3, 5]);
-        xor_owner_bytes(&mut files, b"listed", table);
+        xor_owner_bytes(&mut files, super::jar_md5(b"listed"), table);
         assert_eq!(files, archive(&[1, 2, 3, 5]));
         let mut files = archive(&shipped);
-        xor_owner_bytes(&mut files, b"other", table);
+        xor_owner_bytes(&mut files, super::jar_md5(b"other"), table);
         assert_eq!(files, archive(&shipped));
     }
 
@@ -500,7 +503,7 @@ mod tests {
     fn orphan_flag_dropped_for_listed_jar_only() {
         for flag in ["flag.sav", "P/flag.sav"] {
             let mut files = archive(&["app.jar", "app_info", flag]);
-            drop_orphan_entries(&mut files, b"listed", &orphan_table(b"listed"));
+            drop_orphan_entries(&mut files, super::jar_md5(b"listed"), &orphan_table(b"listed"));
             assert_eq!(files.keys().collect::<Vec<_>>(), ["app.jar", "app_info"], "{flag}");
         }
 
@@ -508,8 +511,8 @@ mod tests {
         // (a file named like a listed title's flag included).
         let shipped = archive(&["app.jar", "flag.sav", "mastercom.sav", "option.dat", "P/maplesave1.do"]);
         let mut files = shipped.clone();
-        drop_orphan_entries(&mut files, b"other", &orphan_table(b"listed"));
-        drop_orphan_entries(&mut files, b"other", ORPHAN_ENTRIES);
+        drop_orphan_entries(&mut files, super::jar_md5(b"other"), &orphan_table(b"listed"));
+        drop_orphan_entries(&mut files, super::jar_md5(b"other"), ORPHAN_ENTRIES);
         assert_eq!(files, shipped);
     }
 
@@ -518,7 +521,7 @@ mod tests {
         for data in ["slot.0", "slot.1", "P/slot.0", "P/slot.1"] {
             let shipped = archive(&["flag.sav", data]);
             let mut files = shipped.clone();
-            drop_orphan_entries(&mut files, b"listed", &orphan_table(b"listed"));
+            drop_orphan_entries(&mut files, super::jar_md5(b"listed"), &orphan_table(b"listed"));
             assert_eq!(files, shipped, "{data}");
         }
     }
