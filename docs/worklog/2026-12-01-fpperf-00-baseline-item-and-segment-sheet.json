@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-01",
+  "task": "wie-fpperf-00-baseline-item-and-segment-sheet",
+  "title": "fpperf 캠페인 기준선 시트 — 엔진 쪽 17 세분류 · 구간 4 · 전체의 지표 정의, 재는 명령 한 줄, 두 핀의 값",
+  "summary": "캠페인 fpperf-2026-12 의 «전» 값을 고정했다. scripts/fpperf-sheet.mjs 가 rev 둘을 받아 같은 표(세분류 E1~B3 · 구간 G1~G4 · 전체)를 뽑는다: 네이티브 짝(WIE_AOT=off · 60초 · /usr/bin/sample)의 일꾼 스레드 표본을 버킷으로 나눈 몫과 1000 paints 당 CPU ms, 브라우저 짝(audio-probe — 부팅 · 표출 · 메모리 · 키→페인트 · 세이브 칸을 더했다), 산출물 크기 · 컴파일 시간. 라이브 핀 7e8bc4f9 과 시작 핀 ff11f27f0 에서 2회씩 쟀는데 두 핀은 같은 엔진이다(엔진 소스 diff 0 · wasm 바이트 동일) — 그래서 두 열의 차를 자의 잡음으로 읽어 행마다 문턱을 적었다. 엔진 코드는 바꾸지 않았다.",
+  "report": "docs/report/0622--2026-12-01--wie-fpperf-00-baseline-item-and-segment-sheet.md",
+  "changes": [
+    "scripts/fpperf-sheet.mjs — run <rev A> <rev B> <out> · phase · sheet · selftest(게임 없이 16건)",
+    "scripts/audio-probe.mjs — identify · 생성자 · 첫 페인트(틱 수 · 틱 안 시간) · putImageData 시간/바이트 · WebAssembly.Memory · 키→페인트 · play 를 낸 틱 · export_saves 를 --json 과 표에 더했다(제품 코드 무접촉)",
+    "scripts/perf-watch.mjs — SAMPLES 를 import 할 수 있게 CLI 를 스크립트로 돌 때만 실행",
+    "AGENTS.md — local-only 목록에 한 항"
+  ],
+  "limits": [
+    "잰 날의 호스트가 load1 20 ~ 76 이었다 — 네이티브의 paint 당 값은 문턱이 10 ~ 100% 로 올라가 있다(행마다 threshold_pct). 5% 를 그대로 쓸 수 있는 것은 바이트 값 · 브라우저 paints 와 틱 안 시간의 일부 표본이다",
+    "2회라 재현 폭이 얇다 — 재점검은 한가할 때 --reps 3",
+    "A5(3D)는 키 없는 60초로 3D 장면에 닿지 못해 0 이다 · A2/A3/P4 의 네이티브 몫은 0.5% 미만이라 행이 없다 · B2 의 워클릿 안 값은 계측이 있어야 한다",
+    "브라우저 값은 headless Chromium · 이 맥의 값이다(느린 기기 미측정)"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

@@ -2,15 +2,16 @@
 // The fpperf-2026-12 campaign's ruler: one table of the engine-side items (E1–E5 · P1–P4 · A1–A5 · B1–B3), the
 // segments between them (G1–G4) and the whole (ALL), measured on two engine builds side by side. Local only — the
 // samples are game bytes (Constraint 9). Definitions, the pins' values and what each number cannot see:
-// docs/report/0621.
+// docs/report/0622.
 //
 //   node scripts/fpperf-sheet.mjs run <rev A> <rev B> <out dir> [--reps 2]
 //        builds both (`perf-watch.sh build`, kept by sha12), then one `build-slot run --long` lease per rep
-//        (≈ 19 min: native, then browser), then writes <out dir>/sheet.tsv and sheet.md. Resumable: rows on disk
+//        (≈ 19 min: native, browser, static), then writes <out dir>/sheet.tsv and sheet.md. Resumable: rows on disk
 //        are not measured again.
 //   node scripts/fpperf-sheet.mjs phase --out <dir> --a <build dir> --b <build dir> --rep <n>
-//        [--axis native|browser] [--only <sha12,…>]   one lease's work (what `run` leases)
+//        [--axis native|browser|static] [--only <sha12,…>]   one lease's work (what `run` leases)
 //   node scripts/fpperf-sheet.mjs sheet --out <dir> --a-rev <name> --b-rev <name> [--tsv <file>] [--md <file>]
+//        [--same-engine yes]    A and B are one engine (a calibration run): the pair's own difference is noise too
 //   node scripts/fpperf-sheet.mjs selftest            the buckets and the table on a made-up call graph (no game)
 //
 // <out dir> holds call graphs and a sample list with game paths: keep it under game_lab/ (git-ignored).
@@ -29,10 +30,11 @@
 //   browser  `audio-probe.mjs --json --secs 60 --jobs 2 --wasm A --wasm B` (headless Chromium, the shell's wasm path,
 //            the default key cycle); the two key-driven fixtures run 20 s. Times are the page's clock: read A against
 //            B inside one row pair and quote load1.
-//   static   (in the browser lease) `wasm-size.mjs` once and `wasm-compile-probe.mjs --browser chromium --reps 3`.
+//   static   (no game) `wasm-size.mjs` once and `wasm-compile-probe.mjs --browser chromium --reps 3`.
 // A bucket row is kept only where that bucket is ≥ 0.5 % of engine work on some side: below that the ratio is noise.
-// The table gives, per row, the mean of the reps and their spread (± half the range, % of the mean); the threshold
-// to call a change is max(5 %, 2 × spread) — the campaign's 5 % where the ruler is finer than that.
+// The table gives, per row, the mean of the reps and their spread (± half the range, % of the mean), and the largest
+// |B/A − 1| any one rep's pair showed. The threshold to call a change is max(5 %, 2 × spread) — the campaign's 5 %
+// where the ruler is finer than that; with --same-engine the pair difference is noise and raises it the same way.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -171,7 +173,7 @@ const CMD = {
   browser: 'node scripts/audio-probe.mjs --json --secs 60 --jobs 2 --wasm <A>/wasm --wasm <B>/wasm <game>',
   fixture: 'node scripts/audio-probe.mjs --json --secs 20 --jobs 2 --wasm <A>/wasm --wasm <B>/wasm test_data/<fixture>.zip',
   size: 'node scripts/wasm-size.mjs <build>/wasm/wie_web_bg.wasm --json',
-  compile: 'node scripts/wasm-compile-probe.mjs --browser chromium --reps 3 <A> <B>',
+  compile: 'node scripts/wasm-compile-probe.mjs --browser chromium --reps 3 <A>/wasm <B>/wasm',
 };
 export const SHEET = [
   ['E1', 'arm_cpu_ms_per_1000_paints', 'ms', 'native', arm, 'arm_cpu_ms_per_1000_paints', { bucket: 'arm' }],
@@ -238,11 +240,12 @@ const mean = (a) => a.reduce((p, c) => p + c, 0) / a.length;
 
 // rows: { axis, rep, sample, side: 'a'|'b', load1, v: { name: value } } -> the table's rows, both sides.
 // A cell nobody could measure stays in the table as value null with a note: a sheet with a hole says so.
-export function sheet(rows, samples = SAMPLES) {
+export function sheet(rows, samples = SAMPLES, sameEngine = false) {
   const out = [];
   for (const [item, metric, unit, axis, pick, src, opt = {}] of SHEET) {
     const subjects = axis === 'static' ? [{ sha12: '-' }] : samples.filter((s) => s.axes.includes(axis) && pick(s));
     const kept = [];
+    let seen = 0; // the largest share of this row's bucket on any sample that ran
     for (const s of subjects) {
       const cells = ['a', 'b'].map((side) => {
         const got = rows.filter((r) => r.axis === axis && r.sample === s.sha12 && r.side === side);
@@ -252,15 +255,21 @@ export function sheet(rows, samples = SAMPLES) {
         const share = opt.bucket ? got.map((r) => r.v[`${opt.bucket}_share_pct`]).filter((x) => typeof x === 'number') : [];
         return { side, value: m === null ? null : round(m, 3), reps: vals.length, spread, load1: got.length ? round(mean(got.map((r) => r.load1)), 1) : null, share: share.length ? Math.max(...share) : null, ran: got.length };
       });
-      // A bucket that is not there on this sample (under MIN_SHARE on both sides) is not this item's sample.
-      if (opt.bucket && cells.some((c) => c.reps) && cells.every((c) => !(c.share >= MIN_SHARE))) continue;
+      // A bucket that is not there on this sample (under MIN_SHARE on both sides) is not this item's sample,
+      // and a title that does not draw has no per-paint value: neither is a hole in the table.
+      if (opt.bucket && cells.some((c) => c.ran)) seen = Math.max(seen, ...cells.map((c) => c.share ?? 0));
+      if (opt.bucket && cells.some((c) => c.ran) && cells.every((c) => !(c.share >= MIN_SHARE))) continue;
+      if (src.endsWith('_per_1000_paints') && cells.every((c) => c.ran && !c.reps)) continue;
       const spread = Math.max(...cells.map((c) => c.spread ?? 0));
+      const of = (side, rep) => rows.find((r) => r.axis === axis && r.sample === s.sha12 && r.side === side && r.rep === rep)?.v[src];
+      const pairs = [...new Set(rows.map((r) => r.rep))].map((rep) => [of('a', rep), of('b', rep)]).filter(([a, b]) => typeof a === 'number' && typeof b === 'number' && a !== 0);
+      const pair = pairs.length ? round(Math.max(...pairs.map(([a, b]) => Math.abs((100 * (b - a)) / a))), 1) : null;
       for (const c of cells) {
         const note = c.value !== null ? (c.reps < 2 ? '1 rep: no spread' : '') : c.ran ? 'unmeasured: the run gave no value (see the report)' : 'unmeasured: not run';
-        kept.push({ item, metric, unit, sample: s.sha12, side: c.side, value: c.value, load1: c.load1, cmd: CMD[axis === 'static' ? (src.startsWith('wasm') || src.startsWith('glue') ? 'size' : 'compile') : s.fixture ? 'fixture' : axis], spread: c.spread, threshold: c.value === null ? null : round(Math.max(FLOOR, 2 * spread), 1), note, ...opt });
+        kept.push({ item, metric, unit, sample: s.sha12, side: c.side, value: c.value, load1: c.load1, cmd: CMD[axis === 'static' ? (src.startsWith('wasm') || src.startsWith('glue') ? 'size' : 'compile') : s.fixture ? 'fixture' : axis], spread: c.spread, pair, threshold: c.value === null ? null : round(Math.max(FLOOR, 2 * spread, sameEngine ? 2 * (pair ?? 0) : 0), 1), note, ...opt });
       }
     }
-    if (!kept.length) kept.push({ item, metric, unit, sample: '-', side: '-', value: null, load1: null, cmd: CMD[axis] ?? '', spread: null, threshold: null, note: opt.bucket ? `unmeasured: no sample spends ${MIN_SHARE} % of engine work here` : 'unmeasured: no sample' });
+    if (!kept.length) kept.push({ item, metric, unit, sample: '-', side: '-', value: null, load1: null, cmd: CMD[axis] ?? '', spread: null, pair: null, threshold: null, note: opt.bucket ? `unmeasured: no sample spends ${MIN_SHARE} % of engine work here (largest ${seen} %)` : 'unmeasured: no sample' });
     out.push(...kept);
   }
   return out;
@@ -308,10 +317,11 @@ async function browserPair(a, b, s) {
 
 async function staticPair(a, b, rep) {
   const v = [{}, {}];
+  [a, b] = [join(a, 'wasm'), join(b, 'wasm')];
   [a, b].forEach((dir, i) => {
     if (rep === 1) {
-      const j = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/wasm-size.mjs'), join(dir, 'wasm/wie_web_bg.wasm'), '--json'], { maxBuffer: 1 << 28 }).toString());
-      Object.assign(v[i], { wasm_raw: j.raw, wasm_brotli: j.brotli, glue_raw: statSync(join(dir, 'wasm/wie_web.js')).size });
+      const j = JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/wasm-size.mjs'), join(dir, 'wie_web_bg.wasm'), '--json'], { maxBuffer: 1 << 28 }).toString());
+      Object.assign(v[i], { wasm_raw: j.raw, wasm_brotli: j.brotli, glue_raw: statSync(join(dir, 'wie_web.js')).size });
     }
   });
   const { out } = await sh(process.execPath, [join(ROOT, 'scripts/wasm-compile-probe.mjs'), '--browser', 'chromium', '--reps', '3', a, b]);
@@ -344,7 +354,7 @@ function resolveSamples(out) {
 const readRows = (out) => (existsSync(join(out, 'rows.jsonl')) ? readFileSync(join(out, 'rows.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
 async function phase(o) {
-  for (const axis of o.axis ? [o.axis] : ['native', 'browser']) await phaseAxis({ ...o, axis });
+  for (const axis of o.axis ? [o.axis] : ['native', 'browser', 'static']) await phaseAxis({ ...o, axis });
 }
 
 async function phaseAxis(o) {
@@ -353,7 +363,11 @@ async function phaseAxis(o) {
   const only = o.only ? new Set(o.only.split(',')) : null;
   const done = new Set(readRows(o.out).filter((r) => r.axis === o.axis && r.rep === rep).map((r) => r.sample));
   const put = (sample, load1, pair, values) =>
-    pair.forEach((r, i) => appendFileSync(join(o.out, 'rows.jsonl'), JSON.stringify({ axis: o.axis === 'browser' && sample === '-' ? 'static' : o.axis, rep, sample, side: 'ab'[i], load1, v: values(r), raw: { ...r, share: undefined, playLog: undefined, rmsPerSecond: undefined, seq: undefined, game: undefined } }) + '\n'));
+    pair.forEach((r, i) => appendFileSync(join(o.out, 'rows.jsonl'), JSON.stringify({ axis: o.axis, rep, sample, side: 'ab'[i], load1, v: values(r), raw: { ...r, share: undefined, playLog: undefined, rmsPerSecond: undefined, seq: undefined, game: undefined } }) + '\n'));
+  if (o.axis === 'static') {
+    if (!only && !done.has('-')) put('-', round(loadavg()[0], 1), await staticPair(o.a, o.b, rep), (v) => v);
+    return;
+  }
   for (const s of SAMPLES) {
     const path = paths.get(s.sha12);
     if (!s.axes.includes(o.axis) || (only && !only.has(s.sha12)) || done.has(s.sha12) || !path) continue;
@@ -366,20 +380,19 @@ async function phaseAxis(o) {
     } else put(s.sha12, load1, await browserPair(o.a, o.b, { ...s, path }), browserValues);
     console.error(`fpperf-sheet: ${o.axis} rep ${rep} ${s.sha12} load1=${load1}`);
   }
-  if (o.axis === 'browser' && !only && !readRows(o.out).some((r) => r.axis === 'static' && r.rep === rep)) put('-', round(loadavg()[0], 1), await staticPair(o.a, o.b, rep), (v) => v);
 }
 
 function write(o) {
-  const table = sheet(readRows(o.out));
+  const table = sheet(readRows(o.out), SAMPLES, !!o['same-engine']);
   const rev = { a: o['a-rev'], b: o['b-rev'], '-': '-' };
-  const tsv = ['item\tmetric\tunit\tsample_sha12\trev\tvalue\tload1\tcmd\tspread_pct\tthreshold_pct\tnote', ...table.map((r) => [r.item, r.metric, r.unit, r.sample, rev[r.side], r.value ?? 'NA', r.load1 ?? 'NA', r.cmd, r.spread ?? 'NA', r.threshold ?? 'NA', r.note].join('\t'))];
+  const tsv = ['item\tmetric\tunit\tsample_sha12\trev\tvalue\tload1\tcmd\tspread_pct\tpair_delta_pct\tthreshold_pct\tnote', ...table.map((r) => [r.item, r.metric, r.unit, r.sample, rev[r.side], r.value ?? 'NA', r.load1 ?? 'NA', r.cmd, r.spread ?? 'NA', r.pair ?? 'NA', r.threshold ?? 'NA', r.note].join('\t'))];
   writeFileSync(o.tsv ?? join(o.out, 'sheet.tsv'), tsv.join('\n') + '\n');
-  const L = [`| item | metric | unit | sample | \`${rev.a}\` | \`${rev.b}\` | Δ% (B vs A) | ±% | 문턱 % | load1 |`, '|---|---|---|---|---:|---:|---:|---:|---:|---:|'];
+  const L = [`| item | metric | unit | sample | \`${rev.a}\` | \`${rev.b}\` | Δ% (B vs A) | ±% | 짝 최대 \|Δ\|% | 문턱 % | load1 |`, '|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|'];
   for (const a of table.filter((r) => r.side !== 'b')) {
     const b = table.find((r) => r.side === 'b' && r.item === a.item && r.metric === a.metric && r.sample === a.sample);
     const d = a.value && b?.value !== null && b ? round((100 * (b.value - a.value)) / Math.abs(a.value), 1) : null;
     const cell = (r) => (r?.value ?? (r ? `못 쟀다(${r.note.replace('unmeasured: ', '')})` : '–'));
-    L.push(`| ${a.item} | ${a.metric} | ${a.unit} | \`${a.sample}\` | ${cell(a)} | ${cell(b)} | ${d ?? '–'} | ${Math.max(a.spread ?? 0, b?.spread ?? 0) || '–'} | ${a.threshold ?? '–'} | ${a.load1 ?? '–'} |`);
+    L.push(`| ${a.item} | ${a.metric} | ${a.unit} | \`${a.sample}\` | ${cell(a)} | ${cell(b)} | ${d ?? '–'} | ${Math.max(a.spread ?? 0, b?.spread ?? 0) || '–'} | ${a.pair ?? '–'} | ${a.threshold ?? '–'} | ${a.load1 ?? '–'} |`);
   }
   writeFileSync(o.md ?? join(o.out, 'sheet.md'), L.join('\n') + '\n');
   const holes = ITEMS.filter((i) => !table.some((r) => r.item === i && r.value !== null));
@@ -438,8 +451,14 @@ Total number in stack (recursive counted multiple, when >=5):
     ['paints < 100 이면 paint 당 값이 없다(몫은 있다)', nativeValues({ cpuMs: 30000, paints: 1, ticks: 20e6, stop: 'deadline', ...g }).draw_cpu_ms_per_1000_paints === undefined && nativeValues({ cpuMs: 30000, paints: 1, ticks: 20e6, stop: 'deadline', ...g }).draw_share_pct === 40],
     ['2회의 평균과 재현 폭(±반폭 %) · 문턱 = max(5, 2×폭)', at('E1', 'arm_cpu_ms_per_1000_paints').value === 7875 && at('E1', 'arm_cpu_ms_per_1000_paints').spread === 4.8 && at('E1', 'arm_cpu_ms_per_1000_paints').threshold === 9.6],
     ['폭이 0 이면 문턱은 캠페인의 5', at('E1', 'arm_share_of_engine_work').threshold === 5],
+    ['짝 안의 차(회마다 |B/A − 1| 의 최대)를 적고, 같은 엔진끼리 잰 표에서는 그것도 문턱을 올린다', at('E1', 'arm_cpu_ms_per_1000_paints').pair === 9.1 && sheet(rows.filter((r) => r.rep === 2), SAMPLES, true).find((r) => r.metric === 'arm_cpu_ms_per_1000_paints' && r.sample === '155972cac664').threshold === 18.2],
     ['0.5 % 못 되는 버킷 행은 뺀다 — 그 세분류의 표본이 아니다(오디오 0)', !at('A2', 'audio_share_of_engine_work')],
-    ['버킷 표본이 하나도 없으면 «못 쟀다» 한 줄이 남는다', t.some((r) => r.item === 'P4' && r.metric === 'archive_share_of_engine_work' && r.value === null && r.note.startsWith('unmeasured'))],
+    ['버킷 표본이 하나도 없으면 «못 쟀다» 한 줄이 남고 본 것 가운데 가장 큰 몫을 적는다', sheet(rows, SAMPLES.filter((x) => x.sha12 === '155972cac664')).some((r) => r.item === 'P4' && r.metric === 'archive_share_of_engine_work' && r.sample === '-' && r.note.endsWith('(largest 0 %)'))],
+    ['그리지 않는 판(paints < 100)은 paint 당 행이 없다 — 몫 행은 있다', (() => {
+      const idle = nativeValues({ cpuMs: 30000, paints: 1, ticks: 20e6, stop: 'deadline', ...g });
+      const u = sheet([row('a', 1, idle, '8238f5449347'), row('b', 1, idle, '8238f5449347')]);
+      return !u.some((r) => r.sample === '8238f5449347' && r.metric === 'jvm_cpu_ms_per_1000_paints') && u.some((r) => r.sample === '8238f5449347' && r.metric === 'jvm_share_of_engine_work' && r.value === 20);
+    })()],
     ['돌리지 않은 칸은 값 없이 남는다(구멍을 숨기지 않는다)', at('ALL', 'engine_busy_s_per_60s', 'a', '835acd535a5f').value === null && at('ALL', 'engine_busy_s_per_60s', 'a', '835acd535a5f').note === 'unmeasured: not run'],
     [`표가 17 세분류 + 구간 4 + 전체를 다 가진다(${ITEMS.length})`, ITEMS.length === 22 && ITEMS.every((i) => t.some((r) => r.item === i))],
     ['브라우저 값: 오류 난 실행은 아무 값도 없다 · 60초의 틱 안 시간', Object.keys(browserValues({ error: 'x' })).length === 0 && browserValues({ elapsedMs: 30000, busyMs: 6000, busyPct: 20, paints: 300, presentMs: 30, presentBytes: 300 * 307200, ctorMs: 50, bootBusyMs: 150, keyToPaintN: 0 }).engine_busy_s_per_60s === 12],
