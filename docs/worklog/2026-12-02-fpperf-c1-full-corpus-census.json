@@ -1,0 +1,15 @@
+{
+  "schema": "wie-worklog/1",
+  "date": "2026-12-02",
+  "task": "wie-fpperf-c1-full-corpus-census-run-all-axes",
+  "title": "전수 실행(C1) — probe 429판은 지원 현황과 전부 같다 · long 27판 · progress 12판(의심 1) · 남은 판은 재개 목록",
+  "summary": "main 엔진(ff11f27f0 · 해석기)의 판별 기록과 프레임을 game_lab/reports-2026-12-01-fpperf-census 에 모았다. probe 는 엔진 소스가 같은 주간 감시 11-29 회차의 429판을 복제하고 78판을 새로 재 대조했다(75판 동일 · 다른 3판은 그 회차의 미재현 후보). 6축에서 지원 현황 대비 내림 0 · 올림 0. long 600초는 층화 표본 25판(전부 ok)과 limited 2판(short), progress 는 표본 12판(ok 11 · 0606d43702e7 은 짝까지 stuck). long 임대가 8시간에 8건이라 long 117판 · progress 130판은 재개 목록으로 남겼다. 엔진 · 스크립트 · compat.json 변경 0.",
+  "report": "docs/report/0625--2026-12-02--wie-fpperf-c1-full-corpus-census-run-all-axes.md",
+  "limits": [
+    "351판의 probe A · B 는 이틀 전 같은 엔진 소스(7e8bc4f9)의 실행을 복제한 것이다 — 이 회차의 바이너리로 잰 것은 78판이다",
+    "long 은 대상 146판 가운데 27판, progress 는 12판만 돌았다 — 남은 판은 산출 디렉터리의 remaining-long.titles · remaining-progress.titles",
+    "0606d43702e7 의 progress stuck 은 정책 키로 잰 값이다 — 지원 현황의 ok 가 어느 핀 · 키로 난 값인지는 재지 않았다",
+    "MC_mdaPlay 의 id 0 호출 수는 엔진 수정 없이는 셀 수 없어 얹지 않았다"
+  ],
+  "proposals": []
+}
