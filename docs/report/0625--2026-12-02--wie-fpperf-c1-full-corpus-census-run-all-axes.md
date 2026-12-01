@@ -138,3 +138,5 @@ long 풀은 1칸이고 캠페인의 다른 레인이 같이 줄을 섰다(대기
 - 측정 바이너리: 위 트리의 `cargo build --release -p wie_cli --bin wie_validate`. `WIE_AOT=off` 는 census 가 스스로 넘긴다.
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f wie_validate` 로 pid 만 확인).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=b128626a2e7cb668 B=0/0 P=0/0 S=0/0 -->
