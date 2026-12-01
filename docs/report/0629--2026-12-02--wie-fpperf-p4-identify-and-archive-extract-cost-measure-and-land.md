@@ -149,6 +149,7 @@
 - **시작 태스크 뒤**(클래스 로더가 jar 를 다시 읽는 것 · 런타임 표의 jar 해시)는 P1 ~ P3 의 자리라 재지 않았다.
 - 실기 · 저사양 기기에서 재지 않았다. 브라우저 값은 headless Chromium 의 벽시계다.
 - 측정 원자료는 `game_lab/fpperf-p4/`(git-ignore) · 스크래치 드라이버와 합성 꾸러미는 `/tmp/fpperf-p4/`(repo 밖). 표본은 sha12 로만 적었다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 18파일): 유입 22쌍(BOUNDED · 31회) · 판단 필요 1건(SUFFIX-ATTACHED). 31회 가운데 14회는 커밋된 재배포 픽스처의 이름(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `text_j2me` — 그 사본이 `game_lab` 아래에도 있어 모집단에 들어 있다), 9회는 낱말 `resource`(고친 두 소스 파일의 기존 줄), 8회는 고친 소스 네 파일에 main 에서부터 있던 주석 · 시험 문자열 속 제목이다. 판단 필요 1건도 `wie-ktf/src/adf.rs` 의 기존 시험 문자열이다(더 긴 다른 제목의 앞부분). 이 회차가 `.rs` 에 더한 줄에는 한글이 0줄이고(`git diff origin/main...HEAD` 의 `+` 줄로 확인), 새로 쓴 글에는 게임 이름이 없다.
 
 ### 8. 후속 제안(카드로 올리지 않았다 — 회신에만 적는다)
 
