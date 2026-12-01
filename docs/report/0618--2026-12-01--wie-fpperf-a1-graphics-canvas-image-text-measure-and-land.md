@@ -182,4 +182,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 더한 8파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=8 tree=f48e8479d9ee3b8a B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=8 tree=206a8957a6209b0c B=0/0 P=0/0 S=0/0 -->
