@@ -168,3 +168,8 @@
 - **Java 메서드 래퍼가 여전히 코드의 33%(3.37 MB)다.** 메서드마다 `MethodHolder` 인스턴스와 future 가 하나씩 찍히는 구조는 RustJava(`jvm-class-proto` · 정확 핀)의 것이다 — 인자 꼴(튜플)마다 하나로 줄이는 것은 upstream 쪽 설계 일이다.
 - `regex`(`regex_syntax` · `regex` · `regex_automata` 합 229 KB) · `zune_jpeg` 131 KB · `encoding_rs` 104 KB · `zip` 101 KB — 각각 산출물의 2% 아래다.
 - 전송 크기는 셸의 서버가 `application/wasm` 을 압축해 보낼 때의 값이다(brotli 2.52 MB · gzip 3.96 MB · 압축 없으면 12.54 MB). 실제로 어느 쪽으로 나가는지는 셸 쪽 세분류(S1)의 몫이다.
+
+### 10. 회차 정리
+
+- 이 회차가 띄운 프로세스 0(`pgrep -f` — 이 워크트리 경로를 argv 에 가진 것 0건). 스크래치는 `target/fpperf-b3/`(git-ignore) · 측정 행과 표본 경로는 `game_lab/fpperf-b3/`(repo 밖).
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 13파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
