@@ -192,4 +192,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 더하거나 고친 5파일 · 모집단 452 stem): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다. (스크래치 worktree 를 `game_lab/` 아래에 둔 동안에는 그 안의 `test_data/` 픽스처 이름이 모집단에 섞여 7건으로 나왔다 — worktree 를 지운 뒤의 값이다.)
 
-<!-- corpus-name-inflow v1 subjects=5 tree=9763cb5a3e815eaf B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=5 tree=98bc2c02abcfcaa8 B=0/0 P=0/0 S=0/0 -->
