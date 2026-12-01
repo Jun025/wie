@@ -522,3 +522,5 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 ### 12. 후속 제안
 
 없다. 재점검 회차에 넘기는 것은 §1 의 명령과 §6 의 문턱, 그리고 «한가할 때 `--reps 3`» 한 줄이다.
+
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 6파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 와 픽스처 이름으로만 적었다.
