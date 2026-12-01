@@ -178,3 +178,4 @@ bash $OUT/review-c1b/rerun.sh $S <이름> <키 묶음> [wie_validate 인자…] 
 - 재실행 바이너리: C1 의 산출 디렉터리에 있는 `wie_validate`(`ff11f27f0` release · sha256 앞 12자 `c0e70edb822e`). `WIE_AOT=off`.
 - 판정 표의 행 수 160 = 지원 현황의 LGT 78 + SKT 82. 판정이 빈 행 0.
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
