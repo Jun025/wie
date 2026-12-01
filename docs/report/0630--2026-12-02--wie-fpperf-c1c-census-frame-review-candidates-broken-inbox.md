@@ -137,4 +137,4 @@
 - 재실행 바이너리: C1 의 것 그대로(`game_lab/reports-2026-12-01-fpperf-census/wie_validate` · 핀 `ff11f27f0`) · `WIE_AOT=off`. 에뮬레이터 실행 48회는 전부 `build-slot run --long` 임대 5건 안에서 돌았다(한 임대 3 ~ 14회 · 동시 3 · 한 임대의 실행 시간 3 ~ 10분). 스크래치 드라이버는 만들지 않았다 — C1a 의 `rerun.sh` · `phase.sh` 를 그대로 걸어 썼다. `nohup` 0.
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 작업 디렉터리 경로 0건).
 - 게임 파일 바이트 수정 0(읽기만 — 띠 측정을 위해 KTF 99판의 jar 를 임시 디렉터리에 풀어 클래스 이름과 ADF 한 줄을 읽고 지웠다).
-- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 아래 표식 줄.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
