@@ -1,11 +1,14 @@
 use alloc::sync::Arc;
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use wasm_bindgen::Clamped;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 
-use wie_backend::{Screen, canvas::Image};
+use wie_backend::{
+    Screen,
+    canvas::{Color, Image},
+};
 use wie_util::Result;
 
 /// Shared "the core wants the display updated" signal. The core calls
@@ -41,6 +44,10 @@ pub struct WebScreen {
     height: Cell<u32>,
     redraw: RedrawFlag,
     frames: FrameCount,
+    // The frame as the canvas takes it (RGBA), kept between paints: `paint` used to allocate it anew and
+    // fill it from a second fresh buffer, `Image::colors()` — two to four screen-sized allocations and as many
+    // passes a frame (docs/report/0624).
+    rgba: RefCell<Vec<u8>>,
 }
 
 // wasm32 in the browser is single-threaded; the JS handle is never sent across
@@ -66,6 +73,7 @@ impl WebScreen {
             height: Cell::new(height),
             redraw,
             frames,
+            rgba: RefCell::default(),
         }
     }
 }
@@ -94,25 +102,25 @@ impl Screen for WebScreen {
     }
 
     fn paint(&self, image: &dyn Image) {
-        let width = image.width();
-        let height = image.height();
+        let (width, height) = (image.width(), image.height());
         if width == 0 || height == 0 {
             return;
         }
 
-        let colors = image.colors();
-        let mut rgba = alloc_rgba(colors.len());
-        for color in &colors {
-            // Force opaque alpha: the core treats the framebuffer as XRGB
-            // (see wie_cli's softbuffer path). A literal 0 alpha would make the
-            // canvas pixel transparent and the screen would render blank.
-            rgba.push(color.r);
-            rgba.push(color.g);
-            rgba.push(color.b);
-            rgba.push(0xff);
+        let mut rgba = self.rgba.borrow_mut();
+        rgba.resize(width as usize * height as usize * 4, 0);
+        let mut row = vec![Color { a: 0, r: 0, g: 0, b: 0 }; width as usize];
+        for (y, out) in rgba.chunks_exact_mut(width as usize * 4).enumerate() {
+            image.get_pixels(0, y as i32, &mut row);
+            for (pixel, color) in out.chunks_exact_mut(4).zip(&row) {
+                // Force opaque alpha: the core treats the framebuffer as XRGB
+                // (see wie_cli's softbuffer path). A literal 0 alpha would make the
+                // canvas pixel transparent and the screen would render blank.
+                pixel.copy_from_slice(&[color.r, color.g, color.b, 0xff]);
+            }
         }
 
-        let image_data = match ImageData::new_with_u8_clamped_array_and_sh(Clamped(&rgba), width, height) {
+        let image_data = match ImageData::new_with_u8_clamped_array_and_sh(Clamped(&rgba[..]), width, height) {
             Ok(data) => data,
             Err(_) => return,
         };
@@ -132,8 +140,4 @@ impl Screen for WebScreen {
     fn height(&self) -> u32 {
         self.height.get()
     }
-}
-
-fn alloc_rgba(pixel_count: usize) -> Vec<u8> {
-    Vec::with_capacity(pixel_count * 4)
 }
