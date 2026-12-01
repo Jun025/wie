@@ -129,3 +129,5 @@ X 빌드 · LGT 두 판 · 1회씩(같은 임대):
 - 네 게이트 + beta(이 가지 · `build-slot` 경유): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(73 묶음 · 1,075 통과 · 실패 0) · `cargo +beta clippy --all -- -D warnings` rc=0. 실험 가지는 §1 대로 시험 2건이 red 다(착지 대상이 아니다).
 - 측정 행은 `game_lab/fpperf-e2/`(`perf.jsonl` 40행 · `hash.jsonl` 16행 · `webkit.jsonl` 8행 · repo 밖), 빌드는 `target/fpperf-e2/`(git-ignore). 이 회차가 띄운 프로세스 0.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=e4e3cc16b49ecd47 B=0/0 P=4/1 S=0/0 -->
