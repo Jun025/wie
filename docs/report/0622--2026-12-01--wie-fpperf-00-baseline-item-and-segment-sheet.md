@@ -67,7 +67,7 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 | G2 | `key_down` → 그 키가 반영된 페인트 | `key_to_paint_ticks` · `key_to_paint_ms` | 픽스처에서 키마다, 다음 페인트까지의 틱 수와 ms 의 중앙값(키 12개 안팎) |
 | G3 | 게임 안 저장 → `export_saves` 바이트 변화 | `export_saves_ms` · `export_saves_bytes` | 저장 API 는 메모리 안 저장소(`db_store` · `fs_store`)를 그 자리에서 고치고 `export_saves()` 는 그것을 읽는다(`wie_featurephone/src/lib.rs`) — 저장과 바이트 변화 사이에 틱 경계가 없다. 그래서 구간의 엔진 몫은 «내보내기 1회의 값» 이다. 저장 호출 시각 자체는 엔진 계측 없이는 호스트에서 안 보인다 |
 | G4 | 재생 요청 → 싱크로 나가는 첫 명령 | `play_tick_ms_median`(ms) · `worklet_hold_max_ms`(ms) | 요청과 포트로의 `play` 는 같은 `tick()` 안이다 — play 를 낸 틱의 길이가 그 구간의 상한이다(같은 실행의 전체 틱 중앙값과 견준다). 워클릿이 받아서 소리를 시작하기까지는 hold |
-| ALL | 표준 60초 시나리오 | `engine_busy_s_per_60s`(s) · `engine_work_cpu_ms_per_1000_paints`(ms) | 브라우저: 60초(기본 키 순환) 가운데 `tick()` 안에 있은 초 — 제품 엔진이 메인 스레드를 쥔 시간. 네이티브: 헛돌기 · 검증기를 뺀 CPU ms / 1000 paints. 플랫폼마다 표본 2 |
+| ALL | 표준 60초 시나리오 | `engine_busy_s_per_60s`(s) · `engine_busy_ms_per_1000_paints`(ms) · `engine_work_cpu_ms_per_1000_paints`(ms) | 브라우저: 60초(기본 키 순환) 가운데 `tick()` 안에 있은 초 — 제품 엔진이 메인 스레드를 쥔 시간 — 와 그것을 그린 장수로 나눈 값. ★프레임 예산을 채우는 판은 엔진이 느려져도 쥐는 초가 같고 장수가 준다(§8) — 그런 판은 장당 값으로 읽는다. 네이티브: 헛돌기 · 검증기를 뺀 CPU ms / 1000 paints. 플랫폼마다 표본 2 |
 
 ### 5. 두 핀의 값
 
@@ -134,6 +134,7 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 | G4 | `play_tick_ms_median` | ms | 8 | 2.6 ~ 38 | 14.2 ~ 354.2 | 0 |
 | G4 | `worklet_hold_max_ms` | ms | 7 | 0 | 5 | 7 |
 | ALL | `engine_busy_s_per_60s` | s | 8 | 4.42 ~ 52.1 | 5 ~ 46.8 | 4 |
+| ALL | `engine_busy_ms_per_1000_paints` | ms | 8 | 7938 ~ 63517 | 5 ~ 46.4 | 3 |
 | ALL | `engine_work_cpu_ms_per_1000_paints` | ms | 7 | 2954 ~ 17122 | 10.2 ~ 46 | 0 |
 
 <details><summary>전체 표 — 지표 × 표본 × 두 핀(2회 평균 · Δ% 는 같은 엔진끼리의 차 = 잡음)</summary>
@@ -408,6 +409,14 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 | ALL | engine_busy_s_per_60s | s | `155972cac664` | 44.425 | 44.47 | 0.1 | 1.8 | 2.2 | 5 | 47.9 |
 | ALL | engine_busy_s_per_60s | s | `0606d43702e7` | 10.035 | 10.605 | 5.7 | 8.2 | 14.2 | 28.4 | 48.6 |
 | ALL | engine_busy_s_per_60s | s | `3cc7a9b4cb15` | 32.655 | 34.325 | 5.1 | 6.4 | 10.5 | 21 | 45.2 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `835acd535a5f` | 13244.1 | 13210.2 | -0.3 | 2 | 1.6 | 5 | 37.1 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `bf5b031018aa` | 7947.75 | 7928.9 | -0.2 | 1.1 | 0.5 | 5 | 54.6 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `976141a9525b` | 24312.45 | 24274.25 | -0.2 | 0.1 | 0.2 | 5 | 56.3 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `d1234e0ddb75` | 43106.45 | 43657.2 | 1.3 | 1.4 | 2.7 | 5.4 | 49.7 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `1065985081fc` | 24584.65 | 23917.9 | -2.7 | 23.2 | 12.4 | 46.4 | 45.7 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `155972cac664` | 63576.95 | 63456.4 | -0.2 | 3.5 | 1.1 | 7 | 47.9 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `0606d43702e7` | 12597.95 | 12760.3 | 1.3 | 4.9 | 5.7 | 11.4 | 48.6 |
+| ALL | engine_busy_ms_per_1000_paints | ms | `3cc7a9b4cb15` | 48459.2 | 47247.35 | -2.5 | 1.7 | 4 | 8 | 45.2 |
 | ALL | engine_work_cpu_ms_per_1000_paints | ms | `835acd535a5f` | 6941 | 7290 | 5 | 7 | 11.6 | 23.2 | 40.9 |
 | ALL | engine_work_cpu_ms_per_1000_paints | ms | `d1234e0ddb75` | 17073.5 | 17170.5 | 0.6 | 23 | 0.9 | 46 | 30.2 |
 | ALL | engine_work_cpu_ms_per_1000_paints | ms | `1065985081fc` | 11613.5 | 10963.5 | -5.6 | 7.2 | 7.8 | 15.6 | 31.8 |
@@ -462,8 +471,25 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 
 전부 §6 의 문턱 아래다. 그 헛셈은 실행기의 «바퀴» 마다 붙는데, 네이티브 러너의 바퀴는 거의 전부 게임이 자는 동안의 빈 바퀴이고 이 시트는 그것을 헛돌기로 빼며, 브라우저는 헛돌지 않는다. `perf-watch` 자신의 기록도 같다 — spin 64 에서도 브라우저 축은 움직이지 않았다(`docs/report/0527` §2). 그 개악이 보여야 하는 칸은 쉬는 표본의 `idle_cpu_ms_per_50m_ticks` 하나다(⑶).
 
-**⑵ 시작 핀을 `opt-level = 1` 로 지은 엔진(일 전체가 느린 판)** · **⑶ 쉬는 표본의 slow16** — 측정 임대 대기 중이다. 값은 다음 커밋에서 이 절에 채운다.
+**⑵ 시작 핀을 `opt-level = 1` 로 지은 엔진 — 잡는다(ARM 판) · 못 잡는 칸이 둘 있다.** `WIE_REGRESSION_ROOT=<스크래치> CARGO_PROFILE_RELEASE_OPT_LEVEL=1 bash scripts/perf-watch.sh build ff11f27f0` 로 네이티브와 wasm 을 둘 다 지었다(소스 무수정 · wasm 18,268,266 B). A = 시작 핀 · B = 그 빌드 · 같은 세 표본 · 1회 · load1 46 ~ 109. 괄호는 §6 의 그 행 문턱이다.
 
+| 지표 | `155972cac664`(KTF) | `3cc7a9b4cb15`(LGT) | `d1234e0ddb75`(SKT) |
+|---|---:|---:|---:|
+| `engine_busy_ms_per_1000_paints` = E2 `interp_busy_ms_per_1000_paints`(browser) Δ% | **+19.7**(7) | **+29.2**(8) | 0.0(5.4) |
+| `browser_paints_per_60s` Δ% | **−14.8**(6.2) | −24.4(30.2) | +0.2(5) |
+| `engine_busy_s_per_60s`(browser) Δ% | +1.9(5) | −2.3(21) | +0.1(6) |
+| `engine_work_cpu_ms_per_1000_paints`(native) Δ% | +13.5(19.4) | **+25.7**(13) | −2.6(46) |
+| `arm_cpu_ms_per_1000_paints`(native) Δ% | +7.6(32.6) | **+25.1**(12.8) | – |
+| `executor_cpu_ms_per_1000_paints`(native) Δ% | **+178**(35.8) | **+96.7**(89.4) | −11.2(78.8) |
+| `draw_path_cpu_ms_per_1000_paints`(native) Δ% | −1.9(10.6) | +0.5(33.2) | +1.0(16) |
+
+- 굵은 칸이 문턱을 넘은 것이다. ARM 두 판에서 브라우저의 장당 틱 시간(+20 ~ +29%)과 네이티브의 장당 엔진 일(`3cc7a9b4cb15` +26%) · 실행기 몫이 올랐다 — **해석기가 느려진 엔진을 느리다고 읽는다.**
+- **`engine_busy_s_per_60s` 는 움직이지 않았다.** 예산을 채우는 판은 틱마다 예산을 다 쓰므로 엔진이 느려지면 쥐는 초는 같고 그린 장수가 준다(715 → 609 · 775 → 586). 그래서 ALL 에 장당 값(`engine_busy_ms_per_1000_paints`)을 같이 실었다 — 쥐는 초는 «자는 판이 덜 자게 됐는가» 만 본다.
+- **SKT `d1234e0ddb75` 는 어느 칸도 움직이지 않았다.** 타이머 박자에 묶여 제 박자까지 도는 판이라 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 값이 같다(`perf-watch.mjs` 머리 · `docs/report/0588` §4 가 먼저 적은 성질). 이 표본의 «변화 없음» 은 «JVM 이 안 느려졌다» 가 아니다 — JVM 경로의 개선은 `835acd535a5f` · `71d1d8235bd1` 의 `jvm_*` 행과 `gc_count_per_1000_paints` 로 본다.
+- 그리기 경로는 이 개악에서 안 움직였다 — 이 빌드가 느리게 한 것이 주로 해석 루프와 실행기라는 뜻이고(시스템 `memmove` 와 잠금은 최적화 수준과 무관하다), 그리기 지표의 감도는 A1 회차의 −65 ~ −89% 가 실증한다(PR #650).
+- 1회 · load1 46 ~ 109 의 값이다. `155972cac664` 의 네이티브 +13.5% · +7.6% 는 그 행 문턱(19.4% · 32.6%) 아래라 «잡았다» 로 세지 않았다.
+
+**⑶ 쉬는 표본 `8238f5449347` 의 slow16**: `idle_cpu_ms_per_50m_ticks` 8,348 → 8,590(+2.9% · 문턱 6.6% · load1 91). 문턱 아래다 — `perf-watch` 가 같은 개악에서 적은 +2 ~ 4%(`docs/report/0527` §2 «이 자의 감도 하한이 거기다»)와 같은 크기다.
 
 ### 9. 이 자를 읽을 때
 
@@ -471,6 +497,7 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 - 네이티브의 몫과 paint 당 값은 «헛돌기 · 검증기 화면 통계» 를 뺀 분모다. A1 회차의 M2b(`engine_work_cpu_per_1000_paints`)는 검증기 화면 통계를 빼지 않았다 — 그 통계는 이 회차의 그리는 표본에서 스레드 표본의 1 ~ 29% 였고(화면을 자주 바꾸는 `71d1d8235bd1` 가 28 ~ 29%), 그만큼이 이 시트의 분모에서 빠진다.
 - `sample` 은 1.5초 뒤부터 56초를 본다. 부팅 첫 1.5초는 네이티브 버킷에 없다(브라우저의 부팅 값이 그 구간의 자다).
 - `first_paint_engine_ms` 는 첫 페인트가 난 틱의 **끝** 까지를 센다 — 틱이 긴 판에서는 벽시계 값보다 클 수 있다.
+- `engine_busy_s_per_60s` · `tick_busy_pct` 는 예산을 채우는 판(`155972cac664` · `3cc7a9b4cb15` · SKT 두 판)에서 엔진 속도를 따라 움직이지 않는다(§8 ⑵) — 그 판들은 장당 값과 paints 로 읽는다.
 - 브라우저 값은 headless Chromium · 이 맥의 값이다. 느린 기기(`--cpu-throttle`)는 재지 않았다.
 - `browser_paints_per_60s` 는 `perf-watch` 의 30초 paints 와 다른 창이다(부팅이 앞 30초에 든다) — 서로 환산하지 않는다.
 
@@ -483,3 +510,15 @@ A1 회차가 스크래치(`game_lab/fpperf-a1/prof.mjs`)로 쓴 방식을 repo �
 | A3(PR #652) | `export_saves_cpu_{4k,400k,4m}` · `poll30_cpu_*` | `export_saves_ms`(표본이 실제로 쓴 60 B ~ 20 KB 에서) — 크기별 값은 그 회차의 `save-export-probe.mjs` |
 | B3(#649 · 착지) | `wasm_raw` · `wasm_brotli` · `glue_raw` · `compile_chromium` · `init_chromium` | 같은 이름 · 같은 도구. 그 회차의 «전»(18,397,097 · 3,080,992 · 41,667 B)과 이 표의 두 핀 값이 같다 |
 | `perf-watch`(주간) | native CPU ms / 50M ticks · / 1000 paints · browser paints / 30 s | `idle_cpu_ms_per_50m_ticks`(쉬는 표본 하나) · `engine_work_cpu_ms_per_1000_paints`(헛돌기를 뺀 값) |
+
+### 11. 검증
+
+- `node scripts/fpperf-sheet.mjs selftest` 16/16(게임 없이: 버킷 규칙 · paint 당 셈 · 재현 폭과 문턱 · 못 잰 칸이 표에 남는가 · 22 코드 전부) · `node scripts/perf-watch.mjs selftest` 37/37 · `bash scripts/perf-watch.sh selftest` 9/9(CLI 를 «스크립트로 돌 때만» 으로 바꾼 뒤).
+- 버킷 규칙을 A1 회차의 콜 그래프 7개에 돌려 그리기 몫이 맞는 것을 봤다(§2).
+- 탐침의 새 칸은 두 핀의 wasm 과 픽스처 둘로 먼저 돌렸다(`keydraw_ktf` 37 paints · 키 12개 전부 1틱).
+- 게이트: `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · `RUST_MIN_STACK=4194304 cargo test --all`(결과 줄 73 · 실패 0) · `cargo +beta clippy --all -- -D warnings` 전부 rc=0. `node scripts/check-engine-contract.mjs` 143 pass · 0 violation(이 트리로 다시 지은 12,536,854 B 산출물) · `npm run audit` PASSED · `check-doc-liveness-parity` OK.
+- 측정 실행은 전부 `build-slot run --long` 임대 안에서 돌렸다(임대 3건: 1회차 · 2회차 + slow16 대조 · 나머지 대조 — 각각 18 ~ 26분 · 대기 1시간 안팎). 짝은 한 번에 하나(프로세스 2개)다.
+
+### 12. 후속 제안
+
+없다. 재점검 회차에 넘기는 것은 §1 의 명령과 §6 의 문턱, 그리고 «한가할 때 `--reps 3`» 한 줄이다.

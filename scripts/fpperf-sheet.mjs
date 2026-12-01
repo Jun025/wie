@@ -231,6 +231,8 @@ export const SHEET = [
   ['G4', 'play_tick_ms_median', 'ms', 'browser', game, 'play_tick_ms_median'],
   ['G4', 'worklet_hold_max_ms', 'ms', 'browser', game, 'worklet_hold_max_ms'],
   ['ALL', 'engine_busy_s_per_60s', 's', 'browser', game, 'engine_busy_s_per_60s'],
+  // A title that fills the frame budget holds the same seconds whatever the engine costs and draws fewer frames: per paint.
+  ['ALL', 'engine_busy_ms_per_1000_paints', 'ms', 'browser', game, 'busy_ms_per_1000_paints'],
   ['ALL', 'engine_work_cpu_ms_per_1000_paints', 'ms', 'native', game, 'engine_work_cpu_ms_per_1000_paints'],
 ];
 export const ITEMS = [...new Set(SHEET.map((r) => r[0]))];
