@@ -7,11 +7,11 @@
   "changes": [
     "wie-jvm-support/src/lib.rs — java.class.path 에서 rt.rustjar 를 뺀다(부트스트랩 적재기가 이미 답한 이름을 RustJarClassLoader 가 다시 묻지 않는다) + 시험 1",
     "wie-backend/src/lib.rs — zip_names(): extract_zip 과 같은 걸음(read_zip)으로 이름만 읽는다 + 시험 한 줄",
-    "wie-skt/src/emulator.rs — package_display_size 가 이름만으로 «볼 것 없는 꾸러미» 를 가려낸 뒤에만 안쪽 jar 를 푼다 + 시험 1(이름 9개의 부분집합 512가지)",
+    "wie-skt/src/emulator.rs — package_display_size 가 이름만으로 «볼 것 없는 꾸러미» 를 가려낸 뒤에만 안쪽 jar 를 푼다 + 시험 2(이름 9개의 부분집합 512가지 · jar 를 지어 package_display_size 를 직접 부르는 관문 방향 시험)",
     "wie-wipi-java/src/lib.rs — 주석 한 줄(런타임 클래스가 먼저인 까닭은 클래스 경로 순서가 아니라 부트스트랩 적재기다)"
   ],
   "limits": [
-    "CPU ms 는 load1 35 ~ 128 인 호스트에서 잰 값이다 — 판정은 호출 수(실행마다 같다)에 두었다",
+    "CPU ms 는 load1 35 ~ 128 인 호스트에서 잰 값이다 — 판정은 호출 수(측정한 일곱 표본에서 실행마다 같았다 — 첫 페인트 시점이 밀리는 판에서는 달라질 수 있다)에 두었다",
     "KTF · LGT 의 Java 판도 같은 클래스 경로를 지나지만 재지 않았다(P1 · P2 의 표본)",
     "남은 지배항(적중한 조회와 부트스트랩의 빗나간 조회)은 RustJava 핀을 올려야 없어진다 — 이 회차에서 올리지 않았다",
     "ZipFile 의 중앙 디렉터리 재독 · jar MD5 다섯 번 · J2ME 판별의 세 번 풀기는 재기만 했다(회차 기록 §6)"

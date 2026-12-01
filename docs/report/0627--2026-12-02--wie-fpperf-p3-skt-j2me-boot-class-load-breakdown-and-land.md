@@ -12,9 +12,9 @@
 
 - **`boot_cpu_ms_to_first_paint`(네이티브)** — 에뮬레이터 스레드의 CPU ms(`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`): 파일을 읽기 직전부터 첫 `Screen::paint` 까지. `wie_validate --timeout 4` · release · `WIE_AOT=off`(SKT · J2ME 는 ARM 코어가 없어 어느 쪽이든 같다). 벽시계가 아니라 스레드 CPU 다 — 측정 내내 load1 이 35 ~ 128 이었다.
 - **단계** — 풀기(바깥 zip) · 판별 · 생성자 · JVM 초기화 · 메인 클래스 적재 · 시작(`Launcher.start` / `Main.main` 이 돌아올 때까지) · 그 뒤 첫 페인트까지. 엔진의 경계마다 표식을 찍는 계측 빌드로 쟀다(표식은 호스트가 시각을 찍는다 · 계측 패치와 원시 행은 `game_lab/fpperf-p3/` · repo 에는 넣지 않았다). 겹친 표식은 «자기 몫»(안쪽 표식을 뺀 값)으로 센다.
-- **호출 수** — 런타임 프로토 조회(적중 · 빗나감) · 게스트 클래스 · `ZipFile.getEntry`. 부하와 무관하게 실행마다 같다.
+- **호출 수** — 런타임 프로토 조회(적중 · 빗나감) · 게스트 클래스 · `ZipFile.getEntry`. 측정한 일곱 표본에서는 실행마다 같았다(일반 명제는 아니다 — §9).
 - **`boot_engine_ms_to_first_paint`(브라우저)** — 기준선 시트의 정의 그대로: 생성자 안 + 첫 페인트까지의 `tick()` 안 시간(`performance.now()` · 틱 사이 rAF 대기는 뺀다). 계측한 wasm 을 headless Chromium 에서 «전» 과 «후» 를 같은 순간에 띄운다.
-- **표본** — SKT 2판(`976141a9525b` · `d1234e0ddb75` — `perf-watch.mjs` SAMPLES) · J2ME 3판(`835acd535a5f` · `bf5b031018aa` · `8238f5449347` — 같은 SAMPLES 의 재배포 가능 jar) · 서비스의 데모(repo 의 `demo/` 를 지은 jar) · 커밋된 픽스처 `test_data/draw_j2me.jar`.
+- **표본** — SKT 2판(`976141a9525b` · `d1234e0ddb75` — `perf-watch.mjs` SAMPLES) · J2ME 3판(`835acd535a5f` · `bf5b031018aa` · `8238f5449347` — 같은 SAMPLES 의 재배포 가능 jar) · 서비스의 데모(repo 의 `demo/` 를 지은 jar) · 픽스처 `test_data/draw_j2me.jar`(`node scripts/make-draw-fixture.mjs` 가 짓는다 — jar 자체는 추적 파일이 아니고, 추적분은 그것을 감싼 `draw_j2me.zip` 이다).
 - **«전»** — 이 브랜치의 밑 `e640f70a8`(시작 핀 `ff11f27f0` 뒤 캠페인 착지 #649 · #650 · #652 를 품은 main). 짝은 같은 순간에 번갈아 돌려야 해서 밑으로 쟀고, 시작 핀 자신은 §2 끝에 따로 쟀다.
 - 실행은 한 번에 하나씩, 실행마다 `build-slot run`(short) 한 칸. 브라우저 측정과 smoke 는 long 임대 1건.
 
@@ -95,7 +95,7 @@ jar 표본의 «그 밖» 에는 계측 빌드가 KTF · LGT 판별을 한 번 �
 | 데모 | 15 | 36.8 | 32.2 | -12.6% | -10.9% | -33.9 ~ +44.2 | 32.7 → 29.0(-11.2%) | 84 → 69(-17.9%) |
 | `draw_j2me` | 15 | 23.3 | 21.6 | -7.1% | -12.1% | -53.9 ~ +13.6 | 20.6 → 18.1(-11.9%) | 78 → 67(-14.1%) |
 
-- 조회 수는 실행마다 같은 값이고, 줄어든 수는 «빗나감의 절반» 과 정확히 같다.
+- 조회 수는 이 표본들에서 실행마다 같은 값이었고(§9), 줄어든 수는 «빗나감의 절반» 과 정확히 같다.
 - CPU ms 는 부하에 흔들린다(짝 비의 폭 참조 · load1 35 ~ 128). 조회 수 × 1회 값으로 셈한 기대값(−9 ~ −11% · SKT 는 생성자 몫을 더해 −13 ~ −20%)이 표의 중앙값과 맞는다.
 
 단계별:
@@ -164,9 +164,19 @@ jar 표본의 «그 밖» 에는 계측 빌드가 KTF · LGT 판별을 한 번 �
 
 ### 8. 알아 둘 것
 
-- CPU ms 는 굶은 호스트에서 잰 값이다. 판정은 호출 수(실행마다 같다)에 두고 ms 는 그 크기를 읽는 데 쓴다.
+- CPU ms 는 굶은 호스트에서 잰 값이다. 판정은 호출 수(일곱 표본에서 실행마다 같았다 · §9)에 두고 ms 는 그 크기를 읽는 데 쓴다.
 - 계측 빌드의 표식은 실행당 수천 개이고 «전» · «후» 가 같은 표식을 가진다. 표식이 없는 빌드의 절대값은 이보다 조금 작다.
 - KTF · LGT 의 Java 판도 ⑴ 을 지나지만 재지 않았다 — P1 · P2 의 표본이다.
 - 게임 파일명 유입: BOUNDED 0건 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 6파일.
+
+### 9. 게이트② 반려 F1 — 이름 관문의 «방향» 을 시험으로 잠근다 (wie-fpperf-p3-skt-j2me-boot-class-load-breakdown-and-land-fix)
+
+검수(핀 `bff2533c4`)가 낸 필수 수정 한 건: `package_display_size` 의 이름 관문(`wie-skt/src/emulator.rs` 77행 `!holds_a_variant_beside_a_missing_one`)에서 `!` 를 빼도 커밋된 시험이 전부 green 이었다. 그 함수를 부르는 시험이 0개였고(§5 의 512가지 시험은 도우미만 본다), 그 개악이면 화면 크기가 정해지던 코퍼스 2판이 `None` 이 된다.
+
+- **더한 것**: 시험 `a_jar_holding_a_variant_beside_a_missing_one_is_still_scanned` 하나. 시험 모듈의 `ZipWriter` 로 jar 를 지어 `package_display_size` 를 직접 부른다 — `a_176.png` + 상수 풀에 `a_240.png` 를 가진 클래스 → `Some((176, 220))` · 거기에 `a_240.png` 를 더하면 `None`. 엔진 동작은 바꾸지 않았다(시험 20줄뿐).
+- **개악으로 확인**: 77행의 `!` 를 뺀 트리에서 `cargo test -p wie-skt` → 그 시험만 red(`left: None` · `right: Some((176, 220))` · 11 passed · 1 failed · rc=101). 되돌린 트리 12 passed · rc=0.
+- 둘째 단언(`None`)은 개악을 가르지 않는다 — 관문을 뒤집어도 전체 훑기가 같은 `None` 을 낸다. 관문이 «건너뛰는» 쪽은 답이 아니라 비용만 다르므로 시험이 볼 수 있는 것은 첫째 단언(건너뛰면 안 되는 꾸러미)이다.
+- **검수의 그 밖 지적**: 「조회 수는 실행마다 같다」(§1 · §5 · §8)는 측정한 일곱 표본의 관찰로 고쳐 적었다 — 검수가 다른 판(`31c90441f639`)에서 137 · 139 · 96회를 봤다(첫 페인트 시점이 밀리면 그 앞에 적재되는 클래스가 는다). §1 의 `draw_j2me.jar` 는 추적 파일이 아니라는 것(추적분은 `draw_j2me.zip` · jar 는 `make-draw-fixture.mjs` 가 짓는다)도 고쳐 적었다. `java.class.path` 상수 0개(§5)와 «굶지 않은 호스트에서 KTF smoke 재확인»(§7)은 이 회차에서 다시 재지 않았다.
+- 검증: 네 게이트 + beta lint 전부 rc=0 · 시험 74묶음 · 1,082 통과 · 실패 0.
 
 <!-- corpus-name-inflow v1 subjects=6 tree=27e3b01d51b8953f B=0/0 P=0/0 S=0/0 -->

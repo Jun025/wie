@@ -592,6 +592,26 @@ mod tests {
         assert!(held(&["/a_176.png"]));
     }
 
+    // The check above pins the helper; this pins which way `package_display_size` reads it. A jar
+    // that holds `a_176.png` while its class names `a_240.png` must still be inflated and answered
+    // for — with the gate inverted every such package (two of the corpus's 84) gets no display.
+    #[test]
+    fn a_jar_holding_a_variant_beside_a_missing_one_is_still_scanned() {
+        let jar = |names: &[&str]| {
+            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+            for name in names {
+                writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+                writer
+                    .write_all(&if name.ends_with(".class") { class_with(&["a_240.png"]) } else { vec![0] })
+                    .unwrap();
+            }
+            writer.finish().unwrap().into_inner()
+        };
+        assert_eq!(super::package_display_size(&jar(&["a_176.png", "M.class"])), Some((176, 220)));
+        // Every wider variant held: the names rule it out, as the scan would.
+        assert_eq!(super::package_display_size(&jar(&["a_176.png", "a_240.png", "M.class"])), None);
+    }
+
     #[test]
     fn a_title_whose_code_needs_another_canvas_gets_it_by_jar_hash() {
         let c361632541a7 = [
