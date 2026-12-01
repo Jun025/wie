@@ -21,7 +21,7 @@ impl Allocator {
         // commits heap pages as allocations reach them (the `map` calls in the two allocators, no-ops
         // here), which turns a guest read or write of heap it never allocated into a fault — titles
         // were measured with that access succeeding.
-        // Mapped, not backed: a browser tab paid for all 256 MB of it at boot (docs/report/0617).
+        // Mapped, not backed: a browser tab paid for all 256 MB of it at boot (docs/report/0621).
         core.reserve(HEAP_BASE, HEAP_SIZE)?;
 
         ListAllocator::init(core, HEAP_BASE, HEAP_SIZE / 2)?;

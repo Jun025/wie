@@ -65,7 +65,7 @@
 //     the module is loaded, when the first frame is shown, and at the end; «sizes seen» counts how often a
 //     tick left it a different size (a floor on `memory.grow` calls — several in one tick count once).
 //     build = the `WieEmulator` constructor; main thread to first paint = that plus every `tick()` up to the
-//     first frame, time inside the engine only (docs/report/0617).
+//     first frame, time inside the engine only (docs/report/0621).
 //   ticks · paints · tick max / p99 ms · ticks over 50 ms — paints are the engine's putImageData
 //     calls (one per guest frame shown); tick times are the wall time of each `emu.tick()`, the call the
 //     shell makes once per frame: the page can paint and take input only between two of them.
