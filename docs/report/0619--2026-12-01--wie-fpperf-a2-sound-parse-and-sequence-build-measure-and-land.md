@@ -157,3 +157,7 @@
 - **WIPI-C 에서 «같은 데이터를 다시 넣으면 핸들을 그대로 둔다»** — WIPI-Java 쪽(`BaseClip::refresh`)은 이미 그렇게 한다(내용 해시가 같으면 플레이어를 유지). 그러면 새 핸들이 안 생겨 싱크 재전송도 사라지지만, 같은 핸들의 재생은 앞 재생을 끊으므로(`Audio::play` 의 `Stop`) 지금 겹쳐 울리는 효과음이 끊겨 들리게 된다. 동작이 바뀌는 처방이라 이 티켓의 범위 밖이다.
 - **`playing` 은 저절로 끝난 1회 재생을 잊지 않는다** — `set_master_volume` 이 그 전부에 gain 을 보낸다. 14판 × 60초에서 마스터 볼륨 호출은 합 11회라 지금은 값이 없다.
 - **Java 쪽 플레이어 누수 자체**(닫지 않고 버린 `SmafPlayer` 의 핸들)는 남는다 — 핸들 표의 항목 하나(시퀀스는 ⒜ 로 공유)다. GC 가 버린 객체를 엔진이 알 길(finalizer)이 지금 없다.
+
+### 9. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치의 추가 · 수정 11파일 × 코퍼스 고유 이름 451개): 유입 9건(BOUNDED · 16회) + 판단 필요 0건(SUFFIX-ATTACHED). 16회 전부 이 회차가 고친 세 파일(`wie-backend/src/system.rs` · `wie-midp/.../smaf_player.rs` · `wie-skvm/.../wie_audio_clip.rs`)에 원래 있던 주석 줄이다 — 도구는 고친 파일의 본문 전체를 읽는다. 이 diff 가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0회다. 이 회차의 판은 전부 sha12 로만 적었다.
