@@ -315,7 +315,7 @@ impl ArmEngine for Arm32CpuEngine {
                         start..start + 32
                     }
                 };
-                aot.invalidate(range);
+                aot.invalidate_changed(range, &self.mem); // EXPERIMENT(Z)
                 lookup_entry = true;
             }
             lookup_entry |= recheck_after_step;
@@ -391,7 +391,7 @@ impl ArmEngine for Arm32CpuEngine {
         let Some(aot) = &mut self.aot else { return };
         match aot.state {
             PreparationState::Loading => {}
-            PreparationState::Ready => aot.invalidate(u64::from(address)..u64::from(address) + size as u64),
+            PreparationState::Ready => aot.invalidate_changed(u64::from(address)..u64::from(address) + size as u64, &self.mem), // EXPERIMENT(Z)
             PreparationState::Preparing => {
                 tracing::warn!("guest code at {address:#x} was rewritten while ARM AOT was preparing; using interpreter");
                 self.aot = None;

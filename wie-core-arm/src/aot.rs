@@ -9,8 +9,8 @@ use core::{
 
 use hashbrown::HashMap;
 use wie_core_arm_aot::{
-    CompileRequest, CompiledArtifact, CompiledExecutor, CompiledHandle, CompiledRegion, ManifestRegion, PreparationFuture, PreparationState,
-    RegionKey,
+    CodeImage, CompileRequest, CompiledArtifact, CompiledExecutor, CompiledHandle, CompiledRegion, ManifestRegion, PreparationFuture,
+    PreparationState, RegionKey,
 };
 use wie_util::Result;
 
@@ -42,6 +42,10 @@ pub(crate) struct Aot {
     // the run loop (docs/report/0607 §3). A pc outside the span is in none of them, so it skips the walk.
     invalidated_span: Range<u64>,
     recompilations: Vec<Recompilation>,
+    // EXPERIMENT(Z): the bytes the first request compiled, until they change. A cache flush over bytes
+    // that are still these drops nothing.
+    snapshot: Arc<[CodeImage]>,
+    snapshot_stale: Vec<bool>,
 }
 
 impl Aot {
@@ -55,6 +59,8 @@ impl Aot {
             invalidated: Vec::new(),
             invalidated_span: 0..0,
             recompilations: Vec::new(),
+            snapshot: Arc::from([]),
+            snapshot_stale: Vec::new(),
         }
     }
 
@@ -74,6 +80,8 @@ impl Aot {
             return Ok(None);
         }
         self.state = PreparationState::Preparing;
+        self.snapshot = request.images.clone();
+        self.snapshot_stale = alloc::vec![false; self.snapshot.len()];
         Ok(Some(self.executor.prepare(request)))
     }
 
@@ -103,6 +111,36 @@ impl Aot {
                     .map(|&pc| (RegionKey { pc, ..region.manifest.entry }, region.handle)),
             );
             self.regions.push(region);
+        }
+    }
+
+    /// EXPERIMENT(Z): `invalidate`, less the part of `range` whose bytes are still what was compiled.
+    pub fn invalidate_changed(&mut self, range: Range<u64>, memory: &EmulatedMemory) {
+        let mut covered = range.start;
+        let snapshot = self.snapshot.clone();
+        let mut images: Vec<_> = snapshot.iter().enumerate().collect();
+        images.sort_unstable_by_key(|(_, image)| image.address);
+        for (index, image) in images {
+            let image_range = u64::from(image.address)..u64::from(image.address) + image.bytes.len() as u64;
+            if image_range.end <= range.start || range.end <= image_range.start {
+                continue;
+            }
+            let same = !self.snapshot_stale[index]
+                && memory
+                    .code_image(image.address, image.bytes.len())
+                    .is_ok_and(|now| now.bytes == image.bytes);
+            if same {
+                // Everything before this image, since the last one kept, goes as upstream's does.
+                if covered < image_range.start {
+                    self.invalidate(covered..image_range.start);
+                }
+                covered = image_range.end;
+            } else {
+                self.snapshot_stale[index] = true;
+            }
+        }
+        if covered < range.end {
+            self.invalidate(covered..range.end);
         }
     }
 
