@@ -180,4 +180,4 @@ jar 표본의 «그 밖» 에는 계측 빌드가 KTF · LGT 판별을 한 번 �
 - 검증: 네 게이트 + beta lint 전부 rc=0 · 시험 74묶음 · 1,082 통과 · 실패 0.
 - 게임 파일명 유입(이 회차에 다시 돌림): BOUNDED 24회 / 7쌍 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 대상 6파일. 일곱 쌍은 전부 게임 이름이 아니다: 여섯은 이 repo 의 `test_data/` 픽스처 이름이고 하나는 Rust 식별자 한 단어다. §8 을 쓸 때 0쌍이던 것이 는 까닭은 모집단이다 — 그 뒤 `game_lab/` 아래에 놓인 소스 트리 사본(`fpperf-e3/tree` 등)의 파일 이름이 코퍼스 stem 으로 세였다(모집단 469개). 일곱 쌍 중 이 회차가 새로 만든 쌍은 0이다(전부 `bff2533c4` 에 이미 있던 줄의 이름).
 
-<!-- corpus-name-inflow v1 subjects=6 tree=27e3b01d51b8953f B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=6 tree=f1f35bb02e2bcd58 B=24/7 P=0/0 S=0/0 -->
