@@ -1,11 +1,12 @@
 mod lbmp;
 mod res;
 
-use alloc::{borrow::Cow, boxed::Box, format, string::ToString, vec, vec::Vec};
+use alloc::{borrow::Cow, boxed::Box, format, string::ToString, sync::Arc, vec, vec::Vec};
 use core::mem::size_of;
 
 use ab_glyph::{Font as GlyphFont, FontArc, ScaleFont};
 use bytemuck::{Pod, cast_slice, pod_collect_to_vec};
+use hashbrown::HashMap;
 use image::{
     DynamicImage, ExtendedColorType, ImageEncoder, ImageReader,
     codecs::{
@@ -14,6 +15,7 @@ use image::{
     },
 };
 use num_traits::{Num, Zero};
+use spin::Mutex;
 
 use wie_util::{Result, WieError};
 
@@ -22,20 +24,59 @@ pub use self::res::decode_res;
 
 pub const FONT_SIZE: f32 = 10.0;
 
+// The second field keeps every character `draw_text` has drawn, rasterized (clones share it). Outlining
+// and rasterizing one again on every draw was 45% of `draw_text` (docs/report/0618).
+// ponytail: never evicted — one entry a distinct character, so the font's glyph count bounds it
+// (about 2 MB if a title drew every Hangul syllable). Cap it if a font with far more glyphs is ever loaded.
 #[derive(Clone, Debug)]
-pub struct Font(FontArc);
+pub struct Font(FontArc, Arc<Mutex<HashMap<char, Arc<Glyph>>>>);
+
+/// A character at `FONT_SIZE`: its advance, the top-left of its box from the pen, and the box's coverage row by row.
+#[derive(Debug)]
+struct Glyph {
+    advance: f32,
+    min: (f32, f32),
+    width: usize,
+    coverage: Vec<u8>,
+}
 
 impl Font {
     pub fn try_from_static(data: &'static [u8]) -> Result<Self> {
         FontArc::try_from_slice(data)
-            .map(Self)
+            .map(|font| Self(font, Default::default()))
             .map_err(|error| WieError::FatalError(format!("Invalid font data: {error}")))
     }
 
     pub fn try_from_vec(data: Vec<u8>) -> Result<Self> {
         FontArc::try_from_vec(data)
-            .map(Self)
+            .map(|font| Self(font, Default::default()))
             .map_err(|error| WieError::FatalError(format!("Invalid font data: {error}")))
+    }
+
+    fn glyph(&self, c: char) -> Arc<Glyph> {
+        if let Some(glyph) = self.1.lock().get(&c) {
+            return glyph.clone();
+        }
+
+        let font = self.0.as_scaled(self.0.pt_to_px_scale(FONT_SIZE).unwrap());
+        let scaled = font.scaled_glyph(c);
+        let mut glyph = Glyph {
+            advance: font.h_advance(scaled.id),
+            min: (0.0, 0.0),
+            width: 0,
+            coverage: Vec::new(),
+        };
+        if let Some(outlined) = font.outline_glyph(scaled) {
+            let bounds = outlined.px_bounds();
+            glyph.min = (bounds.min.x, bounds.min.y);
+            glyph.width = bounds.width() as usize;
+            // called once a pixel of the box, row by row
+            outlined.draw(|_, _, c| glyph.coverage.push((c * 255.0) as u8));
+        }
+
+        let glyph = Arc::new(glyph);
+        self.1.lock().insert(c, glyph.clone());
+        glyph
     }
 }
 
@@ -58,6 +99,13 @@ pub trait Image: Send {
     fn height(&self) -> u32;
     fn bytes_per_pixel(&self) -> u32;
     fn get_pixel(&self, x: i32, y: i32) -> Color;
+    /// `colors.len()` pixels of row `y` from `x` on. The span must lie inside the image, as for `get_pixel`.
+    /// One call a row instead of one a pixel: an image backed by guest memory pays a lock and a lookup per call.
+    fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
+        for (i, color) in colors.iter_mut().enumerate() {
+            *color = self.get_pixel(x + i as i32, y);
+        }
+    }
     fn raw(&self) -> Cow<'_, [u8]>;
     fn colors(&self) -> Vec<Color>;
 }
@@ -275,6 +323,14 @@ where
         T::to_color(raw)
     }
 
+    fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
+        let start = ((y as u32) * self.width + (x as u32)) as usize;
+        let end = start + colors.len();
+        for (color, &raw) in colors.iter_mut().zip(&self.data[start..end]) {
+            *color = T::to_color(raw);
+        }
+    }
+
     fn raw(&self) -> Cow<'_, [u8]> {
         cast_slice(&self.data).into()
     }
@@ -380,16 +436,23 @@ where
         }
 
         let bg = self.image_buffer.get_pixel(x, y);
-        let factor = color.a as f32 / 255.0;
+        self.image_buffer.put_pixel(x, y, blend_over(color, bg));
+    }
 
-        let computed_color = Color {
-            a: 0xff,
-            r: (color.r as f32 * factor + bg.r as f32 * (1.0 - factor)) as u8,
-            g: (color.g as f32 * factor + bg.g as f32 * (1.0 - factor)) as u8,
-            b: (color.b as f32 * factor + bg.b as f32 * (1.0 - factor)) as u8,
+    /// `[x, x + w) × [y, y + h)` cut to the image and to `clip`.
+    fn visible(&self, x: i32, y: i32, w: u32, h: u32, clip: &Clip) -> (core::ops::Range<i32>, core::ops::Range<i32>) {
+        let image = Clip {
+            x: 0,
+            y: 0,
+            width: self.image_buffer.width(),
+            height: self.image_buffer.height(),
         };
+        let rect = Clip { x, y, width: w, height: h }.intersect(clip).intersect(&image);
+        if rect.width == 0 || rect.height == 0 {
+            return (0..0, 0..0);
+        }
 
-        self.image_buffer.put_pixel(x, y, computed_color);
+        (rect.x..rect.x + rect.width as i32, rect.y..rect.y + rect.height as i32)
     }
 
     fn plot(&mut self, x: i32, y: i32, color: Color, clip: &Clip) {
@@ -420,6 +483,17 @@ where
             let py = (cy - b * theta.sin()).round() as i32;
             self.plot(px, py, color, clip);
         }
+    }
+}
+
+fn blend_over(color: Color, bg: Color) -> Color {
+    let factor = color.a as f32 / 255.0;
+
+    Color {
+        a: 0xff,
+        r: (color.r as f32 * factor + bg.r as f32 * (1.0 - factor)) as u8,
+        g: (color.g as f32 * factor + bg.g as f32 * (1.0 - factor)) as u8,
+        b: (color.b as f32 * factor + bg.b as f32 * (1.0 - factor)) as u8,
     }
 }
 
@@ -557,40 +631,58 @@ where
     }
 
     fn draw(&mut self, dx: i32, dy: i32, w: u32, h: u32, src: &dyn Image, sx: i32, sy: i32, clip: Clip) {
-        // iterate only the overlap of destination, source, and image bounds; i64 keeps
+        // iterate only the overlap of destination, source, image bounds and clip; i64 keeps
         // extreme guest offsets from overflowing or spinning through offscreen pixels
-        let x_start = 0i64.max(-(dx as i64)).max(-(sx as i64));
+        let x_start = 0i64.max(-(dx as i64)).max(-(sx as i64)).max(clip.x as i64 - dx as i64);
         let x_end = (w as i64)
             .min(self.image_buffer.width() as i64 - dx as i64)
-            .min(src.width() as i64 - sx as i64);
-        let y_start = 0i64.max(-(dy as i64)).max(-(sy as i64));
+            .min(src.width() as i64 - sx as i64)
+            .min(clip.x as i64 + clip.width as i64 - dx as i64);
+        let y_start = 0i64.max(-(dy as i64)).max(-(sy as i64)).max(clip.y as i64 - dy as i64);
         let y_end = (h as i64)
             .min(self.image_buffer.height() as i64 - dy as i64)
-            .min(src.height() as i64 - sy as i64);
+            .min(src.height() as i64 - sy as i64)
+            .min(clip.y as i64 + clip.height as i64 - dy as i64);
 
         if x_start >= x_end || y_start >= y_end {
             return;
         }
 
-        let x_step = if dx > sx { -1 } else { 1 };
-        let y_step = if dy > sy { -1 } else { 1 };
-        let mut y = if y_step < 0 { y_end - 1 } else { y_start };
-        while y >= y_start && y < y_end {
-            let mut x = if x_step < 0 { x_end - 1 } else { x_start };
-            while x >= x_start && x < x_end {
-                let px = (dx as i64 + x) as i32;
-                let py = (dy as i64 + y) as i32;
-                if (px as i64) >= clip.x as i64
-                    && (px as i64) < clip.x as i64 + clip.width as i64
-                    && (py as i64) >= clip.y as i64
-                    && (py as i64) < clip.y as i64 + clip.height as i64
-                {
-                    self.blend_pixel(px, py, src.get_pixel((sx as i64 + x) as i32, (sy as i64 + y) as i32));
-                }
+        // `src` may be this very image: rows go in the order that leaves its unread rows unwritten
+        let rows = (0..y_end - y_start).map(|i| if dy > sy { y_end - 1 - i } else { y_start + i });
 
-                x += x_step;
+        if self.xor_mode {
+            let x_step = if dx > sx { -1 } else { 1 };
+            for y in rows {
+                let mut x = if x_step < 0 { x_end - 1 } else { x_start };
+                while x >= x_start && x < x_end {
+                    let color = src.get_pixel((sx as i64 + x) as i32, (sy as i64 + y) as i32);
+                    self.blend_pixel((dx as i64 + x) as i32, (dy as i64 + y) as i32, color);
+
+                    x += x_step;
+                }
             }
-            y += y_step;
+            return;
+        }
+
+        // A row at a time — read whole, then written whole, so a source in the same row is intact too.
+        // Per pixel this was one read and one write of the backing array each (a lock and, on an ARM
+        // guest, a page lookup): 80% of the canvas's time and 30% of a J2ME title's CPU (docs/report/0618).
+        let px = (dx as i64 + x_start) as i32;
+        let mut row = vec![Color { a: 0, r: 0, g: 0, b: 0 }; (x_end - x_start) as usize];
+        let mut bg = row.clone();
+        for y in rows {
+            let py = (dy as i64 + y) as i32;
+            src.get_pixels((sx as i64 + x_start) as i32, (sy as i64 + y) as i32, &mut row);
+            if row.iter().any(|color| color.a != 255) {
+                self.image_buffer.get_pixels(px, py, &mut bg);
+                for (color, bg) in row.iter_mut().zip(&bg) {
+                    if color.a != 255 {
+                        *color = blend_over(*color, *bg);
+                    }
+                }
+            }
+            self.image_buffer.put_pixels(px, py, row.len() as u32, &row);
         }
     }
 
@@ -632,47 +724,32 @@ where
 
     fn draw_text(&mut self, font: &Font, string: &str, x: i32, y: i32, text_alignment: TextAlignment, color: Color, clip: Clip) {
         let size = FONT_SIZE;
-        let font = font.0.as_scaled(font.0.pt_to_px_scale(size).unwrap());
 
-        let total_width = string.chars().map(|c| font.h_advance(font.scaled_glyph(c).id)).sum::<f32>();
+        let total_width = string_width(font, string, size);
         let x = match text_alignment {
             TextAlignment::Left => x,
             TextAlignment::Center => x - (total_width / 2.0) as i32,
             TextAlignment::Right => x - total_width as i32,
         };
 
-        let mut position = 0.0;
-        for c in string.chars() {
-            if c.is_control() {
-                continue;
+        // i64, as every other primitive: `clip.x + clip.width as i32` wrapped on a clip as wide as i32::MAX
+        // (a guest's «no clip»), and the text was clipped away whole
+        let inside = |at: i32, start: i32, len: u32| (start as i64..start as i64 + len as i64).contains(&(at as i64));
+        text_pixels(font, string, x, y, |px, py, coverage| {
+            if !inside(px, clip.x, clip.width) || !inside(py, clip.y, clip.height) {
+                return;
             }
-
-            let glyph = font.scaled_glyph(c);
-            let h_advance = font.h_advance(glyph.id);
-
-            if let Some(outlined_glyph) = font.outline_glyph(glyph) {
-                outlined_glyph.draw(|glyph_x: u32, glyph_y, c| {
-                    let bounds = outlined_glyph.px_bounds();
-                    let px = x + (glyph_x as f32 + bounds.min.x + position) as i32;
-                    let py = y + (glyph_y as f32 + bounds.min.y + size) as i32;
-                    if px < clip.x || px >= clip.x + clip.width as i32 || py < clip.y || py >= clip.y + clip.height as i32 {
-                        return;
-                    }
-                    self.blend_pixel(
-                        px,
-                        py,
-                        Color {
-                            a: (c * 255.0) as u8,
-                            r: color.r,
-                            g: color.g,
-                            b: color.b,
-                        },
-                    )
-                });
-            }
-
-            position += h_advance;
-        }
+            self.blend_pixel(
+                px,
+                py,
+                Color {
+                    a: coverage,
+                    r: color.r,
+                    g: color.g,
+                    b: color.b,
+                },
+            )
+        });
     }
 
     fn draw_rect(&mut self, x: i32, y: i32, w: u32, h: u32, color: Color, clip: Clip) {
@@ -770,11 +847,19 @@ where
     }
 
     fn fill_rect(&mut self, x: i32, y: i32, w: u32, h: u32, color: Color, clip: Clip) {
-        // TODO use put_pixels
-        for py in clamp_span(y, h, self.image_buffer.height()) {
-            for px in clamp_span(x, w, self.image_buffer.width()) {
-                self.plot(px, py, color, &clip);
+        let (xs, ys) = self.visible(x, y, w, h, &clip);
+        if self.xor_mode {
+            for py in ys {
+                for px in xs.clone() {
+                    self.plot(px, py, color, &clip);
+                }
             }
+            return;
+        }
+
+        let row = vec![color; xs.len()];
+        for py in ys {
+            self.image_buffer.put_pixels(xs.start, py, row.len() as u32, &row);
         }
     }
 
@@ -988,6 +1073,38 @@ pub fn encode_png(image: &dyn Image) -> Result<Vec<u8>> {
         .map_err(|x| WieError::FatalError(x.to_string()))?;
 
     Ok(encoded)
+}
+
+/// Every pixel a left-aligned `draw_text` of `string` at `(x, y)` visits, in its order, with the glyph's coverage there.
+fn text_pixels(font: &Font, string: &str, x: i32, y: i32, mut pixel: impl FnMut(i32, i32, u8)) {
+    let mut position = 0.0;
+    for c in string.chars() {
+        if c.is_control() {
+            continue;
+        }
+
+        let glyph = font.glyph(c);
+        for (i, &coverage) in glyph.coverage.iter().enumerate() {
+            let px = x + ((i % glyph.width) as f32 + glyph.min.0 + position) as i32;
+            let py = y + ((i / glyph.width) as f32 + glyph.min.1 + FONT_SIZE) as i32;
+            pixel(px, py, coverage);
+        }
+
+        position += glyph.advance;
+    }
+}
+
+/// The box a left-aligned `draw_text` of `string` at `(x, y)` stays inside — `[x0, y0, x1, y1)`, `None` when it
+/// draws nothing — so a caller that copies pixels in and out for the draw can copy that box alone.
+pub fn text_bounds(font: &Font, string: &str, x: i32, y: i32) -> Option<[i64; 4]> {
+    let mut bounds: Option<[i64; 4]> = None;
+    text_pixels(font, string, x, y, |px, py, _| {
+        let (px, py) = (px as i64, py as i64);
+        let [x0, y0, x1, y1] = bounds.unwrap_or([px, py, px + 1, py + 1]);
+        bounds = Some([x0.min(px), y0.min(py), x1.max(px + 1), y1.max(py + 1)]);
+    });
+
+    bounds
 }
 
 pub fn string_width(font: &Font, string: &str, pt_size: f32) -> f32 {
@@ -1273,6 +1390,138 @@ mod tests {
         assert_color(canvas.image(), 1, 1, green);
         assert_color(canvas.image(), 0, 2, blue);
         assert_color(canvas.image(), 1, 2, black);
+    }
+
+    // Counts how the canvas reaches its image: [get_pixel, get_pixels, put_pixel, put_pixels].
+    struct CountingImageBuffer(VecImageBuffer<ArgbPixel>, [core::cell::Cell<usize>; 4]);
+
+    impl CountingImageBuffer {
+        fn count(&self, call: usize) {
+            self.1[call].set(self.1[call].get() + 1);
+        }
+    }
+
+    impl Image for CountingImageBuffer {
+        fn width(&self) -> u32 {
+            self.0.width()
+        }
+
+        fn height(&self) -> u32 {
+            self.0.height()
+        }
+
+        fn bytes_per_pixel(&self) -> u32 {
+            4
+        }
+
+        fn get_pixel(&self, x: i32, y: i32) -> Color {
+            self.count(0);
+            self.0.get_pixel(x, y)
+        }
+
+        fn get_pixels(&self, x: i32, y: i32, colors: &mut [Color]) {
+            self.count(1);
+            self.0.get_pixels(x, y, colors)
+        }
+
+        fn raw(&self) -> Cow<'_, [u8]> {
+            self.0.raw()
+        }
+
+        fn colors(&self) -> Vec<Color> {
+            self.0.colors()
+        }
+    }
+
+    impl ImageBuffer for CountingImageBuffer {
+        fn put_pixel(&mut self, x: i32, y: i32, color: Color) {
+            self.count(2);
+            self.0.put_pixel(x, y, color)
+        }
+
+        fn put_pixels(&mut self, x: i32, y: i32, width: u32, colors: &[Color]) {
+            self.count(3);
+            self.0.put_pixels(x, y, width, colors)
+        }
+
+        fn xor_pixel(&mut self, x: i32, y: i32, color: Color) {
+            self.0.xor_pixel(x, y, color)
+        }
+    }
+
+    // `draw` and `fill_rect` move a row a call. Each backing image pays per call (a lock, and on an ARM guest
+    // a page lookup), so a walk that reaches it once a pixel is the cost this pins — and the pixels must be
+    // the ones that walk produced.
+    #[test]
+    fn test_draw_and_fill_rect_reach_the_image_a_row_at_a_time() {
+        let background = || (0..64).map(|i| 0xff00_0000 | (i * 0x03_0507)).collect::<Vec<u32>>();
+        // 5×4: alpha cycles transparent / half / opaque, and row 2 is opaque throughout
+        let source = (0..20u32).map(|i| {
+            let alpha = if i / 5 == 2 { 255 } else { [0, 128, 255][i as usize % 3] };
+            (alpha << 24) | (i * 0x0b_0d11)
+        });
+        let source = VecImageBuffer::<ArgbPixel>::from_raw(5, 4, source.collect());
+        let clip = |x, y, width, height| Clip { x, y, width, height };
+
+        // rows = the rows of the draw on the image and in the clip; reads = those holding a pixel to blend
+        for (dx, dy, sx, sy, clip, rows, reads) in [
+            (1, 1, 0, 0, full_clip(8), 4, 3),
+            (-2, -1, 0, 0, full_clip(8), 3, 2),   // off the top-left corner
+            (5, 6, 1, 1, full_clip(8), 2, 1),     // off the bottom-right one, from inside the source
+            (1, 1, 0, 0, clip(2, 2, 2, 2), 2, 1), // cut by the clip on every side
+            (1, 1, 0, 0, clip(0, 0, 0, 0), 0, 0),
+            (1, 1, 0, 0, clip(-9, -9, 5, 5), 0, 0),
+        ] {
+            let mut by_row = ImageBufferCanvas::new(CountingImageBuffer(VecImageBuffer::from_raw(8, 8, background()), Default::default()));
+            by_row.draw(dx, dy, 5, 4, &source, sx, sy, clip);
+
+            // the walk this replaced: a pixel at a time through the single-pixel entry points
+            let mut by_pixel = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::from_raw(8, 8, background()));
+            for y in 0..4 - sy {
+                for x in 0..5 - sx {
+                    let Some(under) = by_pixel.get_pixel(dx + x, dy + y) else { continue };
+                    let over = source.get_pixel(sx + x, sy + y);
+                    let factor = over.a as f32 / 255.0;
+                    let mix = |over: u8, under: u8| (over as f32 * factor + under as f32 * (1.0 - factor)) as u8;
+                    let color = Color {
+                        a: 255,
+                        r: mix(over.r, under.r),
+                        g: mix(over.g, under.g),
+                        b: mix(over.b, under.b),
+                    };
+                    by_pixel.put_pixel(dx + x, dy + y, if over.a == 255 { over } else { color }, clip);
+                }
+            }
+            assert_eq!(by_row.image().raw(), by_pixel.image().raw(), "draw at ({dx}, {dy}) from ({sx}, {sy})");
+            let calls = by_row.into_inner().1.map(|x| x.get());
+            assert_eq!(calls, [0, reads, 0, rows], "draw at ({dx}, {dy}) from ({sx}, {sy})");
+        }
+
+        for (x, y, w, h, clip, rows) in [
+            (1, 2, 5, 3, full_clip(8), 3),
+            (-3, 6, 5, 9, full_clip(8), 2),
+            (0, 0, 8, 8, clip(3, 1, 2, 4), 4),
+            (0, 0, 8, 8, clip(8, 0, 4, 4), 0),
+        ] {
+            let mut by_row = ImageBufferCanvas::new(CountingImageBuffer(VecImageBuffer::from_raw(8, 8, background()), Default::default()));
+            by_row.fill_rect(x, y, w, h, XOR_COLOR, clip);
+
+            let mut by_pixel = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::from_raw(8, 8, background()));
+            for py in y..y + h as i32 {
+                for px in x..x + w as i32 {
+                    by_pixel.put_pixel(px, py, XOR_COLOR, clip);
+                }
+            }
+            assert_eq!(by_row.image().raw(), by_pixel.image().raw(), "fill_rect at ({x}, {y})");
+            assert_eq!(by_row.into_inner().1.map(|x| x.get()), [0, 0, 0, rows], "fill_rect at ({x}, {y})");
+        }
+
+        // The blend itself, by value: half of the source over the background, and a transparent source
+        // pixel leaves the colour and makes the pixel opaque — what the per-pixel walk wrote.
+        let mut canvas = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::from_raw(2, 1, vec![0xff00_00c8, 0x0001_0203]));
+        let source = VecImageBuffer::<ArgbPixel>::from_raw(2, 1, vec![0x80c8_6400, 0x00ff_ffff]);
+        canvas.draw(0, 0, 2, 1, &source, 0, 0, full_clip(2));
+        assert_eq!(&*canvas.image().raw(), bytemuck::cast_slice::<u32, u8>(&[0xff64_3263, 0xff01_0203]));
     }
 
     #[test]
