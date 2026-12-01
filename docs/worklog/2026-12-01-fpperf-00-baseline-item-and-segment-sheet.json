@@ -8,13 +8,19 @@
     "scripts/fpperf-sheet.mjs — run <rev A> <rev B> <out> · phase · sheet · selftest(게임 없이 16건)",
     "scripts/audio-probe.mjs — identify · 생성자 · 첫 페인트(틱 수 · 틱 안 시간) · putImageData 시간/바이트 · WebAssembly.Memory · 키→페인트 · play 를 낸 틱 · export_saves 를 --json 과 표에 더했다(제품 코드 무접촉)",
     "scripts/perf-watch.mjs — SAMPLES 를 import 할 수 있게 CLI 를 스크립트로 돌 때만 실행",
-    "AGENTS.md — local-only 목록에 한 항"
+    "AGENTS.md — local-only 목록의 audio-probe 항에 한 줄(상한 850줄에 맞춰 3줄 → 1줄 · 2026-12-02)",
+    "(2026-12-02 · 게이트② 검수 반영) 0622 §6 · §8 ⑵ · §9 의 읽는 법을 고쳤다 — 두 박자 표본은 장당 행으로만 판정(가르는 것은 plays 가 아니라 paints) · 3cc7a9b4cb15 는 예산을 채우는 판이 아니다 · 네이티브 버킷 행과 constructor_ms 는 문턱을 한 번 넘은 것으로 판정하지 않는다 · 5% 목록에서 E1 arm_share_of_engine_work 를 뺐다",
+    "(2026-12-02) scripts/perf-watch.mjs · scripts/fpperf-sheet.mjs — CLI 진입 판별을 realpathSync(process.argv[1]) 로(심링크 경로로 부르면 아무것도 안 하고 rc=0 이던 것) · fpperf-sheet selftest 에 «API 버킷이 겹치면 바깥 프레임이 갖는다» 1건(17건)",
+    "(2026-12-02) origin/main 을 merge 로 당기며 scripts/audio-probe.mjs 충돌을 풀었다 — 이 PR 의 ctorMs · bootBusyMs · bootTicks · wasmMemEnd 와 #655 의 buildMs · busyToFirstPaintMs · ticksToFirstPaint · memEnd 를 둘 다 남기고 memBytes 와 생성자 호출은 한 번"
   ],
   "limits": [
     "잰 날의 호스트가 load1 20 ~ 76 이었다 — 네이티브의 paint 당 값은 문턱이 10 ~ 100% 로 올라가 있다(행마다 threshold_pct). 5% 를 그대로 쓸 수 있는 것은 바이트 값 · 브라우저 paints 와 틱 안 시간의 일부 표본이다",
-    "2회라 재현 폭이 얇다 — 재점검은 한가할 때 --reps 3",
+    "2회라 재현 폭이 얇다 — 다만 재점검의 --reps 3 은 «나중 값» 표의 폭만 줄인다. 이 표의 행 문턱(같은 엔진 짝의 차가 든 값)을 내리려면 한가할 때 같은 엔진 짝을 다시 재야 한다",
     "A5(3D)는 키 없는 60초로 3D 장면에 닿지 못해 0 이다 · A2/A3/P4 의 네이티브 몫은 0.5% 미만이라 행이 없다 · B2 의 워클릿 안 값은 계측이 있어야 한다",
-    "개악 대조: opt-level 1 로 지은 엔진은 ARM 두 판에서 잡혔다(브라우저 장당 틱 시간 +20 ~ +29% · 네이티브 장당 엔진 일 +26%) — 박자에 묶인 SKT 표본과 «쥐는 초» 자체는 움직이지 않고, perf-watch 의 spin 16 은 이 자에 안 보인다",
+    "개악 대조: opt-level 1 로 지은 엔진은 ARM 두 판에서 잡혔다(브라우저 장당 틱 시간 +20 ~ +29% · 네이티브 장당 엔진 일 +26%) — 박자에 묶인 SKT 표본은 움직이지 않고, «쥐는 초» 는 예산을 채우는 판(155972cac664)에서 움직이지 않으며, perf-watch 의 spin 16 은 이 자에 안 보인다. 3cc7a9b4cb15 의 쥐는 초 −2.3% 는 두 쪽이 다른 박자였던 탓이다(검수의 같은 박자 대조에서는 +23.4%)",
+    "두 박자 표본(3cc7a9b4cb15 · 0606d43702e7)의 브라우저 판정은 장당 행(*_busy_ms_per_1000_paints)으로만 한다 — paints · 쥐는 초 · tick_busy_pct 는 그 회의 두 쪽 paints 가 같은 박자일 때만 읽는다. 박자를 가르는 일은 스크립트에 없다",
+    "네이티브 버킷 행(몫 · 버킷 ms)과 constructor_ms 의 문턱은 짝 2개로 정한 값이라 세 번째 짝에서 샌다(검수의 같은 엔진 짝 1회: 76행 중 6행) — 회마다의 짝이 전부 같은 쪽으로 넘을 때만 변화로 적는다",
+    "5% ~ 20% 변화를 못 보는 세분류가 있다 — 가장 좋은 행의 문턱이 P1 24.2 · G1 12.6 · E3 executor 35.8 · A3 export_saves_ms 66.6 · A4 event_share 66.6 · G4 play_tick 14.2",
     "브라우저 값은 headless Chromium · 이 맥의 값이다(느린 기기 미측정)"
   ],
   "proposals": [],
