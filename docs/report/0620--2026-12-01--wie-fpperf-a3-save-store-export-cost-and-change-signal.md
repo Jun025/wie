@@ -162,3 +162,5 @@
   §3 의 세 호출(−9.7 · −11.6 · −3.6%)과 검수의 값(−8.4%)이 놓인 폭 안이다.
 - **검수의 그 밖 여섯**: ① 계약 `savesGenerationNote` 에 «이 메서드가 없는 엔진 핀이 있다 — `typeof` 로 가른다» 를 넣었다. ② `poll30_cpu_*` 세 줄은 셸이 채택했을 때의 값이다 — 이 PR 만 착지한 값은 `poll30_export_cpu_4m` 한 줄이다. 줄은 앞 회차 회신의 것이라 이 회차 회신에서 그 셋을 `verdict=blocked`(셸 채택 대기)로 다시 낸다. ③ 위 «main 을 당겼다». ④ `Store::lock` 의 `expect` 문구에 «or a holder panicked» 를 더했다(poison 도 그 문구로 나온다). ⑤ `debug_assert_eq!(out.len(), size)` 는 그대로 둔다 — 크기 식이 어긋나도 결과는 재할당 1회이고 바이트는 같다(왕복 동일 검사가 바이트를 본다). 배포 빌드에서 세게 만들면 그 어긋남이 이용자의 저장을 panic 으로 바꾼다. ⑥ `AGENTS.md` 의 로컬 전용 안내에 `save-export-probe.mjs` 한 항을 더했다(845 → 849줄 · 상한 850).
 - 게임 파일명 유입(수정 회차 뒤 다시 · `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 13파일): BOUNDED 3건 · 판단 필요 0건(SUFFIX-ATTACHED). 3건은 §10 과 같은 것이다 — 전부 `wie_featurephone/src/lib.rs` 에 원래 있던 주석이고 이 브랜치가 더한 줄에는 0번이다.
+
+<!-- corpus-name-inflow v1 subjects=13 tree=f13ef1d99f73290a B=3/3 P=7/2 S=0/0 -->
