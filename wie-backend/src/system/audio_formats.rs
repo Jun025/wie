@@ -355,7 +355,7 @@ mod tests {
 
     // The last chunk declares more than the file holds — 0xFFFFFFFF is what a streamed WAV carries:
     // what is there still plays. A 64-bit host never wrapped, so this only pins the result; on
-    // wasm32 the WAV was a slice panic and the MIDI read as «not MIDI» (docs/report/0617 §5).
+    // wasm32 the WAV was a slice panic and the MIDI read as «not MIDI» (docs/report/0619 §5).
     #[test]
     fn a_chunk_declaring_more_than_the_file_holds_still_plays() {
         let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();

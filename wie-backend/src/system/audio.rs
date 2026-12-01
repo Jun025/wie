@@ -141,7 +141,7 @@ impl Audio {
     /// while its last play may still sound. The sink holds its own reference to a playing sequence,
     /// so that sound runs to its end as it always did; the handle just cannot be played again.
     /// Until 2026-12-01 nothing dropped it: a WIPI-C title puts its data again before every play,
-    /// each put is a new handle, and every one stayed loaded for the session (docs/report/0617).
+    /// each put is a new handle, and every one stayed loaded for the session (docs/report/0619).
     /// A handle still in `playing` keeps its volume: a one-shot never leaves that set, and a master
     /// volume change must reach it with the gain it had.
     pub fn release(&mut self, audio_handle: AudioHandle) {
