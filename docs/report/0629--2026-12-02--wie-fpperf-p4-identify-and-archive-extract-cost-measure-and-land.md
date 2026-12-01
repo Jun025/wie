@@ -149,12 +149,10 @@
 - **시작 태스크 뒤**(클래스 로더가 jar 를 다시 읽는 것 · 런타임 표의 jar 해시)는 P1 ~ P3 의 자리라 재지 않았다.
 - 실기 · 저사양 기기에서 재지 않았다. 브라우저 값은 headless Chromium 의 벽시계다.
 - 측정 원자료는 `game_lab/fpperf-p4/`(git-ignore) · 스크래치 드라이버와 합성 꾸러미는 `/tmp/fpperf-p4/`(repo 밖). 표본은 sha12 로만 적었다.
-- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 18파일): 유입 22쌍(BOUNDED · 31회) · 판단 필요 1건(SUFFIX-ATTACHED). 31회 가운데 14회는 커밋된 재배포 픽스처의 이름(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `text_j2me` — 그 사본이 `game_lab` 아래에도 있어 모집단에 들어 있다), 9회는 낱말 `resource`(고친 두 소스 파일의 기존 줄), 8회는 고친 소스 네 파일에 main 에서부터 있던 주석 · 시험 문자열 속 제목이다. 판단 필요 1건도 `wie-ktf/src/adf.rs` 의 기존 시험 문자열이다(더 긴 다른 제목의 앞부분). 이 회차가 `.rs` 에 더한 줄에는 한글이 0줄이고(`git diff origin/main...HEAD` 의 `+` 줄로 확인), 새로 쓴 글에는 게임 이름이 없다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 18파일): 유입 23쌍(BOUNDED · 38회) · 판단 필요 1건(SUFFIX-ATTACHED). 38회 가운데 20회는 커밋된 재배포 픽스처의 이름(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `text_j2me` — 그 사본이 `game_lab` 아래에도 있어 모집단에 들어 있다 · 이 줄이 적은 6회 포함), 10회는 낱말 `resource`(고친 두 소스 파일의 기존 줄 9 + 이 줄), 8회는 고친 소스 네 파일에 main 에서부터 있던 주석 · 시험 문자열 속 제목이다. 판단 필요 1건도 `wie-ktf/src/adf.rs` 의 기존 시험 문자열이다(더 긴 다른 제목의 앞부분). 이 회차가 `.rs` 에 더한 줄에는 한글이 0줄이고(`git diff origin/main...HEAD` 의 `+` 줄로 확인), 새로 쓴 글에는 게임 이름이 없다.
 
 ### 8. 후속 제안(카드로 올리지 않았다 — 회신에만 적는다)
 
 1. #660 과 이 PR 이 둘 다 착지한 뒤 `zip_names` 를 `ZipIndex` 로 접고, SKT `package_display_size` 가 클래스만 읽게 한다. 근거: SKT 적재의 할당이 지금도 풀린 크기의 13 ~ 25배다(표의 SKT 세 판 · 16 ~ 27 MiB) — 그 jar 통째 풀기 한 번의 값이다.
 2. 셸은 모르는 파일에 `identify()` 를 부른 뒤 `new WieEmulator(…)` 를 부른다 — 바깥 zip 을 두 번 푼다(이 회차 뒤 16 MB급에서 38 + 38 ms). 판별 결과를 생성자에 넘기는 길은 JS 표면을 늘린다(글루 여유 168 B). 값이 작아 권하지 않는다.
 3. `extract_zip` 은 항목이 많은 zip 에서 항목마다 해제기 상태를 새로 잡는다(zip 크레이트 안). 지금 그 값을 치르는 곳은 바깥 zip 에 항목이 많은 꾸러미뿐이다(가장 큰 LGT 판의 identify 13.8 MiB · 24 ms).
-
-<!-- corpus-name-inflow v1 subjects=18 tree=7538ec5583355be3 B=38/23 P=0/0 S=1/1 -->
