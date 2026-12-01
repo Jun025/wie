@@ -162,6 +162,9 @@ impl ModuleBuilder {
             s.local_get(0).local_get(1).local_get(2).call_indirect(0, 1).local_tee(3);
             s.i32_const(CompiledExit::Dispatch as i32).i32_ne().if_(BlockType::Empty);
             s.local_get(3).return_().end();
+            // fork(experiment): `budget == 0` — the next region would only hand its first instruction back.
+            s.local_get(0).i32_load(field(80)).i32_eqz().if_(BlockType::Empty);
+            s.i32_const(CompiledExit::Dispatch as i32).return_().end();
             s.local_get(1)
                 .local_get(0)
                 .i32_load(field(60))
@@ -273,6 +276,8 @@ struct RegionLocals {
     origin: u32,
     retry_pages: bool,
     flags_written: u32,
+    // fork(experiment): the local holding `RunFrame::budget` while the region runs.
+    budget: u32,
 }
 
 impl RegionLocals {
@@ -322,6 +327,7 @@ impl RegionLocals {
                 }
             }
         }
+        cache.budget = next_local;
         cache
     }
 
@@ -371,7 +377,7 @@ fn compile_region(ir: &RegionIr, transfers: &Transfers) -> Function {
     let regs = RegionLocals::for_region(ir);
     let extra = 2 * u32::from(regs.retry_pages);
     let register_locals = regs.locals.iter().chain(&regs.translated).flatten().count() as u32;
-    let mut function = Function::new([(8, ValType::I32), (1, ValType::I64), (7 + register_locals, ValType::I32)]);
+    let mut function = Function::new([(8, ValType::I32), (1, ValType::I64), (8 + register_locals, ValType::I32)]);
     let mut s = function.instructions();
     for (index, local) in regs.locals.iter().enumerate() {
         if let Some(local) = local {
@@ -381,6 +387,8 @@ fn compile_region(ir: &RegionIr, transfers: &Transfers) -> Function {
     s.i32_const(ir.entry.pc as i32).local_set(ORIGIN);
     s.local_get(0).i32_load(field(60)).local_get(ORIGIN).i32_sub().local_set(PC);
     s.local_get(0).i32_load(field(64)).local_set(CPSR);
+    // fork(experiment): the instructions this call may still run (docs/report/0609 — counted per instruction).
+    s.local_get(0).i32_load(field(80)).local_set(regs.budget);
     unpack_flags(&mut s, regs.flags_written | regs.flag_inputs);
     s.block(BlockType::Result(ValType::I32));
     s.block(BlockType::Empty);
@@ -472,15 +480,20 @@ fn compile_region(ir: &RegionIr, transfers: &Transfers) -> Function {
                 s.local_set(translated).end();
             }
         }
+        // fork(experiment): the instruction is selected again and takes its one off again.
+        s.local_get(regs.budget).i32_const(1).i32_add().local_set(regs.budget);
         s.br(0).end().end();
     }
     s.unreachable().end();
+    // fork(experiment): an instruction handed to the interpreter did not run here; the interpreter counts it.
+    s.local_get(regs.budget).i32_const(1).i32_add().local_set(regs.budget);
     s.i32_const(CompiledExit::InterpretOne as i32).end();
     regs.publish(&mut s);
     // The exit reason stays on the stack while the caller-visible frame is published.
     s.local_get(0).local_get(PC).local_get(ORIGIN).i32_add();
     packed_cpsr(&mut s, regs.publish_mask);
     s.call(PUBLISH);
+    s.local_get(0).local_get(regs.budget).i32_store(field(80));
     s.end();
     function
 }
@@ -534,6 +547,13 @@ fn emit_instruction(
     let fallthrough = instruction.pc.get().wrapping_sub(regs.origin).wrapping_add(u32::from(instruction.size)) as i32;
     let writes_pc = instruction.operation.writes_pc();
     let conditional = instruction.condition != Condition::Always;
+    // fork(experiment): with nothing left, leave with pc on this instruction, as the interpreter stops a run
+    // whose budget is spent; otherwise take one off. `exit_depth` is the InterpretOne block, the result block is one out.
+    s.local_get(regs.budget).i32_eqz().if_(BlockType::Empty);
+    s.i32_const(instruction.pc.get().wrapping_sub(regs.origin) as i32).local_set(PC);
+    s.i32_const(CompiledExit::Dispatch as i32).br(exit_depth + 2);
+    s.end();
+    s.local_get(regs.budget).i32_const(1).i32_sub().local_set(regs.budget);
     if conditional {
         condition(s, &instruction.condition);
         s.if_(BlockType::Empty);

@@ -54,7 +54,13 @@ web-sys = { version = "=0.3.85", features = [
     "Url",
     "Response",
     "MessageEvent",
+    "MessageChannel",
 ] }
+# EXPERIMENT (fpperf E2 — not landed)
+wasm-bindgen-futures = "=0.4.58"
+futures = { workspace = true }
+wie-core-arm-aot = { workspace = true }
+wie-core-arm-wasm = { workspace = true }
 console_error_panic_hook = "0.1"
 # Nothing in this build installs a `log` logger, yet the ARM interpreter (arm32_cpu) checks the
 # level on two `trace!` per guest instruction. Compiled out here only — the native hosts keep them.

@@ -68,6 +68,7 @@
 
 extern crate alloc;
 
+mod aot;
 mod audio;
 mod database;
 mod filesystem;
@@ -230,7 +231,10 @@ impl WieEmulator {
 
         let options = Options {
             enable_gdbserver: false,
-            aot: None, // interpreter only: adopting upstream's ARM AOT is a separate, measured round
+            // EXPERIMENT (fpperf E2 — not landed): `globalThis.__wie_aot = true` before construction opts in.
+            aot: Reflect::get(&js_sys::global(), &"__wie_aot".into())
+                .is_ok_and(|flag| flag.is_truthy())
+                .then(|| Box::new(aot::WasmExecutor::default()) as Box<dyn wie_core_arm_aot::CompiledExecutor>),
             profile: None,
         };
 
