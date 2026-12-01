@@ -14,7 +14,7 @@
 - **단계** — 풀기(바깥 zip) · 판별 · 생성자 · JVM 초기화 · 메인 클래스 적재 · 시작(`Launcher.start` / `Main.main` 이 돌아올 때까지) · 그 뒤 첫 페인트까지. 엔진의 경계마다 표식을 찍는 계측 빌드로 쟀다(표식은 호스트가 시각을 찍는다 · 계측 패치와 원시 행은 `game_lab/fpperf-p3/` · repo 에는 넣지 않았다). 겹친 표식은 «자기 몫»(안쪽 표식을 뺀 값)으로 센다.
 - **호출 수** — 런타임 프로토 조회(적중 · 빗나감) · 게스트 클래스 · `ZipFile.getEntry`. 부하와 무관하게 실행마다 같다.
 - **`boot_engine_ms_to_first_paint`(브라우저)** — 기준선 시트의 정의 그대로: 생성자 안 + 첫 페인트까지의 `tick()` 안 시간(`performance.now()` · 틱 사이 rAF 대기는 뺀다). 계측한 wasm 을 headless Chromium 에서 «전» 과 «후» 를 같은 순간에 띄운다.
-- **표본** — SKT 2판(`976141a9525b` · `d1234e0ddb75` — `perf-watch.mjs` SAMPLES) · J2ME 3판(`835acd535a5f` · `bf5b031018aa` · `8238f5449347` — 같은 SAMPLES 의 재배포 가능 jar) · 서비스의 데모(`demo/dongmul-julmatchum` 을 지은 jar) · 커밋된 픽스처 `test_data/draw_j2me.jar`.
+- **표본** — SKT 2판(`976141a9525b` · `d1234e0ddb75` — `perf-watch.mjs` SAMPLES) · J2ME 3판(`835acd535a5f` · `bf5b031018aa` · `8238f5449347` — 같은 SAMPLES 의 재배포 가능 jar) · 서비스의 데모(repo 의 `demo/` 를 지은 jar) · 커밋된 픽스처 `test_data/draw_j2me.jar`.
 - **«전»** — 이 브랜치의 밑 `e640f70a8`(시작 핀 `ff11f27f0` 뒤 캠페인 착지 #649 · #650 · #652 를 품은 main). 짝은 같은 순간에 번갈아 돌려야 해서 밑으로 쟀고, 시작 핀 자신은 §2 끝에 따로 쟀다.
 - 실행은 한 번에 하나씩, 실행마다 `build-slot run`(short) 한 칸. 브라우저 측정과 smoke 는 long 임대 1건.
 
@@ -167,4 +167,6 @@ jar 표본의 «그 밖» 에는 계측 빌드가 KTF · LGT 판별을 한 번 �
 - CPU ms 는 굶은 호스트에서 잰 값이다. 판정은 호출 수(실행마다 같다)에 두고 ms 는 그 크기를 읽는 데 쓴다.
 - 계측 빌드의 표식은 실행당 수천 개이고 «전» · «후» 가 같은 표식을 가진다. 표식이 없는 빌드의 절대값은 이보다 조금 작다.
 - KTF · LGT 의 Java 판도 ⑴ 을 지나지만 재지 않았다 — P1 · P2 의 표본이다.
-- 게임 파일명 유입: `node scripts/corpus-name-inflow.mjs` 의 값과 표식은 아래 끝 줄에 붙인다.
+- 게임 파일명 유입: BOUNDED 0건 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 6파일.
+
+<!-- corpus-name-inflow v1 subjects=6 tree=27e3b01d51b8953f B=0/0 P=0/0 S=0/0 -->
