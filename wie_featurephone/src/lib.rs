@@ -73,10 +73,10 @@ mod database;
 mod filesystem;
 mod platform;
 mod screen;
+mod store;
 
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
 
 use js_sys::{Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
@@ -200,8 +200,8 @@ impl WieEmulator {
             .dyn_into::<web_sys::CanvasRenderingContext2d>()
             .map_err(|_| JsValue::from_str("unexpected back context type"))?;
 
-        let fs_store: FsStore = Arc::new(Mutex::new(Default::default()));
-        let db_store: DbStore = Arc::new(Mutex::new(Default::default()));
+        let fs_store = FsStore::default();
+        let db_store = DbStore::default();
         // Start "true" so the very first composed frame is shown even if a title
         // somehow paints before its first request_redraw.
         let redraw: RedrawFlag = Arc::new(AtomicBool::new(true));
@@ -433,7 +433,7 @@ impl WieEmulator {
     /// IndexedDB. Game files are never in this store.
     pub fn export_fs(&self) -> Result<Object, JsValue> {
         let obj = Object::new();
-        for ((aid, path), data) in self.fs_store.lock().unwrap().iter() {
+        for ((aid, path), data) in self.fs_store.read().iter() {
             let key = format!("{aid}{SEP}{path}");
             let value = Uint8Array::from(data.as_slice());
             Reflect::set(&obj, &JsValue::from_str(&key), &value)?;
@@ -443,7 +443,7 @@ impl WieEmulator {
 
     /// Restore a previously exported save snapshot. Replaces the current store.
     pub fn import_fs(&self, snapshot: &Object) -> Result<(), JsValue> {
-        let mut store = self.fs_store.lock().unwrap();
+        let mut store = self.fs_store.write();
         store.clear();
         let keys = Object::keys(snapshot);
         for key in keys.iter() {
@@ -460,7 +460,16 @@ impl WieEmulator {
 
     /// True once any save data exists, so JS knows whether to persist.
     pub fn has_saves(&self) -> bool {
-        !self.fs_store.lock().unwrap().is_empty() || !self.db_store.lock().unwrap().is_empty()
+        !self.fs_store.read().is_empty() || !self.db_store.read().is_empty()
+    }
+
+    // A count that moves whenever the save state may have changed: every write the game makes that changes
+    // a byte, and every `import_saves` / `import_fs`. Equal at two moments = `export_saves()` and
+    // `has_saves()` answer the same at both, so a poll that reads the same number has nothing to export
+    // or hash. 0 on a new instance; wraps at 2^32. Not a doc comment: those are copied into wie_web.js,
+    // which has a byte budget (the contract's `savesGenerationNote` is the description).
+    pub fn saves_generation(&self) -> u32 {
+        self.fs_store.writes().wrapping_add(self.db_store.writes())
     }
 
     /// Export ALL save state — both the RMS database records and the save
@@ -470,12 +479,25 @@ impl WieEmulator {
     /// IndexedDB and (base64-encoded) syncs to the server as opaque save bytes —
     /// the server never learns which game it belongs to.
     pub fn export_saves(&self) -> Vec<u8> {
-        let db = self.db_store.lock().unwrap();
-        let fs = self.fs_store.lock().unwrap();
-        let mut out = Vec::new();
+        let db = self.db_store.read();
+        let fs = self.fs_store.read();
+        let dbs: Vec<_> = db.iter().filter(|(_, recs)| !recs.is_empty()).collect();
+
+        // Sized up front: grown as it went, the blob was copied again at every doubling.
+        let record = |data: &Vec<u8>| 8 + data.len();
+        let size = SAVE_MAGIC.len()
+            + 4
+            + dbs
+                .iter()
+                .map(|((app_id, name), recs)| 12 + app_id.len() + name.len() + recs.values().map(record).sum::<usize>())
+                .sum::<usize>()
+            + 4
+            + fs.iter()
+                .map(|((aid, path), data)| 12 + aid.len() + path.len() + data.len())
+                .sum::<usize>();
+        let mut out = Vec::with_capacity(size);
         out.extend_from_slice(SAVE_MAGIC);
 
-        let dbs: Vec<_> = db.iter().filter(|(_, recs)| !recs.is_empty()).collect();
         put_u32(&mut out, dbs.len() as u32);
         for ((app_id, name), recs) in dbs {
             put_str(&mut out, app_id);
@@ -493,6 +515,7 @@ impl WieEmulator {
             put_str(&mut out, path);
             put_bytes(&mut out, data);
         }
+        debug_assert_eq!(out.len(), size);
         out
     }
 
@@ -502,8 +525,8 @@ impl WieEmulator {
         let Some((dbs, files)) = parse_saves(blob) else {
             return false;
         };
-        *self.db_store.lock().unwrap() = dbs;
-        *self.fs_store.lock().unwrap() = files;
+        *self.db_store.write() = dbs;
+        *self.fs_store.write() = files;
         true
     }
 }

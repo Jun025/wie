@@ -1,8 +1,9 @@
 use alloc::sync::Arc;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 
 use wie_backend::Filesystem;
+
+use crate::store::Store;
 
 /// Shared, app-isolated file store. Keyed by `(aid, normalized_path)`.
 ///
@@ -10,7 +11,7 @@ use wie_backend::Filesystem;
 /// it to IndexedDB and restore it on the next visit (see `lib::export_fs` /
 /// `lib::import_fs`); game files are never part of this store — only the saves
 /// the guest app writes through the `Filesystem` API.
-pub type FsStore = Arc<Mutex<BTreeMap<(String, String), Vec<u8>>>>;
+pub type FsStore = Arc<Store<BTreeMap<(String, String), Vec<u8>>>>;
 
 pub struct WebFilesystem {
     store: FsStore,
@@ -52,7 +53,10 @@ impl Filesystem for WebFilesystem {
         let Some(key) = self.key(aid, path) else {
             return false;
         };
-        self.store.lock().unwrap().remove(&key).is_some()
+        if !self.store.read().contains_key(&key) {
+            return false;
+        }
+        self.store.write().remove(&key).is_some()
     }
 
     async fn usage(&self, aid: &str) -> u64 {
@@ -60,8 +64,7 @@ impl Filesystem for WebFilesystem {
             return 0;
         };
         self.store
-            .lock()
-            .unwrap()
+            .read()
             .iter()
             .filter(|((file_owner, _), _)| *file_owner == owner)
             .map(|(_, data)| data.len() as u64)
@@ -72,17 +75,17 @@ impl Filesystem for WebFilesystem {
         let Some(key) = self.key(aid, path) else {
             return false;
         };
-        self.store.lock().unwrap().contains_key(&key)
+        self.store.read().contains_key(&key)
     }
 
     async fn size(&self, aid: &str, path: &str) -> Option<usize> {
         let key = self.key(aid, path)?;
-        self.store.lock().unwrap().get(&key).map(|d| d.len())
+        self.store.read().get(&key).map(|d| d.len())
     }
 
     async fn read(&self, aid: &str, path: &str, offset: usize, count: usize, buf: &mut [u8]) -> Option<usize> {
         let key = self.key(aid, path)?;
-        let store = self.store.lock().unwrap();
+        let store = self.store.read();
         let data = store.get(&key)?;
 
         if offset >= data.len() {
@@ -100,10 +103,15 @@ impl Filesystem for WebFilesystem {
             return 0;
         };
 
-        let mut store = self.store.lock().unwrap();
+        // The bytes already there (a title re-saving what it loaded) is not a write.
+        let end = offset + data.len();
+        if self.store.read().get(&key).is_some_and(|file| file.get(offset..end) == Some(data)) {
+            return data.len();
+        }
+
+        let mut store = self.store.write();
         let file = store.entry(key).or_default();
 
-        let end = offset + data.len();
         if end > file.len() {
             file.resize(end, 0);
         }
@@ -117,7 +125,11 @@ impl Filesystem for WebFilesystem {
             return;
         };
 
-        let mut store = self.store.lock().unwrap();
+        if self.store.read().get(&key).is_some_and(|file| file.len() == len) {
+            return;
+        }
+
+        let mut store = self.store.write();
         let file = store.entry(key).or_default();
         file.resize(len, 0);
     }
