@@ -1,0 +1,16 @@
+{
+  "schema": "wie-worklog/1",
+  "date": "2026-12-02",
+  "task": "wie-fpperf-c1c-census-frame-review-candidates-broken-inbox",
+  "title": "후보(broken) 170판 프레임 검수(C1c) — ok 72 · 문제 95(묶음 14) · 범위 밖 3",
+  "summary": "C1 의 기록(핀 ff11f27f0 · 해석기)에서 game_lab/broken 의 170판을 한 판씩 눈으로 보고 39판은 키를 직접 넣어 다시 돌려 판마다 판정 한 줄을 적었다(game_lab/reports-2026-12-01-fpperf-census/review-c1c.tsv · git 밖). 170판은 전부 지원 현황의 행이다(playable 168 · not-yet 2) — «지원 목록 밖» 이 아니었다. 묶음은 표시줄 자리의 빈 띠 60 · 글줄 넘침 19 · 작은 화면용 판 15 · 그림 빠짐 3 · 그 밖 10개 묶음이 1 ~ 2판씩이다. 진행 축 stuck 33판 가운데 31판은 레시피나 새로 쓴 키로 플레이에 닿는다. 엔진 · 스크립트 · compat.json 변경 0.",
+  "report": "docs/report/0631--2026-12-02--wie-fpperf-c1c-census-frame-review-candidates-broken-inbox.md",
+  "limits": [
+    "눈 검수의 1차는 30초 실행의 시트다 — 묶음을 가르는 20여 판과 재실행분만 이 회차가 직접 다시 봤다",
+    "플레이 진입을 30초 안에 못 본 54판은 지원 현황의 진행 축(ok)을 믿고 다시 몰지 않았다",
+    "재실행은 시작 핀 ff11f27f0 의 바이너리다 — 그 뒤 main 의 엔진 착지는 이 기록에 없다",
+    "묶음 F5 · F6 · F8 · F9 · F10 · I1 · I2 의 원인 자리는 증상에서 짚은 추정이다",
+    "170판은 C1a(KTF) · C1b(LGT · SKT)의 대상과 겹친다 — 후속 티켓은 세 표를 합쳐 판 목록을 정해야 한다"
+  ],
+  "proposals": []
+}
