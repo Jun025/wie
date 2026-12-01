@@ -692,6 +692,23 @@ impl ArmCore {
         Ok(())
     }
 
+    /// `map` for a range most of which may never be written: it reads as zeroes like mapped
+    /// memory, and a 64 KB page of it takes host memory at its first write (`ArmEngine::mem_reserve`).
+    pub fn reserve(&mut self, address: u32, size: u32) -> Result<()> {
+        tracing::trace!("Reserve address: {address:#x}, size: {size:#x}");
+
+        self.inner.lock().engine.mem_reserve(address, size as usize);
+
+        Ok(())
+    }
+
+    /// 64 KB pages of guest memory that hold host memory.
+    #[cfg(test)]
+    pub(crate) fn backed_pages(&self) -> usize {
+        let inner = self.inner.lock();
+        inner.engine.as_any().downcast_ref::<Arm32CpuEngine>().unwrap().backed_pages()
+    }
+
     pub fn dump_reg_stack(&self, image_base: u32) -> String {
         format!(
             "\n{}\nPossible call stack:\n{}\nStack:\n{}",

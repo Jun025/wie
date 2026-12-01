@@ -21,7 +21,8 @@ impl Allocator {
         // commits heap pages as allocations reach them (the `map` calls in the two allocators, no-ops
         // here), which turns a guest read or write of heap it never allocated into a fault — titles
         // were measured with that access succeeding.
-        core.map(HEAP_BASE, HEAP_SIZE)?;
+        // Mapped, not backed: a browser tab paid for all 256 MB of it at boot (docs/report/0617).
+        core.reserve(HEAP_BASE, HEAP_SIZE)?;
 
         ListAllocator::init(core, HEAP_BASE, HEAP_SIZE / 2)?;
         BucketAllocator::init(core, HEAP_BASE + HEAP_SIZE / 2, HEAP_SIZE / 2)?;
@@ -89,6 +90,12 @@ mod tests {
 
         let bucket = Allocator::alloc(&mut core, 12)?;
         let list = Allocator::alloc(&mut core, 1024)?;
+        // What the 256 MB heap costs the host is what was written, not what is mapped or allocated:
+        // here the allocators' own records, and the two ends of a thread's 1 MB stack.
+        let stack = Allocator::alloc(&mut core, 0x100000)?;
+        let backed = core.backed_pages();
+        assert!(backed <= 16, "{backed} pages of the heap are backed");
+        Allocator::free(&mut core, stack, 0x100000)?;
         assert!(Allocator::is_allocated(&core, bucket, 12)?);
         assert!(Allocator::is_allocated(&core, list, 1024)?);
         assert!(!Allocator::is_allocated(&core, bucket + 4, 12)?);

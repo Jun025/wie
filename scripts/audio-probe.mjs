@@ -61,6 +61,11 @@
 //     interval median · p95 · max over the same span. "-" for a build without the export.
 //   busy % · wake ticks — the share of wall time spent inside `tick()` and `wake_tick()` (the main
 //     thread the engine holds: what heats a phone), and how many `wake_tick()`s ran.
+//   wasm memory — `WebAssembly.Memory` bytes (the engine's whole heap: guest memory, game file, saves) once
+//     the module is loaded, when the first frame is shown, and at the end; «sizes seen» counts how often a
+//     tick left it a different size (a floor on `memory.grow` calls — several in one tick count once).
+//     build = the `WieEmulator` constructor; main thread to first paint = that plus every `tick()` up to the
+//     first frame, time inside the engine only (docs/report/0617).
 //   ticks · paints · tick max / p99 ms · ticks over 50 ms — paints are the engine's putImageData
 //     calls (one per guest frame shown); tick times are the wall time of each `emu.tick()`, the call the
 //     shell makes once per frame: the page can paint and take input only between two of them.
@@ -256,8 +261,10 @@ const INIT = () => {
 const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, width, height, soundfontUrl, speed, window: win, margin }) => {
   const probe = window.__probe;
   const mod = await import(`/wasm/${wasmIdx}/wie_web.js`);
-  await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
+  const wasm = await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
   if (typeof mod.init === "function") mod.init();
+  const memBytes = () => wasm.memory.buffer.byteLength;
+  const memLoad = memBytes();
 
   const ctx = new AudioContext();
   await ctx.resume();
@@ -270,7 +277,12 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const bytes = new Uint8Array(await (await fetch(`/game/${gameIdx}`)).arrayBuffer());
   const canvas = document.createElement("canvas");
   document.body.appendChild(canvas);
+  const built = performance.now();
   const emu = new mod.WieEmulator(gameName, bytes, canvas, ctx, master, width, height, soundfontUrl);
+  const buildMs = performance.now() - built;
+  let memLast = memBytes();
+  let memSteps = memLast === memLoad ? 0 : 1;
+  let firstPaint = null; // wasm memory and main-thread time spent when the first frame was shown
   const appliedSpeed = speed === undefined ? null : emu.set_speed(speed);
   // The host-wake loop (--wake-margin): what the shell does after every tick.
   let busyMs = 0;
@@ -321,6 +333,11 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
       emu.tick();
       tickMs.push(performance.now() - t);
       busyMs += tickMs.at(-1);
+      if (memBytes() !== memLast) {
+        memLast = memBytes();
+        memSteps++;
+      }
+      if (firstPaint === null && probe.paints > 0) firstPaint = { mem: memLast, busyMs: buildMs + busyMs, ticks: tickMs.length };
       armWake();
     } catch (e) {
       error = String(e);
@@ -406,6 +423,13 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     wakeTicks,
     margin: margin ?? null,
     paints: probe.paints,
+    memLoad,
+    memFirstPaint: firstPaint?.mem ?? null,
+    memEnd: memBytes(),
+    memSteps,
+    buildMs,
+    busyToFirstPaintMs: firstPaint?.busyMs ?? null,
+    ticksToFirstPaint: firstPaint?.ticks ?? null,
     speed: appliedSpeed,
     paintsWindow: win ? probe.paintAt.filter((t) => t - start >= (win[0] * 1000) / rate && t - start < (win[1] * 1000) / rate).length : null,
     tickMaxMs: Math.round(Math.max(0, ...tickMs)),
@@ -490,6 +514,7 @@ await Promise.all(
 server.close();
 
 const f4 = (v) => (typeof v === "number" ? v.toFixed(4) : "-");
+const mib = (v) => (typeof v === "number" ? (v / 2 ** 20).toFixed(1) : "-");
 for (const r of results) {
   if (opt.json) continue; // printed as each run finished
   console.log(`\n■ ${path.basename(r.game)}  @ ${path.relative(root, r.wasm) || r.wasm}${r.speed ? `  ×${r.speed}` : ""}${r.throttle ? `  cpu/${r.throttle}` : ""}${r.margin !== undefined && opt.margins.length ? `  wake ${r.margin ?? "off"}` : ""}  [${opt.browser}]`);
@@ -500,6 +525,7 @@ for (const r of results) {
   console.log(`  MIDI plays ${r.midiPlays} (soundfont ${r.sfPlays}) · songs ${r.songs} (repeated ${r.repeatedSongs}) · first≠next ${r.firstVsNext} · mixed ${r.mixed} · hold max ${r.holdMaxMs} ms · dropped while held ${r.drops.length} · soundfont ${r.sfReady ? `${r.sfReady.ok ? "ready" : "failed"} at ${r.sfReady.at} ms` : "-"}`);
   console.log(`  busy ${r.busyPct.toFixed(1)}% · wake ticks ${r.wakeTicks}`);
   console.log(`  ticks ${r.ticks} · paints ${r.paints}${r.paintsWindow === null ? "" : ` (guest ${opt.window.join("–")} s: ${r.paintsWindow})`} · tick max ${r.tickMaxMs} ms · p99 ${r.tickP99Ms} ms · over 50 ms ${r.ticksOver50Ms}`);
+  console.log(`  wasm memory MiB: loaded ${mib(r.memLoad)} · first paint ${mib(r.memFirstPaint)} · end ${mib(r.memEnd)} (${r.memSteps} sizes seen) · build ${r.buildMs.toFixed(1)} ms · main thread to first paint ${r.busyToFirstPaintMs === null ? "-" : `${r.busyToFirstPaintMs.toFixed(1)} ms in ${r.ticksToFirstPaint} ticks`}`);
   console.log(`  achieved median ${f4(r.achievedMedian)} · min ${f4(r.achievedMin)} · under 0.9×speed ${r.achievedUnder === null ? "-" : `${Math.round(r.achievedUnder * 100)}%`} · frame median ${r.frameMedianMs} ms · p95 ${r.frameP95Ms} ms · max ${r.frameMaxMs} ms`);
   console.log(`  rms mean ${f4(r.rmsMean)} · 2nd half ${f4(r.rmsSecondHalf)} · max ${f4(r.rmsMax)} · silent ${r.silentSeconds}/${r.seconds}s`);
   if (r.pageErrors?.length) console.log(`  page errors: ${r.pageErrors.slice(0, 3).join(" | ")}`);
