@@ -197,7 +197,8 @@ pub fn draw_text(context: &mut dyn WIPICContext, framebuffer: &FrameBuffer, stri
     // WIPI supplies a baseline; the canvas adds the fixed font size to its input y.
     let y = y.wrapping_sub(FONT_SIZE as i32);
     // Only the glyphs' box goes between guest memory and the canvas. The whole clip — a screen each way,
-    // every call — was 78% of this function and 15% of one KTF title's CPU (docs/report/0618).
+    // every call — was 78% of this function, and 17% of what one KTF title spent outside the runner's
+    // idle loop (docs/report/0618).
     let Some(glyphs) = text_bounds(&font, string, x, y) else {
         return Ok(());
     };
