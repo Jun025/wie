@@ -26,7 +26,7 @@ pub struct Audio {
     /// Volume the game set for all its sound (0.0..=1.0) — multiplies every handle's.
     master_volume: f32,
     /// What is decoded and still held, by the bytes it was decoded from — `[load, load_smaf]`, which
-    /// read a MIDI or WAV file differently. A title loads the same clip again for every play (a new
+    /// read a MIDI file differently. A title loads the same clip again for every play (a new
     /// `Clip` or `Player` each time, never closed): each load decoded it again and kept another copy
     /// for the session. Now such loads share one decoded sequence, and a handle the game leaks costs
     /// a map entry. The key is the bytes themselves, not a hash of them — nothing to collide.
@@ -55,10 +55,14 @@ impl Audio {
     /// A clip whose format is told by its first bytes: Standard MIDI File, PCM WAV, else SMAF —
     /// what MIDP's `Manager.createPlayer` gets, where the declared type is often wrong or null.
     pub fn load(&mut self, data: &[u8]) -> Result<AudioHandle, AudioError> {
+        // PCM is not shared: decoding it is little more than a copy, and the bytes kept as the key
+        // would be half as much again as the samples (measured: +50% held by 835acd535a5f's two WAVs).
+        if let Some(sequence) = audio_formats::parse_wav(data) {
+            return Ok(self.load_sequence(sequence));
+        }
+
         Ok(self.load_decoded(0, data, |data| {
-            audio_formats::parse_midi(data)
-                .or_else(|| audio_formats::parse_wav(data))
-                .unwrap_or_else(|| convert_smaf_events(parse_smaf_in(data)))
+            audio_formats::parse_midi(data).unwrap_or_else(|| convert_smaf_events(parse_smaf_in(data)))
         }))
     }
 
