@@ -129,6 +129,9 @@ impl System {
     /// 배틀몬스터's game thread waits for its paint that way (the tick end cost it a host frame per
     /// game frame: 13.9 -> 20fps of its 20). A single yield is left alone — 메이플스토리2007 yields
     /// once between repaint and sleep, and a paint started there delayed its sleep past a host frame.
+    ///
+    /// And unless the event thread's own key handler asked: that one goes on when the handler
+    /// returns (`EventQueue::dispatch_event` in wie-midp).
     pub fn request_redraw(&self) {
         self.redraw_pending.store(true, Ordering::Release);
     }

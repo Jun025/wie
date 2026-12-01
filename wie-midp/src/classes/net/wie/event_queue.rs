@@ -834,9 +834,10 @@ mod test {
     // The two ways a guest asks for a repaint.
     #[derive(Clone, Copy, Debug)]
     enum Repaint {
-        // `Display.repaint`: the engine hands the Redraw on (`System::request_redraw`).
+        // `Display.repaint`, WIPI-C `MC_grpRepaint`: the engine hands the Redraw on (`System::request_redraw`).
         Engine,
-        // WIPI-C `MC_grpRepaint`: the host does, when it finds the screen's flag set (`Screen::request_redraw`).
+        // SKVM `XDisplay.refresh`, a resize: the host does, when it finds the screen's flag set
+        // (`Screen::request_redraw`).
         Screen,
     }
 
@@ -1232,8 +1233,8 @@ mod test {
             // `Display.repaint` then `Thread.sleep`, on a beat shorter than a tick's budget.
             beat(10),
             beat(20),
-            // WIPI-C `MC_grpRepaint` from a timer that fires twice in a 2x frame: the host's half of
-            // the same rule (`on_a_host`, as `wie_featurephone`'s `advance`).
+            // A repaint through the screen's flag from a timer that fires twice in a 2x frame: the
+            // host's half of the same rule (`on_a_host`, as `wie_featurephone`'s `advance`).
             Guest {
                 timer: Some((12, Some(0))),
                 repaint: Some(Repaint::Screen),
