@@ -62,7 +62,11 @@ log = { version = "0.4", features = ["release_max_level_off"] }
 getrandom = { version = "^0.4", features = ["wasm_js"] } # transitive; broken without wasm_js in wasm build
 
 async-trait = { workspace = true }
-tracing = { workspace = true }
+# Same reasoning as `log` above, for `tracing`: this host installs no subscriber (wie_cli and upstream's
+# wie-web do), so every event in the engine and in RustJava — about 2,600 call sites — is built, checked
+# and never heard. Compiled out of optimized wasm builds only (`release_` = debug assertions off); it was
+# 11 ~ 13% of the artifact (docs/report/0617 §3). To hear them, install a subscriber here and drop the feature.
+tracing = { workspace = true, features = ["release_max_level_off"] }
 
 wie-backend = { workspace = true }
 wie-util = { workspace = true }

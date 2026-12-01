@@ -466,6 +466,11 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   `--cpu-throttle n` stands in for a slow device and prints the engine's `achieved_speed()` beside it (`docs/report/0532`).
   `--wake-margin off --wake-margin 3` pairs today's tick against the host-wake loop on busy % — the engine's share of the main thread (`docs/report/0556`).
 
+- **`scripts/wasm-size.mjs` · `scripts/wasm-compile-probe.mjs` — local tools, zero callers, no game file.** The first
+  prints an artifact's raw · brotli · gzip bytes, its sections and its code per crate (the crate table needs a
+  `wasm-opt -Oz -g` build — its header); the second times `WebAssembly.compile` and the glue's `init` in Chromium and
+  WebKit, several builds in one invocation. What the artifact is built with: `Cargo.toml` `[profile.featurephone]` (`docs/report/0617`).
+
 ### Documented-command liveness — one weekly scheduled job, decided 2026-09-10
 
 `.github/workflows/doc-liveness.yml` (weekly schedule + `workflow_dispatch` + a `pull_request`
