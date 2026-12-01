@@ -103,12 +103,17 @@ impl WieAudioClip {
                 .await);
         }
 
+        let bytes: Vec<i8> = jvm.load_array(&data, offset as usize, buffer_size as usize).await?;
+        let bytes: Vec<u8> = bytes.into_iter().map(|byte| byte as u8).collect();
+        // Loaded before the previous handle goes, so the same song opened again is not decoded
+        // again (`Audio::load_smaf` shares what a live handle holds): c6cadf75c454 opens its
+        // music 992 times in 60 s, 5 different clips in all (docs/report/0619 §2).
+        let loaded = context.system().audio().load_smaf(&bytes);
+
         Self::release(jvm, context, &mut this).await?;
         jvm.put_field(&mut this, "net/wie/WieAudioClip", "closed", "Z", false).await?;
 
-        let bytes: Vec<i8> = jvm.load_array(&data, offset as usize, buffer_size as usize).await?;
-        let bytes: Vec<u8> = bytes.into_iter().map(|byte| byte as u8).collect();
-        match context.system().audio().load_smaf(&bytes) {
+        match loaded {
             Ok(handle) => {
                 jvm.put_field(&mut this, "net/wie/WieAudioClip", "audioHandle", "I", handle as i32 + 1)
                     .await?

@@ -133,6 +133,9 @@ pub async fn clip_free(context: &mut dyn WIPICContext, clip: WIPICWord) -> Resul
         return Ok(0);
     }
 
+    // Its sound stays loaded: the freed struct still names the handle, and a title that plays a
+    // clip it has freed has always got its sound. What that keeps is bounded — clips with the same
+    // bytes share one decoded sequence (`Audio::load_smaf`).
     // A zero id tells a pending callback the clip is gone (`ClipStatusCallback::live`).
     write_generic(context, clip, 0i32)?;
     context.free_raw(clip, size_of::<MdaClip>() as u32)?;
@@ -187,6 +190,11 @@ pub async fn clip_put_data(context: &mut dyn WIPICContext, ptr_clip: WIPICWord, 
     let handle = handle.unwrap();
 
     let mut clip: MdaClip = read_generic(context, ptr_clip)?;
+    // The data this replaces can never be played again — a title puts its data before every play,
+    // and each put kept a decoded copy for the session. Dropped, not stopped (`Audio::release`).
+    if clip.loaded != 0 {
+        context.system().audio().release(clip.handle);
+    }
     clip.handle = handle;
     clip.loaded = 1;
     // A play of the new data is not a replay of the pending one (`play`'s guard).
@@ -522,6 +530,24 @@ mod tests {
         assert_ne!(a.clip_id, 0);
         assert_ne!(b.clip_id, 0);
         assert_ne!(a.clip_id, b.clip_id);
+    }
+
+    // A title puts its data again before every play: the data a put replaces must not stay loaded
+    // (each was a decoded copy kept for the session). A free releases nothing — see `clip_free`.
+    #[futures_test::test]
+    async fn new_data_releases_what_the_clip_held_test() {
+        let mut context = context();
+        let clip = clip_create(&mut context, 0, 0, 0).await.unwrap();
+        let other = clip_create(&mut context, 0, 0, 0).await.unwrap();
+
+        clip_put_data(&mut context, clip, 0x1000, 0).await.unwrap();
+        clip_put_data(&mut context, other, 0x1000, 0).await.unwrap();
+        clip_put_data(&mut context, clip, 0x1000, 0).await.unwrap();
+        let loaded = |context: &mut TestContext| [0, 1, 2].map(|handle| context.system().audio().duration(handle).is_some());
+        assert_eq!(loaded(&mut context), [false, true, true]);
+
+        clip_free(&mut context, clip).await.unwrap();
+        assert_eq!(loaded(&mut context), [false, true, true]);
     }
 
     fn context() -> TestContext {
