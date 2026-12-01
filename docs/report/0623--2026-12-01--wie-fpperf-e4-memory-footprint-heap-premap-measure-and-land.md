@@ -150,3 +150,5 @@
 - 측정이 long 빌드 슬롯(1칸)을 임대마다 98 ~ 104분씩 기다렸다. 그래서 `perf-watch.sh compare` 3회분을 빼고(§3), 남은 측정을 임대 셋에 묶었다(부팅 반복 + WebKit + LGT 스모크 / SKT 180초 + KTF 스모크 3묶음 / 네이티브 추가 쌍). 뒤의 두 임대가 같은 때에 나와 에뮬레이터가 40초쯤 5개였고, 스모크 묶음 둘을 멈춰 3개로 맞췄다.
 - 이 회차가 띄운 프로세스 0(`pgrep -f` — `fpperf-e4` · `audio-probe` · `smoke_gate` 0건). 측정 원자료 · 스모크 산출물은 `game_lab/fpperf-e4/`(git-ignore) · 스크래치 드라이버는 `/tmp/fpperf-e4/`(repo 밖).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 9파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 표본은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=9 tree=fbd00ceb2787f0e6 B=0/0 P=0/0 S=0/0 -->
