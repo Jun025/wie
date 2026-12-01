@@ -156,3 +156,5 @@
 1. #660 과 이 PR 이 둘 다 착지한 뒤 `zip_names` 를 `ZipIndex` 로 접고, SKT `package_display_size` 가 클래스만 읽게 한다. 근거: SKT 적재의 할당이 지금도 풀린 크기의 13 ~ 25배다(표의 SKT 세 판 · 16 ~ 27 MiB) — 그 jar 통째 풀기 한 번의 값이다.
 2. 셸은 모르는 파일에 `identify()` 를 부른 뒤 `new WieEmulator(…)` 를 부른다 — 바깥 zip 을 두 번 푼다(이 회차 뒤 16 MB급에서 38 + 38 ms). 판별 결과를 생성자에 넘기는 길은 JS 표면을 늘린다(글루 여유 168 B). 값이 작아 권하지 않는다.
 3. `extract_zip` 은 항목이 많은 zip 에서 항목마다 해제기 상태를 새로 잡는다(zip 크레이트 안). 지금 그 값을 치르는 곳은 바깥 zip 에 항목이 많은 꾸러미뿐이다(가장 큰 LGT 판의 identify 13.8 MiB · 24 ms).
+
+<!-- corpus-name-inflow v1 subjects=18 tree=784611480c49af17 B=38/23 P=0/0 S=1/1 -->
