@@ -22,7 +22,8 @@ const MAX_REGION_INSTRUCTIONS: usize = 4096;
 const MAX_REGION_BLOCKS: usize = 512;
 
 struct Recompilation {
-    manifest: ManifestRegion,
+    // EXPERIMENT(Y): every dropped region the request covers, not one.
+    manifests: Vec<ManifestRegion>,
     future: PreparationFuture,
     invalidated: bool,
 }
@@ -130,7 +131,7 @@ impl Aot {
             self.invalidated.push(region.manifest);
         }
         for pending in &mut self.recompilations {
-            pending.invalidated |= overlaps(&pending.manifest);
+            pending.invalidated |= pending.manifests.iter().any(&overlaps);
         }
     }
 
@@ -146,8 +147,17 @@ impl Aot {
         }) else {
             return;
         };
-        let manifest = self.invalidated.swap_remove(index);
-        let request = match compile_request(memory, manifest.code_ranges.clone(), Some(manifest.entry.thumb)) {
+        // EXPERIMENT(Y): take every dropped region of this instruction set along — one request, so one
+        // module in the browser. Upstream recompiles the one region that was missed; an LGT title that
+        // flushes the whole instruction cache then asks for thousands of one-region modules.
+        let hit = self.invalidated.swap_remove(index);
+        let (mut manifests, rest): (Vec<_>, Vec<_>) = core::mem::take(&mut self.invalidated)
+            .into_iter()
+            .partition(|region| region.entry.thumb == key.thumb && region.entry.cpu_mode == key.cpu_mode);
+        self.invalidated = rest;
+        manifests.push(hit);
+        let ranges = manifests.iter().flat_map(|region| region.code_ranges.iter().cloned()).collect();
+        let request = match compile_request(memory, ranges, Some(key.thumb)) {
             Ok(request) => request,
             Err(error) => {
                 tracing::warn!(%error, "ARM AOT recompilation failed; using interpreter");
@@ -155,7 +165,7 @@ impl Aot {
             }
         };
         self.recompilations.push(Recompilation {
-            manifest,
+            manifests,
             future: self.executor.prepare(request),
             invalidated: false,
         });
@@ -176,7 +186,7 @@ impl Aot {
                         self.executor.release(region.handle);
                     }
                 }
-                self.invalidated.push(pending.manifest);
+                self.invalidated.extend(pending.manifests);
             } else {
                 match result {
                     Ok(artifact) => self.install(artifact),
