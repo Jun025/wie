@@ -1,7 +1,5 @@
 use alloc::vec;
 
-use smaf_player::SmafEvent;
-
 use jvm::{
     Array, ClassInstanceRef, GlobalRef, Jvm, Result,
     runtime::{JavaIoInputStream, JavaLangString},
@@ -10,7 +8,7 @@ use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::{io::InputStream, lang::String, util::Vector};
 
-use wie_backend::{Event, Instant, System, parse_smaf_in};
+use wie_backend::{Event, Instant, System};
 use wie_jvm_support::{JvmSupport, WieJavaClassProto, WieJvmContext};
 
 use crate::classes::javax::microedition::media::{Control, PlayerListener};
@@ -98,7 +96,7 @@ impl SmafPlayer {
         let data = JavaIoInputStream::read_until_end(jvm, &stream).await?;
         // SMAF, or — for a general MIDP title — a MIDI file or a PCM WAV, told apart by content
         let audio_handle = context.system().audio().load(&data).unwrap();
-        let length_ms = sequence_length_ms(&parse_smaf_in(&data)).max(context.system().audio().duration(audio_handle).unwrap_or(0));
+        let length_ms = context.system().audio().duration(audio_handle).unwrap_or(0);
 
         jvm.put_field(&mut this, "net/wie/SmafPlayer", "audioHandle", "I", audio_handle as i32)
             .await?;
@@ -404,27 +402,6 @@ const STARTED: i32 = 400;
 /// explicit stop, so a title that restarts a finished sound with WIPI `Player.resume` got silence.
 fn playing(started: bool, repeat: bool, elapsed_ms: i64, length_ms: i64) -> bool {
     started && (repeat || elapsed_ms < length_ms)
-}
-
-/// How long a parsed clip sounds, in ms — the same length the featurephone worklet loops on
-/// (`audio_worklet.js` `load`): the last event, or the end of the longest PCM sample if that is
-/// later.
-fn sequence_length_ms(events: &[(usize, SmafEvent)]) -> u64 {
-    events
-        .iter()
-        .map(|(time, event)| {
-            let end = match event {
-                SmafEvent::Wave {
-                    channel,
-                    sampling_rate,
-                    data,
-                } if *sampling_rate > 0 => (data.len() as u64 / (*channel).max(1) as u64) * 1000 / *sampling_rate as u64,
-                _ => 0,
-            };
-            *time as u64 + end
-        })
-        .max()
-        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -827,45 +804,5 @@ mod test {
         assert!(!playing(false, true, 0, 500));
         // An unparseable clip has length 0: a one-shot of it is over at once.
         assert!(!playing(true, false, 0, 0));
-    }
-
-    #[test]
-    fn test_sequence_length_covers_the_longest_pcm_tail() {
-        use alloc::vec;
-
-        use smaf_player::SmafEvent;
-
-        use super::sequence_length_ms;
-
-        assert_eq!(sequence_length_ms(&[]), 0);
-        let events = [
-            (
-                0,
-                SmafEvent::MidiNoteOn {
-                    channel: 0,
-                    note: 60,
-                    velocity: 100,
-                },
-            ),
-            (
-                900,
-                SmafEvent::MidiNoteOff {
-                    channel: 0,
-                    note: 60,
-                    velocity: 0,
-                },
-            ),
-            // 8000 stereo frames at 8 kHz = 1000 ms, starting at 100 ms: ends at 1100 ms.
-            (
-                100,
-                SmafEvent::Wave {
-                    channel: 2,
-                    sampling_rate: 8000,
-                    data: vec![0; 16000],
-                },
-            ),
-            (1000, SmafEvent::End),
-        ];
-        assert_eq!(sequence_length_ms(&events), 1100);
     }
 }

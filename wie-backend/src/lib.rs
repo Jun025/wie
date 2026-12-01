@@ -32,7 +32,7 @@ pub use self::{
     screen::Screen,
     speed_clock::{AchievedSpeed, MAX_SPEED, MIN_SPEED, SpeedClock, timer_fires_per_tick},
     storage_request::StorageRequest,
-    system::{Event, FilesystemOverlay, KeyCode, System, normalize_guest_path, parse_smaf_in, parse_tone_sequence, tone},
+    system::{Event, FilesystemOverlay, KeyCode, System, normalize_guest_path, parse_tone_sequence, tone},
     task::YieldFuture,
     task_runner::{DefaultTaskRunner, TaskRunner},
     time::Instant,
