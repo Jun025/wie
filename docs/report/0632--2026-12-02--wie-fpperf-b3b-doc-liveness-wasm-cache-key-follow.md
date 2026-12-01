@@ -35,3 +35,4 @@
 
 - `actionlint` 가 이 파일에서 내는 경고 1건(`SC2034` · `N appears unused` · DOC-COPY 구간)은 `origin/main` 에도 있는 것이고 이 회차의 줄이 아니다. 고치지 않았다(그 구간은 `AGENTS.md` 의 문서 줄을 그대로 베낀 것이라 한쪽만 고치면 parity 가 red 다).
 - worklog · player-updates 없음: 후속 제안 0건이고 판이 도는 방식을 바꾸지 않는다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 3파일): 유입 6건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 6건은 전부 `doc-liveness.yml` 에 종전부터 있던 줄(repo 의 자체 제작 시험 픽스처 `test_data/*` 의 파일명 · DOC-COPY 구간)이고 이 회차가 더한 줄(주석 4줄 · 키 2줄)에는 없다 — 도구가 고친 파일의 본문 전체를 읽어서 잡힌다.
