@@ -83,8 +83,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-publish-wasm-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-publish-wasm-
+          key: ${{ runner.os }}-publish-wasm-fp-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-publish-wasm-fp-
 
       - name: Install wasm-bindgen-cli (pinned to Cargo.lock)
         uses: taiki-e/install-action@v2

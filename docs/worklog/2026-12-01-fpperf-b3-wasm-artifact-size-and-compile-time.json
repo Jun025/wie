@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-01",
+  "task": "wie-fpperf-b3-wasm-artifact-size-and-compile-time-measure-and-land",
+  "title": "배포 wasm 18.40 → 12.54 MB(−31.9% · brotli −18.2%) — 빌드 프로필 [profile.featurephone] + tracing 을 컴파일에서 뺀다",
+  "summary": "캠페인 fpperf-2026-12 의 B3. scripts/build-wasm.sh 가 --release 대신 새 프로필 featurephone(opt-level 3 · fat LTO · codegen unit 1 · Java 클래스 크레이트 다섯만 opt-level s · 디버그 정보 없음)으로 짓고, wie_featurephone 의 wasm 빌드는 tracing 을 release_max_level_off 로 받는다(브라우저 호스트에는 구독자가 없다 · 호출 자리 2,600여 곳). 산출물 18,397,097 → 12,536,854 B · brotli 3,080,992 → 2,521,694 B. perf-watch browser 축 3회 · 표본 8개 전부 ok(경보 0)이고 예산을 채우는 KTF 표본 155972cac664 는 paints +7.9% 다. upstream 의 [profile.web] 을 그대로 쓰면 tracing 까지 빼서 11.84 MB 로 0.7 MB 더 작지만, 그 프로필은 «뜨거운 크레이트 목록» 을 관리해야 하고 속도를 가를 만큼 재지 못해 쓰지 않았다(느리다는 근거도 없다 — 표본 하나가 두 박자를 오가서 생긴 착시였다). 계약의 wasm 상한을 20,000,000 → 16,000,000 으로 내려 --release 로의 되돌림(16.39 MB)이 계단으로 잡히게 했다.",
+  "report": "docs/report/0617--2026-12-01--wie-fpperf-b3-wasm-artifact-size-and-compile-time-measure-and-land.md",
+  "changes": [
+    "Cargo.toml — [profile.featurephone] 과 패키지 지정 5개(추가만 · upstream 의 [profile.web] 무접촉)",
+    "wie_featurephone/Cargo.toml — tracing features = [\"release_max_level_off\"](wasm32 의존 절 안)",
+    "scripts/build-wasm.sh — --profile featurephone · 산출 경로",
+    "docs/contracts/featurephone-engine-contract.json — maxBytes wasm 16,000,000 · maxBytesMeasured 갱신",
+    ".github/workflows/{publish-artifact,engine-contract,web}.yml — cargo 캐시 키 이름(-fp-)",
+    "scripts/wasm-size.mjs · scripts/wasm-compile-probe.mjs — 잰 도구(로컬 · 호출자 0)"
+  ],
+  "limits": [
+    "속도 근거는 perf-watch browser 축(30초 paints)과 busy % 다 — paints 는 예산을 채우는 두 표본에서만 엔진 속도를 따라 움직인다",
+    "opt-level s 로 둔 다섯 크레이트 안의 코드가 뜨거운 판은 이 표본들로 안 보일 수 있다",
+    "fat LTO 와 s 다섯 크레이트 각각의 몫은 가르지 않았다",
+    "컴파일 시간은 이 맥의 값이다(100 ms 아래) — 느린 기기는 재지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

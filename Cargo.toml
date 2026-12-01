@@ -102,6 +102,34 @@ opt-level = 3
 [profile.web.package.jvm-bytecode]
 opt-level = 3
 
+# fork: what `scripts/build-wasm.sh` builds the published featurephone artifact with. `web` above is upstream's,
+# for its own wie-web: opt-level "s" on everything but four interpreter crates — a list of what is hot. This one
+# is the other way round: opt-level 3 stays, and only the crates that hold the Java classes go to "s". Their
+# method wrappers are a third of the artifact's code and each runs once per Java call. With fat LTO and one
+# codegen unit that is 12.5 MB against `--release`'s 16.4, and the browser speed watch reads no slower on any
+# sample (docs/report/0617 §3 · §4). No debug info: wasm-bindgen drops DWARF (no --keep-debug), and emitting it
+# cost 17% of the build's CPU.
+[profile.featurephone]
+inherits = "release"
+debug = false
+lto = "fat"
+codegen-units = 1
+
+[profile.featurephone.package.rustjava-runtime]
+opt-level = "s"
+
+[profile.featurephone.package.wie-midp]
+opt-level = "s"
+
+[profile.featurephone.package.wie-midp-vendor]
+opt-level = "s"
+
+[profile.featurephone.package.wie-skvm]
+opt-level = "s"
+
+[profile.featurephone.package.wie-wipi-java]
+opt-level = "s"
+
 [workspace.package]
 version = "0.2.32"
 edition = "2024"
