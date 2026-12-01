@@ -444,13 +444,15 @@ async function selftest() {
 }
 
 // --- cli -----------------------------------------------------------------------------------------------
-const [cmd, ...rest] = process.argv.slice(2);
+// Only when run as a script: fpperf-sheet.mjs imports SAMPLES from here.
+const [cmd, ...rest] = process.argv[1] === fileURLToPath(import.meta.url) ? process.argv.slice(2) : ['import'];
 const o = { _: [] };
 for (let i = 0; i < rest.length; i++) {
   if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i];
   else o._.push(rest[i]);
 }
-if (cmd === 'selftest') process.exit(await selftest());
+if (cmd === 'import');
+else if (cmd === 'selftest') process.exit(await selftest());
 else if (cmd === 'resolve') {
   const missing = resolveSamples(o.out, o._);
   if (missing) console.error(`perf-watch: ${missing} sample(s) not found in the corpus`);

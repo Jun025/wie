@@ -466,6 +466,9 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   `--cpu-throttle n` stands in for a slow device and prints the engine's `achieved_speed()` beside it (`docs/report/0532`).
   `--wake-margin off --wake-margin 3` pairs today's tick against the host-wake loop on busy % — the engine's share of the main thread (`docs/report/0556`).
 
+- **`scripts/fpperf-sheet.mjs` — local only (same reason); the fpperf-2026-12 campaign's before/after table.** `run <rev A> <rev B> <out>`:
+  per-item CPU shares (sampled native pairs), browser boot · present · memory · key→paint, artifact size — definitions and limits in `docs/report/0621`.
+
 - **`scripts/wasm-size.mjs` · `scripts/wasm-compile-probe.mjs` — local tools, zero callers, no game file.** The first
   prints an artifact's raw · brotli · gzip bytes, its sections and its code per crate (the crate table needs a
   `wasm-opt -Oz -g` build — its header); the second times `WebAssembly.compile` and the glue's `init` in Chromium and
