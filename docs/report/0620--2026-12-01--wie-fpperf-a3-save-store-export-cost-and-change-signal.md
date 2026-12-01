@@ -135,3 +135,5 @@
 - 이 회차가 띄운 프로세스 0(`pgrep -f` — 이 워크트리 경로를 argv 에 가진 비-셸 프로세스 0건). 스크래치는 `target/fpperf-a3/`(git-ignore) · DB 호출 줄을 센 로그는 `game_lab/fpperf-a3/`(repo 밖).
 - 호스트는 회차 내내 바빴다(load1 12 ~ 86). 빌드 · 시험 · 측정은 전부 `build-slot` 경유이고, 8표본 실행은 긴 임대를 53분 기다려 받았다.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 12파일): BOUNDED 3건 · 판단 필요 0건(SUFFIX-ATTACHED). 3건은 전부 `wie_featurephone/src/lib.rs` 에 원래 있던 주석이다 — 도구는 고친 파일을 통째로 읽는다. 세 이름 모두 `origin/main` 의 그 파일에 같은 횟수로 있고 이 브랜치가 더한 줄에는 0번이다(`git diff origin/main` 의 `+` 줄로 셌다). 이 회차가 들인 것은 0건이다. 표본은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=12 tree=4a483084d0a3e93a B=3/3 P=7/2 S=0/0 -->
