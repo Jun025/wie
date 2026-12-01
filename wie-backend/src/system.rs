@@ -164,6 +164,11 @@ impl System {
         }
     }
 
+    /// Whether a guest repaint is waiting to be handed on (`request_redraw`).
+    pub fn redraw_requested(&self) -> bool {
+        self.redraw_pending.load(Ordering::Acquire)
+    }
+
     pub fn flush_redraw(&self) {
         if self.redraw_pending.swap(false, Ordering::AcqRel) {
             self.event_queue().push(Event::Redraw);

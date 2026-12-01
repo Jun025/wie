@@ -386,6 +386,7 @@ impl EventQueue {
                 };
                 let code = event[2];
 
+                let asked = context.system().redraw_requested();
                 let _: () = jvm
                     .invoke_virtual(
                         &display,
@@ -395,6 +396,16 @@ impl EventQueue {
                         (event_type as i32, code),
                     )
                     .await?;
+                // A repaint the key's own handler asked for goes on to this thread's queue now: the
+                // handler is done, and this thread paints next, as a handset's event thread does. Left
+                // to the end of the host frame's tick like a game loop's repaint (`System::request_redraw`),
+                // a key showed one host frame after the tick that took it — 2 frames and 17ms on all
+                // three key fixtures, 1 and 0 here (docs/report/0625). Only the handler's own: one that
+                // was already waiting is some other thread's, and handing those on at once is what
+                // slowed a `repaint → yield → sleep` loop by 8% (docs/report/0305).
+                if !asked {
+                    context.system().flush_redraw();
+                }
             }
             EventQueueEvent::NotifyEvent => {
                 let r#type = event[1];
@@ -1641,6 +1652,99 @@ mod test {
                             .await?
                     );
                 }
+                Ok(())
+            },
+        )
+    }
+
+    struct KeyCanvas;
+
+    impl KeyCanvas {
+        async fn paint(_: &Jvm, _: &mut WieJvmContext, _: ClassInstanceRef<Self>, _: ClassInstanceRef<Graphics>) -> JvmResult<()> {
+            Ok(())
+        }
+
+        // 1 repaints; any other key does not.
+        async fn key_pressed(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>, code: i32) -> JvmResult<()> {
+            if code == 49 {
+                let _: () = jvm.invoke_virtual(&this, "javax/microedition/lcdui/Canvas", "repaint", "()V", ()).await?;
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_key_handler_s_own_repaint_goes_on_at_once_and_one_already_waiting_is_left_to_the_tick_s_end() -> Result<()> {
+        let canvas_proto = WieJavaClassProto {
+            name: "net/wie/KeyCanvas",
+            parent_class: Some("javax/microedition/lcdui/Canvas"),
+            interfaces: vec![],
+            methods: vec![
+                JavaMethodProto::new(
+                    "paint",
+                    "(Ljavax/microedition/lcdui/Graphics;)V",
+                    KeyCanvas::paint,
+                    MethodAccessFlags::PROTECTED,
+                ),
+                JavaMethodProto::new("keyPressed", "(I)V", KeyCanvas::key_pressed, MethodAccessFlags::PROTECTED),
+            ],
+            fields: vec![],
+            access_flags: ClassAccessFlags::PUBLIC,
+        };
+        let midlet_proto = WieJavaClassProto {
+            name: "net/wie/QueueTestMidlet",
+            parent_class: Some("javax/microedition/midlet/MIDlet"),
+            interfaces: vec![],
+            methods: vec![],
+            fields: vec![],
+            access_flags: ClassAccessFlags::PUBLIC,
+        };
+        run_jvm_test_with_system(
+            Box::new([get_protos().into(), Box::new([canvas_proto, midlet_proto])]),
+            Box::new(TestPlatform::new()),
+            |jvm, system| async move {
+                let queue: ClassInstanceRef<EventQueue> = jvm
+                    .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
+                    .await?;
+                let midlet: ClassInstanceRef<MIDlet> = jvm.instantiate_class("net/wie/QueueTestMidlet").await?.into();
+                let _: () = jvm
+                    .invoke_special(&midlet, "javax/microedition/midlet/MIDlet", "<init>", "()V", ())
+                    .await?;
+                let display = MIDlet::display(&jvm, &midlet).await?;
+                let canvas: ClassInstanceRef<KeyCanvas> = jvm.instantiate_class("net/wie/KeyCanvas").await?.into();
+                let _: () = jvm
+                    .invoke_special(&canvas, "javax/microedition/lcdui/Canvas", "<init>", "()V", ())
+                    .await?;
+                let _: () = jvm
+                    .invoke_virtual(
+                        &display,
+                        "javax/microedition/lcdui/Display",
+                        "setCurrent",
+                        "(Ljavax/microedition/lcdui/Displayable;)V",
+                        (canvas,),
+                    )
+                    .await?;
+                // What showing the canvas asked for is not a key's.
+                system.flush_redraw();
+                while system.event_queue().pop().is_some() {}
+
+                let mut event: ClassInstanceRef<Array<i32>> = jvm.instantiate_array("I", 4).await?.into();
+                let mut press = async |code: i32| -> JvmResult<bool> {
+                    jvm.store_array(&mut event, 0, vec![EventQueueEvent::KeyEvent as i32, 1, code, 0]).await?;
+                    let _: () = jvm
+                        .invoke_virtual(&queue, "net/wie/EventQueue", "dispatchEvent", "([I)V", (event.clone(),))
+                        .await?;
+                    Ok(matches!(system.event_queue().pop(), Some(Event::Redraw)))
+                };
+
+                assert!(press(49).await?, "the handler's repaint is this thread's next event");
+                assert!(!system.redraw_requested());
+                assert!(!press(50).await?, "a handler that asks for nothing hands nothing on");
+                // A game loop's repaint, waiting for the end of the host frame's tick: the key does not
+                // bring it forward, and the handler's own rides with it.
+                system.request_redraw();
+                assert!(!press(49).await?, "a repaint that was already waiting stays for the tick's end");
+                assert!(system.redraw_requested());
                 Ok(())
             },
         )
