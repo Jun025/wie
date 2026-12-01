@@ -50,6 +50,11 @@ impl Arm32CpuEngine {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn backed_pages(&self) -> usize {
+        self.mem.backed_pages()
+    }
+
     fn is_svc_exception(&self) -> bool {
         self.cpu.reg_get(Mode::User, reg::PC) == 0x08 && (self.cpu.reg_get(Mode::User, reg::CPSR) & 0x1f) == 0x13
     }
@@ -347,6 +352,17 @@ impl ArmEngine for Arm32CpuEngine {
         self.mem.map(address, size);
     }
 
+    fn mem_reserve(&mut self, address: u32, size: usize) {
+        // ponytail: compiled code reads the page table itself and its fault on an unbacked page is
+        // terminal (`CompiledExit::GuestFault`), so an engine with an executor backs the range now.
+        // Lazy there needs that fault handed back to the interpreter, as the null read already is.
+        if self.aot.is_some() {
+            self.mem.map(address, size);
+        } else {
+            self.mem.reserve(address, size);
+        }
+    }
+
     fn mem_write(&mut self, address: u32, data: &[u8]) -> Result<()> {
         self.mem.write_range(address, data)
     }
@@ -464,6 +480,11 @@ static NULL_READ_SEEN: AtomicBool = AtomicBool::new(false);
 
 pub(crate) struct EmulatedMemory {
     pages: Box<[MemoryPage; 0x10000]>,
+    /// Page indices that are mapped without being backed (`reserve`): a page here with no `bytes`
+    /// reads as zeroes and gets its bytes at the first write. To the guest and to the host's
+    /// reads and writes it is a mapped page of zeroes; only the host's memory differs.
+    // ponytail: one range, the guest heap. A second reservation needs a list (or a bit per page).
+    reserved: core::ops::Range<usize>,
 }
 
 impl EmulatedMemory {
@@ -476,7 +497,28 @@ impl EmulatedMemory {
                 .try_into()
                 .ok()
                 .unwrap(),
+            reserved: 0..0,
         }
+    }
+
+    /// Map `size` bytes at `address` without backing them — see `reserved`.
+    fn reserve(&mut self, address: u32, size: usize) {
+        debug_assert!(self.reserved.is_empty(), "one reserved range");
+        self.reserved = address as usize / PAGE_SIZE..(address as usize + size).div_ceil(PAGE_SIZE);
+    }
+
+    /// The bytes of the page at `index` for a write: a reserved page gets them here.
+    fn page_mut(&mut self, index: usize) -> Option<&mut [u8; PAGE_SIZE]> {
+        let page = &mut self.pages[index];
+        if page.bytes.is_none() && self.reserved.contains(&index) {
+            page.bytes = Some(Box::new([0; PAGE_SIZE]));
+        }
+        page.bytes.as_deref_mut()
+    }
+
+    #[cfg(test)]
+    fn backed_pages(&self) -> usize {
+        self.pages.iter().filter(|page| page.bytes.is_some()).count()
     }
 
     fn as_arm32cpu_memory(&mut self) -> Arm32CpuMemory<'_> {
@@ -488,8 +530,10 @@ impl EmulatedMemory {
         let page_end = (address + size as u32 + PAGE_MASK) & !PAGE_MASK;
 
         for page in (page_start..page_end).step_by(PAGE_SIZE) {
-            let page_data = &mut self.pages[page as usize / PAGE_SIZE];
-            if page_data.bytes.is_none() {
+            let index = page as usize / PAGE_SIZE;
+            let page_data = &mut self.pages[index];
+            // A reserved page is mapped already, and stays unbacked until it is written.
+            if page_data.bytes.is_none() && !self.reserved.contains(&index) {
                 page_data.bytes = Some(Box::new([0; PAGE_SIZE]));
             }
         }
@@ -501,10 +545,12 @@ impl EmulatedMemory {
 
         while remaining_size > 0 {
             let page_address = current_address & !PAGE_MASK;
-            let page_data = self.pages[page_address as usize / PAGE_SIZE]
-                .bytes
-                .as_ref()
-                .ok_or(WieError::InvalidMemoryAccess(current_address))?;
+            let index = page_address as usize / PAGE_SIZE;
+            let page_data = match self.pages[index].bytes.as_deref() {
+                Some(bytes) => bytes,
+                None if self.reserved.contains(&index) => &ZERO_PAGE,
+                None => return Err(WieError::InvalidMemoryAccess(current_address)),
+            };
             let offset = (current_address - page_address) as usize;
             let available_bytes = (PAGE_SIZE - offset).min(remaining_size);
 
@@ -522,8 +568,9 @@ impl EmulatedMemory {
 
         while data_index < data.len() {
             let page_address = current_address & !PAGE_MASK;
-            let page_data = &mut self.pages[page_address as usize / PAGE_SIZE];
-            let bytes = page_data.bytes.as_mut().ok_or(WieError::InvalidMemoryAccess(current_address))?;
+            let bytes = self
+                .page_mut(page_address as usize / PAGE_SIZE)
+                .ok_or(WieError::InvalidMemoryAccess(current_address))?;
             let offset = (current_address - page_address) as usize;
             let available_bytes = (PAGE_SIZE - offset).min(data.len() - data_index);
 
@@ -545,17 +592,9 @@ impl EmulatedMemory {
         let page_start = address & !PAGE_MASK;
         let page_end = (address + size as u32 + PAGE_MASK) & !PAGE_MASK;
 
-        if self.pages[page_start as usize / PAGE_SIZE].bytes.is_none() {
-            return false;
-        }
-
-        for page in (page_start..page_end).step_by(PAGE_SIZE) {
-            if self.pages[page as usize / PAGE_SIZE].bytes.is_none() {
-                return false;
-            }
-        }
-
-        true
+        let mapped = |index: usize| self.pages[index].bytes.is_some() || self.reserved.contains(&index);
+        // The first page is asked on its own: a zero `size` still names the page at `address`.
+        mapped(page_start as usize / PAGE_SIZE) && (page_start..page_end).step_by(PAGE_SIZE).all(|page| mapped(page as usize / PAGE_SIZE))
     }
 }
 
@@ -579,26 +618,31 @@ impl<'a> Arm32CpuMemory<'a> {
     /// it misspells, keeps the empty sound, and later builds `*(null) + 8` as the data pointer it
     /// hands over with size 0. That typo is in the shipped binary, so the handset read address 0
     /// and survived; faulting here stopped the title at its first serve (`docs/report/0391`).
+    ///
+    /// A reserved page nobody wrote reads 0 as well, and a read does not back it.
     fn read_page(&mut self, addr: u32) -> Option<&[u8; PAGE_SIZE]> {
-        if addr < NULL_READ_LIMIT && self.emulated_memory.pages[0].bytes.is_none() {
-            if !NULL_READ_SEEN.swap(true, Ordering::Relaxed) {
-                tracing::warn!("guest read through a null pointer ({addr:#x}) — reads as 0; logged once per process");
+        let index = addr as usize / PAGE_SIZE;
+        // `addr < NULL_READ_LIMIT` is in page 0, so one test of the page covers both cases below.
+        if self.emulated_memory.pages[index].bytes.is_none() {
+            if addr < NULL_READ_LIMIT {
+                if !NULL_READ_SEEN.swap(true, Ordering::Relaxed) {
+                    tracing::warn!("guest read through a null pointer ({addr:#x}) — reads as 0; logged once per process");
+                }
+                return Some(&ZERO_PAGE);
             }
-            return Some(&ZERO_PAGE);
+            if self.emulated_memory.reserved.contains(&index) {
+                return Some(&ZERO_PAGE);
+            }
         }
         self.get_page(addr).map(|x| &*x)
     }
 
     fn get_page(&mut self, addr: u32) -> Option<&mut [u8; PAGE_SIZE]> {
-        let page_address = addr & !PAGE_MASK;
-        let page_data = self.emulated_memory.pages[page_address as usize / PAGE_SIZE].bytes.as_deref_mut();
-
-        if let Some(x) = page_data {
-            Some(x)
-        } else {
+        let page_data = self.emulated_memory.page_mut(addr as usize / PAGE_SIZE);
+        if page_data.is_none() {
             self.memory_error = Some(addr);
-            None
         }
+        page_data
     }
 }
 
@@ -718,6 +762,47 @@ mod tests {
         let mut bytes = [0; 2];
         assert_eq!(engine.mem_read(u32::MAX, 2, &mut bytes).unwrap(), 2);
         assert_eq!(&bytes, b"xy");
+    }
+
+    // The guest heap: a mapped range of zeroes to the guest and to the host's reads and writes, and
+    // host memory only for the 64 KB pages something wrote.
+    #[test]
+    fn reserved_memory_reads_zero_and_is_backed_by_its_first_write() {
+        let mut engine = Arm32CpuEngine::new();
+        engine.mem_reserve(0x4000_0000, 0x1000_0000);
+        engine.mem_map(0x4000_0000, 0x10_0000, MemoryPermission::ReadWrite); // what an allocator's `map` does
+        assert!(engine.is_mapped(0x4fff_fffc, 4));
+        assert!(!engine.is_mapped(0x4fff_fffc, 8));
+
+        let mut memory = engine.mem.as_arm32cpu_memory();
+        assert_eq!((memory.r8(0x4123_4567), memory.r32(0x4fff_fffc), memory.memory_error), (0, 0, None));
+        let mut bytes = [1; 8];
+        engine.mem_read(0x4000_fffc, 8, &mut bytes).unwrap();
+        assert_eq!(bytes, [0; 8]);
+        assert_eq!(engine.mem.backed_pages(), 0, "a read backs nothing");
+
+        let mut memory = engine.mem.as_arm32cpu_memory();
+        memory.w32(0x4123_4564, 0x1234_5678);
+        assert_eq!((memory.r32(0x4123_4564), memory.memory_error), (0x1234_5678, None));
+        engine.mem_write(0x4000_fffe, b"wxyz").unwrap();
+        engine.mem_read(0x4000_fffe, 4, &mut bytes[..4]).unwrap();
+        assert_eq!(&bytes[..4], b"wxyz");
+        assert_eq!(engine.mem.backed_pages(), 3);
+
+        // Outside the range an unmapped page is still a fault.
+        let mut memory = engine.mem.as_arm32cpu_memory();
+        memory.w8(0x5000_0000, 1);
+        assert_eq!(memory.memory_error, Some(0x5000_0000));
+        assert!(engine.mem_write(0x3fff_ffff, b"ab").is_err());
+        assert!(engine.mem_read(0x4fff_ffff, 2, &mut bytes).is_err());
+    }
+
+    // Compiled code reads the page table itself: under an executor the range is backed up front.
+    #[test]
+    fn an_engine_with_an_executor_backs_reserved_memory_at_once() {
+        let mut engine = Arm32CpuEngine::with_backend(Some(Box::new(DeferredExecutor(Default::default()))));
+        engine.mem_reserve(0x4000_0000, 2 * PAGE_SIZE);
+        assert_eq!(engine.mem.backed_pages(), 2);
     }
 
     #[derive(Default)]
@@ -1394,7 +1479,8 @@ mod tests {
     #[test]
     fn page_table_is_heap_allocated() {
         // upstream's page directory is a `Box<[MemoryPage; 0x10000]>`: one pointer, not 512KB inline.
-        assert_eq!(size_of::<EmulatedMemory>(), size_of::<usize>());
+        // Beside it, the reserved range (two page indices).
+        assert_eq!(size_of::<EmulatedMemory>(), 3 * size_of::<usize>());
     }
 
     #[test]

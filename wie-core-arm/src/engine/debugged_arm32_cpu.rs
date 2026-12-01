@@ -535,6 +535,10 @@ impl ArmEngine for DebuggedArm32CpuEngine {
         self.debug.cpu.lock().mem_map(address, size, permission)
     }
 
+    fn mem_reserve(&mut self, address: u32, size: usize) {
+        self.debug.cpu.lock().mem_reserve(address, size)
+    }
+
     fn mem_write(&mut self, address: u32, data: &[u8]) -> WieResult<()> {
         self.debug.cpu.lock().mem_write(address, data)
     }
