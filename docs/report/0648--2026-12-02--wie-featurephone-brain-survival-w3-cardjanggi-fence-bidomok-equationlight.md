@@ -102,3 +102,5 @@
 
 ### 게임 파일명 유입
 - `node scripts/corpus-name-inflow.mjs`(대상 = 이 브랜치의 추가 · 수정 파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍) · PREFIX-EMBEDDED 1회 / 1쌍(제외).
+
+<!-- corpus-name-inflow v1 subjects=18 tree=1d06d6585a36cfd9 B=0/0 P=1/1 S=0/0 -->
