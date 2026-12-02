@@ -16,6 +16,7 @@ use wie_backend::{
     canvas::{decode_res, encode_png},
     extract_zip,
     owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, turn_owner_sound_on},
+    zip_names,
 };
 use wie_jvm_support::{JvmSupport, RustJavaJvmImplementation};
 use wie_util::{Result, WieError};
@@ -70,6 +71,12 @@ fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
     if let Some(size) = display_override(md5::compute(jar).0) {
         return Some(size);
     }
+    // The names alone rule most packages out, and reading them inflates nothing. Inflating the jar
+    // here — a second time, the JVM reads it again — was 5 to 7% of an SKT boot's CPU to its first
+    // paint, for the 79 of the corpus's 84 SKT packages that hold no such variant (docs/report/0627).
+    if zip_names(jar).is_ok_and(|names| !holds_a_variant_beside_a_missing_one(&names)) {
+        return None;
+    }
     let files = extract_zip(jar).ok()?;
     let names = files.keys().map(|name| name.trim_start_matches('/')).collect::<BTreeSet<_>>();
     let references = files
@@ -77,6 +84,27 @@ fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
         .filter(|(name, _)| name.ends_with(".class"))
         .flat_map(|(_, class)| class_utf8_constants(class));
     display_size_for(&names, references)
+}
+
+/// Whether some `<stem>_<width>.<ext>` is held while a wider handset's variant of it is not — what
+/// `display_size_for` needs before any reference can make it answer. It reads the names as that
+/// function does, so where this is false that one returns `None` whatever the classes name.
+fn holds_a_variant_beside_a_missing_one(names: &[String]) -> bool {
+    let names = names.iter().map(|name| name.trim_start_matches('/')).collect::<BTreeSet<_>>();
+    names.iter().any(|name| {
+        let Some((stem_width, ext)) = name.rsplit_once('.') else {
+            return false;
+        };
+        let Some((stem, width)) = stem_width.rsplit_once('_') else {
+            return false;
+        };
+        let Some(&(held, _)) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width) else {
+            return false;
+        };
+        HANDSET_DISPLAYS
+            .iter()
+            .any(|&(w, _)| w > held && !names.contains(format!("{stem}_{w}.{ext}").as_str()))
+    })
 }
 
 fn display_override(digest: [u8; 16]) -> Option<(u32, u32)> {
@@ -532,6 +560,56 @@ mod tests {
         // Every variant held, or none of them: nothing says the package is not for this screen.
         assert_eq!(held(&["title/logo_120.png", "title/logo_176.png", "title/logo_240.png"]), None);
         assert_eq!(held(&[]), None);
+    }
+
+    // The names-only check may only say no where the full scan would: for every set of names the
+    // scan answers on, it must say yes — whatever the classes reference.
+    #[test]
+    fn the_names_only_check_never_rules_out_a_package_the_scan_answers_for() {
+        let variants = [
+            "a_120.png",
+            "a_128.png",
+            "a_176.png",
+            "a_240.png",
+            "d/b_176.gif",
+            "d/b_240.gif",
+            "c_240.png",
+            "plain.png",
+            "x_99.png",
+        ];
+        let references = variants.iter().map(|name| name.as_bytes()).collect::<Vec<_>>();
+        for held in 0u32..1 << variants.len() {
+            let names = variants.iter().enumerate().filter(|(i, _)| held & (1 << i) != 0).map(|(_, &name)| name);
+            let as_strings = names.clone().map(alloc::string::String::from).collect::<Vec<_>>();
+            if super::display_size_for(&names.collect(), references.iter().copied()).is_some() {
+                assert!(super::holds_a_variant_beside_a_missing_one(&as_strings), "{as_strings:?}");
+            }
+        }
+        // Nothing width-suffixed, or every wider variant held: ruled out without reading a class.
+        let held = |names: &[&str]| super::holds_a_variant_beside_a_missing_one(&names.iter().map(|&x| x.into()).collect::<Vec<_>>());
+        assert!(!held(&["title.png", "bg_01.png", "Main.class"]));
+        assert!(!held(&["a_120.png", "a_128.png", "a_176.png", "a_240.png", "c_240.png"]));
+        assert!(held(&["/a_176.png"]));
+    }
+
+    // The check above pins the helper; this pins which way `package_display_size` reads it. A jar
+    // that holds `a_176.png` while its class names `a_240.png` must still be inflated and answered
+    // for — with the gate inverted every such package (two of the corpus's 84) gets no display.
+    #[test]
+    fn a_jar_holding_a_variant_beside_a_missing_one_is_still_scanned() {
+        let jar = |names: &[&str]| {
+            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+            for name in names {
+                writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+                writer
+                    .write_all(&if name.ends_with(".class") { class_with(&["a_240.png"]) } else { vec![0] })
+                    .unwrap();
+            }
+            writer.finish().unwrap().into_inner()
+        };
+        assert_eq!(super::package_display_size(&jar(&["a_176.png", "M.class"])), Some((176, 220)));
+        // Every wider variant held: the names rule it out, as the scan would.
+        assert_eq!(super::package_display_size(&jar(&["a_176.png", "a_240.png", "M.class"])), None);
     }
 
     #[test]

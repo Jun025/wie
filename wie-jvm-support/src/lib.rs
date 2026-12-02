@@ -10,7 +10,6 @@ pub mod native;
 mod runtime;
 
 use alloc::{boxed::Box, format};
-use rustjava_runtime::RT_RUSTJAR;
 
 use jvm::{JavaError, JavaValue, Jvm, runtime::JavaLangString};
 use rustjava_runtime::Runtime;
@@ -62,10 +61,15 @@ impl JvmSupport {
         let external_roots = implementation.external_roots();
         let runtime = JvmRuntime::new(system.clone(), implementation, protos);
 
+        // fork: `rt.rustjar` is not on the class path. Every class it holds is the bootstrap loader's
+        // (below), and `ClassLoader.loadClass` asks that one first — so the entry only made
+        // `RustJarClassLoader` ask `find_rustjar_class` a second time for each class the bootstrap had
+        // just missed, and at this pin one ask builds all 271 runtime class protos to find none:
+        // 44 of an SKT boot's 151 asks, 10 to 16% of its CPU to the first paint (docs/report/0627).
         let class_path = if let Some(x) = jar_name {
-            format!("{RT_RUSTJAR}{PATH_SEPARATOR}{WIE_RUSTJAR}{PATH_SEPARATOR}{x}")
+            format!("{WIE_RUSTJAR}{PATH_SEPARATOR}{x}")
         } else {
-            format!("{RT_RUSTJAR}{PATH_SEPARATOR}{WIE_RUSTJAR}")
+            WIE_RUSTJAR.into()
         };
 
         let properties = [
@@ -178,6 +182,37 @@ mod tests {
         ] {
             assert_eq!(source.matches("JvmSupport::finish_launch(&jvm, ").count(), 1, "{carrier}");
         }
+    }
+
+    /// The class path names no `rt.rustjar`, and a runtime class still loads through the system
+    /// loader — the way a guest class's own references resolve — because the bootstrap loader
+    /// answers for it. Put the entry back and every class the bootstrap misses is asked for twice.
+    #[test]
+    fn runtime_classes_load_with_no_rt_rustjar_on_the_class_path() -> Result<()> {
+        run_jvm_test(Box::new([]), |jvm| async move {
+            let key = JavaLangString::from_rust_string(&jvm, "java.class.path").await?;
+            let class_path: ClassInstanceRef<String> = jvm
+                .invoke_static("java/lang/System", "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", (key,))
+                .await?;
+            assert_eq!(JavaLangString::to_rust_string(&jvm, &class_path).await?, crate::WIE_RUSTJAR);
+
+            let loader: ClassInstanceRef<()> = jvm
+                .invoke_static("java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;", ())
+                .await?;
+            let name = JavaLangString::from_rust_string(&jvm, "java.util.Vector").await?;
+            let class: ClassInstanceRef<()> = jvm
+                .invoke_virtual(
+                    &loader,
+                    "java/lang/ClassLoader",
+                    "loadClass",
+                    "(Ljava/lang/String;)Ljava/lang/Class;",
+                    (name,),
+                )
+                .await?;
+            assert!(!class.is_null());
+
+            Ok(())
+        })
     }
 
     /// `java.class.path` is split by `java.io.File.pathSeparator`, so the constant we build it

@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-p3-skt-j2me-boot-class-load-breakdown-and-land",
+  "title": "SKT · J2ME 적재 → 첫 화면 — 런타임 프로토 조회의 겹친 절반과 SKT 의 안쪽 jar 통째 풀기를 없앴다",
+  "summary": "캠페인 fpperf-2026-12 의 P3. SKT · J2ME 의 «파일 바이트 → 첫 페인트» 를 단계로 쪼개 쟀다(네이티브는 스레드 CPU ms · 브라우저는 틱 안 ms). 지배항은 RustJava 0.5.1 의 get_runtime_class_proto — 이름 하나를 찾을 때마다 런타임 클래스 프로토 271개를 전부 짓는다(1회 약 0.22 ms · 부팅 한 번에 72 ~ 151회 · 부팅 CPU 의 33 ~ 79%). 엔진에서 고칠 수 있는 두 곳을 고쳤다: java.class.path 에서 rt.rustjar 를 빼 부트스트랩이 이미 «없다» 고 답한 이름을 다시 묻지 않게 했고(조회 151 → 107 · 131 → 97 · 96 → 76 · 88 → 69 · 72 → 61 · 84 → 69 · 78 → 67), SKT 생성자의 화면 크기 추정이 이름만으로 «볼 것 없는 꾸러미»(코퍼스 84판 중 79판)를 가려내 안쪽 jar 를 다시 풀지 않게 했다. 첫 페인트까지 네이티브 CPU −7 ~ −24%(짝 15개) · 브라우저 −3 ~ −9%(짝 20개 · 일곱 중 여섯이 5% 이상). 남은 조회는 RustJava 0.6.0 의 정렬 표가 없앤다 — 핀을 올리는 회차의 일이라 제안 1건으로 넘긴다.",
+  "report": "docs/report/0627--2026-12-02--wie-fpperf-p3-skt-j2me-boot-class-load-breakdown-and-land.md",
+  "changes": [
+    "wie-jvm-support/src/lib.rs — java.class.path 에서 rt.rustjar 를 뺀다(부트스트랩 적재기가 이미 답한 이름을 RustJarClassLoader 가 다시 묻지 않는다) + 시험 1",
+    "wie-backend/src/lib.rs — zip_names(): extract_zip 과 같은 걸음(read_zip)으로 이름만 읽는다 + 시험 한 줄",
+    "wie-skt/src/emulator.rs — package_display_size 가 이름만으로 «볼 것 없는 꾸러미» 를 가려낸 뒤에만 안쪽 jar 를 푼다 + 시험 2(이름 9개의 부분집합 512가지 · jar 를 지어 package_display_size 를 직접 부르는 관문 방향 시험)",
+    "wie-wipi-java/src/lib.rs — 주석 한 줄(런타임 클래스가 먼저인 까닭은 클래스 경로 순서가 아니라 부트스트랩 적재기다)"
+  ],
+  "limits": [
+    "CPU ms 는 load1 35 ~ 128 인 호스트에서 잰 값이다 — 판정은 호출 수(측정한 일곱 표본에서 실행마다 같았다 — 첫 페인트 시점이 밀리는 판에서는 달라질 수 있다)에 두었다",
+    "KTF · LGT 의 Java 판도 같은 클래스 경로를 지나지만 재지 않았다(P1 · P2 의 표본)",
+    "남은 지배항(적중한 조회와 부트스트랩의 빗나간 조회)은 RustJava 핀을 올려야 없어진다 — 이 회차에서 올리지 않았다",
+    "ZipFile 의 중앙 디렉터리 재독 · jar MD5 다섯 번 · J2ME 판별의 세 번 풀기는 재기만 했다(회차 기록 §6)"
+  ],
+  "proposals": [
+    {
+      "title": "RustJava 핀을 0.6.0 이상으로 — 런타임 클래스 조회가 271개를 다 짓지 않는다",
+      "kind": "product",
+      "plainSummary": "지금 핀(0.5.1)은 Java 런타임 클래스 하나를 찾을 때마다 271개의 틀을 전부 만든 뒤 하나를 고른다. 0.6.0 부터는 이름으로 바로 찾는다. 핀을 올리면 SKT · J2ME(그리고 KTF · LGT 의 Java 판)가 첫 화면을 띄우기까지 엔진이 쓰는 CPU 가 크게 준다.",
+      "userBenefit": "게임을 고른 뒤 첫 화면이 더 빨리 뜬다 — 이 PR 뒤에도 남는 부팅 CPU 의 29 ~ 75% 가 그 조회다.",
+      "why": "이 회차가 쟀다: 조회 1회 약 0.22 ms · 부팅 한 번에 부팅 한 번에 61 ~ 107회(이 PR 뒤). upstream 0.6.0(2026-11-26)의 src/loader.rs 가 정렬 표 RUNTIME_CLASSES 로 바뀐 것을 0.6.0 · 0.6.1 · 0.7.0 소스에서 확인했다.",
+      "tradeoff": "핀은 Constraint 8 의 것이다 — jvm · jvm-bytecode · jvm-class-proto · jvm-types · rustjava-runtime 다섯을 같이 올리고 hardening 의 가드 · 전수 실행을 다시 봐야 한다(0584 와 같은 크기의 회차).",
+      "effort": "M — upstream 동기 조각 하나(핀 + 깨지는 자리 수리 + smoke · census)",
+      "target": "Cargo.toml 의 RustJava 핀 다섯 줄 · wie-jvm-support/src/hardening.rs"
+    }
+  ],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

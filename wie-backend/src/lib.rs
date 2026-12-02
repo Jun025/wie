@@ -86,6 +86,16 @@ pub struct Options {
 }
 
 pub fn extract_zip(zip: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
+    read_zip(zip, true)
+}
+
+/// The names `extract_zip` would return, in its order, without inflating a single entry.
+pub fn zip_names(zip: &[u8]) -> Result<Vec<String>> {
+    Ok(read_zip(zip, false)?.into_keys().collect())
+}
+
+// One walk for both, so the names are re-rooted the same way whether or not the data is read.
+fn read_zip(zip: &[u8], with_data: bool) -> Result<BTreeMap<String, Vec<u8>>> {
     extern crate std; // XXX
 
     use std::io::{Cursor, Read};
@@ -109,7 +119,7 @@ pub fn extract_zip(zip: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
             };
 
             let mut data = Vec::new();
-            if let Err(err) = file.read_to_end(&mut data) {
+            if with_data && let Err(err) = file.read_to_end(&mut data) {
                 return Some(Err(WieError::FatalError(format!("Failed to read zip entry {name}: {err}"))));
             }
 
@@ -222,8 +232,11 @@ mod tests {
             zip.start_file(name, stored).unwrap();
             zip.write_all(b"x").unwrap();
         }
-        let files = extract_zip(&zip.finish().unwrap().into_inner()).unwrap();
+        let zip = zip.finish().unwrap().into_inner();
+        let files = extract_zip(&zip).unwrap();
         assert!(files.contains_key("__adf__") && files.contains_key("g.jar"));
+        // The same names in the same order, with no entry read.
+        assert_eq!(zip_names(&zip).unwrap(), files.into_keys().collect::<Vec<_>>());
     }
 
     #[test]
