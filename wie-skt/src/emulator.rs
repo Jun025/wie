@@ -74,7 +74,7 @@ const DISPLAY_OVERRIDES: [([u8; 16], (u32, u32)); 1] = [(
 /// the middle of a black one. A lone `_120` says nothing: the number may be an index. Of the
 /// corpus's 82 SKT titles no other clue read at load — image sizes, bytecode constants, the literal
 /// rectangles or the widths the code compares against — tells the 26 drawn for a small handset from
-/// the rest (docs/report/0641).
+/// the rest (docs/report/0644).
 fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
     if let Some(size) = display_override(md5::compute(jar).0) {
         return Some(size);
