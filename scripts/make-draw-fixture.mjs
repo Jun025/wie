@@ -193,6 +193,20 @@ export const TEXT_Y = 64; // below every rect (base 0..32, key 32..40, img 48..5
 export const TEXT_ANCHOR = 20; // Graphics.TOP(16) | Graphics.LEFT(4)
 export const TEXT_COLOR = 0x00ff00; // visible — this jar has no exact-count consumer
 
+// ── The colour swatches (the channel ORDER of the blit) ──────────────────────
+// A THIRD jar — served from memory by the round-trip, never written to disk — whose canvas also
+// fills one pure-red and one pure-blue square. Every other fixture draws green, white or black,
+// which read the same with R and B exchanged: `WebScreen::paint` could swap its channels and all
+// of them stayed green (docs/report/0626 §3 said so of its own rewrite of that loop). Red and blue
+// together catch EVERY channel permutation, not just R↔B: one that leaves both in place has
+// nowhere left to move G. Scenario C-rgb reads each square's centre back as exact RGBA.
+// Its own jar for the reason the text has one: draw_j2me's bytes and pixel counts do not move.
+export const SWATCH_PX = 8;
+export const SWATCHES = [
+  { x: 64, y: 0, color: 0xff0000 }, // right of the base rect (0..32), above every bar
+  { x: 72, y: 0, color: 0x0000ff },
+];
+
 // Total non-black pixels once the image bar is up and one key of `midpCode` has
 // been delivered (`guestCode` = the int keyPressed received). Exported so the
 // expectation lives in ONE place — the fixture
@@ -237,7 +251,7 @@ const IMAGE = "javax/microedition/lcdui/Image";
 // bar painted so far. Scenario D therefore presses its keys in ASCENDING code
 // order — then union == widest == current, and the assertion is exact whether or
 // not the host clears the framebuffer between frames.
-const drawCanvas = (withText = false) => {
+const drawCanvas = (withText = false, withSwatches = false) => {
   const cp = new ConstantPool();
   const superInit = cp.method(CANVAS, "<init>", "()V");
   const color = cp.integer(0x00ff00);
@@ -249,6 +263,8 @@ const drawCanvas = (withText = false) => {
   const textColor = withText ? cp.integer(TEXT_COLOR) : 0;
   const textStr = withText ? cp.string(TEXT_STRING) : 0;
   const drawString = withText ? cp.method(GRAPHICS, "drawString", "(Ljava/lang/String;III)V") : 0;
+  // Same rule for the swatch jar: its two colours are interned only there.
+  const swatchColors = withSwatches ? SWATCHES.map((s) => cp.integer(s.color)) : [];
   const keyHit = cp.field("DrawCanvas", "keyHit", "I");
   const imgW = cp.field("DrawCanvas", "imgW", "I");
   const imgH = cp.field("DrawCanvas", "imgH", "I");
@@ -301,6 +317,19 @@ const drawCanvas = (withText = false) => {
         u2(drawString), // invokevirtual drawString(Ljava/lang/String;III)V
       ])
     : Buffer.alloc(0);
+  // per swatch: g.setColor(color); g.fillRect(x, y, SWATCH_PX, SWATCH_PX) — empty unless this is the swatch jar.
+  // Last in paint(), so the colour it leaves set is reset by the setColor that opens the next paint.
+  const swatchDraw = Buffer.concat(
+    swatchColors.flatMap((color, i) => [
+      Buffer.from([0x2b, 0x13]), // aload_1 (Graphics), ldc_w …
+      u2(color), // … the swatch colour
+      Buffer.from([0xb6]),
+      u2(setColor), // invokevirtual setColor(I)V
+      Buffer.from([0x2b, 0x10, SWATCHES[i].x, 0x10, SWATCHES[i].y, 0x10, SWATCH_PX, 0x10, SWATCH_PX]), // aload_1, bipush x, y, w, h
+      Buffer.from([0xb6]),
+      u2(fillRect),
+    ]),
+  );
 
   const paint = Buffer.concat([
     Buffer.from([0x2b]), // aload_1 (Graphics)
@@ -323,6 +352,7 @@ const drawCanvas = (withText = false) => {
     u2(3 + imgBar.length), // ifeq → skip the image bar (still 0 if startApp has not stored yet)
     imgBar,
     textDraw,
+    swatchDraw,
     Buffer.from([0xb1]), // return
   ]);
 
@@ -561,11 +591,11 @@ export const zip = (entries) => {
 // are identical except for the drawString in paint(). Default false ⇒
 // drawFixtureJar() (what contract-roundtrip.mjs imports) is byte-for-byte what
 // it was before the text fixture existed.
-export const drawFixtureJar = (withText = false) =>
+export const drawFixtureJar = (withText = false, withSwatches = false) =>
   zip([
     ["META-INF/MANIFEST.MF", Buffer.from(MANIFEST, "utf8")],
     ["DrawMIDlet.class", drawMidlet()],
-    ["DrawCanvas.class", drawCanvas(withText)],
+    ["DrawCanvas.class", drawCanvas(withText, withSwatches)],
     // The resource startApp() opens by name. Entry name has no leading slash;
     // the jar branch of URLClassLoader::findResource trims the one the guest
     // passes (`name_str.trim_start_matches('/')` at the pinned rev).
@@ -582,6 +612,10 @@ export const drawFixtureJar = (withText = false) =>
 // the runner block can see WHY there are two — and so `draw_j2me.jar` keeps its
 // exact-count contract with the browser round-trip.
 export const textFixtureJar = () => drawFixtureJar(true);
+
+// The swatch jar (Scenario C-rgb). In memory only: nothing on disk needs it — `wie_validate` has no
+// canvas whose channel order could be wrong.
+export const colorFixtureJar = () => drawFixtureJar(false, true);
 
 // Run directly to drop BOTH jars on disk (handy for `wie_validate <jar>`).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

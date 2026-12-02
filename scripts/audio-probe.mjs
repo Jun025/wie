@@ -39,6 +39,8 @@
 //                        loop as it is today. How the cost of waiting in a tick is measured (docs/report/0556).
 //     --browser <name>   chromium (default) or webkit — the engine of every iPhone browser. --cpu-throttle
 //                        is Chromium-only.
+//     --isolated         serve the page cross-origin isolated, so `performance.now()` steps 5 µs instead of
+//                        100 — for sub-millisecond spans (present path). Off by default: the baseline is not.
 //
 // What it reports per run (engine build × game):
 //   plays / stops / evicts / gains — messages audio.rs posted to the worklet port, counted by
@@ -79,6 +81,9 @@
 //     paint (only a title that paints in answer to a key says anything here — test_data/keydraw_*); the duration
 //     of the ticks that posted a `play` (the request and the post are inside one tick) and the bytes posted to
 //     the worklet; `export_saves()` in ms (mean of 20 calls) and its size. All on the page's clock.
+//   present path — only for a build made by scripts/present-path-instrument.mjs (its header: what is stamped):
+//     per paint, the µs of the whole `WebScreen::paint` and of its stages (convert · new ImageData ·
+//     putImageData · drawImage) and the wasm-heap bytes and calls allocated inside it. `presentPath` in --json.
 // Read RMS as a comparison, never as an absolute: it depends on the key cycle, on where the game
 // is when a key lands, and on host load (ticks per second). Compare builds only inside one
 // invocation. Needs `npx playwright install chromium` once.
@@ -96,7 +101,7 @@ const contract = JSON.parse(await readFile(path.join(root, "docs/contracts/featu
 const DEFAULT_KEYS = "OK OK LEFT_SOFT_KEY NUM5 DOWN OK DOWN OK UP OK LEFT OK RIGHT OK NUM5 LEFT_SOFT_KEY RIGHT_SOFT_KEY DOWN DOWN OK UP OK STAR HASH NUM1 OK OK";
 
 const args = process.argv.slice(2);
-const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium" };
+const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium", isolated: false };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   const next = () => {
@@ -116,6 +121,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--cpu-throttle") opt.throttles.push(Number(next()));
   else if (a === "--wake-margin") opt.margins.push(next() === "off" ? null : Number(args[i]));
   else if (a === "--browser") opt.browser = next();
+  else if (a === "--isolated") opt.isolated = true;
   else if (a === "-h" || a === "--help") usage();
   else if (a.startsWith("--")) usage(`unknown option ${a}`);
   else opt.games.push(path.resolve(a));
@@ -133,10 +139,9 @@ const unknownKeys = opt.keys.filter((k) => !(k in contract.keyMidpCodes));
 if (unknownKeys.length) usage(`not in the contract key vocabulary: ${unknownKeys.join(", ")}`);
 
 function usage(err) {
-  const help = readFileSync(fileURLToPath(import.meta.url), "utf8")
-    .split("\n")
-    .filter((l) => l.startsWith("//"))
-    .slice(0, 77)
+  const lines = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  const help = lines
+    .slice(0, lines.findIndex((l) => !l.startsWith("//"))) // the header comment, whole — a counted slice fell behind twice
     .map((l) => l.slice(3))
     .join("\n");
   if (err) console.error(`audio-probe: ${err}\n`);
@@ -153,10 +158,11 @@ for (const dir of opt.wasm)
 
 // Serves /wasm/<i>/<file> and /game/<j>. The game bytes go from this process to a page on
 // 127.0.0.1 and nowhere else.
+const iso = opt.isolated ? { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" } : {};
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/") {
-    res.writeHead(200, { "content-type": "text/html" });
+    res.writeHead(200, { "content-type": "text/html", ...iso });
     res.end("<!doctype html><html><body></body></html>");
     return;
   }
@@ -168,7 +174,7 @@ const server = createServer(async (req, res) => {
   try {
     const data = await readFile(file);
     const type = file.endsWith(".js") ? "text/javascript" : file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "content-length": data.length });
+    res.writeHead(200, { "content-type": type, "content-length": data.length, ...iso });
     res.end(data);
   } catch {
     res.writeHead(404);
@@ -436,6 +442,9 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     saves = { ms: (performance.now() - t) / 20, bytes: emu.has_saves() ? (saves?.length ?? 0) : 0 }; // an empty store still exports its 16-byte header
   }
   await ctx.close();
+  // An instrumented build (scripts/present-path-instrument.mjs) publishes running sums: [paints, total ms, alloc bytes, alloc calls, stage ms × 8].
+  const pp = globalThis.__wiePresentProbe;
+  const per = (i) => (pp[i] * 1000) / pp[0]; // µs per paint
   return {
     error,
     plays: probe.plays,
@@ -469,6 +478,8 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     bootBusyMs: boot?.busyMs ?? null,
     presentMs: probe.presentMs,
     presentBytes: probe.presentBytes,
+    presentPath: pp && pp[0] ? { paints: pp[0], usPerPaint: per(1), convertUs: per(4) + per(5), imageDataUs: per(6), putImageDataUs: per(7), drawImageUs: per(8), allocBytesPerPaint: pp[2] / pp[0], allocCallsPerPaint: pp[3] / pp[0], shareOfTickPct: (pp[1] * 100) / busyMs } : null,
+    isolated: crossOriginIsolated,
     wasmMemBoot,
     wasmMemEnd: memBytes(),
     keyToPaintN: keyToPaint.length,
@@ -591,6 +602,7 @@ for (const r of results) {
   const n1 = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
   console.log(`  identify ${n1(r.identifyMs)} ms · constructor ${n1(r.ctorMs)} ms · first paint ${n1(r.firstPaintMs)} ms (${r.bootTicks ?? "-"} ticks, ${n1(r.bootBusyMs)} ms in tick) · present ${n1(r.presentMs)} ms / ${r.presentBytes} B · wasm memory ${r.wasmMemBoot ?? "-"} → ${r.wasmMemEnd ?? "-"} B`);
   console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B`);
+  if (r.presentPath) console.log(`  present path ${n1(r.presentPath.usPerPaint)} µs/paint (convert ${n1(r.presentPath.convertUs)} · new ImageData ${n1(r.presentPath.imageDataUs)} · putImageData ${n1(r.presentPath.putImageDataUs)} · drawImage ${n1(r.presentPath.drawImageUs)}) · alloc ${Math.round(r.presentPath.allocBytesPerPaint)} B in ${n1(r.presentPath.allocCallsPerPaint)} calls/paint · ${r.presentPath.shareOfTickPct.toFixed(2)}% of tick time${r.isolated ? "" : " · 100 µs clock (--isolated)"}`);
   console.log(`  rms mean ${f4(r.rmsMean)} · 2nd half ${f4(r.rmsSecondHalf)} · max ${f4(r.rmsMax)} · silent ${r.silentSeconds}/${r.seconds}s`);
   if (r.pageErrors?.length) console.log(`  page errors: ${r.pageErrors.slice(0, 3).join(" | ")}`);
 }
