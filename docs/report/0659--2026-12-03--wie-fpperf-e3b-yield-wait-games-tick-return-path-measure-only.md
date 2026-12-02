@@ -265,3 +265,5 @@ N 에 따른 차(60 Hz · 1배 / 120 Hz · 2배 · 점유 % · 늦은 어림 · 
 ### 11. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 3파일 · 모집단 stem 670개): 유입 13건(BOUNDED · 16회 / 13쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 열셋 가운데 열둘(15회)은 이 기록의 표에 적은 **sha12 그 자체**다 — 코퍼스에 sha12 를 이름으로 가진 항목이 있어 걸린다(KTF 11 · LGT 1판의 식별자 · 제목이 아니다). 나머지 하나(1회)는 `wie-backend/src/tick_occupancy.rs` 에 **main 에 이미 있던 주석**이다(`origin/main` 의 그 파일에서 1회 · 이 브랜치가 더한 줄에는 0회 — `git diff origin/main` 의 `+` 줄). 이 브랜치가 더한 줄에 게임 제목은 0회다.
+
+<!-- corpus-name-inflow v1 subjects=3 tree=fa603cb132a09aec B=16/13 P=0/0 S=0/0 -->
