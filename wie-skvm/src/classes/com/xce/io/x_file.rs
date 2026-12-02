@@ -1,7 +1,7 @@
-use alloc::vec;
+use alloc::{boxed::Box, vec};
 
 use jvm::{
-    Array, ClassInstanceRef, Jvm, Result as JvmResult,
+    Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult,
     runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
 };
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
@@ -269,7 +269,9 @@ impl XFile {
         if mode == READ_RESOURCE {
             let resource_name = JavaLangString::to_rust_string(jvm, &name).await?;
             let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
-            let Some(resource_stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, &resource_name).await? else {
+            let Some(resource_stream) =
+                JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, resource_name.trim_start_matches('/')).await?
+            else {
                 return Err(jvm.exception("java/io/IOException", "Resource not found").await);
             };
 
@@ -483,7 +485,7 @@ impl XFile {
             if mode != READ && mode != READ_WRITE {
                 return Err(jvm.exception("java/io/IOException", "File is not open for reading").await);
             }
-            let raf = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
+            let raf: Box<dyn ClassInstance> = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
 
             jvm.invoke_virtual(&raf, "java/io/RandomAccessFile", "read", "([BII)I", (data, offset, length))
                 .await?
@@ -533,7 +535,7 @@ impl XFile {
             if mode != WRITE && mode != READ_WRITE {
                 return Err(jvm.exception("java/io/IOException", "File is not open for writing").await);
             }
-            let raf = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
+            let raf: Box<dyn ClassInstance> = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
             let _: () = jvm
                 .invoke_virtual(&raf, "java/io/RandomAccessFile", "write", "([BII)V", (data, offset, length))
                 .await?;
@@ -557,7 +559,7 @@ impl XFile {
             let is: ClassInstanceRef<InputStream> = jvm.get_field(&this, "com/xce/io/XFile", "is", "Ljava/io/InputStream;").await?;
             let _: () = jvm.invoke_virtual(&is, "java/io/InputStream", "close", "()V", ()).await?;
         } else {
-            let raf = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
+            let raf: Box<dyn ClassInstance> = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
             let _: () = jvm.invoke_virtual(&raf, "java/io/RandomAccessFile", "close", "()V", ()).await?;
         }
 
@@ -588,7 +590,7 @@ impl XFile {
             return Err(jvm.exception("java/io/IOException", "File is not seekable").await);
         }
 
-        let raf = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
+        let raf: Box<dyn ClassInstance> = jvm.get_field(&this, "com/xce/io/XFile", "raf", "Ljava/io/RandomAccessFile;").await?;
         let new_pos = match whence {
             SEEK_SET => Some(n as i64),
             SEEK_CUR => {

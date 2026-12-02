@@ -96,7 +96,7 @@ impl LgtWIPICContext {
     // A Java exception on these paths (fe76e641bb3d: an allocation failure) is an error, not a panic.
     async fn resource_stream(&self, name: &str) -> Result<Option<Box<dyn jvm::ClassInstance>>> {
         let stream = match JavaLangClassLoader::get_system_class_loader(&self.jvm).await {
-            Ok(class_loader) => JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name).await,
+            Ok(class_loader) => JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name.trim_start_matches('/')).await,
             Err(error) => Err(error),
         };
         match stream {

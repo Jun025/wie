@@ -1,8 +1,8 @@
-use alloc::vec;
+use alloc::{boxed::Box, vec};
 
 use bytemuck::cast_vec;
 
-use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaIoInputStream};
+use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaIoInputStream};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
@@ -79,10 +79,10 @@ impl Clip {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.media.Clip::<init>({this:?}, {type:?}, {resource_name:?})");
 
-        let class = jvm
+        let class: Box<dyn ClassInstance> = jvm
             .invoke_virtual(&r#type, "java/lang/String", "getClass", "()Ljava/lang/Class;", ())
             .await?;
-        let resource_stream = jvm
+        let resource_stream: Box<dyn ClassInstance> = jvm
             .invoke_virtual(
                 &class,
                 "java/lang/Class",

@@ -1059,7 +1059,7 @@ pub(crate) mod tests {
 
             let first = JavaLangString::from_rust_string(&jvm, "lgt").await.unwrap();
             let second = JavaLangString::from_rust_string(&jvm, "-native").await.unwrap();
-            let combined = jvm
+            let combined: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(
                     &first,
                     "java/lang/String",

@@ -64,7 +64,7 @@ impl Message {
 mod tests {
     use alloc::boxed::Box;
 
-    use jvm::{Array, ClassInstanceRef, runtime::JavaLangString};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, runtime::JavaLangString};
 
     use test_utils::run_jvm_test;
     use wie_util::Result;
@@ -87,7 +87,7 @@ mod tests {
                 .await?
                 .into();
 
-            let data = jvm.invoke_virtual(&message, "org/kwis/msf/io/Message", "getData", "()[B", ()).await?;
+            let data: Box<dyn ClassInstance> = jvm.invoke_virtual(&message, "org/kwis/msf/io/Message", "getData", "()[B", ()).await?;
             assert_eq!(jvm.load_array::<i8>(&data, 0, 3).await?, [1i8, 2, 3]);
 
             Ok(())

@@ -1,7 +1,7 @@
-use alloc::{string::ToString, vec, vec::Vec};
+use alloc::{boxed::Box, string::ToString, vec, vec::Vec};
 
 use futures::TryFutureExt;
-use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult};
+use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::Runnable;
@@ -252,7 +252,7 @@ impl EventQueue {
 
                 break;
             } else {
-                let events = jvm
+                let events: Box<dyn ClassInstance> = jvm
                     .get_field(&this, "net/wie/EventQueue", "callSeriallyEvents", "Ljava/util/Vector;")
                     .await?;
                 let count: i32 = jvm.invoke_virtual(&events, "java/util/Vector", "size", "()I", ()).await?;
@@ -344,7 +344,7 @@ impl EventQueue {
             .get_static_field("javax/microedition/midlet/MIDlet", "currentMIDlet", "Ljavax/microedition/midlet/MIDlet;")
             .await?;
 
-        let display = jvm
+        let display: Box<dyn ClassInstance> = jvm
             .invoke_static(
                 "javax/microedition/lcdui/Display",
                 "getDisplay",
@@ -456,7 +456,7 @@ impl EventQueue {
     ) -> JvmResult<()> {
         tracing::debug!("net.wie.EventQueue::callSerially({this:?}, {event:?})");
 
-        let call_serially_events = jvm
+        let call_serially_events: Box<dyn ClassInstance> = jvm
             .get_field(&this, "net/wie/EventQueue", "callSeriallyEvents", "Ljava/util/Vector;")
             .await?;
         jvm.invoke_virtual(&call_serially_events, "java/util/Vector", "addElement", "(Ljava/lang/Object;)V", (event,))
@@ -464,7 +464,7 @@ impl EventQueue {
     }
 
     async fn dispatch_callbacks(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {
-        let events = jvm
+        let events: Box<dyn ClassInstance> = jvm
             .get_field(&this, "net/wie/EventQueue", "callSeriallyEvents", "Ljava/util/Vector;")
             .await?;
         let count: i32 = jvm.invoke_virtual(&events, "java/util/Vector", "size", "()I", ()).await?;
@@ -485,7 +485,7 @@ mod test {
     use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-    use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult};
     use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 
@@ -515,7 +515,7 @@ mod test {
                 assert!(now - last_run >= 16, "idle callbacks must retain the timed wait");
                 context.system().event_queue().push(Event::Keydown(KeyCode::NUM1));
             } else {
-                let queue = jvm
+                let queue: Box<dyn ClassInstance> = jvm
                     .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                     .await?;
                 let _: () = jvm
@@ -555,7 +555,7 @@ mod test {
                 RustJavaJvmImplementation,
             )
             .await?;
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await
                 .unwrap();
@@ -616,7 +616,7 @@ mod test {
                 RustJavaJvmImplementation,
             )
             .await?;
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await
                 .unwrap();
@@ -673,7 +673,7 @@ mod test {
 
     // `getNextEvent`, and the kind of the event it handed back (`EventQueueEvent`).
     async fn next_event_kind(jvm: Jvm) -> i32 {
-        let queue = jvm
+        let queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await
             .unwrap();
@@ -750,7 +750,7 @@ mod test {
         let (system_task, clock_task, worst_task, done_task) = (system.clone(), clock.clone(), worst.clone(), done.clone());
         system.spawn(async move || {
             let jvm = JvmSupport::new_jvm(&system_task, None, Box::new([get_protos().into()]), &[], RustJavaJvmImplementation).await?;
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await
                 .unwrap();
@@ -918,7 +918,7 @@ mod test {
     impl ChainedCallback {
         async fn run(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {
             CALLBACK_RUNS.with(|runs| runs.set(runs.get() + 1));
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await?;
             jvm.invoke_virtual(&queue, "net/wie/EventQueue", "callSerially", "(Ljava/lang/Runnable;)V", (this,))
@@ -976,7 +976,7 @@ mod test {
                 )
                 .await?;
                 if guest.call_serially {
-                    let queue = jvm
+                    let queue: Box<dyn ClassInstance> = jvm
                         .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                         .await
                         .unwrap();
@@ -1357,7 +1357,7 @@ mod test {
         let clock_task = clock.clone();
         system.spawn(async move || {
             let jvm = JvmSupport::new_jvm(&system_task, None, Box::new([get_protos().into()]), &[], RustJavaJvmImplementation).await?;
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await
                 .unwrap();
@@ -1399,7 +1399,7 @@ mod test {
         let (system_task, clock_task, painted_task, completed_task) = (system.clone(), clock.clone(), painted.clone(), completed.clone());
         system.spawn(async move || {
             let jvm = JvmSupport::new_jvm(&system_task, None, Box::new([get_protos().into()]), &[], RustJavaJvmImplementation).await?;
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await
                 .unwrap();

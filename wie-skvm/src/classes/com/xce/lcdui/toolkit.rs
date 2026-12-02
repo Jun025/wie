@@ -285,7 +285,7 @@ impl Toolkit {
 
         let resource_name = JavaLangString::to_rust_string(jvm, &file_name).await?;
         let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
-        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, &resource_name).await? else {
+        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, resource_name.trim_start_matches('/')).await? else {
             return Err(jvm.exception("java/io/IOException", "image resource was not found").await);
         };
 
@@ -444,7 +444,7 @@ impl Toolkit {
 mod tests {
     use alloc::boxed::Box;
 
-    use jvm::{ClassInstanceRef, JavaError, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{ClassInstance, ClassInstanceRef, JavaError, Result as JvmResult, runtime::JavaLangString};
     use rustjava_runtime::classes::java::lang::String;
     use test_utils::run_jvm_test;
     use wie_midp::classes::javax::microedition::lcdui::Image;
@@ -500,7 +500,7 @@ mod tests {
             Box::new([wie_midp::get_protos().into(), [Toolkit::as_proto()].into()]),
             |jvm| async move {
                 let text: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, "A\u{1f600}B").await?.into();
-                let font = jvm
+                let font: Box<dyn ClassInstance> = jvm
                     .get_static_field("com/xce/lcdui/Toolkit", "DEFAULT_FONT", "Ljavax/microedition/lcdui/Font;")
                     .await?;
                 let width: i32 = jvm

@@ -68,7 +68,7 @@ impl KtfWIPICContext {
         let class_loader = JavaLangClassLoader::get_system_class_loader(&self.jvm)
             .await
             .map_err(|err| WieError::FatalError(alloc::format!("Failed to get class loader for resource {name:?}: {err:?}")))?;
-        let stream = match JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name).await {
+        let stream = match JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name.trim_start_matches('/')).await {
             Ok(stream) => stream,
             Err(err) => {
                 tracing::error!("Java exception while opening resource: name={name:?}, error={err:?}");

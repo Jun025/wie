@@ -87,7 +87,7 @@ impl GTextField {
 mod tests {
     use alloc::boxed::Box;
 
-    use jvm::{ClassInstanceRef, runtime::JavaLangString};
+    use jvm::{ClassInstance, ClassInstanceRef, runtime::JavaLangString};
     use test_utils::run_jvm_test;
     use wie_util::Result;
 
@@ -107,7 +107,7 @@ mod tests {
                     (form, text, 0),
                 )
                 .await?;
-            let read = jvm
+            let read: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&field, "org/kwis/msp/lwc/TextComponent", "getString", "()Ljava/lang/String;", ())
                 .await?;
             assert_eq!(JavaLangString::to_rust_string(&jvm, &read).await?, "ab");

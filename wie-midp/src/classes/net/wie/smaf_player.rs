@@ -1,7 +1,7 @@
-use alloc::vec;
+use alloc::{boxed::Box, vec};
 
 use jvm::{
-    Array, ClassInstanceRef, GlobalRef, Jvm, Result,
+    Array, ClassInstance, ClassInstanceRef, GlobalRef, Jvm, Result,
     runtime::{JavaIoInputStream, JavaLangString},
 };
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
@@ -317,7 +317,10 @@ impl SmafPlayer {
             .get_static_field("javax/microedition/media/PlayerListener", "END_OF_MEDIA", "Ljava/lang/String;")
             .await?;
         let length_ms: i64 = jvm.get_field(&this, "net/wie/SmafPlayer", "lengthMs", "J").await?;
-        for listener in jvm.load_array(&listeners, 0, jvm.array_length(&listeners).await?).await? {
+        for listener in jvm
+            .load_array::<Box<dyn ClassInstance>>(&listeners, 0, jvm.array_length(&listeners).await?)
+            .await?
+        {
             let media_time = jvm.new_class("java/lang/Long", "(J)V", (length_ms,)).await?;
             let _: () = jvm
                 .invoke_virtual(

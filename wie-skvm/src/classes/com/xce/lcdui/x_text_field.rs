@@ -405,7 +405,7 @@ impl XTextField {
 mod tests {
     use alloc::{boxed::Box, vec};
 
-    use jvm::{ClassInstanceRef, JavaChar, JavaError, Jvm, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{ClassInstance, ClassInstanceRef, JavaChar, JavaError, Jvm, Result as JvmResult, runtime::JavaLangString};
     use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
     use rustjava_runtime::classes::java::lang::String;
@@ -444,7 +444,7 @@ mod tests {
         }
 
         async fn size(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
-            let text = jvm
+            let text: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&this, "com/xce/lcdui/XTextField", "getText", "()Ljava/lang/String;", ())
                 .await?;
             jvm.invoke_virtual(&text, "java/lang/String", "length", "()I", ()).await
@@ -467,7 +467,7 @@ mod tests {
         }
 
         async fn delete(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {
-            let text = jvm
+            let text: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&this, "com/xce/lcdui/XTextField", "getText", "()Ljava/lang/String;", ())
                 .await?;
             let size: i32 = jvm.invoke_virtual(&text, "java/lang/String", "length", "()I", ()).await?;
@@ -742,7 +742,7 @@ mod tests {
                 let _: () = jvm
                     .invoke_virtual(&component, "com/xce/lcdui/XTextField", "setBounds", "(IIII)V", (0, 0, 20, 10))
                     .await?;
-                let handler = jvm
+                let handler: Box<dyn ClassInstance> = jvm
                     .invoke_static(
                         "com/xce/lcdui/TextComponentHandler",
                         "getTextComponentHandler",
@@ -764,7 +764,7 @@ mod tests {
                         jvm.invoke_virtual::<_, bool>(&handler, "com/xce/lcdui/TextComponentHandler", "keyPressed", "(I)Z", (key,))
                             .await?
                     );
-                    let text = jvm
+                    let text: Box<dyn ClassInstance> = jvm
                         .invoke_virtual(&component, "com/xce/lcdui/XTextField", "getText", "()Ljava/lang/String;", ())
                         .await?;
                     assert_eq!(JavaLangString::to_rust_string(&jvm, &text).await?, expected);
@@ -774,7 +774,7 @@ mod tests {
                 let _: bool = jvm
                     .invoke_virtual(&handler, "com/xce/lcdui/TextComponentHandler", "keyPressed", "(I)Z", (57,))
                     .await?;
-                let text = jvm
+                let text: Box<dyn ClassInstance> = jvm
                     .invoke_virtual(&component, "com/xce/lcdui/XTextField", "getText", "()Ljava/lang/String;", ())
                     .await?;
                 // Upstream's handler swallows a key on an UNEDITABLE (0x20000) field and its test expects "1";
