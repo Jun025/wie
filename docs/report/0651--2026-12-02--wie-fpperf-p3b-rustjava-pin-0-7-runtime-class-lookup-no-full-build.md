@@ -203,5 +203,6 @@ fpperf: item=P3b metric=browser_paints_30s_bf5b031018aa unit=paints before=447 a
 - `java.class.path` 에 `rt.rustjar` 를 넣지 않는 포크 변경(0627)은 그대로 뒀다. 새 판에서는 빗나간 조회 한 번이 이진 탐색 한 번이라 값이 거의 없지만, 되돌릴 이유도 없다.
 - 브라우저의 첫 화면 시간은 재지 않았다. 0627 의 브라우저 표(조회 50 ~ 77 ms · «JVM 초기화» 61 ~ 66 ms 의 대부분이 조회)로 보면 네이티브보다 절대값이 크다 — 주간 속도 감시와 다음 부팅 측정 회차가 본다.
 - 계측 «후» 바이너리와 smoke 의 release 바이너리는 주석 넷과 `rustfmt` 줄바꿈 둘을 고치기 전의 트리로 지었다(코드는 같다).
-- 게임 파일명 유입: @@INFLOW@@
+- 게임 파일명 유입: BOUNDED 62회 / 31쌍 · 판단 필요 7회 / 5쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 45파일. **이 브랜치가 더한 줄에서 온 것은 0 이다**: 도구는 고친 파일을 통째로 읽고, 세인 것은 타입 주석을 단 파일들(`wie-lgt/src/runtime/java/jvm_support.rs` 42회 등)에 원래 있던 주석의 판 이름이다. 더한 코드 줄 가운데 ASCII 가 아닌 글자가 든 것은 다섯이고 전부 문장 부호(— · →)다. 판단 필요 5쌍도 그 원래 주석의 «더 긴 다른 제목»(끝에 숫자 · 낱말이 붙은 판) 둘이 짧은 이름에 걸린 것이다.
 
+<!-- corpus-name-inflow v1 subjects=0 tree=0 B=0/0 P=0/0 S=0/0 -->
