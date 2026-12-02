@@ -127,7 +127,7 @@ bash $R/rerun.sh $S <새 꼬리표> <키 파일> --keep-timeout --timeout <초> 
 
 `rerun.sh` 는 같은 꼬리표의 산출 디렉터리를 지우고 시작한다 — 이 회차의 꼬리표(표의 재실행 열)를 다시 쓰면 그 증거 프레임이 덮인다. 새 꼬리표로 돌린다.
 
-1. **K1 · K1x · 172판** — 표시줄 자리의 띠를 비워 두지 않는다: 띠에 표시줄(안테나 · 배터리 꼴)을 그리고, 띠에 앞 화면 조각이 남거나 화면이 밀리는 33판(K1x)을 따로 잰다. 재현: `S=0392263fbb85` 키 없음(위 24행) · `S=01e2715ba07a` 키 없음(176폭 · 띠 안 조각) · `S=145f760b2f4a` 키 없음(아래에 칠해진 띠) · `rerun.sh 69e516bb2ffa <새 꼬리표> game_lab/recipes-progress/69e516bb2ffa.keys --keep-timeout --timeout 150 --shot-every 5.5`(12행 밀림).
+1. **K1 · K1x · 172판** — 표시줄 자리의 띠를 비워 두지 않는다: 띠에 표시줄(안테나 · 배터리 꼴)을 그리고, 띠에 앞 화면 조각이 남거나 화면이 밀리는 33판(K1x)을 따로 잰다. 재현: `S=0392263fbb85` 키 없음(위 24행) · `S=023c935aea8e` 키 없음(띠 안에 로고 화면의 조각) · `S=145f760b2f4a` 키 없음(아래에 칠해진 띠) · `rerun.sh 69e516bb2ffa <새 꼬리표> game_lab/recipes-progress/69e516bb2ffa.keys --keep-timeout --timeout 150 --shot-every 5.5`(12행 밀림).
 2. **K2 · 51판** — 글자의 폭과 줄 높이를 단말 글꼴 격자로 재서 줄 끝이 상자 안에 들게 한다. 재현: `S=070daa5b552c` 키 없음(안내 상자의 줄 끝) · `S=951830e5fb38` 키 없음 · `rerun.sh dbd078113b97 <새 꼬리표> game_lab/recipes/c1a-okonly.keys --keep-timeout --timeout 95 --shot-every 4`(결과 상자).
 3. **K8 · 6판** — 겹침 · 잔상 · 뿌연 막이 연출인지 깨짐인지 판별로 가른다. 재현: `S=974e0df9ab1e` 키 없음(타이틀) · `rerun.sh 362c57e2b2b7 <새 꼬리표> game_lab/recipes/c1a-okonly.keys --keep-timeout --timeout 95 --shot-every 4`(대사 상자 둘레의 잔상).
 4. **K6 · 5판** — 그림이 빠지는 까닭을 판별로 잰다(전 그림 0 · null 그림 · 파일 없음). 재현: `S=568c339a8c07` 키 없음 · `S=44a4228cca51` 키 없음(첫 화면).
@@ -154,9 +154,9 @@ worklog 카드는 1건만 올렸다(전수 검수 worklog 의 상한) — 1번(K
 
 ### 8. 검증
 
-- 네 게이트 + beta(`build-slot run --` short · 이 브랜치의 밑동 `294e6643a` 트리 — 이 PR 은 그 위에 문서 둘만 더한다): 결과는 PR 본문과 회신에 적는다.
-- `node scripts/check-docs-report-serial.mjs` · `node scripts/check-worklog-json.mjs` · `bash scripts/audit-no-leak.sh`.
+- 네 게이트 + beta(`build-slot run --` short · 이 브랜치의 밑동 `294e6643a` 트리 — 이 PR 은 그 위에 문서 둘만 더한다): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(78 스위트 · 1109 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0. beta 는 첫 실행이 rc=101 이었다(«can't find crate for `core`») — 다른 레인의 beta 툴체인 갱신이 도는 도중이었고, 갱신이 끝난 뒤 다시 돌려 rc=0 이다.
+- `node scripts/check-docs-report-serial.mjs` OK · `node scripts/check-worklog-json.mjs` OK · `bash scripts/audit-no-leak.sh` AUDIT PASSED.
 - 재실행 바이너리: C1 의 것 그대로(`game_lab/reports-2026-12-01-fpperf-census/wie_validate` · 핀 `ff11f27f0`) · `WIE_AOT=off`. 에뮬레이터 실행 45회는 전부 `build-slot run --long` 임대 6건 안에서 돌았다(동시 3 이하). 위 «키 없음» 조각은 빈 디렉터리에서 그대로 한 번 돌려 확인했다(`S=7da00ecd4804` · PASS · 27키 전부 · 프레임 28장 · short 임대 1건). `nohup` 0.
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
 - 게임 파일 바이트 수정 0(읽기만 — 표시줄 클래스 참조와 ADF 한 줄은 jar 를 메모리에서 읽었다 · 풀어 쓰지 않았다).
-- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 아래 표식 줄. 판은 전부 sha12 로만 적었다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
