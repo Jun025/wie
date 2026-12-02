@@ -303,9 +303,10 @@ impl XOWorld {
         if array.is_null() {
             return Ok(None);
         }
-        let len = jvm.array_length(&array).await?;
-        let data: Vec<i8> = jvm.load_array(&array, 0, len).await?;
-        Ok(Some(data.into_iter().map(|b| b as u8).collect()))
+        // one copy of the bytes: `load_array` boxes every element as a `JavaValue` first, and `draw` reads three arrays a frame
+        let mut data = vec![0; jvm.array_length(&array).await?];
+        jvm.array_raw_buffer(&array).await?.read(0, &mut data)?;
+        Ok(Some(data))
     }
 }
 
