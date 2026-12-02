@@ -133,3 +133,5 @@ round that had to discharge an overdue re-measure (see below) had no rule there 
 touch the file, which is exactly the gap that left `main` red on 2026-09-07. **That half is
 closed**: the enumeration quoted above now names this file itself. The union reason is not, and
 it is why the line stays.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=5c7274612453b916 B=82/29 P=0/0 S=5/3 -->
