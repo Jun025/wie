@@ -2,12 +2,14 @@
 
 ### 무엇을
 - **`demo/dunoe-survival/` 에 게임 넷을 더했다** — 기획 정본 `~/orchestrator/planning/featurephone-brain-survival-collection-v1.md` §4 의 G09 ~ G12.
-  게임마다 새 파일 하나(`src/games/`) + 시험 하나(`test/`) + 키 목록(`keys/`) + 도움말 6쪽(그림 1장)이고, 목록(`src/Games.java`)에 네 줄이 늘었다. `MIDlet-Version` 1.0.0 → 1.1.0.
+  게임마다 새 파일 하나(`src/games/`) + 시험 하나(`test/`) + 키 목록(`keys/`) + 도움말 6쪽(그림 1장)이고, 목록(`src/Games.java`)에 네 줄이 늘었다. `MIDlet-Version` 1.1.0 → 1.2.0(2차수가 먼저 착지해 그 값의 부 번호 +1).
 - **G09 동물 카드 장기**(`CardJanggi.java`): 5x6 판 · 큰 말 하나와 작은 말 셋 · 카드 다섯 장(쥐 · 원숭이 · 기린 · 코끼리 · 말)의 순서를 몰래 정해 맨 앞 장대로 움직인다 · 3판 2선승.
 - **G10 울타리 땅따먹기**(`FenceLand.java`): 7x7 판 · 네모(곧게 한두 칸)와 동그라미(한 칸, 또는 한 칸 뒤 옆으로 한 칸)를 움직이고 멈춘 칸의 한 변에 울타리 · 둘이서(말 넷씩) 또는 셋이서(말 둘씩 · 한 번씩 울타리를 밟아 없앤다).
 - **G11 입찰 오목**(`BidOmok.java`): 13x13 판 · 라운드마다 한 줄로 붙은 빈 점 셋에 둘이 점수를 몰래 걸어 더 건 쪽 돌이 놓인다 · 딱 다섯만 이긴다.
 - **G12 수식 신호등**(`EquationLights.java`): 아홉 칸 수식을 서로 숨기고 추측마다 초록 · 노랑 · 빨강 신호를 받는다 · 유리수로 셈하는 검증기 · 열두 차례.
-- 허브(`Hub.java`) · 공통 인터페이스(`Game.java`) · 1차수 네 게임 · `demo/arcade-common/` 은 0바이트 변경이다. README 에는 「3차수」 절을 따로 더했다(형제 차수가 고치는 표 · 문단과 떨어진 자리).
+- 허브(`Hub.java`) · 공통 인터페이스(`Game.java`) · 1차수와 2차수 여덟 게임 · `demo/arcade-common/` 은 0바이트 변경이다. README 에는 「3차수」 절을 따로 더했다(형제 차수가 고치는 표 · 문단과 떨어진 자리).
+- PR 을 연 뒤 2차수(#676)가 착지했다. 밀어 올린 브랜치라 rebase 하지 않고 `main` 을 합쳤다 — 충돌은 `src/Games.java` 등록 목록 한 곳이었고 양쪽 여덟 줄을 기획 §3 코드 순으로 남겼다.
+  `MIDlet-Version` 은 양쪽이 같은 1.1.0 이라 충돌 없이 합쳐져서 손으로 1.2.0 으로 올렸고, 앞에 게임 넷이 늘어 키 목록의 `DOWN` 수를 4씩 늘렸다.
 
 ### 왜 이 꼴인가
 - **`#` 를 «정하기»로도 받는다(G09 ~ G11).** 결과 카드에서 5 · OK · 왼쪽 소프트키는 「다시하기」라, 눈 감고 누르는 키 목록이 판 끝을 넘기면 새 판이 열린다.
@@ -69,38 +71,26 @@
 기획 문서를 고치자는 제안: §4 G10 의 끝 조건에 「섞인 구역의 말이 모두 못 움직이면 끝」을 더하고, G09 · G12 의 조작 줄을 위 표대로 바꾼다. 문서는 총괄 것이라 여기서는 고치지 않았다.
 
 ### 확인
-- 빌드 2회 같은 sha256 `c5bb676be7ca4368c6dcb5804830f1577533e4457309b3065e6560b01cd056dd` · jar **111,975 B**(앞 67,890 B · `3c38e52d…` 은 `origin/main` 사본을 다시 빌드한 값) · 클래스 16개 + `LICENSE.txt` + 매니페스트.
-- 시험 9개 초록(`ok` 165줄 · `FAIL` 0). 1차수 시험 줄은 「게임 4가지」 → 「게임 8가지」 한 줄만 다르다. `HubCheck` 는 새 네 게임의 멈춘 판 10 · 12 · 7 · 12개를 시드와 키로 되살려 전부 같다.
+- 빌드 2회 같은 sha256 `80163054a324329d8bf34150ae9316fb40c699a3a775edbaa04cb5ce0620f022` · jar **149,360 B**(앞 105,255 B · `a06144cb…` 은 `origin/main` `a908b6363` 사본을 다시 빌드한 값) · 클래스 19개 + `LICENSE.txt` + 매니페스트.
+- 시험 13개 초록(`ok` 208줄 · `FAIL` 0). `main` 의 시험 줄 128줄은 「게임 8가지」 → 「게임 12가지」 한 줄만 다르다. `HubCheck` 는 새 네 게임의 멈춘 판 10 · 12 · 7 · 12개를 시드와 키로 되살려 전부 같다.
 - 돌연변이 양방향 12건(제품 줄 → 빨강 → 원복 → 초록 · 같은 sha): G09 말의 뛰어넘기 · 큰 말 시작 칸 도착 승 · 60장 무승부 / G10 테두리 벽 금지 · 동그라미 곧게 두 칸 · 종료 판정 /
   G11 6목 무효 · 동점 입찰 귀속 · 이월 반 / G12 반복 문자 개수 제한 · 앞 0 금지 · 0 나누기 금지.
-- 에뮬(release `wie_validate` · 브랜치 기점 `21b29885e` 에서 빌드 · 최종 jar): `--timeout 1` PASS, 키 목록 여덟 실행 모두 PASS · 예외 0.
-
-| 실행 | 멈춤 | 키 | `guest_stdout` |
-|---|---|---|---|
-| `g09-card-janggi.keys`(보통) | deadline | 414/414 | `dunoe G9 over level 1 ticks 328 worst-turn-ms 8 worst-think-ms 1 worst-paint-ms 1` |
-| `g10-fence-land.keys`(어려움 · 둘이서) | deadline | 510/510 | `dunoe G10 over level 2 ticks 510 worst-turn-ms 91 worst-think-ms 85 worst-paint-ms 90` |
-| `g10-fence-land-three.keys`(어려움 · 셋이서) | deadline | 511/511 | `dunoe G10 over level 2 ticks 551 worst-turn-ms 79 worst-think-ms 50 worst-paint-ms 63` |
-| `g11-bid-omok.keys`(보통) | deadline | 338/338 | `dunoe G11 over level 1 ticks 307 worst-turn-ms 15 worst-think-ms 1 worst-paint-ms 1` |
-| `g12-equation-lights.keys`(보통) | deadline | 56/56 | `dunoe G12 over level 1 ticks 2063 worst-turn-ms 33 worst-think-ms 0 worst-paint-ms 132` |
-| `hub.keys` | clean exit | 83/83 | 일곱 상자의 `pause` 세 줄(1차수와 같은 흐름) |
-
-  200ms 를 넘은 틱은 없다. 수식 신호등의 `worst-think-ms 0` 은 봇이 사람이 쓰는 동안 틱마다 찾기를 끝내 `think()` 가 불리지 않았다는 뜻이다.
-  어려움 프로브와 `keys/help-g09-g12.keys`(도움말 전 쪽)의 수치는 회신에 있다.
+- 에뮬(release `wie_validate` · `main` `a908b6363` 을 받은 트리에서 빌드 · 최종 jar): `--timeout 1` PASS, 키 목록 실행 모두 PASS · 예외 0 · 게임마다 `dunoe G<n> over …` 한 줄 · 200ms 를 넘은 틱 없음.
+  실행별 수치(틱 수 · 가장 긴 틱)와 캡처 경로는 회신과 증적 디렉터리(`~/orchestrator/reports/evidence/wie-featurephone-brain-survival-w3-cardjanggi-fence-bidomok-equationlight/`)에 있다 — 판 시드가 시계라 실행마다 다르다.
 - 쓰던 게임 객체로 연 새 판이 새 객체의 판과 같은지(끝난 시점 · 순위 · 결과 줄 · 남은 난수) 스크래치 리그로 봤다: 새 네 게임 40/40 씩. 1차수 「기억 족보」는 33/40 이다(`main` 에 있던 것 · 이 회차는 그 파일을 건드리지 않았다).
 - 문구: 새 네 게임의 문자열에 대시와 가운뎃점 0건 · 원작 방송 이름과 바탕 게임 이름 0건(소스 · 시험 · 키 목록 · README · 이 문서 · 커밋 문구).
+- 위쪽 오른쪽 글자(`round()`)가 40px 를 넘으면 봇이 생각하는 동안 허브의 「생각 중」과 닿는다. 캡처에서 보고 세 게임의 글자를 줄였다(울타리 땅따먹기 「12수」 · 카드 장기는 생각하는 동안 장 수만 · 입찰 오목은 생각하는 동안 비움).
 
 ### 잃는 것
-- 키 목록 첫 줄의 `DOWN` 수는 게임이 목록에서 몇 째인가다. 형제 차수(2차수 G05 ~ G08)가 먼저 착지하면 네 목록과 `help-g09-g12.keys` 의 그 수를 4씩 늘려야 한다.
+- 키 목록 첫 줄의 `DOWN` 수는 게임이 목록에서 몇 째인가다. 목록에서 앞에 서는 게임이 늘면 다시 고쳐야 한다(4차수 G13 ~ G17 은 뒤에 서므로 그대로다).
 - 울타리 땅따먹기에서 «묶여서 끝난» 판의 섞인 땅은 점수가 없다. 그 땅에 말을 둔 쪽에게는 손해일 수 있다.
 - 울타리 땅따먹기 쉬움은 무작위라 사람에게 너무 쉽고(보통 대 쉬움 98승), 어려움은 무작위 상대에게 오히려 10판을 진다(세 수 앞의 «상대는 최선을 둔다» 가정이 무작위에게는 안 맞는다).
 - 수식 신호등 키 목록은 열두 차례 최악을 덮느라 늘 8.5분이다.
-- README 의 게임 표는 고치지 않고 「3차수」 절을 따로 뒀다 — 2차수 PR 이 같은 표 · 문단을 고치고 있어서, 겹치는 줄을 피했다. 5차수가 표를 하나로 합치면 된다.
+- README 의 게임 표는 고치지 않고 「3차수」 절을 따로 뒀다 — 2차수 PR 이 같은 표 · 문단을 고치고 있어서 겹치는 줄을 피했다. 머리말의 「1차수와 2차수다」도 그대로다. 5차수가 표를 하나로 합치면 된다.
 - player-updates 는 쓰지 않았다(셸의 체험 게임은 아직 1차수 jar 이고 `compat.json` 행이 없다). worklog 제안 0건.
 
 ### 사용자 영향
 - 지금은 없다 — 셸의 체험 화면에 올라 있는 jar 는 1차수 것이고, 이 차수는 5차수 뒤 한 번에 교체된다(기획 §6). 교체되면 자유 대전 목록에 네 게임이 더 보인다.
 
 ### 게임 파일명 유입
-- `node scripts/corpus-name-inflow.mjs`(대상 = 이 브랜치의 추가 · 수정 파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍) · PREFIX-EMBEDDED 1회 / 1쌍(제외).
-
-<!-- corpus-name-inflow v1 subjects=18 tree=1d06d6585a36cfd9 B=0/0 P=1/1 S=0/0 -->
+- `node scripts/corpus-name-inflow.mjs`(대상 = 이 브랜치의 추가 · 수정 18파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍) · PREFIX-EMBEDDED 1회 / 1쌍(제외).
