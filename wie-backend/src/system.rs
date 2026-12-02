@@ -328,7 +328,7 @@ impl System {
     /// gives it read to the end; `Some(None)` where the loader finds none. Here that is one inflate.
     /// The loader builds a `URL` and a `JarURLConnection` in the interpreter to find the entry and
     /// again to open it, and its bytes then cross Java `read` calls: host code asking it for a jar
-    /// entry was 28 to 34% of the CPU three LGT titles spent to their first frame and about half of
+    /// entry was 28 to 33% of the CPU three LGT titles spent to their first frame and about half of
     /// two KTF titles' (docs/report/0664).
     ///
     /// `None` is «ask the loader»: no jar was named, a file stored since has the jar's name, the jar
