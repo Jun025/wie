@@ -1,0 +1,18 @@
+# wie_validate --keys: 수식 신호등 from the list to the result card. 보통.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+# The secret 123+4=127 is written (* once is +, # once is =) and handed in with the left soft key:
+# the round cannot be over yet, so that key is safe here. Nothing below presses 5, OK or a soft key,
+# which on the result card would start a new round; digits, * and # do nothing there.
+WAIT:2 NUM1:0.5 NUM2:0.5 NUM3:0.5 STAR:0.5 NUM4:0.5 HASH:0.5 NUM1:0.5 NUM2:0.5 NUM7:1 LSOFT:3
+# Three guesses are written, one in each of the first three turns, and the clock hands them in
+# (30 s a turn): 204-8=196, 63/9*7=49, 18+9*2=36. A sign key pressed again changes the sign it
+# has just written (+ - x / for *). From the fourth turn on the last guess goes in again by itself.
+NUM2:0.5 NUM0:0.5 NUM4:0.5 STAR:0.3 STAR:0.5 NUM8:0.5 HASH:0.5 NUM1:0.5 NUM9:0.5 NUM6:0.5
+WAIT:35
+NUM6:0.5 NUM3:0.5 STAR:0.3 STAR:0.3 STAR:0.3 STAR:0.5 NUM9:0.5 STAR:0.3 STAR:0.3 STAR:0.5 NUM7:0.5 HASH:0.5 NUM4:0.5 NUM9:0.5
+WAIT:35
+NUM1:0.5 NUM8:0.5 STAR:0.5 NUM9:0.5 STAR:0.3 STAR:0.3 STAR:0.5 NUM2:0.5 HASH:0.5 NUM3:0.5 NUM6:0.5
+# The bot usually has the secret within six turns. The waits cover all twelve.
+WAIT:100 WAIT:100 WAIT:100 WAIT:100
+# The last short wait is only there so that its screenshot (taken as a step ends) shows the result card.
+WAIT:3
