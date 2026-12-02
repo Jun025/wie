@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
     rc::Rc,
 };
 
@@ -9,6 +8,8 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{AudioContext, AudioWorkletNode, AudioWorkletNodeOptions, Blob, BlobPropertyBag, GainNode, MessageEvent, Response, Url};
 
 use wie_backend::{AudioCommand, AudioEventData, AudioHandle, AudioSink};
+
+use crate::resident::Resident;
 
 /// The synth and scheduler, run on the audio thread. Shipped inside the wasm as a string and
 /// loaded from a Blob URL, because the engine artifact is exactly two files
@@ -25,18 +26,14 @@ const PROCESSOR_NAME: &str = "wie-audio";
 /// first `Play` queued behind that evaluation. Loaded afterwards, the first sound cannot wait for it.
 const SOUNDFONT_PRELUDE: &str = include_str!(concat!(env!("OUT_DIR"), "/soundfont_prelude.js"));
 
-/// How many handles' sequences the worklet keeps. A handle's events cross to the audio thread once
-/// and are reused by every later play, but `AudioCommand` has no "close", so the sink never learns
-/// that a handle is retired — and handles are never reused (`Audio` counts up). Until 2026-09-27
-/// every sequence ever played stayed in the worklet: 더팜1 opens a fresh handle per sound effect
-/// (27 in 60 s, PCM included), so a long session grew without bound. Past this many, the least
-/// recently played sequence is dropped; playing it again just resends its events.
+/// How many sequences the worklet keeps ([`Resident`] has the rule). 더팜1 opens a fresh handle per
+/// sound effect (27 in 60 s, PCM included) and until 2026-09-27 every sequence ever played stayed in
+/// the worklet, so a long session grew without bound.
 ///
 /// Why not a close command: `AudioCommand` is upstream's, and its other sink (`wie-web`) matches
-/// it exhaustively, so a new variant breaks that crate. Eviction needs nothing from anyone else,
-/// and it is exact: the worklet's playback holds its own reference to the sequence, so dropping it
-/// never cuts a sound that is playing. 32 is well above the live handles an SKT title holds (one per
-/// clip object; the most in the 50-title corpus is 5), so in practice only retired handles go.
+/// it exhaustively, so a new variant breaks that crate. Eviction needs nothing from anyone else.
+/// 32 is well above the live clips an SKT title holds (the most in the 50-title corpus is 5), so in
+/// practice only retired sequences go.
 const RESIDENT_SEQUENCES: usize = 32;
 
 /// WebAudio-backed sink.
@@ -75,9 +72,8 @@ struct State {
     mode: Mode,
     /// Commands received while the worklet module is still loading.
     queue: Vec<Queued>,
-    /// Handles whose events the worklet holds, least recently played first — a handle's sequence
-    /// never changes, so a replay sends only the handle. Capped at [`RESIDENT_SEQUENCES`].
-    loaded: VecDeque<u32>,
+    /// The sequences the worklet holds; a play of one of them sends no events.
+    resident: Resident,
     /// Fallback only: next free playback position on the audio timeline (seconds).
     next_time: Cell<f64>,
     soundfont: Soundfont,
@@ -132,7 +128,7 @@ impl WebAudioSink {
             gain,
             mode: Mode::Loading,
             queue: Vec::new(),
-            loaded: VecDeque::new(),
+            resident: Resident::new(RESIDENT_SEQUENCES),
             next_time: Cell::new(0.0),
             soundfont,
         }));
@@ -423,18 +419,10 @@ impl State {
                 set("h", &JsValue::from(*handle));
                 set("r", &JsValue::from(*repeat));
                 set("d", &JsValue::from_f64(sequence.duration as f64));
-                let resident = match self.loaded.iter().position(|loaded| loaded == handle) {
-                    Some(index) => {
-                        self.loaded.remove(index);
-                        true
-                    }
-                    None => false,
-                };
-                self.loaded.push_back(*handle);
-                if self.loaded.len() > RESIDENT_SEQUENCES {
-                    evicted = self.loaded.pop_front();
-                }
-                if !resident {
+                let played = self.resident.play(sequence);
+                set("s", &JsValue::from(played.id));
+                evicted = played.evicted;
+                if played.send {
                     let events = Array::new();
                     for event in &sequence.events {
                         let entry = Array::new();
@@ -467,10 +455,10 @@ impl State {
         }
         // A failed post must never abort the emulation tick.
         let _ = port.post_message(&message);
-        if let Some(handle) = evicted {
+        if let Some(id) = evicted {
             let evict = Object::new();
             let _ = Reflect::set(&evict, &JsValue::from_str("t"), &JsValue::from_str("evict"));
-            let _ = Reflect::set(&evict, &JsValue::from_str("h"), &JsValue::from(handle));
+            let _ = Reflect::set(&evict, &JsValue::from_str("s"), &JsValue::from(id));
             let _ = port.post_message(&evict);
         }
     }

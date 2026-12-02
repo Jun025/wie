@@ -822,6 +822,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     //   S4  URL that 404s — warned, FM for every play, no prelude, no error
     //   S5  (in S3's run) an instrument not decoded yet — its first play waits, then is the soundfont
     //   S6  URL whose body takes longer than the worklet's HOLD_MAX_MS — FM for every play
+    //   T   no URL — two tones on the one tone handle: the second play carries the second tone
     // S3, S5 and S6 are the session invariant of docs/report 0441: one synth per session, from the
     // first play of each song (until 2026-10-04 a song's first play was FM and its next the soundfont).
     const log = [];
@@ -876,7 +877,9 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
         const post = this.port.postMessage.bind(this.port);
         this.rawPost = post;
         this.port.postMessage = (message, transfer) => {
-          if (message && (message.t === "play" || message.t === "sf")) log.push({ what: `post-${message.t}`, at: at() });
+          // A play's handle, and the key of the first note-on among the events it carries (null = it carried none).
+          const note = message && message.t === "play" ? ((message.ev ?? []).map((e) => e[2]).find((d) => d && d.length === 3 && (d[0] & 0xf0) === 0x90)?.[1] ?? null) : undefined;
+          if (message && (message.t === "play" || message.t === "sf")) log.push({ what: `post-${message.t}`, at: at(), h: message.h, note });
           return transfer ? post(message, transfer) : post(message);
         };
       }
@@ -1062,7 +1065,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
       // decode back to back (SILENT_WORK_MS), so on a fast audio thread the hold can end before the
       // first stats reply — publish run 37948035765 read `held 0` and failed a correct engine.
       const holds5 = (await statsOf(run.emu, node)).holds;
-      node.rawPost({ t: "play", h: H, r: false, d: 800, ev: strings });
+      node.rawPost({ t: "play", h: H, s: H, r: false, d: 800, ev: strings });
       const sf5 = await sfOnly(run);
       check(
         "S5: an instrument not decoded yet — its first play waits for its samples (no FM note), then renders through the soundfont only",
@@ -1108,6 +1111,33 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
       // quantum — `synths >= 1` alone can be read before anything (FM included) was dispatched.
       const { stats, level } = await sounding(run, (st, lv) => st.synths >= 1 && lv > 1e-3);
       check("S2: the next play renders through the soundfont only", quiet && playedSf && stats.synths >= 1 && stats.voices === 0 && level > 1e-3, `synths ${stats.synths} · FM voices ${stats.voices} · output rms ${level.toFixed(4)}`);
+      await close(run);
+    }
+
+    // T — a handle given another sequence plays that sequence (docs/report/0643). `Manager.playTone`
+    // plays every tone on one handle and swaps the sequence under it (`Audio::replace`); the sink
+    // used to key what the worklet holds by HANDLE, so the second tone went out as "play what you
+    // have" and the worklet played the first tone again. Any key but NUM5 is a tone of that key code.
+    {
+      const run = await boot(undefined);
+      const tones = () => since(run.mark).filter((e) => e.what === "post-play");
+      // Key until the guest plays (its canvas may not be up on the first frames) — a repeat is the same tone.
+      const tone = async (key) => {
+        const before = tones().length;
+        for (let i = 0; i < 40 && tones().length === before; i++) {
+          run.emu.key_down(key);
+          run.emu.key_up(key);
+          await pump(run.emu, 500, () => tones().length > before);
+        }
+        return tones().at(-1);
+      };
+      const low = await tone("NUM7");
+      const high = await tone("NUM9");
+      check(
+        "T: a second tone on the tone handle is sent and played as itself, not as the first tone again",
+        low && high && low !== high && low.h === high.h && low.note === contract.keyMidpCodes.NUM7 && high.note === contract.keyMidpCodes.NUM9,
+        `first tone: handle ${low?.h} note ${low?.note} · second: handle ${high?.h} note ${high?.note} (null = no events went with it — the worklet replays the first)`,
+      );
       await close(run);
     }
 

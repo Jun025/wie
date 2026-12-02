@@ -56,6 +56,11 @@ function boot(prelude) {
     console,
   };
   vm.createContext(ctx);
+  // The worklet's clock, for the one case that asserts how much work fits a time budget: `clock(step)`
+  // makes every `Date.now()` in there read `step` ms after the last, `clock(null)` is the real clock.
+  // On the real clock that case counted sample decodes per 10 ms and went red on a busy host (3 of 20
+  // runs at load1 35-80 — docs/report/0643).
+  vm.runInContext("{ const real = Date.now; globalThis.__clock = null; Date.now = () => (globalThis.__clock ? (globalThis.__clock.t += globalThis.__clock.step) : real()); }", ctx);
   // Each load gets its own scope, as each addModule gets its own module scope; the global (the
   // AudioWorkletGlobalScope) is shared.
   const load = () => vm.runInContext(`(function () {\n${source}\n})();`, ctx);
@@ -66,7 +71,10 @@ function boot(prelude) {
   // runs here after the processor is built, into the same global.
   if (prelude) vm.runInContext(prelude, ctx);
   return {
-    post: (message) => proc.port.onmessage({ data: message }),
+    // A play that names no sequence gets one of its own, named after its handle — one sequence per
+    // handle, which is all a case needs unless it is about sharing (7b on).
+    post: (message) => proc.port.onmessage({ data: message.t === "play" && message.s === undefined ? { ...message, s: message.h } : message }),
+    clock: (step) => (ctx.__clock = step === null ? null : { t: 0, step }),
     // Renders `seconds` and returns the RMS of the left channel.
     render(seconds) {
       const frames = Math.round(seconds * RATE);
@@ -201,7 +209,7 @@ for (const repeat of [true, false]) {
   );
 }
 
-// 5. A replay of a loaded handle needs no events (audio.rs sends `ev` once per handle).
+// 5. A replay of a loaded sequence needs no events (audio.rs sends `ev` once per sequence).
 {
   const w = boot();
   w.post({ t: "play", h: 3, r: false, d: 300, ev: [midi(0, 0x99, 38, 120)] });
@@ -221,7 +229,7 @@ for (const repeat of [true, false]) {
   check("voices stay bounded", w.voices() <= 48, `voices ${w.voices()} after 100 simultaneous notes`);
 }
 
-// 7. evict frees a sequence without cutting it, and the next play of that handle needs `ev` again
+// 7. evict frees a sequence without cutting it, and the next play of that sequence needs `ev` again
 //    (audio.rs resends it). Until 2026-09-27 nothing was ever freed: one sequence per handle forever.
 {
   const w = boot();
@@ -229,8 +237,8 @@ for (const repeat of [true, false]) {
   for (let h = 100; h < 110; h++) w.post({ t: "play", h, r: false, d: 50, ev: [midi(0, 0x99, 42, 90)] });
   w.render(0.2);
   const held = w.stats().sequences;
-  for (let h = 100; h < 110; h++) w.post({ t: "evict", h });
-  w.post({ t: "evict", h: 7 });
+  for (let s = 100; s < 110; s++) w.post({ t: "evict", s });
+  w.post({ t: "evict", s: 7 });
   const left = w.stats().sequences;
   const loopAfterEvict = w.render(0.3); // handle 7 is still looping
   w.post({ t: "stop", h: 7 });
@@ -243,6 +251,72 @@ for (const repeat of [true, false]) {
     "evict frees sequences, keeps a playing one sounding, and a replay needs its events resent",
     held === 11 && left === 0 && loopAfterEvict > LOUD && bare < QUIET && resent > LOUD,
     `sequences ${held} → ${left} · looping after evict ${loopAfterEvict.toFixed(4)} · bare replay ${bare.toExponential(1)} · resent ${resent.toFixed(4)}`,
+  );
+}
+
+// 7b. Sequences are keyed by sequence, not by handle (docs/report/0643). A game that opens a handle
+//     per sound plays one sequence on many handles: the second handle's play carries no events and
+//     both sound. And a handle given another sequence plays that one — keyed by handle, handle 5
+//     below would play what it played first.
+{
+  const organ = [midi(0, 0xc0, 16), midi(0, 0x90, 64, 100)];
+  const drum = [midi(0, 0x99, 38, 120)];
+  const w = boot();
+  w.post({ t: "play", h: 1, s: 40, r: true, d: 10000, ev: organ });
+  const one = w.render(0.2);
+  w.post({ t: "play", h: 2, s: 40, r: true, d: 10000 }); // another handle, the same sequence, no events
+  const two = w.render(0.2);
+  const held = w.stats();
+  w.post({ t: "stop", h: 1 });
+  w.render(0.1);
+  const other = w.render(0.2);
+  check(
+    "one sequence plays on two handles from one send, and stopping one keeps the other",
+    two > one * 1.2 && held.sequences === 1 && held.playbacks === 2 && other > LOUD,
+    `rms one handle ${one.toFixed(4)} · two ${two.toFixed(4)} · sequences ${held.sequences} playbacks ${held.playbacks} · after stop(1) ${other.toFixed(4)}`,
+  );
+
+  const swap = boot();
+  swap.post({ t: "play", h: 5, s: 1, r: false, d: 300, ev: organ });
+  swap.post({ t: "play", h: 6, s: 2, r: false, d: 300, ev: drum });
+  swap.post({ t: "stop", h: 5 });
+  swap.post({ t: "stop", h: 6 });
+  swap.render(1.0);
+  swap.post({ t: "play", h: 5, s: 2, r: false, d: 300 }); // handle 5 now plays the drum
+  const swapped = swap.samples(0.2);
+  const fresh = boot();
+  fresh.render(1.0);
+  fresh.post({ t: "play", h: 5, s: 2, r: false, d: 300, ev: drum });
+  const wanted = fresh.samples(0.2);
+  check(
+    "a handle given another sequence plays that sequence",
+    wanted.some((v) => Math.abs(v) > LOUD) && swapped.every((v, i) => v === wanted[i]),
+    `handle 5 after s:1 then s:2 — sample-for-sample the drum ${swapped.every((v, i) => v === wanted[i])}`,
+  );
+}
+
+// 7c. A play held for the soundfont owns its sequence and its gain goes when it does: evicting the
+//     sequence does not lose the held play, and a gain sent for a play that was stopped while held
+//     is not left for the handle's next play (nothing else would ever clear it).
+{
+  const w = boot();
+  w.post({ t: "sfwait" });
+  w.post({ t: "play", h: 3, s: 9, r: true, d: 10000, ev: [midi(0, 0xc0, 16), midi(0, 0x90, 64, 100)] });
+  w.post({ t: "evict", s: 9 });
+  const held = w.stats().held;
+  w.post({ t: "gain", h: 4, g: 0 });
+  w.post({ t: "play", h: 4, s: 10, r: true, d: 10000, ev: [midi(0, 0xc0, 16), midi(0, 0x90, 70, 100)] });
+  w.post({ t: "stop", h: 4 }); // stopped while held — its gain of 0 dies with it
+  w.post({ t: "sfoff" });
+  const evicted = w.render(0.2); // handle 3 started on FM
+  w.post({ t: "stop", h: 3 });
+  w.render(0.3);
+  w.post({ t: "play", h: 4, s: 10, r: true, d: 10000 });
+  const next = w.render(0.2);
+  check(
+    "a held play survives its sequence's eviction, and a stopped held play's gain is not kept",
+    held === 1 && evicted > LOUD && next > LOUD,
+    `held ${held} · rms once released ${evicted.toFixed(4)} · handle 4's next play ${next.toFixed(4)} (0 = the stale gain was applied)`,
   );
 }
 
@@ -414,8 +488,11 @@ if (!haveDeps || !existsSync(soundfontPath)) {
 
     // While nothing sounds, a held play's work runs back to back (SILENT_WORK_MS per quantum, no
     // rest): a stall nobody can hear, and a short sound the game stops early is not lost to the wait.
+    // On a stepped clock — each look at it 2 ms on, so a quantum's budget of 10 ms is five items: the
+    // six samples take two quanta whatever the host is doing, and the budget is what ends the first.
     w.render(4); // past every release and SF_TAIL_S: no synth renders
     const quietBefore = w.stats();
+    w.clock(2);
     w.post({ t: "play", h: 2, r: false, d: 600, ev: [midi(0, 0xc0, 24), ...[40, 47, 52, 59, 64, 71].map((n) => midi(0, 0x90, n, 100))] });
     const items = w.stats().work;
     let quanta = 0;
@@ -426,12 +503,35 @@ if (!haveDeps || !existsSync(soundfontPath)) {
       left = w.stats().work;
     }
     const silentStats = w.stats();
+    w.clock(null);
     check(
-      "while nothing sounds, a held play's decoding runs back to back, and it then plays on the soundfont",
-      quietBefore.synths === 0 && quietBefore.voices === 0 && items > 2 && most > 1 && quanta < items && silentStats.held === 0 && silentStats.synths >= 1 && silentStats.voices === 0,
+      "while nothing sounds, a held play's decoding runs back to back within its time budget, and it then plays on the soundfont",
+      quietBefore.synths === 0 && quietBefore.voices === 0 && items > 2 && most > 1 && most < items && quanta < items && silentStats.held === 0 && silentStats.synths >= 1 && silentStats.voices === 0,
       `${items} items drained in ${quanta} quanta (up to ${most} per quantum) · then synths ${silentStats.synths} FM voices ${silentStats.voices}`,
     );
     w.post({ t: "stop", h: 2 });
+    // A synth that was stopped and has faded out is not «sounding» either: it renders on, unheard, to
+    // drain its reverb (SF_TAIL_S), and a song that starts meanwhile must not be paced as if it could
+    // be heard — a game that plays a song and stops it in the same tick starts its next one this way.
+    w.render(0.05); // past STOP_RELEASE_S: handle 2's synth has faded, its tail still renders
+    const tailBefore = w.stats();
+    w.clock(2);
+    w.post({ t: "play", h: 6, r: false, d: 600, ev: [midi(0, 0xc0, 104), ...[50, 57, 62, 69, 74, 81].map((n) => midi(0, 0x90, n, 100))] });
+    const tailItems = w.stats().work;
+    let tailQuanta = 0;
+    let tailMost = 0;
+    for (let left = tailItems; w.stats().held && tailQuanta < (3 * RATE) / BLOCK; tailQuanta++) {
+      w.render(BLOCK / RATE);
+      tailMost = Math.max(tailMost, left - w.stats().work);
+      left = w.stats().work;
+    }
+    w.clock(null);
+    check(
+      "a stopped synth that has faded out does not pace a held play's decoding: it runs back to back",
+      tailBefore.synths >= 1 && tailBefore.playbacks === 0 && tailBefore.voices === 0 && tailItems > 2 && tailMost > 1 && tailQuanta < tailItems && w.stats().held === 0,
+      `a faded synth still rendering (${tailBefore.synths}) · ${tailItems} items drained in ${tailQuanta} quanta (up to ${tailMost} per quantum)`,
+    );
+    w.post({ t: "stop", h: 6 });
     w.render(1.5);
   }
 
@@ -496,7 +596,7 @@ if (!haveDeps || !existsSync(soundfontPath)) {
     w.post({ t: "play", h: 99, r: false, d: 100, ev });
     w.render(0.1);
     w.post({ t: "stop", h: 99 });
-    w.post({ t: "evict", h: 99 });
+    w.post({ t: "evict", s: 99 });
     w.settle();
   };
   warm([midi(0, 0xc0, 48), ...[55, 59, 60, 62, 64].map((n) => midi(0, 0x90, n, 110)), midi(0, 0xc0, 40), midi(0, 0x90, 50, 100), midi(0, 0xc0, 0), midi(0, 0x90, 64, 110), midi(0, 0x90, 67, 100)]);

@@ -8,11 +8,13 @@
 // at all. It broke once already (the soundfont was never fetched) while every node case was green
 // (docs/report 0349, 0355).
 //
-// What it does: a MIDlet shows a Canvas; every keyPressed() prints SOUND_MARK on stdout, then
+// What it does: a MIDlet shows a Canvas; keyPressed(NUM5) prints SOUND_MARK on stdout, then
 // plays SMAF_BYTES through `Manager.createPlayer(InputStream, "application/vnd.smaf").start()` —
 // a NEW player each time, so each key is a new handle and a new `Play`. Nothing plays before the
 // first key: the round-trip decides when the first sound happens, which is what lets it tell
 // "fetched after the first play" from "fetched at boot".
+// Any other key plays `Manager.playTone(keyCode, 300, 100)` and prints nothing: every tone goes
+// out on ONE handle whose sequence is swapped under it (`Audio::replace`) — Scenario T.
 //
 // Built, never committed — the round-trip imports `soundFixtureJar()` and serves it from memory,
 // like drawFixtureJar(). Run directly to write test_data/sound_j2me.jar (git-ignored) for
@@ -44,13 +46,18 @@ const PLAYER = "javax/microedition/media/Player";
 const b = (...xs) => Buffer.from(xs);
 const initCalling = (cp, parent) => Buffer.concat([b(0x2a, 0xb7), u2(cp.method(parent, "<init>", "()V")), b(0xb1)]);
 
-// keyPressed(int): System.out.println(SOUND_MARK);
+// keyPressed(int): if (keyCode != '5') { Manager.playTone(keyCode, 300, 100); return; }
+//                  System.out.println(SOUND_MARK);
 //                  Manager.createPlayer(new ByteArrayInputStream(SMAF_BYTES), "application/vnd.smaf").start();
 const soundCanvas = () => {
   const cp = new ConstantPool();
   const array = [b(0x10, SMAF_BYTES.length, 0xbc, 8)]; // bipush len, newarray T_BYTE
   SMAF_BYTES.forEach((value, index) => array.push(b(0x59, 0x10, index, 0x10, value, 0x54))); // dup, bipush i, bipush v, bastore
   const keyPressed = Buffer.concat([
+    b(0x1b, 0x10, 53, 0x9f, 0, 13), // iload_1, bipush '5', if_icmpeq +13 (past the tone branch: 13 bytes from this opcode)
+    b(0x1b, 0x11, 0x01, 0x2c, 0x10, 100, 0xb8), // iload_1, sipush 300, bipush 100, invokestatic Manager.playTone
+    u2(cp.method("javax/microedition/media/Manager", "playTone", "(III)V")),
+    b(0xb1),
     b(0xb2), // getstatic System.out
     u2(cp.field("java/lang/System", "out", "Ljava/io/PrintStream;")),
     b(0x13), // ldc_w SOUND_MARK
