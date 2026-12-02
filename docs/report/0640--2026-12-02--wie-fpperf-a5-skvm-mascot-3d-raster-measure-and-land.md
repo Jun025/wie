@@ -144,5 +144,3 @@
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`: BOUNDED 7회 / 5쌍 · SUFFIX-ATTACHED 0 · PREFIX-EMBEDDED 0. 다섯 쌍은 게임 이름이 아니다 — `test_data/` 의 커밋된 픽스처 이름 넷(§5 의 러너 줄과 자에 원래 있던 표본 줄)과 자의 정규식에 원래 있던 영어 낱말 하나다. 이 회차가 들인 게임 이름은 0 이다(표본은 sha12 로만 적었다).
-
-
