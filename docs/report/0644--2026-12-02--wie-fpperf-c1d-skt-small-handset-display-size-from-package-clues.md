@@ -257,4 +257,4 @@
 - 연번 0644 의 첫 커밋들은 «규칙을 넣었다» 는 제목을 달고 있다 — 이력은 고쳐 쓰지 않는다. 이 파일의 지금 내용이 정본이다.
 - 게임 파일명 유입: BOUNDED 14회 / 7쌍 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 3파일. 일곱 쌍은 전부 게임 이름이 아니다: 여섯은 이 repo 의 `test_data/` 픽스처 이름(§8 의 러너 줄)이고 하나는 `emulator.rs` 에 원래 있던 Rust 식별자 한 단어다.
 
-<!-- corpus-name-inflow v1 subjects=4 tree=8461b1ef1f08dd73 B=14/7 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=3 tree=509ff298ac30d792 B=14/7 P=0/0 S=0/0 -->
