@@ -7,6 +7,7 @@
  * silhouette (ears) as well as its colour, so the board still reads without colour.
  * The faces are PNGs drawn at build time by ../art/Faces.java — see why there.
  * How the board animates, and why input never waits for it: the comment above IDLE below.
+ * What a pop adds on top of the plain burst (shake, praise, beam, board flash): the comment above PRAISE.
  */
 
 import javax.microedition.lcdui.Font;
@@ -35,19 +36,35 @@ final class MatchGame extends Arcade {
      * board before animation: everything resolves inside the key press.
      * Input never waits for a phase: moving the cursor and picking work at any time, and a swap
      * pressed while the board still moves first completes the moving part at once (finish()).
+     * The one thing timed in milliseconds is the hint: it is a wait for the player, not an animation.
      */
     private static final int IDLE = 0, SWAP = 1, NOSWAP = 2, POP = 3, FALL = 4;
     private static final int[] SWAP_F = {2, 0, 0}, NOSWAP_F = {4, 0, 0}, POP_F = {4, 1, 0};
     /** A refused swap leans toward its neighbour and back, in hundredths of a cell per frame. */
     private static final int[] WOBBLE = {30, 45, 20, -8};
-    /** Frames a score or chain label stays up; frames of no input before the hint shows. */
-    private static final int LABEL_F = 6, BADGE_F = 8, HINT_F = 60, FIRST_HINT_F = 30;
+    /** Frames a score label, and the praise with its chain badge, stay up. */
+    private static final int LABEL_F = 6, BADGE_F = 8;
+    /**
+     * Play time (Arcade.playMs, so the frame rate does not matter) with the board at rest and no key
+     * before the hint shows; sooner until the level has a best score. Moving the cursor is thinking,
+     * and starts the wait again. Measured before these: 6 s and 3 s, which cut in on the player.
+     */
+    private static final int HINT_MS = 12000, FIRST_HINT_MS = 8000;
     /**
      * Time a pop gives back: TIME_PER_POINT ms for each point it scores, so a longer line and every
      * chain step give more, scaled by TIME_HALF / (TIME_HALF + score), so the round's total stays
      * logarithmic in its score and a round cannot go on forever. The numbers: test/RechargeCheck.java.
      */
-    private static final int TIME_PER_POINT = 20, TIME_HALF = 600;
+    private static final int TIME_PER_POINT = 60, TIME_HALF = 300;
+    /**
+     * How big a pop is: one for each chain step after the first, one more for a line of four, two for
+     * five or longer. From 1 up the pop is praised in big letters (a word per step, three times the
+     * font's size from the third), its score rises twice as large, the phone buzzes and the jingle
+     * steps up; at 켬 the board also shakes, harder with each step. A line of four or more shoots a
+     * beam down its row or column, and a third chain step flashes the whole board (켬 only).
+     */
+    private static final String[] PRAISE = {"좋아요!", "멋져요!", "대단해요!", "최고예요!"};
+    private static final int[] PRAISE_RGB = {0xFFD43B, 0xFFA033, 0xFF6B9A, 0x6FD8FF};
     /** The pop's flash behind the face, by chain step 1, 2, 3 and up. */
     private static final int[] FLASH = {0xFFF1BF, 0xFFD9A8, 0xFFC4D6};
 
@@ -61,12 +78,20 @@ final class MatchGame extends Arcade {
     private boolean picked;
     int phase;
     private int f, dur, a, b, chain, maxDrop;
-    private int idle, hintA = -1;
-    int hintB;
-    // Rising score labels (position in hundredths of a cell), and the chain badge.
-    private final int[] labelX = new int[4], labelY = new int[4], labelAge = new int[4];
+    /** playMs when the board last came to rest or a key last came: the hint waits from here. */
+    private int quietAt;
+    int hintA = -1, hintB;
+    // Rising score labels (position in hundredths of a cell; drawn labelBig times the font's size), and the praise with its chain badge.
+    private final int[] labelX = new int[4], labelY = new int[4], labelAge = new int[4], labelBig = new int[4];
     private final String[] labelText = new String[4];
-    private int badgeAge = BADGE_F, badgeChain;
+    private final Image[] labelImage = new Image[4], praise = new Image[PRAISE.length];
+    private int badgeAge = BADGE_F, badgeChain, badgePower;
+    /** The pop in play: how big it is (see PRAISE), and per row and column where a line of four or more starts and its length (0: none). */
+    private int power;
+    private final int[] rowAt = new int[N], rowLen = new int[N], colAt = new int[N], colLen = new int[N];
+    private int shake, shakeBy;
+    /** The board's corner and cell size as last painted, so a pop can say where on screen it was. */
+    private int boardX, boardY, cell;
 
     MatchGame() {
         for (int k = 0; k < 6; k++) {
@@ -105,7 +130,8 @@ final class MatchGame extends Arcade {
         cx = cy = N / 2;
         picked = false;
         phase = IDLE;
-        idle = chain = 0;
+        chain = shake = 0;
+        quietAt = playMs;
         hintA = -1;
         badgeAge = BADGE_F;
         for (int i = 0; i < labelAge.length; i++) labelAge[i] = LABEL_F;
@@ -148,7 +174,7 @@ final class MatchGame extends Arcade {
     }
 
     void key(int action) {
-        idle = 0;
+        quietAt = playMs;
         hintA = -1;
         int dx = action == LEFT ? -1 : action == RIGHT ? 1 : 0;
         int dy = action == UP ? -1 : action == DOWN ? 1 : 0;
@@ -185,8 +211,9 @@ final class MatchGame extends Arcade {
     void tick() {
         for (int i = 0; i < labelAge.length; i++) if (labelAge[i] < LABEL_F) labelAge[i]++;
         if (badgeAge < BADGE_F) badgeAge++;
+        if (shake > 0) shake--;
         if (phase == IDLE) {
-            if (++idle == (best[level] == 0 ? FIRST_HINT_F : HINT_F)) hintA = findMove();
+            if (hintA < 0 && playMs - quietAt >= (best[level] == 0 ? FIRST_HINT_MS : HINT_MS)) hintA = findMove();
             return;
         }
         if (++f >= dur) endPhase();
@@ -229,21 +256,26 @@ final class MatchGame extends Arcade {
                 toast("판을 새로 섞었어요");
                 begin(FALL, fallFrames());
             } else {
-                phase = IDLE;
+                rest();
             }
         } else {
-            phase = IDLE;
+            rest();
         }
+    }
+
+    /** The board has stopped moving: the hint's wait starts here, not at the key that set it moving. */
+    private void rest() {
+        phase = IDLE;
+        quietAt = playMs;
     }
 
     /** The lines on the board start to pop: they score now, and vanish when the phase ends. */
     private void pop() {
         int popped = findLines();
         chain++;
+        int longest = longLines();
+        power = chain - 1 + (longest >= 5 ? 2 : longest - 3);
         int gain = popped * 10 * chain;
-        addTime(gain * TIME_PER_POINT * TIME_HALF / (TIME_HALF + score));
-        score += gain;
-        if (chain > bestChain) bestChain = chain;
         int sx = 0, sy = 0;
         for (int i = 0; i < N * N; i++) {
             if (hit[i]) {
@@ -251,22 +283,55 @@ final class MatchGame extends Arcade {
                 sy += (i / N) * 100 + 50;
             }
         }
+        addTime(gain * TIME_PER_POINT * TIME_HALF / (TIME_HALF + score), boardX + sx / popped * cell / 100, boardY + sy / popped * cell / 100);
+        score += gain;
+        if (chain > bestChain) bestChain = chain;
         int slot = 0;
         for (int i = 1; i < labelAge.length; i++) if (labelAge[i] > labelAge[slot]) slot = i;
         labelX[slot] = sx / popped;
         labelY[slot] = sy / popped;
         labelText[slot] = "+" + gain;
+        labelBig[slot] = power > 0 ? 2 : 1;
+        labelImage[slot] = null;
         labelAge[slot] = 0;
-        if (chain > 1) {
+        if (power > 0) {
             badgeChain = chain;
+            badgePower = power;
             badgeAge = 0;
-            if (motion == 2) toast("연쇄 x" + chain);
-            sound.play(chain >= 4 ? Sound.BIG4 : chain == 3 ? Sound.BIG3 : Sound.BIG);
-            buzz(20 + 20 * chain);
-        } else {
-            sound.play(Sound.GOOD);
+            String word = PRAISE[Math.min(power, PRAISE.length) - 1];
+            if (motion == 2) toast(chain > 1 ? word + " 연쇄 x" + chain : word);
+            if (motion == 0) {
+                shake = 4;
+                shakeBy = Math.min(2 + power, 5);
+            }
+            buzz(40 + 20 * power); // a chain of threes buzzes as long as before (20 + 20 x step)
         }
+        sound.play(power >= 3 ? Sound.BIG4 : power == 2 ? Sound.BIG3 : power == 1 ? Sound.BIG : Sound.GOOD);
         begin(POP, POP_F[motion]);
+    }
+
+    /** Notes where each row's and column's line of four or more is, for the beam; returns the longest line's length (3 if none is longer). */
+    private int longLines() {
+        int longest = 3;
+        for (int k = 0; k < N; k++) rowLen[k] = colLen[k] = 0;
+        for (int i = 0; i < N * N; i++) {
+            if (!hit[i]) continue;
+            int x = i % N, y = i / N, run = 1;
+            while (x + run < N && board[i + run] == board[i]) run++;
+            if (run >= 4 && run > rowLen[y]) {
+                rowAt[y] = x;
+                rowLen[y] = run;
+            }
+            longest = Math.max(longest, run);
+            run = 1;
+            while (y + run < N && board[i + run * N] == board[i]) run++;
+            if (run >= 4 && run > colLen[x]) {
+                colAt[x] = y;
+                colLen[x] = run;
+            }
+            longest = Math.max(longest, run);
+        }
+        return longest;
     }
 
     /** Popped faces go; the faces above fall into the gaps and new ones come in from the top. */
@@ -371,18 +436,32 @@ final class MatchGame extends Arcade {
     void paintBoard(Graphics g, int top, int w, int h) {
         int s = Math.min((w - 16) / N, (h - top - 12) / N);
         int ox = (w - s * N) / 2, oy = top + (h - top - s * N) / 2;
+        boardX = ox;
+        boardY = oy;
+        cell = s;
+        if (shake > 0) { // a big pop: side to side and a little up and down, dying away over four frames
+            int by = (shake % 2 == 0 ? shakeBy : -shakeBy) * shake / 4;
+            ox += by;
+            oy -= by / 2;
+        }
         card(g, ox - 4, oy - 4, s * N + 8, s * N + 8, 18);
         // 켬 walks the pop through four looks: the glad face hops on a flash, swells past its cell, then
         // bursts into rings (one per chain step, up to three) and shards that fly out and fade.
-        // 줄임 shows only the first. The flash colour also steps with the chain.
+        // 줄임 shows only the first. The flash colour also steps with the chain, and at 켬 a third
+        // chain step flashes the whole board in it for that first frame, the popping cells left white.
         int popStage = phase != POP ? -1 : motion == 0 ? f : 0;
+        boolean glow = popStage == 0 && motion == 0 && chain >= 3;
+        if (glow) {
+            g.setColor(FLASH[2]);
+            g.fillRoundRect(ox - 4, oy - 4, s * N + 8, s * N + 8, 18, 18);
+        }
         for (int i = 0; i < N * N; i++) {
             int x = ox + (i % N) * s, y = oy + (i / N) * s;
             boolean popping = popStage >= 0 && hit[i];
             if (popStage == 0 && hit[i]) {
-                g.setColor(FLASH[Math.min(chain, 3) - 1]);
+                g.setColor(glow ? WHITE : FLASH[Math.min(chain, 3) - 1]);
                 g.fillRoundRect(x + 1, y + 1, s - 2, s - 2, 12, 12);
-            } else if (((i % N) + (i / N)) % 2 == 0) {
+            } else if (!glow && ((i % N) + (i / N)) % 2 == 0) {
                 g.setColor(0xF7F8FA);
                 g.fillRoundRect(x + 1, y + 1, s - 2, s - 2, 12, 12);
             }
@@ -409,6 +488,13 @@ final class MatchGame extends Arcade {
             Image[] set = popping ? happy : (here && picked) || hint ? alert : small;
             face(g, board[i], x + s / 2 + dx, y + s / 2 + dy, set);
         }
+        // A line of four or more shoots a beam: wide over the line itself, then down its whole row or
+        // column and narrowing to a streak (켬: three frames; 줄임: the first only).
+        for (int k = 0; popStage >= 0 && popStage < 3 && k < N; k++) {
+            int t = popStage == 0 ? 7 : popStage == 1 ? 4 : 1;
+            if (rowLen[k] > 0) beam(g, popStage == 0 ? ox + rowAt[k] * s : ox - 2, oy + k * s + s / 2 - t, popStage == 0 ? rowLen[k] * s : s * N + 4, 2 * t + 1);
+            if (colLen[k] > 0) beam(g, ox + k * s + s / 2 - t, popStage == 0 ? oy + colAt[k] * s : oy - 2, 2 * t + 1, popStage == 0 ? colLen[k] * s : s * N + 4);
+        }
         for (int i = 0; popStage > 0 && i < N * N; i++) {
             if (!hit[i]) continue;
             int x = ox + (i % N) * s + s / 2, y = oy + (i / N) * s + s / 2;
@@ -418,6 +504,11 @@ final class MatchGame extends Arcade {
         for (int i = 0; i < labelAge.length; i++) {
             if (labelAge[i] >= LABEL_F) continue;
             int lx = ox + labelX[i] * s / 100, ly = oy + labelY[i] * s / 100 - lineH / 2 - (motion == 0 ? labelAge[i] * s / 4 : 0);
+            if (labelBig[i] > 1 && labelImage[i] == null && (labelImage[i] = big(labelText[i], labelBig[i], WHITE, ACCENT)) == null) labelBig[i] = 1;
+            if (labelBig[i] > 1) {
+                g.drawImage(labelImage[i], lx, ly + lineH / 2, Graphics.HCENTER | Graphics.VCENTER);
+                continue;
+            }
             int lw = Font.getDefaultFont().stringWidth(labelText[i]) + 10;
             g.setColor(WHITE);
             g.fillRoundRect(lx - lw / 2, ly - 2, lw, lineH + 4, 10, 10);
@@ -425,14 +516,35 @@ final class MatchGame extends Arcade {
             bold(g, labelText[i], lx, ly, Graphics.TOP | Graphics.HCENTER);
         }
         if (badgeAge < BADGE_F && motion < 2) {
-            String t = "연쇄 x" + badgeChain;
-            int grow = motion == 0 && badgeAge == 0 ? 4 : 0;
-            int bw = Font.getDefaultFont().stringWidth(t) + 24 + 2 * grow, bh = lineH + 12 + 2 * grow;
-            int bx = ox + s * N / 2, by = oy + s * N / 2;
-            g.setColor(TEXT);
-            g.fillRoundRect(bx - bw / 2, by - bh / 2, bw, bh, 18, 18);
+            // The praise, in big letters over the middle of the board (켬: it jumps in from below and
+            // settles), and under it the chain badge if this was a chain step.
+            int tier = Math.min(badgePower, PRAISE.length) - 1;
+            int bx = ox + s * N / 2, by = oy + s * N / 2 + (motion != 0 ? 0 : badgeAge == 0 ? 8 : badgeAge == 1 ? -3 : 0);
+            if (praise[tier] == null) praise[tier] = big(PRAISE[tier], tier < 2 ? 2 : 3, PRAISE_RGB[tier], TEXT);
+            if (praise[tier] != null) {
+                g.drawImage(praise[tier], bx, by - 4, Graphics.HCENTER | Graphics.BOTTOM);
+            } else {
+                g.setColor(TEXT);
+                bold(g, PRAISE[tier], bx, by - 6 - lineH, Graphics.TOP | Graphics.HCENTER);
+            }
+            if (badgeChain > 1) {
+                String t = "연쇄 x" + badgeChain;
+                int bw = Font.getDefaultFont().stringWidth(t) + 24, bh = lineH + 12;
+                g.setColor(TEXT);
+                g.fillRoundRect(bx - bw / 2, by, bw, bh, 18, 18);
+                g.setColor(WHITE);
+                bold(g, t, bx, by + 6, Graphics.TOP | Graphics.HCENTER);
+            }
+        }
+    }
+
+    /** A bar of light: a warm rim around a white core (the board is white, so the rim is what shows). */
+    private static void beam(Graphics g, int x, int y, int w, int h) {
+        g.setColor(0xFFC93C);
+        g.fillRect(x, y, w, h);
+        if (w > 4 && h > 4) {
             g.setColor(WHITE);
-            bold(g, t, bx, by - lineH / 2, Graphics.TOP | Graphics.HCENTER);
+            g.fillRect(x + 2, y + 2, w - 4, h - 4);
         }
     }
 
@@ -559,7 +671,7 @@ final class MatchGame extends Arcade {
             g.fillRoundRect(cx - 70, y + 3 * s + 12, 140, lineH + 8, 14, 14);
             g.setColor(WHITE);
             g.drawString("판을 새로 섞었어요", cx, y + 3 * s + 16, Graphics.TOP | Graphics.HCENTER);
-            lines = new String[] {"잠시 멈추면 둘 곳이 반짝여요", "둘 곳이 없으면 판을 섞어요"};
+            lines = new String[] {"오래 멈추면 둘 곳이 반짝여요", "둘 곳이 없으면 판을 섞어요"};
         } else if (page == 4) {
             for (int l = 0; l < 2; l++) {
                 int ry = y + l * 70, n = KINDS[l];
@@ -579,7 +691,7 @@ final class MatchGame extends Arcade {
             g.fillRect(200, 70 + y + 34, 8, 11);
             g.setColor(0xC9F5DC);
             g.fillRect(201, 70 + y + 35, 6, 9);
-            lines = new String[] {"위 막대가 남은 시간이에요", "터뜨리면 막대가 조금 차올라요", "기록은 난이도마다 따로 남아요"};
+            lines = new String[] {"위 막대가 남은 시간이에요", "터뜨리면 막대가 다시 차올라요", "기록은 난이도마다 따로 남아요"};
         } else if (page == 5) {
             for (int k = 0; k < 6; k++) {
                 int ry = y + k * 30;
