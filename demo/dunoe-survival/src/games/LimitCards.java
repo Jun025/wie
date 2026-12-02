@@ -18,10 +18,10 @@
  * everything or the person is out; the seats still in are placed by their chips.
  *
  * The plan played until one seat has everything, with the ante up one every ten rounds. Bots
- * played that way took 61 rounds on average and up to 118 (보통 against 보통; twelve minutes
- * before the person's own time): a seat down to one chip pays that as its ante, wins the whole
- * pot because there are no side pots, and is back. So the round count is fixed and the ante
- * climbs faster (../../test/LimitCardsCheck prints the numbers).
+ * played that way took 61 rounds on average (보통 against 보통; twelve minutes before the
+ * person's own time) and up to 118: a seat down to one chip pays that as its ante, wins the
+ * whole pot because there are no side pots, and is back. So the round count is fixed and the
+ * ante climbs faster (the numbers: docs/report, the round that added this game).
  *
  * The bots count the cards they can see (their own and every open one) to know what is left.
  * 쉬움 takes a card while it is more than 3 under the limit, and calls small bets. 보통 takes a
