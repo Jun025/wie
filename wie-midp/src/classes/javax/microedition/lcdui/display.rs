@@ -187,7 +187,9 @@ impl Display {
         let (width, height) = {
             let platform = context.system().platform();
             let screen = platform.screen();
-            (screen.width() as i32, screen.height() as i32)
+            // the title's units: a host screen at a render scale is that many pixels a unit
+            let scale = context.system().render_scale();
+            ((screen.width() / scale) as i32, (screen.height() / scale) as i32)
         };
 
         let screen_image: Box<dyn ClassInstance> = jvm
@@ -233,7 +235,9 @@ impl Display {
         let (width, height) = {
             let platform = context.system().platform();
             let screen = platform.screen();
-            (screen.width() as i32, screen.height() as i32)
+            // the title's units: a host screen at a render scale is that many pixels a unit
+            let scale = context.system().render_scale();
+            ((screen.width() / scale) as i32, (screen.height() / scale) as i32)
         };
         jvm.put_field(&mut this, "javax/microedition/lcdui/Display", "width", "I", width).await?;
         jvm.put_field(&mut this, "javax/microedition/lcdui/Display", "height", "I", height)
@@ -1293,7 +1297,8 @@ impl Display {
             let platform = context.system().platform();
             let screen = platform.screen();
 
-            screen.paint(&*image);
+            // a scaled screen image is presented pixel for pixel, not in the title's units
+            screen.paint(image.scaled().map_or(&*image, |(_, pixels)| pixels));
         }
         let now = context.system().platform().now().raw() as i64;
         let last_gc: i64 = jvm.get_field(&this, "javax/microedition/lcdui/Display", "lastGcMillis", "J").await?;

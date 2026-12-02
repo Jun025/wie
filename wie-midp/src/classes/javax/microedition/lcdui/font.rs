@@ -5,7 +5,7 @@ use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
 
-use wie_backend::canvas::string_width;
+use wie_backend::canvas::{ScaledFont, ScaledFontSize, string_width};
 use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
 
 // class javax.microedition.lcdui.Font
@@ -143,10 +143,33 @@ impl Font {
         Ok(())
     }
 
-    async fn get_height(_: &Jvm, _: &mut WieJvmContext) -> JvmResult<i32> {
+    async fn get_height(jvm: &Jvm, context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::warn!("stub javax.microedition.lcdui.Font::getHeight");
 
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            return Ok(Self::scaled(jvm, &this, scale).await?.height());
+        }
+
         Ok(Self::HEIGHT) // TODO: hardcoded
+    }
+
+    /// This font on a title drawing at a render scale (`Otterpebble-Render-Scale`): there — and only there — the
+    /// size and the bold bit it was asked for are honoured, each size an em of whole pixels a grid unit of the
+    /// host font. The sizes, their line heights and what a character advances: `ScaledFont`.
+    pub(crate) async fn scaled(jvm: &Jvm, this: &ClassInstanceRef<Self>, scale: u32) -> JvmResult<ScaledFont> {
+        if this.is_null() {
+            return Ok(ScaledFont::new(scale, ScaledFontSize::Medium, false));
+        }
+        let size: i32 = jvm.get_field(this, "javax/microedition/lcdui/Font", "size", "I").await?;
+        let style: i32 = jvm.get_field(this, "javax/microedition/lcdui/Font", "style", "I").await?;
+        let size = match size {
+            8 => ScaledFontSize::Small,
+            16 => ScaledFontSize::Large,
+            _ => ScaledFontSize::Medium,
+        };
+
+        Ok(ScaledFont::new(scale, size, style & 1 != 0))
     }
 
     // The stub font has no real ascent metric; baseline is derived from getHeight as
@@ -220,10 +243,16 @@ impl Font {
         Self::style_bit(jvm, &this, 4).await
     }
 
-    async fn string_width(jvm: &Jvm, context: &mut WieJvmContext, _: ClassInstanceRef<Self>, string: ClassInstanceRef<String>) -> JvmResult<i32> {
+    async fn string_width(jvm: &Jvm, context: &mut WieJvmContext, this: ClassInstanceRef<Self>, string: ClassInstanceRef<String>) -> JvmResult<i32> {
         tracing::warn!("stub javax.microedition.lcdui.Font::stringWidth({string:?})");
 
         let string = JavaLangString::to_rust_string(jvm, &string).await?;
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            return Ok(Self::scaled(jvm, &this, scale)
+                .await?
+                .string_width(context.system().platform().font(), &string));
+        }
 
         Ok(string_width(context.system().platform().font(), &string, 10.0) as _)
     }
@@ -231,7 +260,7 @@ impl Font {
     async fn substring_width(
         jvm: &Jvm,
         context: &mut WieJvmContext,
-        _: ClassInstanceRef<Self>,
+        this: ClassInstanceRef<Self>,
         string: ClassInstanceRef<String>,
         offset: i32,
         len: i32,
@@ -240,14 +269,26 @@ impl Font {
 
         let string = JavaLangString::to_rust_string(jvm, &string).await?;
         let substring = string.chars().skip(offset as usize).take(len as usize).collect::<RustString>();
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            return Ok(Self::scaled(jvm, &this, scale)
+                .await?
+                .string_width(context.system().platform().font(), &substring));
+        }
 
         Ok(string_width(context.system().platform().font(), &substring, 10.0) as _)
     }
 
-    async fn char_width(_: &Jvm, context: &mut WieJvmContext, _: ClassInstanceRef<Self>, char: JavaChar) -> JvmResult<i32> {
+    async fn char_width(jvm: &Jvm, context: &mut WieJvmContext, this: ClassInstanceRef<Self>, char: JavaChar) -> JvmResult<i32> {
         tracing::warn!("stub javax.microedition.lcdui.Font::charWidth({char:?})");
 
         let string = RustString::from_utf16(&[char]).unwrap();
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            return Ok(Self::scaled(jvm, &this, scale)
+                .await?
+                .string_width(context.system().platform().font(), &string));
+        }
 
         Ok(string_width(context.system().platform().font(), &string, 10.0) as _)
     }
@@ -255,7 +296,7 @@ impl Font {
     async fn chars_width(
         jvm: &Jvm,
         context: &mut WieJvmContext,
-        _: ClassInstanceRef<Self>,
+        this: ClassInstanceRef<Self>,
         chars: ClassInstanceRef<Array<JavaChar>>,
         offset: i32,
         len: i32,
@@ -264,6 +305,12 @@ impl Font {
 
         let chars = jvm.load_array(&chars, offset as _, len as _).await?;
         let string = RustString::from_utf16(&chars).unwrap();
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            return Ok(Self::scaled(jvm, &this, scale)
+                .await?
+                .string_width(context.system().platform().font(), &string));
+        }
 
         Ok(string_width(context.system().platform().font(), &string, 10.0) as _)
     }

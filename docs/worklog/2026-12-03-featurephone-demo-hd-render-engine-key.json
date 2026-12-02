@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-featurephone-demo-hd-render-engine-key",
+  "title": "J2ME 렌더 배율 — manifest 한 줄(Otterpebble-Render-Scale: k)이 있는 MIDlet 만 k 배 버퍼에 그린다 · 글자는 글꼴 격자의 정수배 · 키 없는 게임은 바이트 그대로",
+  "summary": "우리가 만든 J2ME 게임만 고해상도로 그리는 엔진 경로를 넣었다. 게임은 계속 240×320 과 그 좌표를 보고, 엔진이 캔버스를 2 · 3 · 4배로 만들어 도형 · 글자 · 이미지를 거기에 그린다. 글자는 호스트 글꼴(16칸 격자)의 정수배 크기로만 그려 반쯤 덮인 화소가 없고, 기본 글자는 게임이 아는 줄 높이 12 안에 드는 가장 큰 크기라 배치를 고치지 않아도 된다. 이미지는 그대로 두면 최근접 확대, 이름@<k>x 짝을 실으면 그 짝을 쓴다. 줄이 없는 jar 는 종전과 같은 프레임을 낸다(픽스처 두 프레임의 해시를 손대지 않은 main 에서 재서 시험에 고정 · 코퍼스 대조는 회차 문서).",
+  "report": "docs/report/0662--2026-12-03--wie-featurephone-demo-hd-render-engine-key.md",
+  "changes": [
+    "wie-backend: canvas/scaled.rs(ScaledCanvas · ScaledImage · ScaledFont) · Image::scaled 기본 메서드 · System::render_scale",
+    "wie-j2me: RENDER_SCALE_KEY · render_scale(2 · 3 · 4 만) · 호스트 화면 k 배 resize",
+    "wie-midp: 배율 이미지(bpl 로 구분 · 필드 추가 0) · createImage(w, h) · @<k>x 짝 · 글자 4호출과 fillTriangle 의 켜짐 분기 · Font 의 크기 · 굵기 · Display 논리 크기와 화소 그대로 표출",
+    "demo/hd-render-probe: 꺼짐/켜짐 대조 데모(같은 클래스 · manifest 한 줄 차이) · README 에 게임 쪽 적용 안내",
+    "wie_validate --frame-hashes N · scripts/frame-parity.mjs(두 빌드의 프레임 대조 · local-only · selftest)",
+    "계약: featurephone-engine-contract.json 의 screenNote · renderScale · renderScaleNote · check-engine-contract.mjs §4f"
+  ],
+  "limits": [
+    "어떤 게임도 아직 그 줄을 달지 않았다 — 두 체험 게임에 다는 것은 후속 wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul",
+    "안티앨리어싱 없음 · 고수준 화면(Form · Alert · List)은 종전 글자 폭으로 줄을 나눈다 · 1배 이미지에 그린 글자는 종전 길",
+    "비용은 데스크톱 Chromium 에서만 쟀다(k=3: 한 장 그리기 3.1배 · 캔버스 복사 7.8 ~ 8.2배 · wasm 메모리 +7.1 MiB) — 저사양 기기에서 재지 않았다",
+    "키 없는 길의 속도는 재지 않았다(더해진 것은 원자 값 읽기 · 가상 호출 1회씩이고 그리기 호출마다의 JVM 필드 읽기는 0)"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

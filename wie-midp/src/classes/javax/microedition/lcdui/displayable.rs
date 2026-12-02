@@ -652,7 +652,8 @@ impl Displayable {
             .await?;
         let (width, height) = if display.is_null() {
             let screen = context.system().platform().screen();
-            (screen.width() as i32, screen.height() as i32)
+            let scale = context.system().render_scale();
+            ((screen.width() / scale) as i32, (screen.height() / scale) as i32)
         } else {
             (
                 jvm.invoke_virtual(&display, "javax/microedition/lcdui/Display", "getWidth", "()I", ())

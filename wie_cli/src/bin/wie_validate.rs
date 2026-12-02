@@ -209,6 +209,10 @@ struct HeadlessScreen {
     /// region's dominant color. A chrome-only shell has a uniform (empty) center, so
     /// this stays ~0; a real game draws content into the center, so it rises.
     max_center_nonuniform_bp: AtomicU64,
+    /// `--frame-hashes N`: the first N frames that differ from the one painted before them, as
+    /// `<width>x<height>:<fnv1a64 of the pixels>`. 0 (the default) keeps nothing.
+    frame_log_cap: AtomicU64,
+    frame_log: Mutex<Vec<String>>,
 }
 
 /// Does this frame contain content, i.e. >=2 distinct pixel values (as opposed to a
@@ -291,6 +295,8 @@ impl HeadlessScreen {
             max_distinct_colors: AtomicU64::new(0),
             max_nondominant_bp: AtomicU64::new(0),
             max_center_nonuniform_bp: AtomicU64::new(0),
+            frame_log_cap: AtomicU64::new(0),
+            frame_log: Mutex::new(Vec::new()),
         }
     }
 }
@@ -326,6 +332,21 @@ impl Screen for HeadlessScreen {
         self.max_distinct_colors.fetch_max(distinct, Ordering::SeqCst);
         self.max_nondominant_bp.fetch_max(nondominant_bp, Ordering::SeqCst);
         self.max_center_nonuniform_bp.fetch_max(center_bp, Ordering::SeqCst);
+
+        let cap = self.frame_log_cap.load(Ordering::SeqCst) as usize;
+        if cap > 0 {
+            let mut log = self.frame_log.lock().unwrap();
+            let hash = data.iter().fold(0xcbf29ce484222325u64, |hash, &pixel| {
+                pixel
+                    .to_le_bytes()
+                    .iter()
+                    .fold(hash, |hash, &byte| (hash ^ byte as u64).wrapping_mul(0x100000001b3))
+            });
+            let entry = format!("{}x{}:{hash:016x}", image.width(), image.height());
+            if log.len() < cap && log.last() != Some(&entry) {
+                log.push(entry);
+            }
+        }
 
         *self.last_frame.lock().unwrap() = Some(data);
         self.paints.fetch_add(1, Ordering::SeqCst);
@@ -834,6 +855,13 @@ struct Args {
     /// absent the line is unchanged.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     gc_stress: Option<u32>,
+    /// Add `frame_hashes` to the JSON: the first N painted frames that differ from the frame before
+    /// them, each as `<width>x<height>:<fnv1a64>` of its pixels — what two builds are compared on
+    /// (`scripts/frame-parity.mjs`). The run is on the wall clock, so a title that animates by time
+    /// can give two lists from one build; compare a build with itself before reading a difference.
+    /// OFF by default; with it absent the line is unchanged.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    frame_hashes: Option<u32>,
 }
 
 fn positive_or_zero_secs(s: &str) -> Result<f64, String> {
@@ -1213,6 +1241,10 @@ fn main() {
         Some(pacing) => format!("{},\"pacing\":{pacing}}}", &json[..json.len() - 1]),
         None => json,
     };
+    let json = match &result.frame_hashes {
+        Some(hashes) => format!("{},\"frame_hashes\":{hashes:?}}}", &json[..json.len() - 1]),
+        None => json,
+    };
     // LGT only, so every other line is unchanged: the same static answer the browser host's
     // `lgt_compile_model()` gives, for a batch census that has no browser.
     let json = match lgt_compile_model(&result.platform, &args.filename) {
@@ -1365,6 +1397,8 @@ struct Outcome {
     last_frame_center_nonuniform_bp: u64,
     /// `--pacing` only: `Pacing::summary_json` over the window.
     pacing: Option<String>,
+    /// `--frame-hashes` only (see `HeadlessScreen::frame_log`).
+    frame_hashes: Option<Vec<String>>,
     /// `--relaunch` only: how many times the guest was booted again after asking to stop.
     relaunches: Option<u32>,
     /// `--relaunch`/`--restart-at` only: `DbStats::json`.
@@ -1400,6 +1434,7 @@ impl Outcome {
 
 fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
     let screen = Arc::new(HeadlessScreen::new());
+    screen.frame_log_cap.store(args.frame_hashes.unwrap_or(0) as u64, Ordering::SeqCst);
     let exited = Arc::new(AtomicBool::new(false));
     // One store for every boot of this run: `--relaunch` keeps it, which is the whole point.
     let db = MemDbRepository::default();
@@ -1688,6 +1723,7 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
 
     outcome.frozen_tail_steps = frozen_tail(&step_frames);
     outcome.pacing = pacing;
+    outcome.frame_hashes = args.frame_hashes.map(|_| screen.frame_log.lock().unwrap().clone());
     outcome.relaunches = (args.relaunch > 0).then_some(relaunches);
     outcome.restarted = args.restart_at.map(|_| restarted);
     outcome.stall_escapes = args.stall_secs.map(|_| escapes);
@@ -2275,6 +2311,7 @@ fn pass(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         last_frame_nondominant_bp: 0,
         last_frame_center_nonuniform_bp: 0,
         pacing: None,
+        frame_hashes: None,
         relaunches: None,
         db: None,
         stall_escapes: None,
@@ -2304,6 +2341,7 @@ fn fail(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         last_frame_nondominant_bp: 0,
         last_frame_center_nonuniform_bp: 0,
         pacing: None,
+        frame_hashes: None,
         relaunches: None,
         db: None,
         stall_escapes: None,

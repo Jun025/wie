@@ -51,7 +51,8 @@ impl GameCanvas {
 
         // The buffer must cover the full screen even when the reported Canvas area is smaller.
         let screen = context.system().platform().screen();
-        let (width, height) = (screen.width() as i32, screen.height() as i32);
+        let scale = context.system().render_scale();
+        let (width, height) = ((screen.width() / scale) as i32, (screen.height() / scale) as i32);
 
         let image: ClassInstanceRef<Image> = jvm
             .invoke_static(
