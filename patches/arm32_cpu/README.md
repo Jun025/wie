@@ -6,12 +6,23 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
 `[patch.crates-io]` and listed in its `members`, so `cargo test --all` / clippy / fmt cover it.
 `LICENSE` is the crate's MIT notice.
 
-**The change**: `src/thumb.rs` `Instruction::decode` is one lookup in a 256-entry table on the top
-byte, instead of matching `INST_MATCH_ORDER`'s 21 rows in order (7.25 rows per instruction on
-average; that decode was 24.8–26.3% of the ARM run loop — `docs/report/0575` §2–§3). Every row but
-`Nop` masks only the top byte, and `Nop` is the single word `0xbf00`. The old walk stays as the
-test oracle `decode_linear`; `decode_table_matches_linear_match_for_every_word` compares the two on
-all 65,536 Thumb words, so equal decode is proven exhaustively, not sampled.
+**The changes** — three, all about what one guest instruction costs; none moves a register or a byte.
+
+1. `src/thumb.rs` `Instruction::decode` is one lookup in a 256-entry table on the top byte, instead
+   of matching `INST_MATCH_ORDER`'s 21 rows in order (7.25 rows per instruction on average; that
+   decode was 24.8–26.3% of the ARM run loop — `docs/report/0575` §2–§3). Every row but `Nop` masks
+   only the top byte, and `Nop` is the single word `0xbf00`. The old walk stays as the test oracle
+   `decode_linear`; `decode_table_matches_linear_match_for_every_word` compares the two on all
+   65,536 Thumb words, so equal decode is proven exhaustively, not sampled.
+2. `Cpu::step`, `execute_thumb` and `execute_arm` are `#[inline(always)]`. As a function of its own
+   `step` set up a 336-byte frame and saved and restored twelve registers around every guest
+   instruction; inside the caller's loop that is paid once per run (`docs/report/0632` §3).
+3. `src/reg.rs` `slot()`: r0–r7, PC and CPSR are read and written at their own index instead of
+   through `REG_MAP[bank][reg]` — those columns are the same in every row.
+   `the_slot_of_every_register_is_the_table_s` holds `slot` to the table for all 6 × 18 entries.
+
+Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine
+(`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0632` §3).
 
 **Carried along, not behaviour**:
 - The optional `serde-serialize` / `advanced_disasm` features and their `cfg` blocks are removed.
@@ -32,10 +43,11 @@ does not even print its `patch ... was not used` warning while this directory is
 `Cargo.lock` then holds two `arm32_cpu` entries, one of them still without a `source` line — so a
 test reading the lockfile for that line would have to be written with care, and would only run where tests run. `wie-core-arm/src/engine/arm32_cpu.rs` names
 `arm32_cpu::WIE_PATCH`, which only this copy exports, so that fallback is a compile error instead.
-When it fires: re-vendor the new release here and re-apply the change (the table, the oracle test,
-the marker), or drop the patch as below.
+When it fires: re-vendor the new release here and re-apply the changes (the table and its oracle
+test, the three `#[inline(always)]`, `slot` and its test, the marker), or drop the patch as below.
 
-**Drop the patch** when a released `arm32_cpu` decodes Thumb without the linear walk — delete this
+**Drop the patch** when a released `arm32_cpu` decodes Thumb without the linear walk and costs no
+more per instruction on the ruler above — delete this
 directory, its `members` entry, the `[patch.crates-io]` line and the `WIE_PATCH` line in
 `wie-core-arm`. Upstream 0.1.3 (2026-11-24) does not: it adds Thumb-2 `B.W` and still walks the
 table. Moving to 0.1.3 is a behaviour change (a word that was `Undefined` now branches) and a

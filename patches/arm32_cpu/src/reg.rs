@@ -43,6 +43,20 @@ const REG_MAP: [[usize; 18]; 6] = [
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 34, 35, 15, 16, 36],   // undefined
 ];
 
+// wie patch: r0–r7, PC and CPSR have one slot whatever the bank, and that slot is the register's own
+// number — the rows of REG_MAP differ only in columns 8..=14 and 17. Asking the table for them cost
+// two loads and a bounds check per access, and a Thumb instruction makes about nine such accesses
+// (docs/report/0632). `the_slot_of_every_register_is_the_table_s` holds this to the table.
+#[inline(always)]
+fn slot(bank: usize, reg: Reg) -> usize {
+    let reg = reg as usize;
+    if reg < 8 || reg == PC as usize || reg == CPSR as usize {
+        reg
+    } else {
+        REG_MAP[bank][reg]
+    }
+}
+
 #[derive(Copy, Clone)]
 pub(crate) struct RegFile {
     reg: [u32; NUM_RGSR],
@@ -137,7 +151,7 @@ impl RegFile {
             }
         }
 
-        self.reg[REG_MAP[bank][reg as usize]] = val;
+        self.reg[slot(bank, reg)] = val;
         if reg == CPSR {
             self.update_bank()
         }
@@ -145,7 +159,7 @@ impl RegFile {
 
     #[inline]
     pub fn get(&self, bank: usize, reg: Reg) -> u32 {
-        self.reg[REG_MAP[bank][reg as usize]]
+        self.reg[slot(bank, reg)]
     }
 }
 
@@ -153,13 +167,34 @@ impl Index<Reg> for RegFile {
     type Output = u32;
     #[inline]
     fn index(&self, idx: Reg) -> &u32 {
-        &self.reg[REG_MAP[self.bank][idx as usize]]
+        &self.reg[slot(self.bank, idx)]
     }
 }
 
 impl IndexMut<Reg> for RegFile {
     #[inline]
     fn index_mut(&mut self, idx: Reg) -> &mut u32 {
-        &mut self.reg[REG_MAP[self.bank][idx as usize]]
+        &mut self.reg[slot(self.bank, idx)]
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    // wie patch: `slot` answers for r0–r7, PC and CPSR without the table; this holds it to the table.
+    #[test]
+    fn the_slot_of_every_register_is_the_table_s() {
+        for (bank, row) in REG_MAP.iter().enumerate() {
+            for (reg, &expected) in row.iter().enumerate() {
+                assert_eq!(
+                    slot(bank, reg as Reg),
+                    expected,
+                    "bank {} register {}",
+                    bank,
+                    reg
+                );
+            }
+        }
     }
 }

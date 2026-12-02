@@ -134,6 +134,7 @@ const DECODE_TABLE: [Instruction; 256] = {
 impl Cpu {
     /// Executes one instruction and returns whether the CPU should continue
     /// executing.
+    #[inline(always)] // wie patch: see `Cpu::step`
     pub(crate) fn execute_thumb(&mut self, mmu: &mut impl Memory) -> bool {
         let pc = self.reg[reg::PC];
         let inst = mmu.r16(pc) as u32;
