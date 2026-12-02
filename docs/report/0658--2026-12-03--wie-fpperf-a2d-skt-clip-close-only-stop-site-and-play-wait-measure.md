@@ -172,3 +172,6 @@
 - 카드로 올리지 않은 것 하나: `9a2cf5ffc9d3` 의 «멈춤» 두 자리(§A-3)는 클립 수준의 일반 구현으로 못 고친다. 남은 길은 한 판 전용 행(장부 `docs/contracts/runtime-adjustments.tsv`)뿐이고, 값은 한 화면에 들어설 때 곡이 0.6초쯤 다시 시작하는 것이다 — 권고 계약은 «한 의미로 안 풀리면 그 표를 근거로 새 제안 1건» 이라 했으나, 티켓의 등재 문턱(이 축의 3회차 · 실행 가능한 일반 처방이 없다)에 걸려 적기만 한다.
 
 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일): 유입 6건(BOUNDED · 13회) + 판단 필요 0건(SUFFIX-ATTACHED). 6건 13회 전부 `wie_audio_clip.rs` 에 원래 있던 주석 · 시험의 이름이다(도구는 고친 파일의 본문 전체를 읽는다). 이 diff 의 `+` 줄에 한글 게임 이름은 0회다. 판은 sha12 로만 적었다.
+
+
+<!-- corpus-name-inflow v1 subjects=4 tree=2e08dcc88fb87d09 B=13/6 P=0/0 S=0/0 -->
