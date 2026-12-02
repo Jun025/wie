@@ -170,5 +170,7 @@ E4(0623 §5)는 이 판의 wasm 메모리가 60초에 10.0 → 33.7 MiB, 180초�
 - `rust_method_call_ns` 는 벽시계이고 묶음 25개의 최솟값이다(중앙값은 부하에 2 ~ 5배 흔들렸다). 호스트에서 `jvm.invoke_*` 로 부른 값이라 해석기의 `invoke*` 처리 값은 들어 있지 않다.
 - 누수 표의 키 실행은 게스트가 키 입력으로 스스로 끝나 57초다. 그 뒤의 기울기는 E4 의 브라우저 180초(57.9 MiB)가 정본이다.
 - 계측 빌드의 `debug_stats` 는 GC 마다 전 객체를 한 번 더 돈다 — 계측 실행의 `gc_ms` 는 그 값을 포함하지 않는다(GC 를 잰 뒤에 부른다) · CPU 초에는 들어간다.
-- 게임 파일명 유입: BOUNDED 0건 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 5파일.
+- 게임 파일명 유입: BOUNDED 8회 / 6쌍 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 5파일. 여섯 쌍은 전부 게임 이름이 아니라 §8 에 적은 이 repo 의 `test_data/` 픽스처 이름이다 — `game_lab/` 아래에 놓인 소스 트리 사본의 파일 이름이 모집단(469개)에 들어 있어서다(0627 §9 와 같은 까닭). 게임 이름은 0건이다.
 - main 이 그 사이 움직였다(0628 · 0633 착지). 밑은 `9d4b8d198` 그대로다 — 측정이 밑 기준이라 당기지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=3a5d424ab08cabd5 B=8/6 P=4/1 S=0/0 -->
