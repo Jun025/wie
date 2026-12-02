@@ -179,3 +179,4 @@
 - `Resident` 는 내용이 같아도 `Arc` 가 다르면 다른 곡으로 본다(§3-3 의 남은 몫).
 - 게임 파일명 유입: BOUNDED 52회 / 21쌍 · 판단 필요 1건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 15파일. 이 회차가 게임 이름을 새로 들인 쌍은 0 이다: 열여섯 쌍은 `AGENTS.md` 와 왕복 검사 스크립트에 원래 있던 `test_data/` 픽스처 이름(과 코퍼스의 한 stem 과 철자가 같은 일반 낱말 하나)이고, 다섯 쌍은 `wie_featurephone/src/lib.rs`(셋) · `audio.rs`(둘)의 주석에 원래 있던 제목이다 — 이 회차는 그 파일들의 다른 줄을 고쳤다. 판단 필요 1건은 왕복 검사 스크립트에 원래 있던 경로 조각이다.
 
+<!-- corpus-name-inflow v1 subjects=15 tree=7a22c3ff8f524c31 B=52/21 P=0/0 S=1/1 -->
