@@ -11,6 +11,10 @@ final class Games {
             new ThirteenScale(),
             new MemoryHands(),
             new SumRects(),
+            new DudWheel(),
+            new LimitCards(),
+            new ShapeAuction(),
+            new CoinJar(),
         };
     }
 }

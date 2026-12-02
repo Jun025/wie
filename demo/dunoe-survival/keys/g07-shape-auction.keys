@@ -1,0 +1,15 @@
+# wie_validate --keys: 모양 경매 빙고 from the list to the result card. 보통.
+# The block «5, right, 5, left soft key» every 4 s for 36 s: 5 names the offered shape or puts the
+# coin under the cursor in or out, and the left soft key hands the bid in (in this game it always
+# has a label, so it never opens the menu; outside a bid it shows another seat's board, which the
+# next key leaves). Seven rounds take 49 s at the very least, so none of these can land on the
+# result card. Then # twice: the next seats' boards. The rest plays itself by the clock (naming
+# 10 s, bidding 15 s: the smallest coin goes), which the last waits cover.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
+NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
+NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
+HASH:1.5 HASH:1.5 RIGHT:1
+WAIT:100 WAIT:100 WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
