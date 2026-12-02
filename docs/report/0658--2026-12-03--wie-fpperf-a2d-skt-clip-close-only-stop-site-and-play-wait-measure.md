@@ -174,4 +174,4 @@
 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일): 유입 6건(BOUNDED · 13회) + 판단 필요 0건(SUFFIX-ATTACHED). 6건 13회 전부 `wie_audio_clip.rs` 에 원래 있던 주석 · 시험의 이름이다(도구는 고친 파일의 본문 전체를 읽는다). 이 diff 의 `+` 줄에 한글 게임 이름은 0회다. 판은 sha12 로만 적었다.
 
 
-<!-- corpus-name-inflow v1 subjects=4 tree=2e08dcc88fb87d09 B=13/6 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=4 tree=742ff77e27ccaa3c B=13/6 P=0/0 S=0/0 -->
