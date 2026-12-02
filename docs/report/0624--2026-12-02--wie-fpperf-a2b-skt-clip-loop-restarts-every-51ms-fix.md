@@ -202,4 +202,4 @@ SKT 코퍼스 84파일(고유 해시 82판)의 클래스 전부를 `javap -c -p`
 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일): 유입 12건(BOUNDED · 19회) + 판단 필요 0건(SUFFIX-ATTACHED). 6건은 이 기록의 러너 줄에 적은 커밋된 픽스처 이름(`test_data/` · 게임이 아니다)이고, 6건 13회는 `wie_audio_clip.rs` 에 원래 있던 주석 · 시험의 이름이다(도구는 고친 파일의 본문 전체를 읽는다). 이 diff 의 `+` 줄에는 1회 — 원래 있던 주석 한 줄의 줄바꿈이 바뀌었다. 판은 sha12 로만 적었다.
 
 
-<!-- corpus-name-inflow v1 subjects=4 tree=ef818020705acc31 B=19/12 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=4 tree=f587722e600bfbb8 B=19/12 P=0/0 S=0/0 -->
