@@ -28,7 +28,7 @@ cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
 
 - `chunks_exact_mut(4)` 와 `as_chunks_mut::<4>().0` 은 둘 다 앞에서부터 4바이트씩 끊고 남는 꼬리를 버린다. 여기서는 바깥 묶음이 `width * 4` 바이트라 꼬리가 없다.
 - 루프 몸통(`pixel.copy_from_slice(&[r, g, b, 0xff])`)은 그대로다.
-- 이 함수(`WebScreen::paint`)를 캔버스에서 읽어 단언하는 것이 `scripts/contract-roundtrip.mjs` 의 시나리오 C(검지 않은 픽셀 수)와 C-rgb(빨강 · 파랑 칸의 RGBA 값)다. 고친 소스로 wasm 을 다시 지어 돌린 결과는 PR 본문과 회신에 적는다.
+- 이 함수(`WebScreen::paint`)를 캔버스에서 읽어 단언하는 것이 `scripts/contract-roundtrip.mjs` 의 시나리오 C(검지 않은 픽셀 수)와 C-rgb(빨강 · 파랑 칸의 RGBA 값)다. 고친 소스로 wasm 을 다시 지어(`npm run build:wasm`) 돌렸다: `engine contract round-trip — 82/82 checks passed` · C `1152 non-black px after 2 frames` · C-rgb `rgba(255,0,0,255) at (68,4)` · `rgba(0,0,255,255) at (76,4)` (둘 다 기대값과 같다) · `check-engine-contract.mjs` rc=0.
 
 ### 3. 줄을 고치지 않고 더한 이유
 
