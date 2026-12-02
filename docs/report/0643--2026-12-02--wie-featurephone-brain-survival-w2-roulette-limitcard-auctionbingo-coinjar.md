@@ -112,3 +112,6 @@
 - 모양 경매 빙고는 한 판에 최고가가 여럿 같으면 표의 그 줄이 물음표뿐일 수 있다.
 - 2차수 게임의 키 목록 실행은 하나에 5~6분이다(눈 감고 누르고 나머지는 시간 제한이 둔다).
 - player-updates 는 쓰지 않았다(이 jar 는 `compat.json` 행이 없다). worklog 제안 0건.
+
+### 게임 파일명 유입
+`node scripts/corpus-name-inflow.mjs`: BOUNDED 1회 / 1쌍 · SUFFIX-ATTACHED 0 · PREFIX-EMBEDDED 0. 그 1쌍은 「확인」 절에 적은 자체 데모(동물줄맞춤)의 빌드 스크립트 경로에 든 디렉터리 이름이다 — 우리가 만든 데모이고 남의 게임 이름이 아니다.
