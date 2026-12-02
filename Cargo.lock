@@ -2191,8 +2191,6 @@ dependencies = [
 [[package]]
 name = "jvm"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2102e1cb4c31c6261c223adc8c05c490efc71d394499044c0321e4d304dfb921"
 dependencies = [
  "anyhow",
  "async-recursion",

@@ -1,0 +1,25 @@
+# Vendored copy of crates.io `jvm` 0.7.1 (dlunch/RustJava @ 1a4c9e0a, path `jvm`), applied through
+# `[patch.crates-io]` in the workspace root. One change: `Jvm::collect_garbage` drops repeated
+# entries from each frame's root list (src/thread.rs, src/jvm.rs). Why and when to drop it: README.md.
+[package]
+name = "jvm"
+description = "Core abstractions and runtime services for embeddable JVM implementations"
+version = "0.7.1"
+publish = false
+license = "MIT"
+edition = "2024"
+readme = "README.md"
+repository = "https://github.com/dlunch/RustJava"
+
+[dependencies]
+anyhow = { version = "^1.0", default-features = false }
+async-recursion = { version = "^1.0", default-features = false }
+async-trait = { version = "^0.1", default-features = false }
+bytemuck = { version = "^1.25", default-features = false, features = ["extern_crate_alloc"] }
+dyn-clone = { version = "^1.0", default-features = false }
+dyn-hash = { version = "^1.0", default-features = false }
+event-listener = { version = "^5.4", default-features = false }
+hashbrown = { version = "^0.17", default-features = false, features = ["default-hasher"] }
+jvm-types = { version = "0.7.1" }
+parking_lot = { version = "^0.13", default-features = false }
+tracing = { version = "^0.1", default-features = false, features = ["attributes"] }
