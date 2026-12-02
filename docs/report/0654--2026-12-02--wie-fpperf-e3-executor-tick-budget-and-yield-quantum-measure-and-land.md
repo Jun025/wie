@@ -355,4 +355,4 @@ ARM `INSTRUCTIONS_PER_YIELD` 2,500 · 10,000 · 40,000 과 JVM `GUEST_CALLS_PER_
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 6파일 · 모집단 stem 458개): 유입 4건(BOUNDED · 5회 / 4쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 다섯 회 모두 `wie-backend/src/executor.rs`(3) · `system.rs`(2)에 **main 에 이미 있던 주석**이다(같은 셈으로 `origin/main` 의 두 파일에서 3 · 2회) — 이 브랜치가 더한 줄에는 0회다(`git diff origin/main` 의 `+` 줄). 회차 기록 · worklog · 시험 · `audio-probe.mjs` 에는 0회이고 표본은 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=6 tree=43e57175c6d71de1 B=5/4 P=0/0 S=0/0 -->
+
