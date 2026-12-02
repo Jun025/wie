@@ -676,7 +676,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod reader_read_tests {
+pub(crate) mod reader_read_tests {
     use alloc::{boxed::Box, vec, vec::Vec};
 
     use jvm::{Array, ClassInstanceRef, runtime::JavaLangString};
@@ -888,7 +888,7 @@ mod reader_read_tests {
     }
 
     /// A jar of stored entries — the CRC is real because the zip reader checks it.
-    fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(crate) fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         fn crc32(data: &[u8]) -> u32 {
             !data.iter().fold(!0u32, |c, &b| {
                 (0..8).fold(c ^ b as u32, |c, _| if c & 1 == 1 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 })
