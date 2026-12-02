@@ -4,7 +4,7 @@
 
 **왜**: 캠페인 fpperf-2026-12 의 P1. 기준선 0622 는 KTF 의 `boot_engine_ms_to_first_paint` 를 두고 단계 분해를 «각 P 회차의 몫» 으로 남겼다. 지원 목록의 KTF jar 는 항목이 많다(190판 중앙값 327 · p90 823 · 최대 2,547) — 목록 읽기 값이 항목 수를 따른다.
 
-**사용자 영향**: KTF 게임을 고른 뒤 첫 화면이 더 빨리 뜬다 — 지원 목록의 KTF 판 전부(서로 다른 꾸러미 170)를 잰 네이티브 값으로 엔진 몫 중앙값 102.9 → 74.5 ms, 판별 변화 중앙값 −22.0%(170판 중 158판이 −5% 이상 · 느려진 판 없음), 브라우저 다섯 표본에서 0 ~ −30.1%(넷이 −11% 이상 · §5). 첫 화면까지의 메모리 최고점도 jar 한 벌만큼 준다(세 표본 −1.2 ~ −5.5 MiB). 그 밖의 동작은 같다 — 판이 도는 모습이 달라지지 않아 `docs/player-updates/` 항목은 쓰지 않았다.
+**사용자 영향**: KTF 게임을 고른 뒤 첫 화면이 더 빨리 뜬다 — 지원 목록의 KTF 판 전부(서로 다른 꾸러미 170)를 잰 네이티브 값으로 엔진 몫의 «중앙값끼리의 변화» 102.9 → 74.5 ms(−27.6%), «판별 변화율의 중앙값» −22.0%(170판 중 158판이 −5% 이상 · 느려진 판 없음), 브라우저 다섯 표본에서 0 ~ −30.1%(넷이 −11% 이상 · §5). 첫 화면까지의 메모리 최고점도 jar 한 벌만큼 준다(세 표본 −1.2 ~ −5.5 MiB). 그 밖의 동작은 같다 — 판이 도는 모습이 달라지지 않아 `docs/player-updates/` 항목은 쓰지 않았다.
 
 ### 0. 대전제 — 먼저 찾아본 것
 
@@ -80,7 +80,7 @@
 
 `5028b8a5d19f` 만 두 범위가 겹친다(항목 22개짜리 jar — 줄 것이 7 ms 뿐이다). 나머지 넷은 겹치지 않는다.
 
-**⑵ 지원 목록의 KTF 판 전부**(`game_lab/working/ktf` 파일 190 · 바이트가 같은 사본을 뺀 꾸러미 170 · 판당 짝 1개 · load1 90 ~ 135): 380회 전부 첫 페인트에 닿았다. 합의 중앙값 102.9 → 74.5 ms · 전체 합 22,185 → 17,182 ms(−22.6%). 판별 변화의 분포: 최소 −76.2% · p10 −38.9% · p25 −27.7% · **중앙값 −22.0%** · p75 −15.4% · p90 −7.7% · 최대 +7.6%. −5% 이상 158판 · ±5% 안 11판 · +5% 이상 1판. 고친 두 단계의 값은 중앙값 24.3 ms(밑 부팅의 24.5%) → 1.8 ms. 짝 1개로는 판 하나를 판정하지 못하므로 가장 덜 좋아진 다섯 판을 짝 5개로 다시 쟀다(load1 82 ~ 99): −12.7% · −8.7% · −6.5% · −3.2% · −29.2% — +7.6% 였던 판(`5d3ba49eccf7`)이 −29.2% 다. 느려진 판은 없다.
+**⑵ 지원 목록의 KTF 판 전부**(`game_lab/working/ktf` 파일 190 · 바이트가 같은 사본을 뺀 꾸러미 170 · 판당 짝 1개 · load1 90 ~ 135): 380회 전부 첫 페인트에 닿았다. 합의 중앙값 102.9 → 74.5 ms(«중앙값끼리의 변화» −27.6% — 170판의 «전» 값들의 중앙값과 «후» 값들의 중앙값을 견준 것) · 전체 합 22,185 → 17,182 ms(−22.6%). 판별 변화의 분포(판마다 «후 ÷ 전 − 1» 을 구한 170개 값): 최소 −76.2% · p10 −38.9% · p25 −27.7% · **«판별 변화율의 중앙값» −22.0%** · p75 −15.4% · p90 −7.7% · 최대 +7.6%. −5% 이상 158판 · ±5% 안 11판 · +5% 이상 1판. 고친 두 단계의 값은 중앙값 24.3 ms(밑 부팅의 24.5%) → 1.8 ms. 짝 1개로는 판 하나를 판정하지 못하므로 가장 덜 좋아진 다섯 판을 짝 5개로 다시 쟀다(load1 82 ~ 99): −12.7% · −8.7% · −6.5% · −3.2% · −29.2% — +7.6% 였던 판(`5d3ba49eccf7`)이 −29.2% 다. 느려진 판은 없다.
 
 **⑶ 브라우저 다섯 표본**(계측 wasm 두 벌 · headless Chromium 둘에서 같은 판을 동시에 · 틱 안 ms · 짝 5개 · load1 20 ~ 29):
 
@@ -110,11 +110,11 @@
 ### 7. 검증
 
 - **네 게이트**: `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · `RUST_MIN_STACK=4194304 cargo test --all` 전부 rc=0, `cargo +beta clippy --all -- -D warnings` rc=0.
-- **새 시험 3**: `a_jar_is_listed_in_archive_order_with_its_first_client_bin`(목록은 아카이브 순서 · `client.bin.class` 는 클래스 · 첫 `client.bin*` · 안 풀리는 항목과 zip 아닌 jar 는 목록 없음) · `test_unlistable_jar_reports_from_the_start_task`(zip 아닌 jar → `ZipException` · `client.bin` 없는 jar → `client.bin not found` · jar 없음 → `FileNotFoundException` — 셋 다 생성자가 아니라 시작 태스크에서) · `a_directory_answers_as_a_fresh_archive_does_and_is_read_once` 에 `names` 가 아카이브 순서라는 단언.
+- **새 시험 4**: `a_jar_is_listed_in_archive_order_with_its_first_client_bin`(목록은 아카이브 순서 · `client.bin.class` 는 클래스 · 첫 `client.bin*` · 안 풀리는 항목과 zip 아닌 jar 는 목록 없음) · `test_unlistable_jar_reports_from_the_start_task`(zip 아닌 jar → `ZipException` · `client.bin` 없는 jar → `client.bin not found` · jar 없음 → `FileNotFoundException` — 셋 다 생성자가 아니라 시작 태스크에서) · `a_directory_answers_as_a_fresh_archive_does_and_is_read_once` 에 `names` 가 아카이브 순서라는 단언 · `test_class_shipped_beside_client_bin_boots_from_client_bin`(검수 뒤 -fix 회차에 더했다 — `client.bin` 옆에 `Clet.class` 를 같이 실은 jar 가 `KtfJvmSupport::init` 을 지나 `client.bin` 의 클래스로 부팅해 인사말을 찍는다. `init` 이 `.class` 이름을 모으는 줄을 지나는 시험이 그 전에는 없었다).
 - **러너 블록**(`AGENTS.md` · debug · 기본 엔진): `draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` PASS · `keydraw_ktf.zip` · `keydraw_lgt.zip` `--inject --expect-last-frame` PASS rc=0(27/27 키 · paints 79 · 55) · `text_j2me.jar --timeout 5` PASS. `WIE_AOT=off` 로 `helloworld_ktf.zip` PASS · `keydraw_ktf.zip` PASS rc=0(27/27 · paints 79).
 - **고르는 항목이 같다**: 코퍼스의 KTF 꾸러미 289(working + broken + inbox)의 jar 287개에서 «아카이브 순서의 첫 `client.bin*`(클래스 아님)» 과 `find_client_bin` 이 고르는 것이 전부 같고, 후보는 jar 마다 1개다(`client.bin*.class` 0 · 디렉터리 아래의 `client.bin` 0 · zip 아닌 jar 2).
 - **오류 보고가 같다**: 만든 꾸러미 다섯(머리가 틀린 `client.bin` · 빈 jar · jar 없음 · `client.bin` 없음 · zip 아닌 jar)의 `wie_validate` 결과 줄이 밑과 이 PR 에서 글자까지 같다.
-- **개악 대조**(되돌린 뒤 green): ⒜ `list_jar` 가 `.class` 로 끝나는 이름도 `client.bin` 으로 고르게 → `a_jar_is_listed_in_archive_order_with_its_first_client_bin` red ⒝ 못 읽는 jar 를 `JarFile` 의 예외 대신 자체 문구로 보고하게 → `test_unlistable_jar_reports_from_the_start_task` red ⒞ `ZipDirectory::names` 가 이름을 정렬하게 → `a_directory_answers_as_a_fresh_archive_does_and_is_read_once` 와 ⒜ 의 시험이 red.
+- **개악 대조**(되돌린 뒤 green): ⒜ `list_jar` 가 `.class` 로 끝나는 이름도 `client.bin` 으로 고르게 → `a_jar_is_listed_in_archive_order_with_its_first_client_bin` red ⒝ 못 읽는 jar 를 `JarFile` 의 예외 대신 자체 문구로 보고하게 → `test_unlistable_jar_reports_from_the_start_task` red ⒞ `ZipDirectory::names` 가 이름을 정렬하게 → `a_directory_answers_as_a_fresh_archive_does_and_is_read_once` 와 ⒜ 의 시험이 red ⒟ `init` 의 `strip_suffix(".class")` 를 `".klass"` 로(= `.class` 이름 집합이 빈다) → `test_class_shipped_beside_client_bin_boots_from_client_bin` red(주 클래스 적재에서 호스트 패닉 — 그 시험이 없던 때에는 `cargo test -p wie-ktf` 가 전부 green 이었다).
 - **`scripts/smoke_gate.sh`**(이 브랜치의 release `wie_validate` · `WIE_AOT=off` · KTF 를 셋으로 나눠 long 임대 1건에 3개 동시 · 끝날 때 load1 20): **KTF 190판 190 PASS** — 64/64 · 63/63 · 63/63, 셋 다 `rc=0` · 기준선 190행 전부 대조 · 없는 판 0 · 회귀 0. LGT · SKT 는 돌리지 않았다 — 고친 실행 경로는 `wie-ktf` 뿐이고, `wie-backend` 에는 아무도 부르지 않던 메서드 하나(`ZipDirectory::names`)를 더했을 뿐이다.
 - **`scripts/hook-shadow-sweep.sh`**(`WIE_AOT=off` · 15판 = 표본 5 + 지원 목록에서 17판 간격으로 10 · 밑과 이 PR 각각): 두 쪽 다 `rc=0` · 15/15 PASS · 불일치 · 양쪽 fault · 비교도 건너뜀도 아닌 발화 0. 판마다 발화한 훅 종류가 15판 모두 두 쪽에서 같다(memcpy 15판 · strlen 14판 · strcpy 3판). 발화 수는 부하를 따른다(밑 memcpy 2,028,577 · load1 6 ~ 16 / 이 PR 2,007,583 · load1 26 ~ 113). 장부 대조 시험(`the_ledger_lists_exactly_*`)은 `cargo test --all` 안에서 green 이다 — 표와 장부는 건드리지 않았다.
 - **`scripts/check-engine-contract.mjs`** 144 pass · 0 violation · **`scripts/contract-roundtrip.mjs`** OK(rc=0 · 이 트리로 지은 wasm). JS 표면은 건드리지 않았다.

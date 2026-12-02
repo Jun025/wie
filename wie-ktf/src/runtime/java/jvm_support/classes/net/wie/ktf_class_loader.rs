@@ -21,7 +21,7 @@ pub struct ClassLoaderContext {
     pub jar_classes: Arc<BTreeSet<alloc::string::String>>,
     /// The jar's client.bin, for the constructor to take: `KtfJvmSupport::init` inflated it while it
     /// listed the jar. Asked for again as a resource it came through Java `read` calls a buffer at a
-    /// time (docs/report/0648).
+    /// time (docs/report/0649).
     pub client_bin: Arc<Mutex<Option<Vec<u8>>>>,
 }
 

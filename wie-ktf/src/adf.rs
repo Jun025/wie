@@ -86,7 +86,7 @@ pub struct JarListing {
 /// archive lists them, by the exact name they are stored under (nothing re-rooted, unlike
 /// `find_client_bin`), and only client.bin inflated. Through the JVM each entry was a `JarEntry` built
 /// in guest memory just to be asked its name, and client.bin came a buffer at a time through Java
-/// `read` calls (docs/report/0648). `None` when the jar is not a zip or its client.bin does not inflate.
+/// `read` calls (docs/report/0649). `None` when the jar is not a zip or its client.bin does not inflate.
 pub fn list_jar(jar: &[u8]) -> Option<JarListing> {
     let bytes = |offset: usize, out: &mut [u8]| jar.get(offset..offset + out.len()).map(|x| out.copy_from_slice(x)).is_some();
     let directory = ZipDirectory::new(jar.len() as u64, &bytes)?;
