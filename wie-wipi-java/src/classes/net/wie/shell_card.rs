@@ -201,7 +201,7 @@ mod test {
     use test_utils::{TestPlatform, run_jvm_test, run_jvm_test_with_system};
     use wie_backend::Platform;
     use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
-    use wie_midp::classes::javax::microedition::lcdui::Display as MidpDisplay;
+    use wie_midp::classes::javax::microedition::lcdui::{Display as MidpDisplay, Graphics as MidpGraphics, Image as MidpImage};
     use wie_util::Result;
 
     use crate::{
@@ -609,7 +609,7 @@ mod test {
             Box::new([wie_midp::get_protos().into(), get_protos().into(), fixture]),
             Box::new(platform),
             move |jvm, _| async move {
-                let _ = install_display(&jvm, "net/wie/CardCanvas").await?;
+                let canvas = install_display(&jvm, "net/wie/CardCanvas").await?;
                 let display: ClassInstanceRef<Display> = jvm
                     .invoke_static("org/kwis/msp/lcdui/Display", "getDefaultDisplay", "()Lorg/kwis/msp/lcdui/Display;", [])
                     .await?;
@@ -631,7 +631,8 @@ mod test {
                     }
                 };
 
-                assert_eq!(bounds(new_card().await?.into()).await?, [0, w, h]);
+                let made_before = new_card().await?;
+                assert_eq!(bounds(made_before.clone().into()).await?, [0, w, h]);
 
                 let strip = jvm.new_class("org/kwis/msp/lwc/AnnunciatorComponent", "(Z)V", (false,)).await?;
                 let _: () = jvm
@@ -641,6 +642,69 @@ mod test {
                 let height: i32 = jvm.invoke_virtual(&display, "org/kwis/msp/lcdui/Display", "getHeight", "()I", ()).await?;
                 assert_eq!(height, h - rows);
                 assert_eq!(bounds(new_card().await?.into()).await?, [rows, w, h - rows]);
+
+                // The strip is painted on its rows: on the pixels nothing has painted yet, and not while a
+                // card made before show() has those rows as its own (docs/report/0660).
+                for owned in [false, true] {
+                    if owned {
+                        let _: () = jvm
+                            .invoke_virtual(
+                                &canvas,
+                                "net/wie/CardCanvas",
+                                "pushCard",
+                                "(Lorg/kwis/msp/lcdui/Card;)V",
+                                (made_before.clone(),),
+                            )
+                            .await?;
+                    }
+                    let image: ClassInstanceRef<MidpImage> = jvm
+                        .invoke_static(
+                            "javax/microedition/lcdui/Image",
+                            "createImage",
+                            "(II)Ljavax/microedition/lcdui/Image;",
+                            (w, h),
+                        )
+                        .await?;
+                    let graphics: ClassInstanceRef<MidpGraphics> = jvm
+                        .invoke_virtual(
+                            &image,
+                            "javax/microedition/lcdui/Image",
+                            "getGraphics",
+                            "()Ljavax/microedition/lcdui/Graphics;",
+                            (),
+                        )
+                        .await?;
+                    let _: () = jvm
+                        .invoke_virtual(&graphics, "javax/microedition/lcdui/Graphics", "setColor", "(I)V", (0xff0000,))
+                        .await?;
+                    let _: () = jvm
+                        .invoke_virtual(&graphics, "javax/microedition/lcdui/Graphics", "fillRect", "(IIII)V", (w - 1, 1, 1, 1))
+                        .await?;
+                    let _: () = jvm
+                        .invoke_virtual(
+                            &canvas,
+                            "net/wie/CardCanvas",
+                            "paint",
+                            "(Ljavax/microedition/lcdui/Graphics;)V",
+                            (graphics,),
+                        )
+                        .await?;
+
+                    let painted = MidpImage::image(&jvm, &image).await?;
+                    let argb = |x: i32, y: i32| {
+                        let c = painted.get_pixel(x, y);
+                        [c.a, c.r, c.g, c.b]
+                    };
+                    assert_eq!(argb(w - 1, 1), [0xff, 0xff, 0, 0], "what the title painted on those rows stays");
+                    if owned {
+                        assert_eq!(argb(w - 1, 0)[0], 0, "no strip on a card's own rows");
+                    } else {
+                        assert_eq!(argb(w - 1, 0), [0xff, 0x30, 0x30, 0x30]);
+                        assert_eq!(argb(w - 1, rows - 1), [0xff, 0x30, 0x30, 0x30]);
+                        assert!((0..w).any(|x| argb(x, rows / 2) == [0xff, 0xe0, 0xe0, 0xe0]), "antenna and battery");
+                        assert_eq!(argb(0, rows)[0], 0, "nothing below the strip");
+                    }
+                }
 
                 Ok(())
             },

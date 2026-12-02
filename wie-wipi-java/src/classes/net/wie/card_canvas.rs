@@ -10,7 +10,7 @@ use wie_midp::classes::{
     net::wie::MIDPKeyCode,
 };
 
-use crate::classes::org::kwis::msp::lcdui::Card;
+use crate::classes::org::kwis::msp::{lcdui::Card, lwc::AnnunciatorComponent};
 
 #[repr(i32)]
 #[allow(clippy::upper_case_acronyms, non_camel_case_types)]
@@ -154,8 +154,10 @@ impl CardCanvas {
         Ok(())
     }
 
-    async fn paint(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, g: ClassInstanceRef<MidpGraphics>) -> JvmResult<()> {
+    async fn paint(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, mut g: ClassInstanceRef<MidpGraphics>) -> JvmResult<()> {
         tracing::debug!("net.wie.CardCanvas::paint({this:?}, {g:?})");
+
+        let screen = MidpGraphics::image(jvm, &mut g).await?;
 
         // The clip Display set is the repaint area; the per-card reset below would widen it back
         // to the whole screen, so keep it (absolute coordinates) and re-apply it inside each card.
@@ -223,6 +225,14 @@ impl CardCanvas {
             let reset_result: JvmResult<()> = jvm.invoke_virtual(&graphics, "org/kwis/msp/lcdui/Graphics", "reset", "()V", ()).await;
             paint_result?;
             reset_result?;
+        }
+
+        // The status strip takes its rows only while no card's own area starts above its bottom: a
+        // card made before show() begins at the top of the screen and those rows are its picture
+        // (2cbd63e4427a).
+        let strip = AnnunciatorComponent::shown_height(jvm).await?;
+        if strip > 0 && stack.iter().all(|(_, [_, y, _, _], _)| *y >= strip) {
+            AnnunciatorComponent::paint(jvm, &screen, strip).await?;
         }
 
         Ok(())
