@@ -17,6 +17,11 @@
 //                        web/src/wasm (what `npm run build:wasm` writes).
 //     --secs <n>         run length, seconds (default 40)
 //     --key-ms <n>       press the next key of the cycle every n ms (default 700; 0 = no keys)
+//     --keys-from-paint  count the key cycle from the first paint instead of from this loop's start. Tells a key
+//                        that met another screen from a slower game: a build that boots 55–80 ms sooner gets
+//                        every key that much later in game time, and two samples read −12 % paints in 30 s for
+//                        it (docs/report/0656). Off by default: a title that fills its ticks is steadier from
+//                        the loop's start (there too). A title that never paints gets no key.
 //     --keys <A,B,…>     the key cycle, contract vocabulary names (default: wie_validate's 27-key
 //                        script, the one every audio round used)
 //     --stats-every <n>  ask the worklet for `stats` every n seconds (default 10)
@@ -106,6 +111,7 @@ for (let i = 0; i < args.length; i++) {
   if (a === "--wasm") opt.wasm.push(path.resolve(next()));
   else if (a === "--secs") opt.secs = Number(next());
   else if (a === "--key-ms") opt.keyMs = Number(next());
+  else if (a === "--keys-from-paint") opt.keysFromPaint = true;
   else if (a === "--keys") opt.keys = next().split(",").filter(Boolean);
   else if (a === "--stats-every") opt.statsEvery = Number(next());
   else if (a === "--json") opt.json = true;
@@ -272,7 +278,7 @@ const INIT = () => {
     };
 };
 
-const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, width, height, soundfontUrl, speed, window: win, margin }) => {
+const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, keys, statsEvery, width, height, soundfontUrl, speed, window: win, margin }) => {
   const probe = window.__probe;
   const mod = await import(`/wasm/${wasmIdx}/wie_web.js`);
   const wasm = await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
@@ -340,7 +346,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
   const start = performance.now();
   let error = null;
   let keyIdx = 0;
-  let nextKey = start + 2000; // let it boot before the first key
+  let nextKey = keysFromPaint ? Infinity : start + 2000; // let it boot before the first key
   let nextStats = start + statsEvery * 1000;
   let lastSample = 0;
   const tickMs = [];
@@ -363,7 +369,10 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
       }
       if (firstPaint === null && probe.paints > 0) firstPaint = { mem: memLast, busyMs: buildMs + busyMs, ticks: tickMs.length };
       armWake();
-      if (!boot && probe.paints) boot = { ticks: tickMs.length, busyMs };
+      if (!boot && probe.paints) {
+        boot = { ticks: tickMs.length, busyMs };
+        if (keysFromPaint) nextKey = probe.paintAt[0] + 2000;
+      }
       if (probe.plays > plays) {
         playTickMs.push(tickMs.at(-1));
         firstPlayMs ??= t - ctorStart;
@@ -544,6 +553,7 @@ const runOne = ([w, g, x, c, , m]) =>
             gameName: path.basename(opt.games[g]),
             secs: opt.secs,
             keyMs: opt.keyMs,
+            keysFromPaint: opt.keysFromPaint,
             keys: opt.keys,
             statsEvery: opt.statsEvery,
             width: contract.screen.width,
