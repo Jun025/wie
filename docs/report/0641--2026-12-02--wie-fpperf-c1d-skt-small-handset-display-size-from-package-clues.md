@@ -247,3 +247,5 @@
 - 측정에 쓴 «후» 바이너리 둘(`wv_after` · 계측판)은 사다리의 끝을 `Iterator::last` 로 읽던 트리로 지었다. lint 가 `next_back` 으로 바꾸게 했고(같은 값 — 단말 표 네 칸을 거르는 반복자의 끝) 커밋한 트리로 지은 `wv_final` 로 82판 크기를 다시 돌려 같은 표를 얻었다(§8). CPU 짝 측정은 다시 돌리지 않았다.
 - 브라우저 호스트: `wie_featurephone` 의 `resize` 는 어떤 크기든 받고(`wie_featurephone/src/screen.rs`) 120x160 · 176x220 · 176x186 판이 이미 그 길로 돈다. 128x160 을 브라우저에서 띄워 보지는 않았다 — WASM 표면은 건드리지 않았다.
 - 게임 파일명 유입: BOUNDED 14회 / 7쌍 · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일. 일곱 쌍은 전부 게임 이름이 아니다: 여섯은 이 repo 의 `test_data/` 픽스처 이름(§8 의 러너 줄)이고 하나는 `emulator.rs` 에 원래 있던 Rust 식별자 한 단어다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=ad7d9b8c4d75a517 B=14/7 P=0/0 S=0/0 -->
