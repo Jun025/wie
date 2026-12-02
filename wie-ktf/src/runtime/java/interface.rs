@@ -274,7 +274,7 @@ async fn register_java_string(core: &mut ArmCore, jvm: &mut Jvm, offset: u32, le
 
     // Add to class loader to not to be garbage collected
     // TODO encapsulation?
-    let ktf_class_loader = jvm
+    let ktf_class_loader: Box<dyn ClassInstance> = jvm
         .get_static_field("net/wie/KtfClassLoader", "instance", "Lnet/wie/KtfClassLoader;")
         .await
         .unwrap();

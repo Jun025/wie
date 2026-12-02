@@ -1072,7 +1072,7 @@ impl Form {
 mod test {
     use alloc::{boxed::Box, vec, vec::Vec};
 
-    use jvm::{Array, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
     use jvm_class_proto::{JavaClassProto, JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 
@@ -1581,7 +1581,7 @@ mod test {
                 (event_type as i32, key as i32),
             )
             .await?;
-        let queue = jvm
+        let queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
         let _: () = jvm.invoke_virtual(&queue, "net/wie/EventQueue", "dispatchCallbacks", "()V", ()).await?;

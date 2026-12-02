@@ -12,7 +12,7 @@ mod runtime;
 use alloc::{borrow::ToOwned, boxed::Box, format, sync::Arc};
 
 use jvm::{
-    JavaError, JavaValue, Jvm, Result as JvmResult,
+    ClassInstance, JavaError, JavaValue, Jvm, Result as JvmResult,
     runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
 };
 use rustjava_runtime::Runtime;
@@ -67,8 +67,9 @@ impl JvmSupport {
         // fork: `rt.rustjar` is not on the class path. Every class it holds is the bootstrap loader's
         // (below), and `ClassLoader.loadClass` asks that one first — so the entry only made
         // `RustJarClassLoader` ask `find_rustjar_class` a second time for each class the bootstrap had
-        // just missed, and at this pin one ask builds all 271 runtime class protos to find none:
+        // just missed. At the 0.5.1 pin one ask built all 271 runtime class protos to find none:
         // 44 of an SKT boot's 151 asks, 10 to 16% of its CPU to the first paint (docs/report/0627).
+        // Since 0.6.0 an ask is a lookup by name, and the second one is still nothing to pay for.
         let class_path = if let Some(x) = jar_name {
             format!("{WIE_RUSTJAR}{PATH_SEPARATOR}{x}")
         } else {
@@ -78,6 +79,11 @@ impl JvmSupport {
         let properties = [
             ("file.encoding", "EUC-KR"),
             ("java.class.path", &class_path),
+            // fork: `Class.getResourceAsStream` takes a relative name from the jar root first on every
+            // carrier — the order `hardening::resource_from_midlet_jar` has always given, which retries
+            // from the class's package itself. Without this the pin's own body starts at the package
+            // (upstream sets it for SKT alone).
+            ("rustjava.class.resource.mode", "root"),
             //("rustjava.disable_explicit_gc", "true"),
         ]
         .iter()
@@ -118,7 +124,9 @@ impl JvmSupport {
         }
 
         let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
-        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, name).await? else {
+        // A platform API names a resource from the jar root with or without a leading '/'; a class
+        // loader's names carry none, and at this pin one that does never matches.
+        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, name.trim_start_matches('/')).await? else {
             return Ok(None);
         };
         let data: Arc<[u8]> = JavaIoInputStream::read_until_end(jvm, &stream).await?.into();
@@ -152,7 +160,7 @@ impl JvmSupport {
             let _: () = jvm
                 .invoke_virtual(&x, "java/lang/Throwable", "printStackTrace", "(Ljava/io/PrintWriter;)V", (print_writer,))
                 .await?;
-            let trace = jvm
+            let trace: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&string_writer, "java/io/StringWriter", "toString", "()Ljava/lang/String;", [])
                 .await?;
             JavaLangString::to_rust_string(jvm, &trace).await
@@ -270,6 +278,8 @@ mod tests {
 
                     let first = read("a.png").await.unwrap();
                     assert_eq!(&*first, own);
+                    // A platform API's leading '/' names the same entry.
+                    assert_eq!(&*read("/a.png").await.unwrap(), own);
                     assert!(alloc::sync::Arc::ptr_eq(&first, &read("a.png").await.unwrap()));
                     // Only what was found is kept.
                     assert_eq!(read("none.png").await, None);
@@ -286,6 +296,77 @@ mod tests {
             for game in &mut games {
                 game.tick()?;
             }
+        }
+
+        Ok(())
+    }
+
+    /// What `Class.getResourceAsStream` answers, name by name: from the jar root first, then from the
+    /// class's package (`hardening::resource_from_midlet_jar`). The table held at the last pin, whose
+    /// own body passed the name through; this pin's resolves it first, and from the package unless
+    /// told otherwise.
+    #[test]
+    fn class_resources_resolve_from_the_root_then_the_package() -> Result<()> {
+        use test_utils::TestPlatform;
+        use wie_backend::{DefaultTaskRunner, System};
+
+        use crate::{JvmSupport, RustJavaJvmImplementation, hardening::reader_read_tests::stored_zip};
+
+        let done = alloc::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let jar = stored_zip(&[
+            ("root.txt", b"root"),
+            ("java/lang/pkg.txt", b"package"),
+            ("both.txt", b"root's"),
+            ("java/lang/both.txt", b"package's"),
+        ]);
+        system.filesystem().add_virtual("t.jar", jar);
+
+        let (finished, game) = (done.clone(), system.clone());
+        system.spawn(async move || {
+            let jvm = JvmSupport::new_jvm(&game, Some("t.jar"), Box::new([]), &[], RustJavaJvmImplementation).await?;
+            // `java.lang.String`'s class: its package is `java/lang` and its loader the system one.
+            let receiver = JavaLangString::from_rust_string(&jvm, "").await.unwrap();
+            let class: Box<dyn jvm::ClassInstance> = jvm
+                .invoke_virtual(&receiver, "java/lang/Object", "getClass", "()Ljava/lang/Class;", ())
+                .await
+                .unwrap();
+            for (name, expected) in [
+                ("root.txt", Some(&b"root"[..])),
+                ("/root.txt", Some(b"root")),
+                ("pkg.txt", Some(b"package")),
+                ("java/lang/pkg.txt", Some(b"package")),
+                ("/java/lang/pkg.txt", Some(b"package")),
+                ("both.txt", Some(b"root's")),
+                ("/both.txt", Some(b"root's")),
+                // An absolute name is not retried from the package.
+                ("/pkg.txt", None),
+                ("none.txt", None),
+            ] {
+                let java_name = JavaLangString::from_rust_string(&jvm, name).await.unwrap();
+                let stream: ClassInstanceRef<()> = jvm
+                    .invoke_virtual(
+                        &class,
+                        "java/lang/Class",
+                        "getResourceAsStream",
+                        "(Ljava/lang/String;)Ljava/io/InputStream;",
+                        (java_name,),
+                    )
+                    .await
+                    .unwrap();
+                let found = if stream.is_null() {
+                    None
+                } else {
+                    Some(jvm::runtime::JavaIoInputStream::read_until_end(&jvm, &stream).await.unwrap())
+                };
+                assert_eq!(found.as_deref(), expected, "{name}");
+            }
+
+            finished.store(true, core::sync::atomic::Ordering::Relaxed);
+            Ok::<_, wie_util::WieError>(())
+        });
+        while !done.load(core::sync::atomic::Ordering::Relaxed) {
+            system.tick()?;
         }
 
         Ok(())

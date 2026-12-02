@@ -18,7 +18,7 @@
 | `git merge-base origin/main upstream/main` | `d5242bbf`(upstream 2026-11-23). 조각 S3 의 병합 커밋(PR #617 · `docs/report/0586`)이 착지하며 `44fbf265` 에서 옮겨 왔다 |
 | behind / ahead | **23** / 3,305 (`origin/main` `e0199943` ↔ `upstream/main` `0cf877c3` 2026-11-26) · 11-23 에는 252 / 3,196 |
 | upstream 쪽 델타 | 23커밋(병합 제외) · 100파일 **+5,988/−1,383** · `git merge-tree` 충돌 파일 **46** |
-| RustJava | 우리 = crates.io `jvm*` `=0.5.1`(정확 고정 · 조각 S1b · `docs/report/0584`) ↔ upstream = `^0.5.1`(lock 0.5.1 로 같은 판) |
+| RustJava | 우리 = crates.io `jvm*` `=0.7.1`(정확 고정 · `docs/report/0649`) ↔ upstream = `^0.7.0` · `rustjava-runtime` `^0.7.1`(lock 0.7.1 로 같은 판 · `upstream/main` `5431c5ef6` 2026-12-02) |
 | compat (`docs/player-data/compat.json`) | 429행 · playable **425** · limited 2 · not-yet 2 · `progress=stuck` **89** · enginePin `4ac38566` |
 | GitHub Actions | push · PR run 은 돈다. `schedule` 이벤트는 2026-11-22T04:52Z 부터 다시 발화한다(11-04 ~ 11-21 은 0건 · `docs/report/0553`) — 11-26 까지 5건, 전부 일일 Security audit 이고 마지막 3건이 red 였다 — 원인(대장의 낡은 `chrono` 행)은 PR #638 이 고쳤고 `main` `780842ecb` 의 손 실행 `45776295074` 가 success 다(그 뒤의 schedule run 은 2026-11-26 조회에 아직 없다 · «상시») |
 

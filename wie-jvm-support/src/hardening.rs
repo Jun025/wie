@@ -44,7 +44,7 @@ use alloc::{boxed::Box, format, sync::Arc, vec, vec::Vec};
 use encoding_rs::{EUC_KR, UTF_8};
 use jvm::{
     Array, ArrayRawBuffer, ClassInstance, ClassInstanceRef, JavaChar, JavaError, JavaValue, Jvm,
-    runtime::{JavaLangClass, JavaLangString},
+    runtime::{JavaLangClass, JavaLangClassLoader, JavaLangString},
 };
 use jvm_class_proto::{JavaMethodProto, MethodBody};
 use rustjava_runtime::{Runtime, RuntimeClassProto};
@@ -220,11 +220,8 @@ impl MethodBody<JavaError, dyn Runtime> for InputStreamReaderRead {
             return Ok(JavaValue::Int(0));
         }
 
-        let charset = JavaLangString::to_rust_string(
-            jvm,
-            &jvm.get_field(&this, "java/io/InputStreamReader", "charset", "Ljava/lang/String;").await?,
-        )
-        .await?;
+        let charset: Box<dyn ClassInstance> = jvm.get_field(&this, "java/io/InputStreamReader", "charset", "Ljava/lang/String;").await?;
+        let charset = JavaLangString::to_rust_string(jvm, &charset).await?;
         let input: Box<dyn ClassInstance> = jvm.get_field(&this, "java/io/InputStreamReader", "in", "Ljava/io/InputStream;").await?;
         let mut write_buf: Box<dyn ClassInstance> = jvm.get_field(&this, "java/io/InputStreamReader", "writeBuf", "[C").await?;
         let pending: i32 = jvm.get_field(&this, "java/io/InputStreamReader", "writeBufSize", "I").await?;
@@ -366,7 +363,9 @@ fn ascii_reads_as_utf8(proto: &mut RuntimeClassProto) -> bool {
 /// On a handset every class reads the one jar, so the fallback is what the guest expects.
 ///
 /// A name without a leading `/` is relative to the class's package (`Class.getResourceAsStream`'s
-/// contract); the pin passes it to the loader as is, so it is looked up at the jar root. Two KTF
+/// contract). The pin's body resolves it there since 0.6.2; before, it passed the name to the loader
+/// as is, and this fork keeps that — `rustjava.class.resource.mode` is `root` on every carrier
+/// (`JvmSupport::new_jvm`) — so the name is looked up at the jar root first. Two KTF
 /// titles keep their sounds beside their sound class and ask by the bare name — `"title.mmf"` from
 /// `ghostcity/Sound` for `ghostcity/title.mmf`, `"sound/ting.mmf"` from `sook/Utils/CSound` — and
 /// each request came back null, so the class gave up before making a clip: no sound at all
@@ -386,11 +385,11 @@ impl MethodBody<JavaError, dyn Runtime> for ResourceFromMidletJar {
         if !matches!(found, JavaValue::Object(None)) {
             return Ok(found);
         }
-        if let Some(stream) = system_resource(jvm, name.clone()).await? {
+        let relative = JavaLangString::to_rust_string(jvm, &name).await?;
+        if let Some(stream) = system_resource(jvm, &relative).await? {
             return Ok(JavaValue::Object(Some(stream)));
         }
 
-        let relative = JavaLangString::to_rust_string(jvm, &name).await?;
         let class_name = JavaLangClass::name(jvm, &this).await?;
         let (false, Some((package, _))) = (relative.starts_with('/'), class_name.rsplit_once('/')) else {
             return Ok(JavaValue::Object(None));
@@ -401,33 +400,21 @@ impl MethodBody<JavaError, dyn Runtime> for ResourceFromMidletJar {
 
         let found = self
             .inner
-            .call(
-                jvm,
-                context,
-                Box::new([JavaValue::Object(Some(this)), JavaValue::Object(Some(resolved.clone()))]),
-            )
+            .call(jvm, context, Box::new([JavaValue::Object(Some(this)), JavaValue::Object(Some(resolved))]))
             .await?;
         if !matches!(found, JavaValue::Object(None)) {
             return Ok(found);
         }
 
-        Ok(JavaValue::Object(system_resource(jvm, resolved).await?))
+        Ok(JavaValue::Object(system_resource(jvm, &resolved_name).await?))
     }
 }
 
-async fn system_resource(jvm: &Jvm, name: Box<dyn ClassInstance>) -> Result<Option<Box<dyn ClassInstance>>, JavaError> {
-    let loader: Box<dyn ClassInstance> = jvm
-        .invoke_static("java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;", ())
-        .await?;
-
-    jvm.invoke_virtual(
-        &loader,
-        "java/lang/ClassLoader",
-        "getResourceAsStream",
-        "(Ljava/lang/String;)Ljava/io/InputStream;",
-        (name,),
-    )
-    .await
+// A class loader's names carry no leading '/': at this pin one that does never matches, where the
+// last pin's `URLClassLoader` dropped it.
+async fn system_resource(jvm: &Jvm, name: &str) -> Result<Option<Box<dyn ClassInstance>>, JavaError> {
+    let loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
+    JavaLangClassLoader::get_resource_as_stream(jvm, &loader, name.trim_start_matches('/')).await
 }
 
 fn resource_from_midlet_jar(proto: &mut RuntimeClassProto) -> bool {

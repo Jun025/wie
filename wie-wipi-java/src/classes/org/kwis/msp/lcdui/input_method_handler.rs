@@ -280,7 +280,7 @@ impl InputMethodHandler {
 mod tests {
     use alloc::{boxed::Box, string::String, vec, vec::Vec};
 
-    use jvm::{Array, ClassInstanceRef, JavaChar, Jvm, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, JavaChar, Jvm, Result as JvmResult, runtime::JavaLangString};
     use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
     use test_utils::run_jvm_test;
@@ -318,7 +318,8 @@ mod tests {
             len: i32,
             mode: i32,
         ) -> JvmResult<()> {
-            let text = JavaLangString::to_rust_string(jvm, &jvm.get_field(&this, "test/Recorder", "text", "Ljava/lang/String;").await?).await?;
+            let text: Box<dyn ClassInstance> = jvm.get_field(&this, "test/Recorder", "text", "Ljava/lang/String;").await?;
+            let text = JavaLangString::to_rust_string(jvm, &text).await?;
             let mut text: Vec<char> = text.chars().collect();
             let got: Vec<JavaChar> = jvm.load_array(&chars, 0, len as usize).await?;
             match mode {
@@ -357,7 +358,8 @@ mod tests {
                 .await?;
             assert!(consumed, "key {key} not consumed");
         }
-        JavaLangString::to_rust_string(jvm, &jvm.get_field(&listener, "test/Recorder", "text", "Ljava/lang/String;").await?).await
+        let text: Box<dyn ClassInstance> = jvm.get_field(&listener, "test/Recorder", "text", "Ljava/lang/String;").await?;
+        JavaLangString::to_rust_string(jvm, &text).await
     }
 
     // 1e43e2e0055f's shop-name prompt: the stub consumed no key and called no listener, so the

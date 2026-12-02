@@ -1,6 +1,6 @@
-use alloc::{vec, vec::Vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 
-use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult};
+use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 
@@ -168,7 +168,7 @@ impl ShellCard {
             return Ok(None);
         }
         let card_canvas = Display::card_canvas(jvm, &display).await?;
-        let cards = jvm.get_field(&card_canvas, "net/wie/CardCanvas", "cards", "Ljava/util/Vector;").await?;
+        let cards: Box<dyn ClassInstance> = jvm.get_field(&card_canvas, "net/wie/CardCanvas", "cards", "Ljava/util/Vector;").await?;
         let length: i32 = jvm.invoke_virtual(&cards, "java/util/Vector", "size", "()I", ()).await?;
 
         for i in 0..length {

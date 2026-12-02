@@ -172,7 +172,7 @@ impl KtfJvmSupport {
                 .invoke_virtual(&entries, "java/util/Enumeration", "nextElement", "()Ljava/lang/Object;", [])
                 .await
                 .unwrap();
-            let name = jvm
+            let name: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&entry, "java/util/jar/JarEntry", "getName", "()Ljava/lang/String;", [])
                 .await
                 .unwrap();
@@ -963,7 +963,7 @@ mod test {
             let string2 = JavaLangString::from_rust_string(&jvm, "test2").await.unwrap();
             assert!(!string1.class_definition().fields().is_empty());
 
-            let string3 = jvm
+            let string3: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(
                     &string1,
                     "java/lang/String",

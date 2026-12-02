@@ -957,7 +957,7 @@ impl Alert {
 mod test {
     use alloc::{boxed::Box, vec};
 
-    use jvm::{Array, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
     use jvm_class_proto::{JavaClassProto, JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 
@@ -1145,7 +1145,7 @@ mod test {
             param1: 19,
             param2: 23,
         });
-        let queue = jvm
+        let queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
         let event: ClassInstanceRef<Array<i32>> = jvm.instantiate_array("I", 4).await?.into();
@@ -1224,7 +1224,7 @@ mod test {
                 )
                 .await?;
             assert_eq!(dismiss.identity(), effective.identity());
-            let label = jvm
+            let label: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&dismiss, "javax/microedition/lcdui/Command", "getLabel", "()Ljava/lang/String;", ())
                 .await?;
             assert_eq!(JavaLangString::to_rust_string(&jvm, &label).await?, "");
@@ -1594,7 +1594,7 @@ mod test {
                 panic!("CommandEvent swallowed the listener exception");
             };
             assert!(jvm.is_instance(&*exception, "java/lang/RuntimeException"));
-            let queue = jvm
+            let queue: Box<dyn ClassInstance> = jvm
                 .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
                 .await?;
             let _: () = jvm

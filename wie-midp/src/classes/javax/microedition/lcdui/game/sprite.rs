@@ -562,7 +562,7 @@ impl Sprite {
         }))
     }
 
-    async fn both_visible<T>(jvm: &Jvm, a: &ClassInstanceRef<Self>, b: &ClassInstanceRef<T>) -> JvmResult<bool> {
+    async fn both_visible<T: Sync>(jvm: &Jvm, a: &ClassInstanceRef<Self>, b: &ClassInstanceRef<T>) -> JvmResult<bool> {
         let a_visible: bool = jvm.get_field(a, "javax/microedition/lcdui/game/Layer", "visible", "Z").await?;
         let b_visible: bool = jvm.get_field(b, "javax/microedition/lcdui/game/Layer", "visible", "Z").await?;
 

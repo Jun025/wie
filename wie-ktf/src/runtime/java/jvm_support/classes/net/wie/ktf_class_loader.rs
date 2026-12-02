@@ -2,7 +2,7 @@ use alloc::{boxed::Box, collections::BTreeSet, string::ToString, sync::Arc, vec}
 
 use bytemuck::cast_slice;
 use jvm::{
-    ClassInstanceRef, Jvm, Result as JvmResult,
+    ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult,
     runtime::{JavaIoInputStream, JavaLangString},
 };
 use jvm_class_proto::{JavaClassProto, JavaFieldProto, JavaMethodProto};
@@ -107,7 +107,7 @@ impl KtfClassLoader {
 
         // load client.bin
         let name_rust = JavaLangString::to_rust_string(jvm, &binary_name).await?;
-        let data_stream = jvm
+        let data_stream: Box<dyn ClassInstance> = jvm
             .invoke_virtual(
                 &this,
                 "net/wie/KtfClassLoader",

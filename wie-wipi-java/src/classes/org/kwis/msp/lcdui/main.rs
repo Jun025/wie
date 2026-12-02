@@ -1,6 +1,6 @@
-use alloc::vec;
+use alloc::{boxed::Box, vec};
 
-use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaLangString};
+use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_class_proto::JavaMethodProto;
 use jvm_types::{ClassAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
@@ -32,7 +32,7 @@ impl Main {
 
         let wipi_midlet = jvm.new_class("net/wie/WIPIMIDlet", "()V", ()).await?;
 
-        let main_class_name = JavaLangString::to_rust_string(jvm, &jvm.load_array(&args, 0, 1).await?[0]).await?;
+        let main_class_name = JavaLangString::to_rust_string(jvm, &jvm.load_array::<Box<dyn ClassInstance>>(&args, 0, 1).await?[0]).await?;
         let _main_class = jvm.new_class(&main_class_name, "()V", ()).await?;
 
         jvm.invoke_static("net/wie/Launcher", "startMIDlet", "(Ljavax/microedition/midlet/MIDlet;)V", (wipi_midlet,))

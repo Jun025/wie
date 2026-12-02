@@ -1,6 +1,6 @@
 use alloc::{boxed::Box, vec};
 
-use jvm::{ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
+use jvm::{ClassInstance, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_class_proto::{JavaMethodProto, MethodBody};
 use jvm_types::{ClassAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
@@ -71,7 +71,7 @@ impl MethodBody<JavaError, WieJvmContext> for EventLoopRunner {
         jvm.attach_thread(None).await?;
 
         // event loop
-        let event_queue = jvm
+        let event_queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
 
