@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-a5-skvm-mascot-3d-raster-measure-and-land",
+  "title": "fpperf A5 — SKT 3D(m.XO_World) 한 장 그리기: 화면 전체 합성과 프레임마다의 JVM 배열 원소째 복사를 걷어냈다 · 3D 몫 784 → 290 CPU ms / 1000 paints(−63 %) · 대상 1판",
+  "summary": "코퍼스 478 파일에서 SKT 3D API(m/XO_World)를 부르는 판은 1종(71d1d8235bd1)이고 com/skt/m3d 는 0이다. 키 경로로 3D 춤 장면에 들어가 재 보니 3D 는 그 장면 엔진 일의 16 % 였고 그 68 % 가 «그리기»가 아니라 화면 크기 프레임의 캔버스 합성(39 %)과 프레임마다 모델 · 텍스처 · 동작 바이트를 load_array 로 꺼내는 복사(29 %)였다. 프레임을 모델 정점이 걸친 범위로 줄이고 raw buffer 를 한 번 읽게 했다. main → 이 브랜치(같은 분에 3쌍): 3D 몫 784 → 290 ms / 1000 paints, 엔진 일 4786 → 4287(−10 %). 브라우저(wasm · 메뉴 포함 60초) paints +5.9 ~ +8.4 %. 실제 모델로 80,640 장면의 합성 결과가 종전과 같다.",
+  "report": "docs/report/0640--2026-12-02--wie-fpperf-a5-skvm-mascot-3d-raster-measure-and-land.md",
+  "changes": [
+    "wie-skvm mascot::render: ARGB 프레임 = clip ∩ 모델 정점 범위(비면 None) · 시험이 그 범위를 단언",
+    "wie-skvm XO_World::bytes: load_array 대신 array_raw_buffer 한 번",
+    "scripts/fpperf-sheet.mjs: A5 표본에 키 스크립트 + 16초부터의 창(sample · ps cputime · pacing) · 3D 버킷을 m.* 클래스 전체로 · selftest 1건",
+    "docs/keys/skt-71d1d8235bd1-dance.keys: 3D 장면까지의 키 경로"
+  ],
+  "limits": [
+    "표본 1판 · 1장면(코퍼스에 이 API 를 부르는 다른 판이 없다)",
+    "래스터 안쪽 루프(3D 몫의 37 % · 엔진 일의 2.5 %)와 프레임마다의 동작 · 텍스처 해석(엔진 일의 1.7 %)은 고치지 않았다",
+    "그리는 대상에 불투명하지 않은 픽셀이 있으면(MIDP 가 허용하지 않는 경우) 인물 범위 밖의 알파가 종전과 다르다",
+    "이 표본의 시트 행(E3 · E4 · E5 · A1 · ALL)은 이제 춤 장면 42초의 값이라 0622 표의 그 표본 값과 이어지지 않는다",
+    "브라우저 값은 장면만 가르지 못한 60초 전체 · 실기에서 재지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}
