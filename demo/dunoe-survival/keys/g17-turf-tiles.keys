@@ -1,0 +1,28 @@
+# wie_validate --keys: 잔디 조각 깔기 from the list to the result card. 보통.
+# The first 54 s: «right, 5» every 1.5 s. Whatever the person is asked at that moment gets answered: the next
+# kind picked, the first choice flipped and all three handed in, the manhole or tree put one cell on, the
+# piece moved one cell and laid if it fits there (if not, the next press tries one cell on). At any other
+# moment the two keys do nothing. Three rounds take 86 s at the very least (the bots' pauses alone), so no 5
+# can land on the result card, where it would start again.
+# After that only # every 1.5 s, which does nothing on the result card: in the game it hands in what the
+# clock would (the smallest kind, the choices as they stand, the first free cell) and gives the piece up, so
+# the last rounds do not wait for the clocks. 285 s of it cover the game down to 3 loop turns a second.
+# The whole run takes about 6.5 minutes; the game is over after about 2 at full speed.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
+RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
+RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
+RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

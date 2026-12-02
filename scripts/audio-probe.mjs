@@ -44,6 +44,8 @@
 //                        loop as it is today. How the cost of waiting in a tick is measured (docs/report/0556).
 //     --browser <name>   chromium (default) or webkit — the engine of every iPhone browser. --cpu-throttle
 //                        is Chromium-only.
+//     --isolated         serve the page cross-origin isolated, so `performance.now()` steps 5 µs instead of
+//                        100 — for sub-millisecond spans (present path). Off by default: the baseline is not.
 //
 // What it reports per run (engine build × game):
 //   plays / stops / evicts / gains — messages audio.rs posted to the worklet port, counted by
@@ -83,7 +85,12 @@
 //     `WebAssembly.Memory` bytes after the constructor and at the end; per key, the ticks and ms until the next
 //     paint (only a title that paints in answer to a key says anything here — test_data/keydraw_*); the duration
 //     of the ticks that posted a `play` (the request and the post are inside one tick) and the bytes posted to
-//     the worklet; `export_saves()` in ms (mean of 20 calls) and its size. All on the page's clock.
+//     the worklet — with the time inside those `postMessage` calls, how many plays carried their events, and how
+//     many of those bytes were a song this session had already sent (docs/report/0643); `export_saves()` in ms
+//     (mean of 20 calls) and its size. All on the page's clock.
+//   present path — only for a build made by scripts/present-path-instrument.mjs (its header: what is stamped):
+//     per paint, the µs of the whole `WebScreen::paint` and of its stages (convert · new ImageData ·
+//     putImageData · drawImage) and the wasm-heap bytes and calls allocated inside it. `presentPath` in --json.
 // Read RMS as a comparison, never as an absolute: it depends on the key cycle, on where the game
 // is when a key lands, and on host load (ticks per second). Compare builds only inside one
 // invocation. Needs `npx playwright install chromium` once.
@@ -101,7 +108,7 @@ const contract = JSON.parse(await readFile(path.join(root, "docs/contracts/featu
 const DEFAULT_KEYS = "OK OK LEFT_SOFT_KEY NUM5 DOWN OK DOWN OK UP OK LEFT OK RIGHT OK NUM5 LEFT_SOFT_KEY RIGHT_SOFT_KEY DOWN DOWN OK UP OK STAR HASH NUM1 OK OK";
 
 const args = process.argv.slice(2);
-const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium" };
+const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium", isolated: false };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   const next = () => {
@@ -122,6 +129,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--cpu-throttle") opt.throttles.push(Number(next()));
   else if (a === "--wake-margin") opt.margins.push(next() === "off" ? null : Number(args[i]));
   else if (a === "--browser") opt.browser = next();
+  else if (a === "--isolated") opt.isolated = true;
   else if (a === "-h" || a === "--help") usage();
   else if (a.startsWith("--")) usage(`unknown option ${a}`);
   else opt.games.push(path.resolve(a));
@@ -139,10 +147,9 @@ const unknownKeys = opt.keys.filter((k) => !(k in contract.keyMidpCodes));
 if (unknownKeys.length) usage(`not in the contract key vocabulary: ${unknownKeys.join(", ")}`);
 
 function usage(err) {
-  const help = readFileSync(fileURLToPath(import.meta.url), "utf8")
-    .split("\n")
-    .filter((l) => l.startsWith("//"))
-    .slice(0, 77)
+  const lines = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  const help = lines
+    .slice(0, lines.findIndex((l) => !l.startsWith("//"))) // the header comment, whole — a counted slice fell behind twice
     .map((l) => l.slice(3))
     .join("\n");
   if (err) console.error(`audio-probe: ${err}\n`);
@@ -159,10 +166,11 @@ for (const dir of opt.wasm)
 
 // Serves /wasm/<i>/<file> and /game/<j>. The game bytes go from this process to a page on
 // 127.0.0.1 and nowhere else.
+const iso = opt.isolated ? { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" } : {};
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/") {
-    res.writeHead(200, { "content-type": "text/html" });
+    res.writeHead(200, { "content-type": "text/html", ...iso });
     res.end("<!doctype html><html><body></body></html>");
     return;
   }
@@ -174,7 +182,7 @@ const server = createServer(async (req, res) => {
   try {
     const data = await readFile(file);
     const type = file.endsWith(".js") ? "text/javascript" : file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
-    res.writeHead(200, { "content-type": type, "content-length": data.length });
+    res.writeHead(200, { "content-type": type, "content-length": data.length, ...iso });
     res.end(data);
   } catch {
     res.writeHead(404);
@@ -187,7 +195,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 // Installed before any page script: count what audio.rs posts to the worklet, and keep the
 // worklet node so the probe can ask it for `stats`.
 const INIT = () => {
-  const probe = (window.__probe = { plays: 0, stops: 0, evicts: 0, gains: new Set(), evHandles: new Set(), nodes: [], stats: null, song: new Map(), playLog: [], drops: [], sfReady: null, t0: performance.now(), paints: 0, paintAt: [], presentMs: 0, presentBytes: 0, postBytes: 0 });
+  const probe = (window.__probe = { plays: 0, stops: 0, evicts: 0, gains: new Set(), evHandles: new Set(), nodes: [], stats: null, song: new Map(), playLog: [], drops: [], sfReady: null, t0: performance.now(), paints: 0, paintAt: [], presentMs: 0, presentBytes: 0, postBytes: 0, postMs: 0, sends: 0, resentBytes: 0, seqSong: new Map(), sent: new Set() });
   // WebScreen::paint puts each guest frame into its back canvas with putImageData — one call a paint.
   const putImageData = CanvasRenderingContext2D.prototype.putImageData;
   CanvasRenderingContext2D.prototype.putImageData = function (...args) {
@@ -246,19 +254,27 @@ const INIT = () => {
   // Payload bytes of a message, roughly: typed arrays by length, numbers as 8, strings by length.
   const size = (v) => (ArrayBuffer.isView(v) ? v.byteLength : typeof v === "number" ? 8 : typeof v === "string" ? v.length : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + size(x), 0) : 0);
   MessagePort.prototype.postMessage = function (msg, ...rest) {
-    if (msg && typeof msg === "object" && typeof msg.t === "string") {
-      probe.postBytes += size(msg);
-      if (msg.t === "play") {
-        probe.plays++;
-        if (msg.ev) {
-          probe.evHandles.add(msg.h);
-          probe.song.set(msg.h, songOf(msg.ev));
-        }
-      } else if (msg.t === "stop") probe.stops++;
-      else if (msg.t === "evict") probe.evicts++;
-      else if (msg.t === "gain") probe.gains.add(Math.round(msg.g * 1000) / 1000);
-    }
-    return post.call(this, msg, ...rest);
+    if (!(msg && typeof msg === "object" && typeof msg.t === "string")) return post.call(this, msg, ...rest);
+    probe.postBytes += size(msg);
+    if (msg.t === "play") {
+      probe.plays++;
+      const seq = msg.s ?? msg.h; // a build before docs/report/0643 names a sequence by its handle
+      if (msg.ev) {
+        probe.evHandles.add(msg.h);
+        const song = songOf(msg.ev);
+        probe.sends++;
+        if (probe.sent.has(song)) probe.resentBytes += size(msg.ev);
+        probe.sent.add(song);
+        probe.seqSong.set(seq, song);
+      }
+      if (probe.seqSong.has(seq)) probe.song.set(msg.h, probe.seqSong.get(seq));
+    } else if (msg.t === "stop") probe.stops++;
+    else if (msg.t === "evict") probe.evicts++;
+    else if (msg.t === "gain") probe.gains.add(Math.round(msg.g * 1000) / 1000);
+    const t = performance.now();
+    const r = post.call(this, msg, ...rest);
+    probe.postMs += performance.now() - t;
+    return r;
   };
   const Native = window.AudioWorkletNode;
   if (Native)
@@ -445,6 +461,9 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     saves = { ms: (performance.now() - t) / 20, bytes: emu.has_saves() ? (saves?.length ?? 0) : 0 }; // an empty store still exports its 16-byte header
   }
   await ctx.close();
+  // An instrumented build (scripts/present-path-instrument.mjs) publishes running sums: [paints, total ms, alloc bytes, alloc calls, stage ms × 8].
+  const pp = globalThis.__wiePresentProbe;
+  const per = (i) => (pp[i] * 1000) / pp[0]; // µs per paint
   return {
     error,
     plays: probe.plays,
@@ -478,6 +497,8 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     bootBusyMs: boot?.busyMs ?? null,
     presentMs: probe.presentMs,
     presentBytes: probe.presentBytes,
+    presentPath: pp && pp[0] ? { paints: pp[0], usPerPaint: per(1), convertUs: per(4) + per(5), imageDataUs: per(6), putImageDataUs: per(7), drawImageUs: per(8), allocBytesPerPaint: pp[2] / pp[0], allocCallsPerPaint: pp[3] / pp[0], shareOfTickPct: (pp[1] * 100) / busyMs } : null,
+    isolated: crossOriginIsolated,
     wasmMemBoot,
     wasmMemEnd: memBytes(),
     keyToPaintN: keyToPaint.length,
@@ -488,6 +509,9 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     tickMedianMs: pct(tickMs, 0.5),
     firstPlayMs,
     postBytes: probe.postBytes,
+    postMs: probe.postMs,
+    sends: probe.sends,
+    resentBytes: probe.resentBytes,
     exportSavesMs: saves?.ms ?? null,
     exportSavesBytes: saves?.bytes ?? null,
     wakeTicks,
@@ -511,6 +535,11 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     frameMedianMs: Math.round(pct(frameMs, 0.5) ?? 0),
     frameP95Ms: Math.round(pct(frameMs, 0.95) ?? 0),
     frameMaxMs: Math.round(Math.max(0, ...frameMs)),
+    // --json only. Frames that came a vsync or more late (interval > 1.5 × the median) of the `frames` counted,
+    // and the tick's p95: how often a tick that ran past its budget cost the host a frame (docs/report/0654).
+    framesLate: frameMs.filter((v) => v > 1.5 * (pct(frameMs, 0.5) ?? 0)).length,
+    frames: frameMs.length,
+    tickP95Ms: pct(tickMs, 0.95),
     playLog: probe.playLog,
     drops: probe.drops,
   };
@@ -600,7 +629,8 @@ for (const r of results) {
   console.log(`  achieved median ${f4(r.achievedMedian)} · min ${f4(r.achievedMin)} · under 0.9×speed ${r.achievedUnder === null ? "-" : `${Math.round(r.achievedUnder * 100)}%`} · frame median ${r.frameMedianMs} ms · p95 ${r.frameP95Ms} ms · max ${r.frameMaxMs} ms`);
   const n1 = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
   console.log(`  identify ${n1(r.identifyMs)} ms · constructor ${n1(r.ctorMs)} ms · first paint ${n1(r.firstPaintMs)} ms (${r.bootTicks ?? "-"} ticks, ${n1(r.bootBusyMs)} ms in tick) · present ${n1(r.presentMs)} ms / ${r.presentBytes} B · wasm memory ${r.wasmMemBoot ?? "-"} → ${r.wasmMemEnd ?? "-"} B`);
-  console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B`);
+  console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B in ${n1(r.postMs)} ms (${r.sends} plays carried events · ${r.resentBytes} B of them a song already sent) · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B`);
+  if (r.presentPath) console.log(`  present path ${n1(r.presentPath.usPerPaint)} µs/paint (convert ${n1(r.presentPath.convertUs)} · new ImageData ${n1(r.presentPath.imageDataUs)} · putImageData ${n1(r.presentPath.putImageDataUs)} · drawImage ${n1(r.presentPath.drawImageUs)}) · alloc ${Math.round(r.presentPath.allocBytesPerPaint)} B in ${n1(r.presentPath.allocCallsPerPaint)} calls/paint · ${r.presentPath.shareOfTickPct.toFixed(2)}% of tick time${r.isolated ? "" : " · 100 µs clock (--isolated)"}`);
   console.log(`  rms mean ${f4(r.rmsMean)} · 2nd half ${f4(r.rmsSecondHalf)} · max ${f4(r.rmsMax)} · silent ${r.silentSeconds}/${r.seconds}s`);
   if (r.pageErrors?.length) console.log(`  page errors: ${r.pageErrors.slice(0, 3).join(" | ")}`);
 }

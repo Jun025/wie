@@ -72,6 +72,7 @@ mod audio;
 mod database;
 mod filesystem;
 mod platform;
+mod resident;
 mod screen;
 mod store;
 

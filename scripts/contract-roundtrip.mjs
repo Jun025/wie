@@ -23,6 +23,11 @@
 //   builds it), so nonBlackPixels() > 0 is a real assertion here: it fails if the
 //   core stops composing frames or WebScreen::paint stops reaching the canvas.
 //   This fixture never exits — the loop stops at the first painted frame.
+// Scenario C-rgb (the swatch jar — CHANNEL ORDER of the blit, ASSERTED):
+//   the same guest plus one pure-red and one pure-blue square (make-draw-fixture.mjs
+//   SWATCHES), each read back from the canvas as exact RGBA. Scenario C counts
+//   non-black pixels and every other fixture draws green, white or black, so a
+//   `WebScreen::paint` that exchanged R and B passed everything here until this.
 // Scenario C-img (same J2ME instance — RESOURCE-BY-NAME, ASSERTED):
 //   startApp() opens a bundled PNG through Image.createImage(String) and paints
 //   a rect of the dimensions the host reported, so the pixel count answers
@@ -235,7 +240,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, drawFixtureJar, keyBarPixels } from "./make-draw-fixture.mjs";
+import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, SWATCHES, SWATCH_PX, colorFixtureJar, drawFixtureJar, keyBarPixels } from "./make-draw-fixture.mjs";
 import { DRAW_RESIZE_H, DRAW_RESIZE_W, RESIZE_DRAW_FIXTURE, RESIZE_FIXTURE, RESIZE_H, RESIZE_W } from "./make-resize-fixture.mjs";
 import { SOUND_MARK, soundFixtureJar } from "./make-sound-fixture.mjs";
 
@@ -339,6 +344,12 @@ const server = createServer(async (req, res) => {
     res.end(jar);
     return;
   }
+  if (url.pathname === "/fixtures/color_j2me.jar") {
+    const jar = colorFixtureJar();
+    res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
+    res.end(jar);
+    return;
+  }
   if (url.pathname === "/fixtures/sound_j2me.jar") {
     const jar = soundFixtureJar();
     res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
@@ -377,7 +388,7 @@ page.setDefaultTimeout(120_000);
 // Scenario I's expected key for the bare jar: `jar:` + the file's own MD5, computed HERE — not by the engine.
 const drawJarKey = `jar:${createHash("md5").update(drawFixtureJar()).digest("hex")}`;
 
-const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey }) => {
+const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey, swatches }) => {
   const steps = [];
   // wie_featurephone 은 게스트 stdout 을 console.log 로 낸다(Platform::write_stdout ->
   // web_sys::console::log_1). 원 함수를 그대로 호출하므로 Node 쪽 진단 수집은
@@ -639,6 +650,20 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     c.emu.free();
     check("C: free() (no throw)", true);
 
+    // ── Scenario C-rgb: does the blit keep the CHANNEL ORDER? (ASSERTED) ──────
+    // Exact RGBA at each swatch's centre: the guest's 0xRRGGBB, opaque. The back
+    // canvas is opaque wherever the guest frame is, so getImageData returns the
+    // bytes putImageData was given — no premultiplication rounding to allow for.
+    const rgb = await bootFixture(mod2, "color_j2me.jar");
+    const pixelAt = (s) => [...rgb.canvas.getContext("2d").getImageData(s.x + s.at, s.y + s.at, 1, 1).data];
+    const want = (s) => [(s.color >> 16) & 0xff, (s.color >> 8) & 0xff, s.color & 0xff, 0xff];
+    const runRgb = await tickLoop(rgb.emu, rgb.canvas, 30_000, (px) => px > 0);
+    for (const s of swatches) {
+      const got = pixelAt(s);
+      check(`C-rgb: the guest's 0x${s.color.toString(16).padStart(6, "0")} square reaches the canvas as that colour`, runRgb.threw === null && got.join() === want(s).join(), runRgb.threw ?? `rgba(${got.join(",")}) at (${s.x + s.at},${s.y + s.at}), expected rgba(${want(s).join(",")})`);
+    }
+    rgb.emu.free();
+
     // ── Scenario E: does a key reach a *WIPI* guest, as the right WIPI code? ──
     // KTF adds a hop D never sees (CardCanvas -> WIPIKeyCode::from_midp_raw), so
     // this fixture's bar width answers for the whole chain, through the wasm glue.
@@ -797,6 +822,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     //   S4  URL that 404s — warned, FM for every play, no prelude, no error
     //   S5  (in S3's run) an instrument not decoded yet — its first play waits, then is the soundfont
     //   S6  URL whose body takes longer than the worklet's HOLD_MAX_MS — FM for every play
+    //   T   no URL — two tones on the one tone handle: the second play carries the second tone
     // S3, S5 and S6 are the session invariant of docs/report 0441: one synth per session, from the
     // first play of each song (until 2026-10-04 a song's first play was FM and its next the soundfont).
     const log = [];
@@ -851,7 +877,9 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
         const post = this.port.postMessage.bind(this.port);
         this.rawPost = post;
         this.port.postMessage = (message, transfer) => {
-          if (message && (message.t === "play" || message.t === "sf")) log.push({ what: `post-${message.t}`, at: at() });
+          // A play's handle, and the key of the first note-on among the events it carries (null = it carried none).
+          const note = message && message.t === "play" ? ((message.ev ?? []).map((e) => e[2]).find((d) => d && d.length === 3 && (d[0] & 0xf0) === 0x90)?.[1] ?? null) : undefined;
+          if (message && (message.t === "play" || message.t === "sf")) log.push({ what: `post-${message.t}`, at: at(), h: message.h, note });
           return transfer ? post(message, transfer) : post(message);
         };
       }
@@ -1037,7 +1065,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
       // decode back to back (SILENT_WORK_MS), so on a fast audio thread the hold can end before the
       // first stats reply — publish run 37948035765 read `held 0` and failed a correct engine.
       const holds5 = (await statsOf(run.emu, node)).holds;
-      node.rawPost({ t: "play", h: H, r: false, d: 800, ev: strings });
+      node.rawPost({ t: "play", h: H, s: H, r: false, d: 800, ev: strings });
       const sf5 = await sfOnly(run);
       check(
         "S5: an instrument not decoded yet — its first play waits for its samples (no FM note), then renders through the soundfont only",
@@ -1083,6 +1111,33 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
       // quantum — `synths >= 1` alone can be read before anything (FM included) was dispatched.
       const { stats, level } = await sounding(run, (st, lv) => st.synths >= 1 && lv > 1e-3);
       check("S2: the next play renders through the soundfont only", quiet && playedSf && stats.synths >= 1 && stats.voices === 0 && level > 1e-3, `synths ${stats.synths} · FM voices ${stats.voices} · output rms ${level.toFixed(4)}`);
+      await close(run);
+    }
+
+    // T — a handle given another sequence plays that sequence (docs/report/0643). `Manager.playTone`
+    // plays every tone on one handle and swaps the sequence under it (`Audio::replace`); the sink
+    // used to key what the worklet holds by HANDLE, so the second tone went out as "play what you
+    // have" and the worklet played the first tone again. Any key but NUM5 is a tone of that key code.
+    {
+      const run = await boot(undefined);
+      const tones = () => since(run.mark).filter((e) => e.what === "post-play");
+      // Key until the guest plays (its canvas may not be up on the first frames) — a repeat is the same tone.
+      const tone = async (key) => {
+        const before = tones().length;
+        for (let i = 0; i < 40 && tones().length === before; i++) {
+          run.emu.key_down(key);
+          run.emu.key_up(key);
+          await pump(run.emu, 500, () => tones().length > before);
+        }
+        return tones().at(-1);
+      };
+      const low = await tone("NUM7");
+      const high = await tone("NUM9");
+      check(
+        "T: a second tone on the tone handle is sent and played as itself, not as the first tone again",
+        low && high && low !== high && low.h === high.h && low.note === contract.keyMidpCodes.NUM7 && high.note === contract.keyMidpCodes.NUM9,
+        `first tone: handle ${low?.h} note ${low?.note} · second: handle ${high?.h} note ${high?.note} (null = no events went with it — the worklet replays the first)`,
+      );
       await close(run);
     }
 
@@ -1139,7 +1194,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     check("scenario aborted by exception", false, (e && e.stack) || String(e));
   }
   return steps;
-}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey });
+}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey, swatches: SWATCHES.map((s) => ({ ...s, at: SWATCH_PX >> 1 })) });
 
 await browser.close();
 server.close();

@@ -119,9 +119,16 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo
 
-      - name: Cache cargo build
+      # Restore-only; the save is the last step and runs on main pushes alone. A PR
+      # that saved this (3–5 GB a copy, into its own ref scope) filled the 10 GB
+      # store and evicted main's caches (2026-12-01 22:53Z). The price: a PR that
+      # moves Cargo.lock rebuilds the changed deps on every push, and the weekly /
+      # hand-dispatched legs never save — six of these would not fit either.
+      # Ticket: wie-ci-rust-target-cache-restore-only-on-pr.
+      - name: Restore cargo build cache
+        id: target-cache
         if: env.FULL == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: target
           key: ${{ runner.os }}-${{ matrix.rust }}-build-target-${{ hashFiles('**/Cargo.lock') }}
@@ -156,6 +163,8 @@ jobs:
         if: env.FULL == 'true'
       - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
         if: env.FULL == 'true'
+      - run: cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
+        if: env.FULL == 'true'
 
       - if: env.FULL == 'true' && matrix.os == 'windows-latest'
         run: |
@@ -166,3 +175,10 @@ jobs:
         run: |
           export RUST_MIN_STACK=4194304
           cargo test --all
+
+      - name: Save cargo build cache
+        if: env.FULL == 'true' && github.event_name == 'push' && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: target
+          key: ${{ runner.os }}-${{ matrix.rust }}-build-target-${{ hashFiles('**/Cargo.lock') }}

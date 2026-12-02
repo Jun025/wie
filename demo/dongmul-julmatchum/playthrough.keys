@@ -5,7 +5,9 @@
 # 처음 화면으로 (yes) → 이어하기 → play (a snake sweep) until the time bar runs out → end card →
 # CLR → menu → CLR "나가시겠어요?" no → 게임 나가기 → yes: the MIDlet ends (stop "clean exit").
 # Key names only; the board is random, so the moves are blind. The sweep ends well inside the
-# round, so no key lands on the end card. Run: ../arcade-common/README.md §확인.
+# round, so no key lands on the end card, and the waits after it (64 s) outlast the time its
+# pops can give back (18 s x ln(1 + score/300): 32 s at a score of 1500, far past a blind sweep).
+# Run: ../arcade-common/README.md §확인.
 WAIT:3
 NUM5:1
 DOWN:0.6 NUM5:1 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8 CLR:0.8
@@ -19,7 +21,7 @@ NUM5:1
 UP:0.3 UP:0.3 UP:0.3 LEFT:0.3 LEFT:0.3 LEFT:0.3
 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 RIGHT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 DOWN:0.3
 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 LEFT:0.3 NUM5:0.4 RIGHT:0.8 NUM5:0.4 DOWN:0.8 DOWN:0.3
-WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4
+WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4 WAIT:4
 CLR:1.5
 CLR:1 CLR:1
 UP:0.6 NUM5:1 NUM5:3

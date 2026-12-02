@@ -112,7 +112,7 @@ impl Screen for WebScreen {
         let mut row = vec![Color { a: 0, r: 0, g: 0, b: 0 }; width as usize];
         for (y, out) in rgba.chunks_exact_mut(width as usize * 4).enumerate() {
             image.get_pixels(0, y as i32, &mut row);
-            for (pixel, color) in out.chunks_exact_mut(4).zip(&row) {
+            for (pixel, color) in out.as_chunks_mut::<4>().0.iter_mut().zip(&row) {
                 // Force opaque alpha: the core treats the framebuffer as XRGB
                 // (see wie_cli's softbuffer path). A literal 0 alpha would make the
                 // canvas pixel transparent and the screen would render blank.

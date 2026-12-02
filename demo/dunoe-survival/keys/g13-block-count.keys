@@ -1,0 +1,14 @@
+# wie_validate --keys: 블록 세기 from the list to the result card. 어려움 (the 5x5 heap).
+# In the first problem: the picture is turned (6) and turned back (4), then the answer 12 is
+# typed and handed in with # — almost surely wrong, which locks answering for 20 s. The same in
+# the second problem's first seconds if the first one is over by then (else the keys fall in
+# the lock and do nothing). After that nothing is pressed: the bots answer each problem within
+# 85 s, which the last waits cover. No key here acts on the result card (no 5, no soft key).
+# The five problems take about 4 minutes as a rule (each ends with the first of three bots, 30~85 s);
+# the waits cover 8.5 minutes.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.6 NUM5:2
+WAIT:3 RIGHT:2 LEFT:2 HASH:1.5 NUM1:1 NUM2:1 HASH:1.5
+WAIT:30 RIGHT:2 HASH:1.5 NUM1:1 NUM2:1 HASH:1.5
+WAIT:100 WAIT:100 WAIT:100 WAIT:100 WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

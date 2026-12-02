@@ -85,7 +85,7 @@ globalThis.registerProcessor = (name, cls) => {
 
 const PAGE = `<!doctype html><meta name=viewport content="width=device-width"><button id=go style="font-size:40px">go</button><pre id=out></pre>
 <script type=module>
-const note = (h, prog, ch = 0) => ({ t: "play", h, r: false, d: 900, ev: [[0, 0, new Uint8Array([0xc0 | ch, prog])], [0, 0, new Uint8Array([0x90 | ch, 60, 100])], [700, 0, new Uint8Array([0x80 | ch, 60, 0])]] });
+const note = (h, prog, ch = 0) => ({ t: "play", h, s: h, r: false, d: 900, ev: [[0, 0, new Uint8Array([0xc0 | ch, prog])], [0, 0, new Uint8Array([0x90 | ch, 60, 100])], [700, 0, new Uint8Array([0x80 | ch, 60, 0])]] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.runProbe = async (fm) => {
   const ctx = new AudioContext();

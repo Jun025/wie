@@ -1,19 +1,20 @@
 /*
  * The time a pop gives back, checked on the real game code (../../arcade-common/build-game.sh runs this
  * after building the jar, on the stubs, so a red check fails the build):
- * (1) a match gives time back (2) never past the full bar (3) a chain gives back more than one match.
- * Then a bot plays whole rounds at full motion, at three speeds, and prints how long they last.
+ * (1) one match of three gives back at least 1.8 s (2) never past the full bar (3) a chain gives back
+ * more than one match. Then a bot plays whole rounds at full motion, at three speeds, and prints how
+ * long they last: what keeps a round from going on forever. The hint has its own check, HintCheck.
  */
 public class RechargeCheck {
-    private static int fails;
+    static int fails;
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         System.out.println((ok ? "ok   " : "FAIL ") + what);
         if (!ok) fails++;
     }
 
     /** A round at 보통 with {@code left} ms on the clock, motion 끔. */
-    private static MatchGame round(int left, int seed) {
+    static MatchGame round(int left, int seed) {
         MatchGame g = new MatchGame();
         g.random.setSeed(seed);
         g.newGame(1);
@@ -27,9 +28,9 @@ public class RechargeCheck {
     /**
      * The board (x + 2y) % 6 has no line; row 2 then reads 5 5 3 5, so swapping (2,2) with (3,2) makes
      * 5 5 5 there and leaves a 3 at (3,2). With {@code chain}, row 1 reads 2 3 3: after the drop row 2
-     * starts 2 3 3 3, a second step. Returns the game after the swap, all of it resolved.
+     * starts 2 3 3 3, a second step. The cursor is on (2,2): 5 then 6 makes the swap.
      */
-    private static MatchGame swapOnce(boolean chain, int left) {
+    static MatchGame board(boolean chain, int left) {
         MatchGame g = round(left, 1);
         byte[] b = new byte[3 + 49];
         b[0] = 6;
@@ -39,6 +40,12 @@ public class RechargeCheck {
         b[3 + 16] = 3;
         if (chain) b[3 + 8] = b[3 + 9] = 3;
         check(g.restore(b, 0, b.length), "board loads");
+        return g;
+    }
+
+    /** That board after the swap, all of it resolved (motion 끔). */
+    private static MatchGame swapOnce(boolean chain, int left) {
+        MatchGame g = board(chain, left);
         g.key(Arcade.FIRE);
         g.key(Arcade.RIGHT);
         return g;
@@ -52,6 +59,7 @@ public class RechargeCheck {
         while (g.leftMs > 0 && frames < 100000) {
             frames++;
             g.leftMs -= 100; // one play loop turn (Arcade.run sleeps 100 ms)
+            g.playMs += 100;
             g.tick();
             if (g.phase != 0 || ++waited <= think) continue;
             waited = 0;
@@ -69,7 +77,7 @@ public class RechargeCheck {
         int single = swapOnce(false, 30000).leftMs - 30000;
         MatchGame c = swapOnce(true, 30000);
         int chain = c.leftMs - 30000;
-        check(single > 0, "(1) one match of 3 gives time back: +" + single + " ms");
+        check(single >= 1800, "(1) one match of 3 gives back 1.8 s or more: +" + single + " ms");
         check(swapOnce(false, 30000).score == 30, "    that was one step (score 30)");
         MatchGame full = swapOnce(false, 59900);
         check(full.leftMs <= full.roundMs, "(2) never past the full bar: " + full.leftMs + " of " + full.roundMs);

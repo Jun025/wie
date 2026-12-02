@@ -54,6 +54,7 @@ lints the wasm target, and the test run needs a raised stack.
 cargo fmt --all -- --check                       # rust.yml: formatting gate
 cargo clippy --all -- -D warnings                # rust.yml: lint gate (warnings are errors)
 cargo clippy --target wasm32-unknown-unknown -- -D warnings   # rust.yml: wasm lint gate
+cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings   # rust.yml: same gate, the wasm32-only crate — the line above never compiles it
 RUST_MIN_STACK=4194304 cargo test --all          # rust.yml: tests (the env var is required)
 ```
 
@@ -215,17 +216,10 @@ Two promotions were priced and declined: the runner line to per-PR (2026-09-18 �
 **Reopen if** a regression lands in the text path *outside* `font()` and the weekly job is the thing
 that catches it — that is the evidence this trade is wrong, and nothing short of it is.
 
-For the 2026-09-07 `--expect-last-frame` decision:
-
-**Reopen this if any of three things happen** — otherwise a later round will re-propose it from the
-same starting point. First and most likely: **a blank-screen regression lands in the window E+F
-structurally cannot see** — after the last key assertion, where the loop has already broken. It will
-not arrive as a CI failure, by construction; it arrives from the local runner line above, or from
-someone running a game, and *that* is the signal to re-price the delta. Second: `HeadlessScreen`
-stops being a pure sink, which would open the host axis too. Third: the shipped native host
-(`wie_cli`'s `WindowHandle`) needs covering — **note that promoting this flag would not do that
-either**, since it exercises `HeadlessScreen`, not `WindowHandle`. That host is covered by neither
-net today, and saying so is the honest version of "the local runner is enough".
+**Reopen the 2026-09-07 `--expect-last-frame` decision if** a blank-screen regression lands in the window
+E+F cannot see (after the last key assertion — it arrives from the local runner line, never as a CI
+failure), `HeadlessScreen` stops being a pure sink, or the native `WindowHandle` host needs covering
+(which promoting this flag would not do either). In full: `docs/report/0647` §B.
 
 **This repo's CI runs on GitHub-hosted runners — all of it, and it always has.** Two different
 things are called "the runner" around here — keep them apart. ⑴ CI runners are
@@ -465,7 +459,13 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   how achieved play speed is measured where `wie_validate`'s never-sleeping loop cannot see it (`docs/report/0498`).
   `--cpu-throttle n` stands in for a slow device and prints the engine's `achieved_speed()` beside it (`docs/report/0532`).
   `--wake-margin off --wake-margin 3` pairs today's tick against the host-wake loop on busy % — the engine's share of the main thread (`docs/report/0556`).
-  `scripts/fpperf-sheet.mjs run <rev A> <rev B> <out>` (local only too) drives it and sampled native pairs into the fpperf-2026-12 before/after table — rows, thresholds and how to read them: `docs/report/0622`.
+  `scripts/fpperf-sheet.mjs run <rev A> <rev B> <out>` (local only too) drives it and sampled native pairs into the fpperf-2026-12 before/after table — rows, thresholds and how to read them: `docs/report/0622`. `scripts/audio-worklet-cost.mjs` (no game file) times one `process()` quantum of the worklet inside a real AudioWorkletGlobalScope — never under node's `vm`, where the same code reads ~20× slower (`docs/report/0643`).
+
+- **`scripts/present-path-instrument.mjs` — local tool, zero callers; how what `WebScreen::paint` costs before
+  `putImageData` is measured** (fpperf B1's `present_path_us_per_paint` · `present_alloc_bytes_per_paint` — `audio-probe`'s
+  own `present` is that one call's inside only). It patches a **scratch copy** of the tree — it refuses this one — so `paint`
+  stamps its stages and counts its allocations; build that copy's wasm and give it to `audio-probe.mjs --isolated --wasm <dir>`,
+  which prints `present path` (`presentPath` in `--json`). The patch is anchored on source text: `selftest` after `paint` changes (`docs/report/0647`).
 
 - **`scripts/wasm-size.mjs` · `scripts/wasm-compile-probe.mjs` — local tools, zero callers, no game file.** The first
   prints an artifact's raw · brotli · gzip bytes, its sections and its code per crate (the crate table needs a
@@ -556,15 +556,10 @@ than let it be ignored — a periodically-red check that people scroll past is w
   re-read the canon**: nothing here can detect that it moved (§Constraints — CI never sees
   `~/orchestrator`), so this quote was false for two weeks and stayed green the whole time.
 
-  **`docs/worklog-coverage-remeasures.json` is on that list for the same reason, plus one of its
-  own.** It is append-only evidence, so union is the only correct resolution — taking one side drops
-  a recorded measurement, and the checker reads `measurements.at(-1)`, so order is load-bearing too.
-  The other reason *was* authority: until 2026-09-21 the merge contract's enumeration named
-  `docs/worklog/**`, and this file is a *sibling* of that directory, not inside it — so a gate③
-  round that had to discharge an overdue re-measure (see below) had no rule there saying it may
-  touch the file, which is exactly the gap that left `main` red on 2026-09-07. **That half is
-  closed**: the enumeration quoted above now names this file itself. The union reason is not, and
-  it is why the line stays.
+  **`docs/worklog-coverage-remeasures.json` is on that list for the same reason**, and for it order is
+  load-bearing too: it is append-only evidence, taking one side drops a recorded measurement, and the
+  checker reads `measurements.at(-1)`. The authority gap it once also stood for (closed 2026-09-21):
+  `docs/report/0647` §C.
 - **A PR that changes how a title plays adds one `docs/player-updates/<YYYY-MM-DD>-<slug>.json`.**
   That directory is the players' 「업데이트 소식」 and each title's change history on the featurephone
   site — a fix with no entry is invisible to them. One file per change, so siblings never conflict;
@@ -598,26 +593,11 @@ than let it be ignored — a periodically-red check that people scroll past is w
   by hand** — it is idempotent (three hand-appended duplicate rows on 2026-09-06 are why), refuses
   off-schedule rows, and any round may bundle it since the file is a ledger file.
 
-  **`--first-parent` is load-bearing in every one of the script's three counts, and the definition says "first-parent", not
-  "squash".** This repo is registered as an upstream-sync fork and must *not* squash-merge, so
-  landings arrive as merge commits: PR #69 landed that way on 2026-09-03. Without the flag the
-  commands walk every reachable commit — branch commits and, once upstream is merged, thousands of
-  upstream commits — and count them as "rounds". Measured on 2026-09-04, one landed merge already
-  moved the unflagged answer to **6/5 = 83.3%**, and simulating a single `upstream/main` merge
-  takes it to **204/7 = 3.4%**, below the 70% line in one round. The window breaks the same way:
-  7 of its top 10 become upstream commits, so `OLD` stops being the 10th landed round.
-
-  **Never let the window reach past `92c25276`** — the 19 rounds before it are 0/19 by
-  construction and would trip the rule on history. Baseline 2026-09-04: **5/5 = 100%**; only 5
-  rounds exist since the convention, so the first re-measure is due at round 10.
-  That first re-measure ran on schedule (round 13, **10/10 = 100%**) and is recorded in
-  `docs/worklog-coverage-remeasures.json` — read the numbers there, not here; this paragraph is the
-  baseline it started from.
-  *Why 10*: the original denominator was **3**, where one round moves the number 33pp and no
-  threshold separates a habit from a coincidence; 10 rounds is ≈20 days at the measured cadence
-  (15 landed rounds in the 30 days to 2026-09-04). *Why 70 and not higher*: the count above is
-  mechanical but the obligation is conditional — a round that left no follow-ups owes no worklog
-  and still counts as a miss, so a tighter line fires on rounds that obeyed.
+  **`--first-parent` is load-bearing in each of the script's three counts, and the definition says
+  "first-parent", not "squash".** This repo is registered as an upstream-sync fork and must *not* squash-merge,
+  so landings arrive as merge commits, and without the flag one upstream merge counts thousands of upstream
+  commits as rounds. **Never let the window reach past `92c25276`** (the 19 rounds before it are 0/19 by
+  construction). The measured failure, the baseline, and why 10 rounds and 70%: `docs/report/0647` §A.
 
 #### Worklog `.json` schema (2026-08-26)
 

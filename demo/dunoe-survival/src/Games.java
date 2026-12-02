@@ -15,6 +15,15 @@ final class Games {
             new LimitCards(),
             new ShapeAuction(),
             new CoinJar(),
+            new CardJanggi(),
+            new FenceLand(),
+            new BidOmok(),
+            new EquationLights(),
+            new BlockCount(),
+            new GemSwap(),
+            new FormulaTower(),
+            new SecretTicker(),
+            new TurfTiles(),
         };
     }
 }
