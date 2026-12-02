@@ -3,7 +3,7 @@
   "task": "wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul",
   "title": "두뇌 서바이벌 · 동물줄맞춤이 고해상도로 그려진다 — manifest 한 줄(Otterpebble-Render-Scale: 3) · 굵은 글자와 이름은 글꼴로 · 얼굴 그림은 세 배 화소로 한 벌 더",
   "summary": "두 체험 게임의 jar 가 엔진의 렌더 배율을 켠다. 게임은 계속 240×320 좌표로 그리고 엔진이 720×960 에 그린다. 공용 틀의 굵은 글자는 켜진 화면에서 글꼴의 굵기를 쓰고(종전의 1px 겹쳐 그리기는 획이 갈라진다), 게임 이름은 큰 글꼴로, 칭찬 문구 같은 아주 큰 글자는 큰 글꼴을 읽어 키운다. 동물 얼굴 24장은 세 배 화소로 한 벌 더 싣는다. 규칙 · 판정 · 세이브 형식 · 엔진은 건드리지 않았다. 그 줄이 없는 길(옛 엔진)에서는 같은 jar 가 종전 화면을 낸다.",
-  "report": "docs/report/0664--2026-12-03--wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul.md",
+  "report": "docs/report/0665--2026-12-03--wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul.md",
   "changes": [
     "demo/dunoe-survival · demo/dongmul-julmatchum MANIFEST.MF: Otterpebble-Render-Scale: 3 · MIDlet-Version 1.5.0 · 2.4.0",
     "demo/arcade-common/src/Arcade.java: SHARP(켜졌는지) · bold 의 켜짐 분기(STYLE_BOLD) · large(SIZE_LARGE 굵게 · 새로 더함) · big 은 켜지면 큰 글꼴을 읽는다 · play 는 켜지면 fillTriangle · 판 끝에 arcade over … worst-turn-ms 한 줄",
