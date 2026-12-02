@@ -18,11 +18,11 @@
 - **M8** — 새 시험 `opening_the_same_song_again_shares_what_the_clip_still_holds`(`wie-skvm`): 클립에 곡을 열어 한 번 틀고, 싱크 기록에서 그 Play 를 **꺼낸 뒤**(시퀀스를 쥔 것이 클립의 핸들 하나만 남는다) 같은 곡을 같은 클립에 다시 열어 튼다. 두 Play 의 시퀀스가 같은 할당이어야 한다. `open` 이 «싣고 → 놓기» 면 새 핸들이 옛 핸들의 시퀀스를 나눠 쥐고, «놓고 → 싣기» 면 시퀀스가 마지막 핸들과 같이 죽어 다시 해석한다.
   - 기록에서 꺼내는 까닭: 시험 싱크는 받은 명령을 끝까지 쥔다. 그대로 두면 그 `Arc` 가 시퀀스를 살려 두어 순서와 무관하게 green 이다. 실제 싱크는 소리가 나는 동안만 쥔다.
   - 비교는 `Weak` 를 올려서 한다 — 죽은 `Weak` 가 할당을 붙들고 있어, 풀린 주소가 다시 쓰여 같아 보이는 일이 없다.
-  - 개악 M8(`release` 를 `load_smaf` 앞으로): **rc=101** — 그 시험 1건 FAILED(`the second open() decoded the song again` · `wie-skvm` 58 passed · 1 failed).
+  - 개악 M8(`release` 를 `load_smaf` 앞으로): **rc=101** — 그 시험 1건 FAILED(`the second open() decoded the song again` · `wie-skvm` 60 passed · 1 failed).
 - **M9** — 새 시험 `a_wav_loaded_again_is_not_shared`(`wie-backend`): 같은 WAV 를 `load` 로 두 번 실으면 내용이 같은 **서로 다른** 시퀀스 둘이고, 나눠 쓰는 표 둘(`decoded`)은 비어 있다(키로 쥔 원본 사본 0).
   - 개악 M9(`load` 의 WAV 지름길을 없애고 `load_decoded` 안에서 `parse_wav` 를 먼저): **rc=101** — 그 시험 1건 FAILED(`!Arc::ptr_eq(..)` · 155 passed · 1 failed).
 
-개악 셋은 같은 명령으로 쟀다: `RUST_MIN_STACK=4194304 cargo test -p wie-backend -p wie-wipi-c -p wie-midp -p wie-skvm --lib`(검수가 M1 ~ M10 을 잰 네 크레이트). 손대지 않은 기준 rc=0 · 408 passed(156 + 97 + 59 + 96) → M6 · M8 · M9 각각 rc=101 → 되돌린 뒤 rc=0 · 408 passed. 되돌린 세 파일은 개악 전 사본과 바이트가 같다(`cmp`). 408 은 이 회차의 3건을 든 수다(검수 때 그 네 크레이트는 398 이었다).
+개악 셋은 같은 명령으로 쟀다: `RUST_MIN_STACK=4194304 cargo test -p wie-backend -p wie-wipi-c -p wie-midp -p wie-skvm --lib`(검수가 M1 ~ M10 을 잰 네 크레이트). 손대지 않은 기준 rc=0 · 410 passed(156 + 97 + 61 + 96) → M6 · M8 · M9 각각 rc=101 → 되돌린 뒤 rc=0 · 410 passed. 되돌린 세 파일은 개악 전 사본과 바이트가 같다(`cmp`). 410 은 이 회차의 3건을 든 수다(검수 때 그 네 크레이트는 398 이었다). 이 수와 §5 는 **PR head 의 트리**(main `6f6582456` 위 — 아래 §4 끝)에서 잰 것이다.
 
 ### 3. F2 · F6 — 0619 의 빈 줄
 
@@ -47,11 +47,12 @@
   여덟 실행 모두 `"result":"PASS"`. `c6cadf75c454` 의 길이 차는 벽시계다(60초 안에 돈 바퀴 수 — 0619 와 검수의 실행에서도 어느 쪽이 더 도는지는 실행마다 달랐다) · 한쪽만 낸 줄 0. long 임대 1건(대기 약 21분 · 실행 약 4분 · 동시 2).
   - 이 넷은 전부 `load_smaf` 로 싣는 판이라 `audio_formats.rs` 를 지나지 않는다 — 바뀐 함수를 실제로 타는 길의 증거는 위 지문의 14클립이다. J2ME `835acd535a5f`(WAV 를 `load` 로 싣는 판)는 같은 바이너리의 두 실행도 dump 가 갈려(0619 §6) 짝 실행으로 대조하지 않았다.
 
+- **핀.** 지문과 dump 는 브랜치를 뗀 시작 핀 `251b950af` 위에서 쟀다. 그 뒤 main 이 A2b(#656 · `6f6582456` — `wie-skvm` 의 `wie_audio_clip.rs` 한 파일과 문서)로 한 걸음 가서, push 전에 그 위로 rebase 했다(충돌 0). 이 브랜치의 diff 는 그대로다: `wie-backend/` 는 rebase 앞뒤 트리가 같고(`git rev-parse <앞>:wie-backend` = `<뒤>:wie-backend`), `wie-skvm` 에 더한 것은 `#[cfg(test)]` 안의 시험 하나라 release 바이너리에 닿지 않는다. 그래서 지문 · dump 는 다시 재지 않았고, 개악 3종의 red/green(§2)과 게이트(§5)는 rebase 한 트리에서 다시 돌렸다(rebase 전 값: 408 passed · `cargo test --all` 1,100 passed — 같은 판정).
 - 게임 파일 바이트 수정 0 · 해시/AID 로 고르는 행 추가 0(`docs/contracts/runtime-adjustments.tsv` 무변경) · 잠금 해제 0 · `compat.json` 무변경.
 
 ### 5. 게이트 (로컬 · 별 워크트리 · `build-slot run --` short)
 
-- `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(78 묶음 · 1,100 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0(beta 1.101.0-beta.3 — PR 의 beta 다리는 빈 통과라 이 로컬 실행이 그물이다).
+- `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(78 묶음 · 1,102 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0(beta 1.101.0-beta.3 — PR 의 beta 다리는 빈 통과라 이 로컬 실행이 그물이다).
 - 개악 3종 red → 되돌림 green: §1 · §2.
 - 엔진 러너 블록(`AGENTS.md` 그대로 · debug · 검증기 기본 엔진 — `audio_formats.rs` 를 만졌으므로): `draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` PASS rc=0 · `keydraw_ktf.zip`(paints 79) · `keydraw_lgt.zip`(paints 55) `--inject --expect-last-frame` PASS rc=0 · `text_j2me.jar`(`--timeout 5`) PASS rc=0.
 - `node scripts/check-docs-report-serial.mjs` OK(연번 0638 — 열린 PR 이 0634 ~ 0637 을 잡고 있다. 처음 받은 0637 은 push 전에 #669 가 먼저 열어 이름만 옮겼다).

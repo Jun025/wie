@@ -686,9 +686,10 @@ mod test {
 
     /// The same song opened again on a clip that still holds it is not decoded again: `open` loads
     /// before it lets the previous handle go, so the new handle shares that handle's sequence
-    /// (c6cadf75c454 opens its music 992 times in 60 s — docs/report/0619 §2). Let go first, the
-    /// sequence dies with its only handle and every `open` decodes. The first Play is taken out of
-    /// the log because the log keeps what it was sent; a sink does only while the sound lasts.
+    /// (c6cadf75c454 opened its music 992 times in 60 s when that was measured — docs/report/0619
+    /// §2). Let go first, the sequence dies with its only handle and every `open` decodes. The first
+    /// Play is taken out of the log because the log keeps what it was sent; a sink does only while
+    /// the sound lasts.
     #[test]
     fn opening_the_same_song_again_shares_what_the_clip_still_holds() {
         let platform = TestPlatform::new();
