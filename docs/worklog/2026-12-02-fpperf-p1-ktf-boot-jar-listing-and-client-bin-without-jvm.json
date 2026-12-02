@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-p1-ktf-boot-load-to-first-frame-breakdown-and-land",
+  "title": "KTF 적재 → 첫 화면 — 로더가 jar 목록과 client.bin 을 JVM 없이 jar 에서 바로 읽는다",
+  "summary": "캠페인 fpperf-2026-12 의 P1. KTF 판의 «파일 바이트 → 첫 페인트» 를 17단계로 쪼개 쟀다(네이티브는 스레드 CPU ms · 브라우저는 틱 안 ms · 밑 = origin/main 7c3d710d8 — 0629 · 0636 이 든 뒤). 티켓의 네 후보 중 jar MD5 재계산과 jar 통째 풀기는 0629 가 이미 없앴고, 패턴 훅 훑기는 참이지만 부팅의 중앙값 2.8% 였다. 지배항은 시작 태스크의 클래스 로더 준비였다: ⑴ init 이 JarFile 을 따로 열어 항목마다 JarEntry 를 지어 이름을 묻는 것(밑 부팅의 4 ~ 36% · 항목당 36 ~ 47 µs) ⑵ client.bin 을 getResourceAsStream 으로 열어 Java read 로 끝까지 읽는 것(4 ~ 14%). 로더가 클래스 경로의 jar 를 한 번 읽어 이름 목록(아카이브 순서)과 client.bin 을 꺼낸다. 네이티브 다섯 표본 −5.1 ~ −48.6%(짝 5개) · KTF 지원 170판 전부 중앙값 −22.0%(158판이 −5% 이상 · 느려진 판 없음) · 브라우저 다섯 표본 0 ~ −30.1%(넷이 −11% 이상) · 첫 페인트까지 메모리 최고점 −1.2 ~ −5.5 MiB.",
+  "report": "docs/report/0648--2026-12-02--wie-fpperf-p1-ktf-boot-load-to-first-frame-breakdown-and-land.md",
+  "changes": [
+    "wie-backend/src/zip_index.rs — ZipDirectory::names: 항목 이름을 아카이브가 적은 순서로(ZipFile.entries() 의 순서) + 시험 단언",
+    "wie-ktf/src/adf.rs — list_jar: 이름 목록과 첫 client.bin*(클래스 아님)만 푼 내용 · 못 읽으면 None + 시험 1",
+    "wie-ktf/src/runtime/java/jvm_support.rs — init 이 클래스 경로의 jar 를 파일시스템에서 한 번 읽어 list_jar 로 넘긴다(JarFile.entries 고리 제거) · 못 읽는 jar 는 종전처럼 JarFile 이 보고한다",
+    "wie-ktf/src/runtime/java/jvm_support/classes/net/wie/ktf_class_loader.rs — 생성자가 client.bin 을 ClassLoaderContext 에서 꺼낸다(getResourceAsStream · read_until_end 제거)",
+    "wie-ktf/tests/test_helloworld.rs — 못 읽는 jar 셋(zip 아님 · client.bin 없음 · jar 없음)이 시작 태스크에서 종전 문구로 보고되는지 시험 1"
+  ],
+  "limits": [
+    "CPU ms 는 10코어 · load1 35 ~ 135 인 호스트에서 잰 값이다 — 판정은 짝 비 · 범위의 겹침 · 횟수(로더의 중앙 디렉터리 파싱 5 → 1)에 두었다",
+    "170판 전수는 판당 짝 1개다 — 분포로 읽는다(가장 덜 좋아진 다섯은 짝 5개로 다시 재서 전부 개선)",
+    "브라우저에서 가장 작은 표본(5028b8a5d19f · jar 항목 22개)은 변화 없음(0.0%)이다 — 종전 경로가 덤으로 적재하던 런타임 클래스의 적재가 뒤 단계로 옮겨 가 줄어든 몫을 덮는다",
+    "런타임 프로토 조회(Jvm::new · 이 PR 뒤 브라우저 부팅의 21 ~ 30%) · MD5 두 번 · 패턴 훅 훑기 · client.bin 두 번 풀기는 재기만 했다(회차 기록 §6 — 앞의 둘은 0627 · 0636 의 열린 제안과 같은 자리라 카드를 새로 올리지 않았다)"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

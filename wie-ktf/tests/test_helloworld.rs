@@ -121,3 +121,35 @@ fn test_unsupported_client_header() -> Result<()> {
 
     Ok(())
 }
+
+// The class loader lists the jar and takes client.bin without the JVM. A jar it cannot list is still
+// the title's error, reported from the start task in `JarFile`'s words — not a constructor failure.
+#[test]
+fn test_unlistable_jar_reports_from_the_start_task() -> Result<()> {
+    let mut no_client_bin = ZipWriter::new(Cursor::new(Vec::new()));
+    no_client_bin.start_file("a/Clet.class", SimpleFileOptions::default()).unwrap();
+    no_client_bin.write_all(b"class").unwrap();
+
+    for (jar, expected) in [
+        (Some(b"odcf, an OMA DRM container".to_vec()), "java.util.zip.ZipException"),
+        (Some(no_client_bin.finish().unwrap().into_inner()), "client.bin not found"),
+        (None, "java.io.FileNotFoundException"),
+    ] {
+        let mut archive = extract_zip(include_bytes!("data/helloworld_ktf.zip"))?;
+        match jar {
+            Some(jar) => archive.insert("00000000.jar".into(), jar),
+            None => archive.remove("00000000.jar"),
+        };
+        let options = Options {
+            enable_gdbserver: false,
+            aot: None,
+            profile: None,
+        };
+        let mut emulator = KtfEmulator::from_archive(Box::new(TestPlatform::new()), archive, options)?;
+
+        let error = (0..100).find_map(|_| emulator.tick().err()).expect("the start task must fail");
+        assert!(error.to_string().contains(expected), "{expected}: {error}");
+    }
+
+    Ok(())
+}

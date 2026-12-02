@@ -7,7 +7,7 @@ use alloc::{
 
 use encoding_rs::EUC_KR;
 
-use wie_backend::ZipIndex;
+use wie_backend::{ZipDirectory, ZipIndex};
 use wie_util::{Result, WieError};
 
 pub struct KtfAdf {
@@ -74,6 +74,31 @@ pub fn find_client_bin(jar: &[u8]) -> Result<(String, Vec<u8>)> {
         .ok_or_else(|| WieError::FatalError("client.bin* not found in jar".to_string()))
 }
 
+/// What the class loader takes from a jar.
+pub struct JarListing {
+    /// Every entry name, in the order the archive lists them.
+    pub names: Vec<String>,
+    /// The first `client.bin*` entry in that order — an entry named `*.class` is a class, whatever it starts with.
+    pub client_bin: Option<(String, Vec<u8>)>,
+}
+
+/// `java.util.jar.JarFile.entries()` and one `getResourceAsStream`, without the JVM: the names as the
+/// archive lists them, by the exact name they are stored under (nothing re-rooted, unlike
+/// `find_client_bin`), and only client.bin inflated. Through the JVM each entry was a `JarEntry` built
+/// in guest memory just to be asked its name, and client.bin came a buffer at a time through Java
+/// `read` calls (docs/report/0648). `None` when the jar is not a zip or its client.bin does not inflate.
+pub fn list_jar(jar: &[u8]) -> Option<JarListing> {
+    let bytes = |offset: usize, out: &mut [u8]| jar.get(offset..offset + out.len()).map(|x| out.copy_from_slice(x)).is_some();
+    let directory = ZipDirectory::new(jar.len() as u64, &bytes)?;
+    let names = directory.names(&bytes)?;
+    let client_bin = match names.iter().find(|name| name.starts_with("client.bin") && !name.ends_with(".class")) {
+        Some(name) => Some((name.clone(), directory.read(name, &bytes)??)),
+        None => None,
+    };
+
+    Some(JarListing { names, client_bin })
+}
+
 pub fn parse_bss_size(filename: &str) -> Result<u32> {
     filename
         .strip_prefix("client.bin")
@@ -124,7 +149,45 @@ pub fn validate_client_bin_entry(filename: &str, data: &[u8]) -> Result<()> {
 mod tests {
     use alloc::vec::Vec;
 
-    use super::{KtfAdf, is_relocation_prefixed, parse_bss_size, validate_client_bin, validate_client_bin_entry};
+    use super::{KtfAdf, is_relocation_prefixed, list_jar, parse_bss_size, validate_client_bin, validate_client_bin_entry};
+
+    // What `JarFile.entries()` gave the class loader: the archive's own order (not a sorted one), and
+    // the first `client.bin*` entry in it that is not a class.
+    #[test]
+    fn a_jar_is_listed_in_archive_order_with_its_first_client_bin() {
+        extern crate std;
+        use std::io::{Cursor, Write};
+
+        let jar_of = |entries: &[(&str, &str)]| {
+            let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            for (name, data) in entries {
+                let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+                zip.start_file(*name, stored).unwrap();
+                zip.write_all(data.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap().into_inner()
+        };
+        let entries = [
+            ("z.png", "z"),
+            ("client.bin.class", "a class"),
+            ("client.bin940", "the image"),
+            ("client.bin12", "a later one"),
+            ("a/Clet.class", "c"),
+        ];
+        let mut jar = jar_of(&entries);
+
+        let listing = list_jar(&jar).unwrap();
+        assert_eq!(listing.names, entries.map(|(name, _)| name));
+        assert_eq!(listing.client_bin, Some(("client.bin940".into(), b"the image".to_vec())));
+        assert!(list_jar(&jar_of(&[("a/Clet.class", "c")])).unwrap().client_bin.is_none());
+
+        // A client.bin that does not inflate, and an OMA DRM container where the jar should be: no
+        // listing, and the loader lets `JarFile` report it.
+        let at = jar.windows(9).position(|window| window == b"the image").unwrap();
+        jar[at] ^= 0xff;
+        assert!(list_jar(&jar).is_none());
+        assert!(list_jar(b"odcf, not a zip").is_none());
+    }
 
     fn words(values: &[u32]) -> Vec<u8> {
         values.iter().flat_map(|value| value.to_le_bytes()).collect()
