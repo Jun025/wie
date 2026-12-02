@@ -1371,6 +1371,78 @@ mod tests {
         }
     }
 
+    // A Thumb routine shaped like the titles' inner loops: shifts, immediates, flags, a taken and an
+    // untaken branch, 0.23 data accesses an instruction, a call every 3.5k instructions. It never ends.
+    fn inner_loop_routine() -> Arm32CpuEngine {
+        #[rustfmt::skip]
+        const CODE: [u16; 30] = [
+            0x480c, 0x490d, 0x22c8, 0xf000, 0xf801, 0xe7f9, // ldr r0,=src; ldr r1,=dst; mov r2,#200; bl f; b .-10
+            0xb5f0,                                         // f: push {r4-r7,lr}
+            0x8804, 0x00e5, 0x0966, 0x19ad, 0x26ff, 0x4035, //    ldrh r4,[r0]; lsl r5,r4,#3; lsr r6,r4,#5; add r5,r5,r6; mov r6,#255; and r5,r6
+            0x2d80, 0xd300, 0x195b,                         //    cmp r5,#128; bcc +0; add r3,r3,r5
+            0x9e00, 0x4073, 0x600b, 0x7847, 0x19db,         //    ldr r6,[sp]; eor r3,r6; str r3,[r1]; ldrb r7,[r0,#1]; add r3,r3,r7
+            0x3002, 0x3104, 0x3a01, 0xd1ed, 0xbdf0,         //    add r0,#2; add r1,#4; sub r2,#1; bne f+2; pop {r4-r7,pc}
+            0x0000, 0x0002, 0x0000, 0x0003,                 // src = 0x20000, dst = 0x30000
+        ];
+        let mut engine = Arm32CpuEngine::new();
+        for address in [0x1000, 0x20000, 0x30000, 0x40000] {
+            engine.mem_map(address, 0x1000, MemoryPermission::ReadWriteExecute);
+        }
+        engine
+            .mem_write(0x1000, &CODE.iter().flat_map(|word| word.to_le_bytes()).collect::<vec::Vec<u8>>())
+            .unwrap();
+        engine
+            .mem_write(0x20000, &(0..400u32).map(|i| (i * 37) as u8).collect::<vec::Vec<u8>>())
+            .unwrap();
+        engine.reg_write(ArmRegister::Cpsr, 0x3f);
+        engine.reg_write(ArmRegister::PC, 0x1001);
+        engine.reg_write(ArmRegister::SP, 0x41000);
+        engine
+    }
+
+    // What the routine holds after 100,000 instructions — the values the interpreter gave before
+    // `step` was folded into the loop and the bank-free registers left the bank table
+    // (docs/report/0634). Neither change may move a register or a stored word.
+    #[test]
+    fn the_inner_loop_routine_computes_what_it_did_before() {
+        use ArmRegister::*;
+        let mut engine = inner_loop_routine();
+        for _ in 0..10 {
+            assert_eq!(engine.run(0, 10_000).unwrap().budget_consumed, 10_000);
+        }
+        let registers = [R0, R1, R2, R3, R4, R5, R6, R7, SP, LR, PC, Cpsr].map(|register| engine.reg_read(register));
+        let mut stored = [0; 800];
+        engine.mem_read(0x30000, 800, &mut stored).unwrap();
+        let stored = stored
+            .chunks(4)
+            .fold(0u32, |sum, word| sum.rotate_left(5) ^ u32::from_le_bytes(word.try_into().unwrap()));
+        assert_eq!(
+            registers,
+            [0x200ce, 0x30198, 0x62, 0x13356d, 0xa17c, 0xeb, 0, 0xa1, 0x40fec, 0x100b, 0x102c, 0x3f]
+        );
+        assert_eq!(stored, 0x78cd_ae17, "the 200 words it stored, folded");
+    }
+
+    // A ruler, not a check: what one guest instruction costs the loop with no backend, on the routine
+    // above. The best of 100 rounds of 17 ms: on a busy host only a round nothing interrupted reads true.
+    //   cargo test --release -p wie-core-arm --lib interpreter_cost_per_instruction -- --ignored --nocapture
+    #[test]
+    #[ignore = "prints ns per guest instruction; asserts nothing about it"]
+    fn interpreter_cost_per_instruction() {
+        const SLICE: u32 = 10_000; // `INSTRUCTIONS_PER_YIELD`
+        let mut engine = inner_loop_routine();
+        let best = (0..100)
+            .map(|_| {
+                let start = Instant::now();
+                for _ in 0..200 {
+                    assert_eq!(engine.run(0, SLICE).unwrap().budget_consumed, SLICE);
+                }
+                start.elapsed().as_secs_f64() * 1e9 / (200.0 * SLICE as f64)
+            })
+            .fold(f64::MAX, f64::min);
+        std::println!("interpreter: {best:.2} ns per guest instruction");
+    }
+
     // `run` has two instruction loops: `run_interpreter` when no backend is attached, and upstream's
     // loop when one is. A backend that has compiled nothing interprets every instruction through the
     // second, so the two must agree on every way a run stops.
