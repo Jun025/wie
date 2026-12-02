@@ -32,3 +32,5 @@
 - 로컬: 게이트 4종과 beta clippy. 결과는 PR 본문과 회신에 인용한다.
 - 이 PR 의 Rust CI 실행 로그에 `Cache saved with key` 줄이 없고 저장 스텝이 `skipped` 인지는 PR 이 열린 뒤에만 볼 수 있어, PR 본문과 회신에 적는다.
 - 착지 뒤 main push 에서 저장 스텝이 도는지는 이 회차 범위 밖이다. 확인 명령은 회신에 적는다.
+
+<!-- corpus-name-inflow v1 subjects=3 tree=5c36a32483a0672f B=0/0 P=0/0 S=0/0 -->
