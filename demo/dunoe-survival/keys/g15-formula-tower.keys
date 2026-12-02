@@ -8,7 +8,7 @@
 # and CLR are the ones that act there, and none is pressed after the first seconds). The two
 # bots play on: ten problems at the most, about 19 s each, 190 s at the engine's best and
 # twice that when its loop runs at half speed, which the 0 presses cover.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
 NUM2:0.5 HASH:1.5 WAIT:10
 STAR:1 RIGHT:0.5 HASH:0.7 RIGHT:0.5 HASH:1.5
 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1 NUM0:1
