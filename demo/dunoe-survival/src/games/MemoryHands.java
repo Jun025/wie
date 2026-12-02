@@ -32,6 +32,8 @@ final class MemoryHands extends Game {
     static final String[] HAND = {"탑", "원 페어", "투 페어", "트리플", "스트레이트", "플러시", "풀하우스", "포카드", "스트레이트 플러시"};
     static final int RED = 0xD9483B, BACK = 0x5B7DB1;
 
+    /** How many deals a game is, and how many more while first place is shared: fewer when it is played small inside 둘 중 하나. */
+    int deals = DEALS, extra = EXTRA;
     /** A card is rank + 13 * suit: rank 0 is the two, 12 the ace; suits are spade, heart, diamond, club. */
     final int[] deck = new int[52], board = new int[CELLS], common = new int[3];
     /** Per seat: the two cells picked (the first is -1 if it ran out of time), and whether it is in. */
@@ -199,7 +201,7 @@ final class MemoryHands extends Game {
             deal++;
             int firsts = 0;
             for (int s = 0; s < P; s++) if (place(s) == 1) firsts++;
-            if (deal >= DEALS && (firsts == 1 || deal == DEALS + EXTRA)) {
+            if (deal >= deals && (firsts == 1 || deal == deals + extra)) {
                 phase = P_END;
                 over = true;
             } else {
@@ -251,7 +253,7 @@ final class MemoryHands extends Game {
 
     String round() {
         int d = over ? deal - 1 : deal;
-        return d < DEALS ? d + 1 + "/" + DEALS : "연장 " + (d - DEALS + 1);
+        return d < deals ? d + 1 + "/" + deals : "연장 " + (d - deals + 1);
     }
 
     int place(int seat) {
