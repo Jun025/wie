@@ -9,7 +9,7 @@
 //!
 //! Before that hand-on every key read `(2, 17)`: the tick that took the key ran the handler, the
 //! repaint it asked for went on at that tick's end, and the paint landed in the next frame
-//! (docs/report/0632). Take the `flush_redraw` out of `dispatch_event` and this reads 2 again.
+//! (docs/report/0633). Take the `flush_redraw` out of `dispatch_event` and this reads 2 again.
 
 use test_utils::FrameHost;
 use wie_backend::{Options, extract_zip};

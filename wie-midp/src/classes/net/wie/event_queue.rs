@@ -400,7 +400,7 @@ impl EventQueue {
                 // handler is done, and this thread paints next, as a handset's event thread does. Left
                 // to the end of the host frame's tick like a game loop's repaint (`System::request_redraw`),
                 // a key showed one host frame after the tick that took it — 2 frames and 17ms on all
-                // three key fixtures, 1 and 0 here (docs/report/0632). One that was already waiting
+                // three key fixtures, 1 and 0 here (docs/report/0633). One that was already waiting
                 // before the handler ran is some other thread's and is left to the tick's end: handing
                 // those on at once is what slowed a `repaint → yield → sleep` loop by 8%
                 // (docs/report/0305). That is narrower than "only the handler's own": `handleKeyEvent`
