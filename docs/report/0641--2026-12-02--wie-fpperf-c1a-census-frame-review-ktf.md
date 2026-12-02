@@ -160,3 +160,5 @@ worklog 카드는 1건만 올렸다(전수 검수 worklog 의 상한) — 1번(K
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
 - 게임 파일 바이트 수정 0(읽기만 — 표시줄 클래스 참조와 ADF 한 줄은 jar 를 메모리에서 읽었다 · 풀어 쓰지 않았다).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 판은 전부 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=b08751488fde4202 B=0/0 P=0/0 S=0/0 -->
