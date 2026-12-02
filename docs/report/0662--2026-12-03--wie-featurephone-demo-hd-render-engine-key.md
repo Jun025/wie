@@ -152,4 +152,6 @@
 
 **게임 쪽 적용 안내**: `demo/hd-render-probe/README.md` 의 같은 이름 절(manifest 줄 · 좌표 · 글자 폭 · 큰 글자와 굵은 글자 · 이미지 규약 · 하지 말 것).
 
-**게임 파일명 유입**: (아래 표식 — 커밋 뒤 도구가 낸 줄)
+**게임 파일명 유입**: `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 29파일 · 모집단 stem 458개) — 유입 8건(BOUNDED · 10회 / 8쌍) + 판단 필요 0건(SUFFIX-ATTACHED). 열 회 모두 이 브랜치가 고친 세 파일(`wie-backend/src/system.rs` 2 · `wie-midp/…/lcdui/display.rs` 4 · `wie_cli/src/bin/wie_validate.rs` 4)에 **main 에 이미 있던 주석**이다 — 같은 네 이름을 `origin/main` 의 그 세 파일에서 세면 같은 수가 나오고, 이 브랜치가 더한 줄(`git diff origin/main...HEAD` 의 `+`)에는 0회다. 새로 들어온 이름 0.
+
+<!-- corpus-name-inflow v1 subjects=29 tree=7a65caaa5c33e504 B=10/8 P=5/1 S=0/0 -->
