@@ -87,3 +87,5 @@
 - J2ME 는 코퍼스에 판이 없다(픽스처 둘이 러너 블록에서 돈다).
 - `docs/player-updates/` 항목은 쓰지 않았다 — 0651 §9 의 판단(줄어든 것은 첫 화면 앞의 0.1초 미만) 그대로다. worklog 도 쓰지 않았다(제안 0).
 - 게임 파일명 유입: BOUNDED 62회 / 31쌍 · 판단 필요 7회 / 5쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 48파일. 0656 이 적은 수와 같다 — 이 기록에서 온 것은 0 이다. 0656 끝의 표식은 병합으로 파일 집합이 달라져 낡았으므로 떼어 이 기록 끝으로 옮겼다.
+
+<!-- corpus-name-inflow v1 subjects=48 tree=4ba5f3bf95dab899 B=62/31 P=1/1 S=7/5 -->
