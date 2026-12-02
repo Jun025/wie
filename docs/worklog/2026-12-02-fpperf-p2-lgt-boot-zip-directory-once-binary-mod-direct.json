@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-p2-lgt-boot-load-to-first-frame-breakdown-and-land",
+  "title": "LGT 적재 → 첫 화면 — ZipFile 이 jar 목록을 한 번만 읽고 로더가 binary.mod 를 jar 에서 바로 꺼낸다",
+  "summary": "캠페인 fpperf-2026-12 의 P2. LGT 판(clet · aot-java)의 «파일 바이트 → 첫 페인트» 를 단계로 쪼개 쟀다(네이티브는 태스크 poll 안의 스레드 CPU ms · 브라우저는 틱 안 ms). 티켓의 네 후보(ELF 적재 · import 썽크 훑기 · 클래스 기록 등록 · 범용 훅 훑기)는 합쳐도 부팅의 몇 % 였고, 지배항은 ⑴ java.util.zip.ZipFile 이 getEntry · getInputStream 마다 jar 의 중앙 디렉터리를 다시 파싱하는 것(자원 하나에 3회 · 부팅 한 번에 40 ~ 529회 · 큰 jar 에서 부팅 CPU 의 12 ~ 30%)과 ⑵ binary.mod 를 Java 자원 스트림으로 끝까지 읽는 것(8 ~ 28 ms)이었다. 목록을 ZipFile 당 한 번만 읽어 두고(JVM 하나에 표 하나 · identity 키 · <init> 이 잊는다), 로더가 binary.mod 를 jar 에서 그 항목만 푼다. 네이티브 네 표본 −8.6 ~ −40.2%(짝 15개) · LGT 지원 78판 전부 중앙값 −16.7%(66판이 −5% 이상 · 느려진 판 없음) · 브라우저 네 표본 −4.9 ~ −26.8%(짝 15개). 같은 ZipFile 을 지나는 KTF · SKT · J2ME 도 목록 읽기가 695 → 3 · 130 → 1 · 40 → 1 로 준다. 0618(A1)의 제안 «Image.createImage(이름) — 부를 때마다 중앙 디렉터리를 다시 읽는다» 의 ⒝ 안(목록 보관 · 주인은 JVM)을 이 PR 이 구현한다 — 그 제안이 같이 적은 URL 쪽 몫은 아래 제안으로 넘긴다.",
+  "report": "docs/report/0636--2026-12-02--wie-fpperf-p2-lgt-boot-load-to-first-frame-breakdown-and-land.md",
+  "changes": [
+    "wie-backend/src/zip_index.rs — ZipDirectory: 중앙 디렉터리를 한 번 파싱해 쥐고, 조각으로 건네받는 같은 바이트 위에서 항목의 크기 · 내용을 답한다 + 시험 2",
+    "wie-jvm-support/src/hardening.rs — ZipFile.<init> · getEntry · getInputStream 본문을 바꿔 끼운다(핀의 본문에서 파싱만 뺀 것 · 쓸 목록이 없으면 핀의 본문) + 시험 1 · 가드 수 시험 한 줄",
+    "wie-lgt/src/emulator.rs — load 가 zip_entry(jar, \"binary.mod\") 로 그 항목만 푼다(자원 스트림 · read_until_end 제거) · 없으면 종전 자리(시작 태스크)에서 종전 문구",
+    "wie-lgt/tests/test_helloworld.rs — binary.mod 없는 jar 가 생성자가 아니라 시작 태스크에서 보고되는지 시험 1"
+  ],
+  "limits": [
+    "CPU ms 는 10코어 · load1 24 ~ 57 인 호스트에서 잰 값이다 — 판정은 횟수(529 → 1 등)와 짝 비에 두었다",
+    "78판 전수는 판당 짝 3개다 — 판 하나의 값은 짝 비의 폭으로 읽는다",
+    "브라우저에서 가장 작은 표본(0606d43702e7)은 −4.9% 로 문턱 바로 아래다",
+    "wasm 아티팩트가 57,933 B(+0.46%) 는다 — zip 의 읽기 코드가 새 읽개 타입으로 한 벌 더 찍힌다",
+    "런타임 프로토 조회(0627 의 지배항 · LGT 에서 76 ~ 112회)와 브라우저의 JVM 초기화 자기 몫(네이티브의 약 18배 · 원인 미측정)은 재기만 했다(회차 기록 §6)"
+  ],
+  "proposals": [
+    {
+      "title": "자원 하나를 여는 길의 나머지 — URL 객체 여러 개와 JarURLConnection 을 지어 jar 의 한 항목을 읽는다",
+      "kind": "product",
+      "plainSummary": "게임이 그림 · 소리 파일 하나를 달라고 하면 엔진이 그 파일의 주소(URL)를 여러 번 만들고 풀어 본 뒤에야 게임 꾸러미에서 꺼낸다. 목차를 다시 읽던 것은 이 PR 이 없앴고, 주소를 만드는 일이 남았다. 꾸러미에서 바로 꺼내면 그만큼이 없어진다.",
+      "userBenefit": "자원을 많이 읽는 게임의 첫 화면과 로딩 화면이 더 빨리 뜬다 — 이 PR 뒤에도 부팅 표본의 26%(clet 3cc7a9b4cb15) · 13.7%(aot-java 735a579d82ac)가 getResourceAsStream 아래다.",
+      "why": "이 회차의 수정 뒤 프로파일(sample 1 ms · 에뮬레이터 스레드): 3cc7a9b4cb15 에서 URLClassLoader.findResource 17.0% · URL.<init> 11.6% · URL.openStream 8.5%, 735a579d82ac 에서 9.0% · 5.2% · 5.0%. 게스트 메모리에 객체를 짓는 LGT · KTF 에서 비싸다. 0618(A1) §8 이 KTF 1065985081fc 의 프레임 일에서 본 find_resource 935 표본 가운데 목록 재독 334 를 뺀 나머지와 같은 자리다.",
+      "tradeoff": "시스템 클래스 적재기의 getResourceAsStream 본문을 바꿔 끼우는 일이라 클래스 경로의 순서 · 부모 위임 · getResource(URL 을 돌려주는 쪽)와 답이 갈리지 않는다는 것을 코퍼스로 보여야 한다. 핀(rustjava-runtime)이 오르면 다시 맞춰야 하는 자리가 하나 는다.",
+      "effort": "M — hardening 의 본문 1 ~ 2개 + 코퍼스 동등성 확인(이 회차의 game_lab/fpperf-p2 도구 재사용)",
+      "target": "wie — wie-jvm-support/src/hardening.rs (ClassLoader.getResourceAsStream) · wie_backend::ZipDirectory"
+    },
+    {
+      "title": "적재 때 MD5 두 번(앱 jar · binary.mod) — 브라우저에서 LGT 부팅의 3 ~ 7%",
+      "kind": "product",
+      "plainSummary": "게임을 열 때 엔진은 그 게임이 «따로 손봐야 하는 목록» 에 있는지 보려고 게임 파일 전체의 지문(MD5)을 두 번 뜬다. 목록에 없는 대부분의 게임도 매번 뜬다. 목록의 행에 파일 길이를 같이 적어 두면 길이가 맞는 게임만 지문을 뜨면 된다.",
+      "userBenefit": "모든 LGT 게임(그리고 같은 표를 쓰는 KTF · SKT)의 첫 화면이 브라우저에서 약 10 ~ 30 ms 빨리 뜬다.",
+      "why": "이 회차가 쟀다: «앱 jar 찾기 + jar MD5» 와 «binary.mod MD5» 가 네이티브 2.3 ~ 6.5 ms · 브라우저 11.9 ~ 30.5 ms 이고 이 PR 뒤 브라우저 부팅의 3.2 ~ 6.7%(네 표본 중 둘이 5% 이상)다. 브라우저의 MD5 는 네이티브의 4 ~ 7배다.",
+      "tradeoff": "소유자 파일 표(wie-backend/src/owner_files.rs)와 제목별 패치 표(wie-core-arm)의 행에 길이 칸이 는다 — 장부 docs/contracts/runtime-adjustments.tsv 와 그 잠금 시험(the_ledger_lists_exactly_*)을 같이 고쳐야 하고, 길이는 원본 파일에서만 얻는다.",
+      "effort": "S ~ M — 표 두 묶음의 행 + 장부 + 시험",
+      "target": "wie — wie-backend/src/owner_files.rs · wie-core-arm/src/binary_patches.rs · docs/contracts/runtime-adjustments.tsv"
+    }
+  ],
+  "adoptedProposals": ["2026-12-01-fpperf-a1-canvas-row-io-glyph-cache#p0"],
+  "declinedProposals": []
+}
