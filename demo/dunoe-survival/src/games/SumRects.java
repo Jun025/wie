@@ -9,7 +9,7 @@
  * wins; level, the less time spent on the solved ones.
  *
  * A problem is made from the seed with an answer of 0~12 (more cannot be counted in the
- * time); the answer is counted the long way, every rectangle. The bots do not count:
+ * time); the answer is counted the long way, every rectangle (tally). The bots do not count:
  * each draws the moment it answers from a range by level (BOT_T), and past 90 seconds means
  * it does not answer.
  */
@@ -29,6 +29,8 @@ final class SumRects extends Game {
     static final int EXAMPLE_TARGET = 7, EXAMPLE_ANSWER = 3;
 
     int n, target, answer, prob, phase, elapsed, lock, solver, wait, tries;
+    private int step;
+    private final int[] made = new int[T_HI + 1], weight = new int[T_HI + 1];
     final int[] cell = new int[49], points = new int[P], spent = new int[P], botAt = new int[P];
     /** The person's cursor, the corner a rectangle is being drawn from (-1 = none), and the ones marked. */
     int cx, cy, anchor, nmark, said, saidT;
@@ -65,70 +67,68 @@ final class SumRects extends Game {
 
     private void make() {
         phase = P_MAKE;
-        tries = target = 0;
+        tries = step = target = 0;
         busy = true;
     }
 
-    /** How many rectangles of the n by n board add up to target. Every one is tried; an empty cell is 0. */
+    /**
+     * Adds to made[t] the rectangles whose top row is y0 and whose cells add up to t (for every
+     * t the array holds). An empty cell is 0, so a rectangle may grow over empty cells and still
+     * count.
+     */
+    static void tally(int[] cell, int n, int y0, int[] made) {
+        int[] col = new int[n]; // column sums of rows y0..y1
+        for (int y1 = y0; y1 < n; y1++) {
+            for (int x = 0; x < n; x++) col[x] += cell[y1 * n + x];
+            for (int x0 = 0; x0 < n; x0++) {
+                for (int x1 = x0, t = 0; x1 < n && (t += col[x1]) < made.length; x1++) made[t]++;
+            }
+        }
+    }
+
+    /** How many rectangles of the n by n board add up to target. Every one is tried. */
     static int count(int[] cell, int n, int target) {
-        int[] sum = new int[(n + 1) * (n + 1)]; // sum[y][x]: everything above and left of (x, y)
-        for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-                sum[(y + 1) * (n + 1) + x + 1] = cell[y * n + x] + sum[y * (n + 1) + x + 1] + sum[(y + 1) * (n + 1) + x] - sum[y * (n + 1) + x];
-        int found = 0;
-        for (int y0 = 0; y0 < n; y0++)
-            for (int y1 = y0; y1 < n; y1++)
-                for (int x0 = 0; x0 < n; x0++)
-                    for (int x1 = x0; x1 < n; x1++)
-                        if (sum[(y1 + 1) * (n + 1) + x1 + 1] - sum[y0 * (n + 1) + x1 + 1] - sum[(y1 + 1) * (n + 1) + x0] + sum[y0 * (n + 1) + x0] == target)
-                            found++;
-        return found;
+        int[] made = new int[target + 1];
+        for (int y0 = 0; y0 < n; y0++) tally(cell, n, y0, made);
+        return made[target];
     }
 
     /**
-     * One try at a problem per call: a board, then a target drawn from the sums (T_LO~T_HI) that
-     * at most 12 of its rectangles make. The call after that counts the answer with count(),
-     * the same way the checks count it.
+     * Making a problem, a slice per call: the board, then the rectangles of one top row at a
+     * time, then a target drawn from the sums (T_LO~T_HI) that at most 12 rectangles make. The
+     * answer is that count: what count() gives, which is how the checks count it.
      */
     boolean think() {
-        if (target > 0) { // the second call: the board and target are set, count the answer
-            answer = count(cell, n, target);
-            for (int s = 0; s < P; s++) botAt[s] = bot[s] < 0 ? 0 : BOT_T[bot[s]][0] + rnd.nextInt(BOT_T[bot[s]][1] - BOT_T[bot[s]][0]);
-            phase = P_SOLVE;
-            elapsed = lock = nmark = saidT = 0;
-            anchor = solver = -1;
-            typing = false;
-            cx = cy = n / 2;
-            clock(LIMIT_T);
-            return true;
+        if (step == 0) {
+            tries++;
+            for (int i = 0; i < n * n; i++) cell[i] = rnd.nextInt(100) < BLANK ? 0 : 1 + rnd.nextInt(9);
+            for (int t = 0; t <= T_HI; t++) made[t] = 0;
+        } else if (step <= n) {
+            tally(cell, n, step - 1, made);
         }
-        tries++;
-        for (int i = 0; i < n * n; i++) cell[i] = rnd.nextInt(100) < BLANK ? 0 : 1 + rnd.nextInt(9);
-        int[] made = new int[T_HI + 1];
-        for (int y0 = 0; y0 < n; y0++) {
-            int[] col = new int[n]; // column sums of rows y0..y1
-            for (int y1 = y0; y1 < n; y1++) {
-                for (int x0 = 0; x0 < n; x0++) {
-                    col[x0] += cell[y1 * n + x0];
-                }
-                for (int x0 = 0; x0 < n; x0++) {
-                    for (int x1 = x0, t = 0; x1 < n && (t += col[x1]) <= T_HI; x1++) made[t]++;
-                }
-            }
-        }
+        if (step++ < n) return false;
+        step = 0;
         // A sum few rectangles make is the likelier target (weight 13 - how many); the first sum none makes weighs 3.
         int all = 0;
         boolean none = false;
         for (int t = T_LO; t <= T_HI; t++) {
             int w = made[t] > MOST ? 0 : made[t] > 0 ? MOST + 1 - made[t] : none ? 0 : 3;
             none |= made[t] == 0;
-            made[t] = w;
+            weight[t] = w;
             all += w;
         }
         if (all == 0) return false;
         int k = rnd.nextInt(all);
-        for (target = T_LO; k >= made[target]; target++) k -= made[target];
-        return false;
+        for (target = T_LO; k >= weight[target]; target++) k -= weight[target];
+        answer = made[target];
+        for (int s = 0; s < P; s++) botAt[s] = bot[s] < 0 ? 0 : BOT_T[bot[s]][0] + rnd.nextInt(BOT_T[bot[s]][1] - BOT_T[bot[s]][0]);
+        phase = P_SOLVE;
+        elapsed = lock = nmark = saidT = 0;
+        anchor = solver = -1;
+        typing = false;
+        cx = cy = n / 2;
+        clock(LIMIT_T);
+        return true;
     }
 
     /** Seat s answers v: right takes the problem, wrong locks the person out for LOCK_T. */

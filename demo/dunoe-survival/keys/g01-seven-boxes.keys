@@ -8,3 +8,5 @@ WAIT:3 NUM5:1 NUM5:1 NUM5:1 NUM5:2
 NUM5:2
 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
 WAIT:100 WAIT:100 WAIT:100 WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

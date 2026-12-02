@@ -29,7 +29,7 @@ final class ThirteenScale extends Game {
     static final int P_PICK = 0, P_REVEAL = 1, P_TURN = 2, P_MOVE = 3, P_REST = 4, P_END = 5;
     static final int PICK_T = 300, PLACE_T = 150, MOVE_T = 7, REST_T = 8;
     /** 어려움 handing in: rounds played out per think() call. */
-    static final int SIMS = 6;
+    static final int SIMS = 2;
 
     final int[] total = new int[3], stones = new int[3];
     /** Per seat: the cards in hand as bits, the chips by kind, and what it handed in (-1 = nothing yet). */

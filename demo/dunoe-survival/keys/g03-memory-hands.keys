@@ -20,4 +20,6 @@ RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
 RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
 RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
 RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
-WAIT:100 WAIT:100 WAIT:100 WAIT:100
+WAIT:100 WAIT:100 WAIT:100 WAIT:100 WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

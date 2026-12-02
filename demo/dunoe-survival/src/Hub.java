@@ -167,8 +167,8 @@ final class Hub extends Canvas implements Runnable {
         plays[pick]++;
         if (game.place(0) == 1) wins[pick]++;
         int s = game.score();
-        newBest = plays[pick] == 1 || s > best[pick];
-        if (newBest) best[pick] = s;
+        newBest = plays[pick] > 1 && s > best[pick]; // a first round sets the record without beating one
+        if (newBest || plays[pick] == 1) best[pick] = s;
         resume = null;
         save();
         state = OVER;

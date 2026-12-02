@@ -28,11 +28,16 @@ final class SevenBoxes extends Game {
     static final int[] DEFAULT = {0, 0, 1, 1, 2, 2, 3}, START = {1, 2, 3, 4, 5, 7, 8};
     static final int P_SETUP = 0, P_LEAD = 1, P_REPLY = 2, P_DOWN = 3, P_SHOW = 4, P_END = 5;
     static final int SETUP_T = 600, MOVE_T = 200, DOWN_T = 6, SHOW_T = 14, SETS = 3;
-    /** Per think() call: arrangements built, arrangements checked against what was shown, worlds 어려움 scores; and how many it scores a move. */
-    static final int GEN = 80, SLICE = 100, WEIGH = 3, SAMPLE = 64;
+    /**
+     * The engine's JVM is slow (a few hundred thousand bytecodes a second on a busy host), so a
+     * think() call is kept to a few thousand: arrangements built per call, arrangements checked
+     * against what was shown per call, and how many of the fitting ones 어려움 scores a move (one
+     * per call).
+     */
+    static final int GEN = 15, SLICE = 30, SAMPLE = 32;
     static final String[] WHY = {null, "왼쪽 상자보다 작으면 안 돼요", "다 더해서 30 을 넘었어요", "같은 숫자는 두 번까지예요"};
 
-    /** Every arrangement the rules allow, seven bytes each, in dictionary order; built once, GEN per think() call. */
+    /** Every arrangement the rules allow, seven bytes each, in dictionary order; built once (genSlice). */
     static byte[] W;
     static int NW;
     private static int[] genAt;
@@ -51,7 +56,7 @@ final class SevenBoxes extends Game {
 
     // The running bot job.
     private static final int J_GEN = 0, J_PLACE = 1, J_MOVE = 2;
-    private int job, jobSeat, jw, pass, cnt, stride, lo, hi;
+    private int job, jobSeat, jw, pass, cnt, lo, hi;
     /** Per bot seat: the arrangements (indices into W) the other side may still hold; -1 of them = all. */
     private final short[][] fit = new short[2][];
     private final int[] nfit = new int[2];
@@ -96,9 +101,32 @@ final class SevenBoxes extends Game {
         out[0] = out[1] = -1;
         phase = P_SETUP;
         cur = why = 0;
-        if (bot[0] < 0) clock(SETUP_T);
+        if (bot[0] < 0) {
+            clock(SETUP_T); // the bots place once the person has (placeBots)
+        } else {
+            placeBots();
+        }
+    }
+
+    /** The bots' turn to place: a job, which first finishes the table if the person was quicker than it. */
+    private void placeBots() {
         job = genDone ? J_PLACE : J_GEN;
         busy = true;
+    }
+
+    /** Builds the next GEN arrangements of W. The table is the same whenever it is built, so the person's hiding time is used for it. */
+    private static void genSlice() {
+        if (W == null) {
+            W = new byte[2123 * N];
+            genAt = new int[N];
+            System.arraycopy(DEFAULT, 0, genAt, 0, N); // the smallest arrangement there is
+            NW = 0;
+        }
+        for (int n = 0; n < GEN && !genDone; n++) {
+            for (int i = 0; i < N; i++) W[NW * N + i] = (byte) genAt[i];
+            NW++;
+            genDone = !next(genAt);
+        }
     }
 
     /** 0 if the seven numbers may be placed, else which rule they break (an index into WHY). */
@@ -126,10 +154,10 @@ final class SevenBoxes extends Game {
         return false;
     }
 
-    /** The person's seven are in; once both sides are, the first round starts. */
+    /** The person's seven are in: now the bot places, then the first round starts. */
     private void ready(int s) {
         placed[s] = true;
-        if (placed[0] && placed[1]) startRound();
+        placeBots();
     }
 
     private void startRound() {
@@ -236,6 +264,7 @@ final class SevenBoxes extends Game {
 
     void tick() {
         if (phase == P_SETUP) {
+            if (!genDone) genSlice();
             if (!placed[0] && timeUp()) {
                 System.arraycopy(DEFAULT, 0, val[0], 0, N);
                 ready(0);
@@ -252,17 +281,7 @@ final class SevenBoxes extends Game {
     // ---- the bots ----
     boolean think() {
         if (job == J_GEN) {
-            if (W == null) {
-                W = new byte[2123 * N];
-                genAt = new int[N];
-                System.arraycopy(DEFAULT, 0, genAt, 0, N); // the smallest arrangement there is
-                NW = 0;
-            }
-            for (int n = 0; n < GEN && !genDone; n++) {
-                for (int i = 0; i < N; i++) W[NW * N + i] = (byte) genAt[i];
-                NW++;
-                genDone = !next(genAt);
-            }
+            genSlice();
             if (genDone) job = J_PLACE;
             return false;
         }
@@ -277,7 +296,6 @@ final class SevenBoxes extends Game {
                 if (fit[s] == null) fit[s] = new short[NW];
                 nfit[s] = -1;
             }
-            if (!placed[0] || !placed[1]) return true; // the person is still placing
             startRound();
             return job != J_MOVE; // the leader is a bot: its move is the next job
         }
@@ -287,14 +305,15 @@ final class SevenBoxes extends Game {
             for (; used[s][p] || k-- > 0; p++) {}
             return moved(s, p);
         }
+        boolean all = nfit[s] < 0; // nothing shown yet: every arrangement fits, and no list is kept
+        int total = all ? NW : nfit[s];
+        if (pass == 0 && all && turn == 0 && lvl == HARD) pass = 1;
         if (pass == 0) {
             // Drop the arrangements the other side's shown boxes rule out. 보통 answering also notes the least and most the shade out can hide.
-            boolean all = nfit[s] < 0;
-            int total = all ? NW : nfit[s];
-            for (int end = Math.min(total, jw + SLICE); jw < end; jw++) {
+            for (int end = Math.min(total, jw + (turn == 0 ? 2 * SLICE : SLICE)); jw < end; jw++) {
                 int w = all ? jw : fit[s][jw];
-                if (!fits(w, o)) continue;
-                fit[s][cnt++] = (short) w;
+                if (turn > 0 && !fits(w, o)) continue;
+                if (turn > 0) fit[s][cnt++] = (short) w;
                 if (lvl != NORMAL) continue;
                 int a = W[w * N + shade], b = W[w * N + 6 - shade], r = seen[o][shade * 2];
                 if (nseen[o][shade] == 1) a = b = a == r ? b : a;
@@ -302,7 +321,7 @@ final class SevenBoxes extends Game {
                 hi = Math.max(hi, b);
             }
             if (jw < total) return false;
-            nfit[s] = cnt;
+            if (turn > 0) total = nfit[s] = cnt;
             if (lvl == NORMAL) {
                 // the smallest box above the middle of what that shade can hide, else the smallest box
                 int best = -1;
@@ -311,11 +330,11 @@ final class SevenBoxes extends Game {
             }
             pass = 1;
             jw = 0;
-            stride = Math.max(1, cnt / SAMPLE);
             return false;
         }
-        for (int n = 0; n < WEIGH && jw < nfit[s]; n++, jw += stride) weigh(s, rest(fit[s][jw], o), shade);
-        if (jw < nfit[s]) return false;
+        // 어려움: one of SAMPLE evenly spaced fitting arrangements a call.
+        weigh(s, rest(nfit[s] < 0 ? jw : fit[s][jw], o), shade);
+        if ((jw += Math.max(1, total / SAMPLE)) < total) return false;
         int best = -1;
         for (int p = 0; p < N; p++) if (!used[s][p] && (best < 0 || tot[p] > tot[best])) best = p;
         return moved(s, best);

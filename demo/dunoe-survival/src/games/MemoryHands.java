@@ -25,6 +25,8 @@ final class MemoryHands extends Game {
     /** Per level: the chance in a hundred that a bot remembers a card. */
     static final int[] RECALL = {40, 70, 95};
     static final int PICK_T = 200, OPEN_T = 8, REST_T = 30;
+    /** Hands a bot weighs per think() call. */
+    static final int PAIRS = 5;
     static final int P_SHOW = 0, P_PICK = 1, P_OPEN = 2, P_REST = 3, P_END = 4;
     static final String[] RANK = {"2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"};
     static final String[] HAND = {"탑", "원 페어", "투 페어", "트리플", "스트레이트", "플러시", "풀하우스", "포카드", "스트레이트 플러시"};
@@ -41,7 +43,7 @@ final class MemoryHands extends Game {
     int top, winners, winner;
     int phase, deal, wait, opened, cur, nsel;
     final int[] sel = new int[2];
-    private int jobSeat, ji, bestV, bestI, bestJ;
+    private int jobSeat, ji, jj, bestV, bestI, bestJ;
 
     int id() {
         return 3;
@@ -165,6 +167,7 @@ final class MemoryHands extends Game {
                 phase = P_PICK;
                 if (bot[0] < 0) clock(PICK_T);
                 jobSeat = ji = 0;
+                jj = 1;
                 bestV = -1;
                 busy = true;
             }
@@ -205,7 +208,7 @@ final class MemoryHands extends Game {
         }
     }
 
-    /** A bot's pick, one first card per call: the best two of the cards it remembers, else any two. */
+    /** A bot's pick, PAIRS hands per call: the best two of the cards it remembers, else any two. */
     boolean think() {
         while (jobSeat < P && (bot[jobSeat] < 0 || in[jobSeat])) jobSeat++;
         if (jobSeat == P) {
@@ -213,16 +216,21 @@ final class MemoryHands extends Game {
             return true;
         }
         int s = jobSeat;
-        for (int j = ji + 1; j < CELLS; j++) {
-            if (!known[s][ji] || !known[s][j]) continue;
-            int v = value(ji, j);
+        for (int n = 0; ji < CELLS - 1 && n < PAIRS; jj++) {
+            if (jj >= CELLS) {
+                jj = ++ji; // the loop's step makes it ji + 1
+                continue;
+            }
+            if (!known[s][ji] || !known[s][jj]) continue;
+            n++;
+            int v = value(ji, jj);
             if (v > bestV) {
                 bestV = v;
                 bestI = ji;
-                bestJ = j;
+                bestJ = jj;
             }
         }
-        if (++ji < CELLS - 1) return false;
+        if (ji < CELLS - 1) return false;
         if (bestV < 0) {
             bestI = rnd.nextInt(CELLS);
             bestJ = (bestI + 1 + rnd.nextInt(CELLS - 1)) % CELLS;
@@ -231,6 +239,7 @@ final class MemoryHands extends Game {
         pick[s][1] = bestJ;
         in[s] = true;
         ji = 0;
+        jj = 1;
         bestV = -1;
         return false;
     }

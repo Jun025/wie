@@ -38,8 +38,6 @@ public class SevenBoxesCheck {
 
     public static void main(String[] args) {
         SevenBoxes g = game(1, -1, Game.EASY);
-        g.turn(); // the bot places
-        ok(SevenBoxes.NW == 2123, "    규칙에 맞는 배치는 모두 " + SevenBoxes.NW + "가지");
         set(g.val[0], 1, 2, 3, 4, 6, 7, 8);
         g.key(0, Game.FIRE);
         ok(!g.placed[0] && g.why == 2, "(1) 합 31 배치 거부: 1 2 3 4 6 7 8 은 확정되지 않고 「" + SevenBoxes.WHY[g.why] + "」");
@@ -48,7 +46,6 @@ public class SevenBoxesCheck {
         ok(g.placed[0], "    합 30 배치는 확정: 1 2 3 4 5 7 8");
 
         g = game(1, -1, Game.EASY);
-        g.turn();
         set(g.val[0], 0, 1, 3, 2, 4, 5, 6);
         g.key(0, Game.FIRE);
         ok(!g.placed[0] && g.why == 1, "(2) 내림 배치 거부: 0 1 3 2 4 5 6 은 확정되지 않고 「" + SevenBoxes.WHY[g.why] + "」");
@@ -56,8 +53,9 @@ public class SevenBoxesCheck {
 
         // (3) Both sides hold the same number everywhere, so whatever goes out ties.
         g = game(3, -1, Game.EASY);
-        g.turn();
         g.key(0, Game.FIRE);
+        while (g.busy) g.turn(); // the bot places (and, if it leads, puts a box out)
+        ok(SevenBoxes.NW == 2123, "    규칙에 맞는 배치는 모두 " + SevenBoxes.NW + "가지");
         set(g.val[0], 5, 5, 5, 5, 5, 5, 5);
         set(g.val[1], 5, 5, 5, 5, 5, 5, 5);
         int lead = g.lead;
@@ -77,5 +75,5 @@ public class SevenBoxesCheck {
         if (bad > 0) System.exit(1);
     }
 
-    static final String PINNED = "어려움 대 쉬움 100판: 85승 12패 3무, 한 판에 평균 1.15세트";
+    static final String PINNED = "어려움 대 쉬움 100판: 89승 11패 0무, 한 판에 평균 1.12세트";
 }
