@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul",
+  "title": "두뇌 서바이벌 · 동물줄맞춤이 고해상도로 그려진다 — manifest 한 줄(Otterpebble-Render-Scale: 3) · 굵은 글자와 이름은 글꼴로 · 얼굴 그림은 세 배 화소로 한 벌 더",
+  "summary": "두 체험 게임의 jar 가 엔진의 렌더 배율을 켠다. 게임은 계속 240×320 좌표로 그리고 엔진이 720×960 에 그린다. 공용 틀의 굵은 글자는 켜진 화면에서 글꼴의 굵기를 쓰고(종전의 1px 겹쳐 그리기는 획이 갈라진다), 게임 이름은 큰 글꼴로, 칭찬 문구 같은 아주 큰 글자는 큰 글꼴을 읽어 키운다. 동물 얼굴 24장은 세 배 화소로 한 벌 더 싣는다. 규칙 · 판정 · 세이브 형식 · 엔진은 건드리지 않았다. 그 줄이 없는 길(옛 엔진)에서는 같은 jar 가 종전 화면을 낸다.",
+  "report": "docs/report/0664--2026-12-03--wie-featurephone-demo-hd-render-adopt-dunoe-and-dongmul.md",
+  "changes": [
+    "demo/dunoe-survival · demo/dongmul-julmatchum MANIFEST.MF: Otterpebble-Render-Scale: 3 · MIDlet-Version 1.5.0 · 2.4.0",
+    "demo/arcade-common/src/Arcade.java: SHARP(켜졌는지) · bold 의 켜짐 분기(STYLE_BOLD) · large(SIZE_LARGE 굵게 · 새로 더함) · big 은 켜지면 큰 글꼴을 읽는다 · play 는 켜지면 fillTriangle · 판 끝에 arcade over … worst-turn-ms 한 줄",
+    "demo/dongmul-julmatchum/art/Faces.java: 얼굴 24장을 @3x 로 한 벌 더 · src: 타이틀 글자와 도움말 화살표 · 커서 고리의 켜짐 분기",
+    "demo/dunoe-survival/src/Hub.java: 타이틀 · 메뉴의 게임 이름을 large 로",
+    "README 둘: 화질 문단"
+  ],
+  "verification": [
+    "결정론 시험: 고치기 전 · 후 빌드 출력의 시험 줄 diff 0(두뇌 서바이벌 ok 423 · 동물줄맞춤 ok 45)",
+    "에뮬(release wie_validate): 두 jar --timeout 1 PASS · 키 목록 실행 전부 PASS · 예외 0(실행별 수치는 회차 문서 §5)",
+    "꺼진 길: 같은 소스에서 manifest 줄만 뺀 jar 의 움직이지 않는 화면이 고치기 전 jar 와 바이트 동일(회차 문서 §4)",
+    "세이브: 브라우저 엔진에서 고치기 전 jar 의 저장을 고친 jar 가 읽는다 — 동물줄맞춤은 판이 그대로 이어지고, 두뇌 서바이벌은 기록 · 설정만 이어진다(회차 문서 §7)"
+  ],
+  "limits": [
+    "이용자 화면은 otterpebble 이 두 jar 를 바꿔 실은 뒤에 바뀐다(후속 티켓)",
+    "두뇌 서바이벌의 멈춰 둔 판은 MIDlet-Version 이 바뀌면 버리는 기존 규칙 때문에 한 번 사라진다",
+    "게임이 화소 단위로 손수 그린 작은 그림(자리 얼굴 · 줄로 그은 세모 · 하트 · 메뉴 아이콘 일부)은 240×320 격자 그대로다",
+    "기본 글자는 종전의 80% 크기다 · 저사양 기기에서의 한 장 값은 재지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}
