@@ -21,6 +21,7 @@ import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
@@ -93,9 +94,11 @@ abstract class Arcade extends Canvas implements Runnable {
     int playLevel;
     // The round clock: milliseconds left, counted down only while playing, so every menu pauses it.
     int roundMs, leftMs;
+    /** Milliseconds played so far, counted like leftMs: a game times by this what must not depend on the frame rate. */
+    int playMs;
     private long lastTick;
-    /** The last time given back (addTime): how much, and the frame it came, so the bar can show it. */
-    int chargeMs, chargeFrame = -CHARGE_F;
+    /** The last time given back (addTime): how much, the frame it came, and where on screen it was earned, so the bar can show it. */
+    int chargeMs, chargeFrame = -99, chargeX, chargeY;
     /** The longest chain of the round, for the end card. */
     int bestChain;
 
@@ -152,14 +155,16 @@ abstract class Arcade extends Canvas implements Runnable {
         if (vibrate && display != null) display.vibrate(ms);
     }
 
-    /** Gives back {@code ms} of round time during play, never past the full bar. */
-    void addTime(int ms) {
+    /** Gives back {@code ms} of round time during play, never past the full bar. (x, y): where on screen it was earned. */
+    void addTime(int ms, int x, int y) {
         if (state != PLAY) return;
         int add = Math.min(ms, roundMs - leftMs);
         if (add <= 0) return;
         leftMs += add;
         chargeMs = add;
         chargeFrame = frame;
+        chargeX = x;
+        chargeY = y;
     }
 
     void toast(String text) {
@@ -171,6 +176,42 @@ abstract class Arcade extends Canvas implements Runnable {
     static void bold(Graphics g, String s, int x, int y, int anchor) {
         g.drawString(s, x, y, anchor);
         g.drawString(s, x + 1, y, anchor);
+    }
+
+    /**
+     * The host font has one size, so big text is its pixels drawn {@code k} times as large: {@code fill}
+     * glyphs inside a rim one source pixel wide, clear around, so it reads on any backdrop. Null if the
+     * host cannot (the caller then draws the plain string).
+     */
+    static Image big(String s, int k, int fill, int rim) {
+        try {
+            Font f = Font.getDefaultFont();
+            int w = f.stringWidth(s) + 2, h = f.getHeight() + 2, n = w * h;
+            Image plain = Image.createImage(w, h);
+            Graphics g = plain.getGraphics();
+            g.setColor(WHITE);
+            g.fillRect(0, 0, w, h);
+            g.setColor(0);
+            g.drawString(s, 1, 1, Graphics.TOP | Graphics.LEFT);
+            int[] ink = new int[n], px = new int[n], out = new int[n * k * k];
+            plain.getRGB(ink, 0, w, 0, 0, w, h);
+            for (int i = 0; i < n; i++) {
+                if ((ink[i] & 0xFF) >= 0x80) continue; // paper
+                for (int d = 0; d < 9; d++) {
+                    int j = i + (d / 3 - 1) * w + d % 3 - 1;
+                    if (j >= 0 && j < n && px[j] == 0) px[j] = 0xFF000000 | rim;
+                }
+                px[i] = 0xFF000000 | fill;
+            }
+            for (int i = 0; i < n; i++) {
+                if (px[i] == 0) continue;
+                int at = (i / w) * k * w * k + (i % w) * k;
+                for (int d = 0; d < k * k; d++) out[at + (d / k) * w * k + d % k] = px[i];
+            }
+            return Image.createRGBImage(out, w * k, h * k, true);
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     /** A rounded card with a 1px rim, so it separates from the surface without a shadow. */
@@ -202,7 +243,7 @@ abstract class Arcade extends Canvas implements Runnable {
 
     private void start() {
         score = bestChain = 0;
-        chargeFrame = frame - CHARGE_F;
+        chargeFrame = frame - 99;
         playLevel = level;
         roundMs = leftMs = newGame(level);
         lastTick = System.currentTimeMillis();
@@ -313,6 +354,7 @@ abstract class Arcade extends Canvas implements Runnable {
                 if (state == PLAY) {
                     long now = System.currentTimeMillis();
                     leftMs -= (int) (now - lastTick);
+                    playMs += (int) (now - lastTick);
                     lastTick = now;
                     tick();
                     if (leftMs <= 0) {
@@ -824,25 +866,36 @@ abstract class Arcade extends Canvas implements Runnable {
         int tw = w - 16;
         g.setColor(SURFACE2);
         g.fillRoundRect(8, bar, tw, 7, 7, 7);
-        // Time given back shows for CHARGE_F frames: the new part of the bar is pale with a rim (켬: it
-        // grows in over GROW_F frames), and a pill above it carries a + and one pip per 300 ms.
-        int age = frame - chargeFrame;
-        boolean charged = age < CHARGE_F && state != OVER;
-        int shown = leftMs - (charged && motion == 0 && age < GROW_F ? chargeMs * (GROW_F - 1 - age) / GROW_F : 0);
-        int fill = roundMs == 0 ? 0 : (int) ((long) tw * shown / roundMs);
+        // Time given back (addTime) shows in steps. 켬: a small clock and sparks fly from where it was
+        // earned to the bar's end (FLY_F frames); as they land the bar swells with a shine (BUMP_F) and
+        // the new part grows in (GROW_F). 줄임 and 끔 skip the flight and the swell. The new part stays
+        // pale with a rim, under a pill that carries a + and one pip per 600 ms, for CHARGE_F frames.
+        int age = frame - chargeFrame, fly = motion == 0 ? FLY_F : 0;
+        boolean charged = age < fly + CHARGE_F && state != OVER, landed = charged && age >= fly;
+        int coming = !charged ? 0 : !landed ? chargeMs : motion == 0 && age < fly + GROW_F ? chargeMs * (fly + GROW_F - 1 - age) / GROW_F : 0;
+        int fill = roundMs == 0 ? 0 : (int) ((long) tw * Math.max(0, leftMs - coming) / roundMs);
         int old = roundMs == 0 || !charged ? fill : (int) ((long) tw * Math.max(0, leftMs - chargeMs) / roundMs);
         boolean blink = !charged && leftMs * 10 < roundMs && state == PLAY && (frame / 2) % 2 == 1;
+        boolean bump = landed && motion == 0 && age < fly + BUMP_F;
         int color = leftMs * 5 < roundMs ? 0xE8685A : leftMs * 2 < roundMs ? 0xF2B84B : 0x4CC38A;
         if (fill > 0 && !blink) {
             g.setColor(color);
-            g.fillRoundRect(8, bar, Math.max(fill, 7), 7, 7, 7);
+            if (bump) g.fillRoundRect(6, bar - 3, Math.max(fill, 7) + 4, 13, 13, 13);
+            else g.fillRoundRect(8, bar, Math.max(fill, 7), 7, 7, 7);
         }
-        if (charged && fill > old) {
-            g.setColor(0x2E9E66);
-            g.fillRect(8 + old, bar - 2, fill - old, 11);
-            g.setColor(0xC9F5DC);
-            g.fillRect(9 + old, bar - 1, Math.max(1, fill - old - 2), 9);
-            int pips = Math.min(5, (chargeMs + 299) / 300), pw = 14 + 5 * pips;
+        if (bump && fill > 12) {
+            g.setColor(WHITE);
+            g.fillRect(12, bar - 1, fill - 8, 2); // the shine
+        }
+        if (landed) {
+            if (fill > old) {
+                int up = bump ? 4 : 2;
+                g.setColor(0x2E9E66);
+                g.fillRect(8 + old, bar - up, fill - old, 7 + 2 * up);
+                g.setColor(0xC9F5DC);
+                g.fillRect(9 + old, bar - up + 1, Math.max(1, fill - old - 2), 5 + 2 * up);
+            }
+            int pips = Math.min(5, (chargeMs + 599) / 600), pw = 14 + 5 * pips;
             int px = Math.max(w / 2 - 30, Math.min(w / 2 + 30, 8 + (old + fill) / 2)) - pw / 2;
             g.setColor(0x2E9E66);
             g.fillRoundRect(px, 2, pw, lineH + 2, 10, 10);
@@ -851,11 +904,40 @@ abstract class Arcade extends Canvas implements Runnable {
             g.fillRect(px + 4, my - 1, 7, 3); // the +
             g.fillRect(px + 6, my - 3, 3, 7);
             for (int i = 0; i < pips; i++) g.fillRect(px + 14 + 5 * i, my - 3, 3, 7);
+        } else if (charged) {
+            // In flight: the clock leads, one spark per 600 ms trails it (up to four), each a little behind and aside.
+            for (int i = Math.min(4, chargeMs / 600); i >= 0; i--) {
+                int p = FLY_AT[age] - 9 * i;
+                if (p <= 0) continue;
+                int x = chargeX + (8 + old - chargeX) * p / 100 + (i % 2 == 0 ? 2 : -2) * i;
+                int y = chargeY + (bar + 3 - chargeY) * p / 100;
+                g.setColor(0x2E9E66);
+                if (i == 0) {
+                    g.fillArc(x - 6, y - 6, 13, 13, 0, 360);
+                    g.setColor(WHITE);
+                    g.fillArc(x - 4, y - 4, 9, 9, 0, 360);
+                    g.setColor(0x2E9E66);
+                    g.drawLine(x, y, x, y - 3); // the hands
+                    g.drawLine(x, y, x + 2, y);
+                } else {
+                    g.fillRect(x - 1, y - 3, 3, 7);
+                    g.fillRect(x - 3, y - 1, 7, 3);
+                    g.setColor(0xC9F5DC);
+                    g.fillRect(x, y - 2, 1, 5);
+                    g.fillRect(x - 2, y, 5, 1);
+                }
+            }
         }
     }
 
-    /** Frames the time given back stays marked on the bar, and frames it takes to grow in (motion 켬). */
-    static final int CHARGE_F = 8, GROW_F = 3;
+    /**
+     * Time given back, in frames: the flight to the bar (motion 켬), how long the new part stays marked once
+     * it has landed, how long it takes to grow in and how long the bar stays swollen (both 켬).
+     * FLY_AT: how far along the flight is at each of its frames, in percent. It speeds up. Time mostly
+     * comes back inside tick(), a frame before it is first painted, so the first entry is rarely seen.
+     */
+    static final int FLY_F = 4, CHARGE_F = 8, GROW_F = 3, BUMP_F = 2;
+    static final int[] FLY_AT = {12, 36, 66, 94};
 
     /** The pause menu: the board is covered (no studying it while the clock is stopped). */
     private void paintPause(Graphics g, int w, int h) {

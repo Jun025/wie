@@ -10,14 +10,12 @@ use alloc::{
 };
 
 use encoding_rs::EUC_KR;
-use jvm::{
-    JavaError,
-    runtime::{JavaIoInputStream, JavaLangClassLoader},
-};
+use jvm::JavaError;
 
 use wie_backend::{
-    Emulator, Event, Options, Pacing, Platform, System, TaskRunner, extract_zip,
-    owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, turn_owner_sound_on},
+    Emulator, Event, Options, Pacing, Platform, System, TaskRunner, ZipIndex,
+    owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, jar_md5, turn_owner_sound_on},
+    zip_entry,
 };
 use wie_core_arm::{Allocator, ArmCore};
 use wie_jvm_support::JvmSupport;
@@ -47,9 +45,9 @@ impl TaskRunner for LgtTaskRunner {
 }
 
 /// Everything `from_archive` leaves unmounted or rewrites of the previous owner's files, for this jar.
-fn prepare_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar: &[u8]) {
-    drop_orphan_entries(files, jar, ORPHAN_ENTRIES);
-    turn_owner_sound_on(files, jar);
+fn prepare_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16]) {
+    drop_orphan_entries(files, jar_md5, ORPHAN_ENTRIES);
+    turn_owner_sound_on(files, jar_md5);
 }
 
 pub struct LgtEmulator {
@@ -66,12 +64,12 @@ impl LgtEmulator {
 
         tracing::info!("Loading app {}, pid {}, mclass {}", app_info.aid, app_info.pid, app_info.mclass);
 
-        let (jar_filename, jar) = Self::archive_jar_entry(&files)
-            .map(|(filename, jar)| (filename.clone(), jar.clone()))
+        let (jar_filename, jar_md5) = Self::archive_jar_entry(&files)
+            .map(|(filename, jar)| (filename.clone(), jar_md5(jar)))
             .ok_or_else(|| WieError::FatalError("Missing LGT application JAR containing binary.mod".into()))?;
-        prepare_owner_files(&mut files, &jar);
+        prepare_owner_files(&mut files, jar_md5);
 
-        Self::load(platform, &jar_filename, app_info, &files, options)
+        Self::load(platform, &jar_filename, app_info, files, options)
     }
 
     pub fn from_jar(
@@ -93,7 +91,7 @@ impl LgtEmulator {
             slvl: None,
         };
 
-        Self::load(platform, jar_filename, app_info, &files, options)
+        Self::load(platform, jar_filename, app_info, files, options)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -126,26 +124,29 @@ impl LgtEmulator {
     }
 
     pub fn loadable_jar(jar: &[u8]) -> bool {
-        let Ok(files) = extract_zip(jar) else {
-            return false;
-        };
-
-        files.contains_key("binary.mod")
+        // The names answer it; nothing in the jar is inflated to ask.
+        ZipIndex::new(jar).is_ok_and(|jar| jar.contains("binary.mod"))
     }
 
     fn load(
         platform: Box<dyn Platform>,
         jar_filename: &str,
         app_info: LgtAppInfo,
-        files: &BTreeMap<String, Vec<u8>>,
+        files: BTreeMap<String, Vec<u8>>,
         options: Options,
     ) -> Result<Self> {
+        // The loader takes `binary.mod` out of the jar itself, by the name the class loader would find it
+        // under. Asked for as a resource (`getResourceAsStream`, then `read` to the end) the same bytes
+        // came through Java `read` calls a buffer at a time: 7 to 25 ms of an LGT boot's CPU to its
+        // first frame, up to 17% of it (docs/report/0636). A jar without one is reported where it was, in the start task.
+        let binary_mod = files.get(jar_filename).and_then(|jar| zip_entry(jar, "binary.mod"));
+
         let mut core = ArmCore::new(options)?;
         let system = System::new(platform, &app_info.pid, &app_info.aid, LgtTaskRunner { core: core.clone() });
 
+        // Each file moves into the filesystem: the archive map is this loader's own.
         for (filename, data) in files {
-            let filename = filename.trim_start_matches("P/");
-            system.filesystem().add_virtual(filename, data.clone())
+            system.filesystem().add_virtual(filename.trim_start_matches("P/"), data)
         }
 
         Allocator::init(&mut core)?;
@@ -156,29 +157,24 @@ impl LgtEmulator {
         // the same way, or an entrypoint stored as `P/<name>.jar` names an entry that does not exist.
         let jar_filename = jar_filename.trim_start_matches("P/").to_owned();
 
-        system.spawn(async move || Self::do_start(&mut core_clone, &mut system_clone, jar_filename, app_info).await);
+        system.spawn(async move || Self::do_start(&mut core_clone, &mut system_clone, jar_filename, binary_mod, app_info).await);
 
         Ok(Self { core, system })
     }
 
     #[tracing::instrument(name = "start", skip_all)]
-    async fn do_start(core: &mut ArmCore, system: &mut System, jar_filename: String, app_info: LgtAppInfo) -> Result<()> {
+    async fn do_start(
+        core: &mut ArmCore,
+        system: &mut System,
+        jar_filename: String,
+        binary_mod: Option<Vec<u8>>,
+        app_info: LgtAppInfo,
+    ) -> Result<()> {
         let properties = app_info.slvl.iter().map(|x| ("wie.slvl", x.as_str())).collect::<Vec<_>>();
         let jvm = LgtJvmSupport::init(core, system, Some(&jar_filename), &properties).await?;
 
-        let class_loader = match JavaLangClassLoader::get_system_class_loader(&jvm).await {
-            Ok(class_loader) => class_loader,
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
-        };
-        let stream = match JavaLangClassLoader::get_resource_as_stream(&jvm, &class_loader, "binary.mod").await {
-            Ok(Some(stream)) => stream,
-            Ok(None) => return Err(WieError::FatalError(format!("Missing binary.mod in {jar_filename}"))),
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
-        };
-
-        let binary_mod = match JavaIoInputStream::read_until_end(&jvm, &stream).await {
-            Ok(binary_mod) => binary_mod,
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
+        let Some(binary_mod) = binary_mod else {
+            return Err(WieError::FatalError(format!("Missing binary.mod in {jar_filename}")));
         };
 
         if let Err(error) = load_native(core, system, &jvm, &jar_filename, &binary_mod).await {
@@ -290,7 +286,7 @@ mod tests {
             ("P/probe.xor".into(), vec![0]),
             ("P/probe.flag".into(), vec![0]),
         ]);
-        super::prepare_owner_files(&mut files, WIRING_PROBE_JAR);
+        super::prepare_owner_files(&mut files, super::jar_md5(WIRING_PROBE_JAR));
         assert_eq!(files, BTreeMap::from([("P/probe.opt".into(), vec![1]), ("P/probe.xor".into(), vec![1])]));
     }
 

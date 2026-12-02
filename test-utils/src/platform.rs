@@ -194,6 +194,15 @@ impl TestPlatform {
 }
 
 impl TestPlatform {
+    /// `handler` runs on every composed frame, whichever constructor made the platform.
+    pub fn on_paint<T>(mut self, handler: T) -> Self
+    where
+        T: Fn(&dyn Image) + Sync + Send + 'static,
+    {
+        self.screen.paint_handler = Some(Box::new(handler));
+        self
+    }
+
     /// The play speed `Platform::speed` reports (1.0 otherwise). The clock is not sped up.
     pub fn with_speed(mut self, speed: f64) -> Self {
         self.speed = speed;

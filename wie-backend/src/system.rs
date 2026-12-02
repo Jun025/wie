@@ -3,7 +3,7 @@ mod audio_formats;
 mod event_queue;
 mod file_system;
 
-use alloc::{borrow::ToOwned, boxed::Box, string::String, sync::Arc};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc};
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use spin::{Mutex, MutexGuard, RwLock, RwLockWriteGuard};
@@ -55,6 +55,7 @@ struct Shared {
     pacing: Mutex<Pacing>,
     screen_compositor: Mutex<Option<ScreenCompositor>>,
     fake_net: Mutex<FakeNet>,
+    resources: Mutex<BTreeMap<String, Arc<[u8]>>>,
 }
 
 // A sleep this short is a poll, not a pace: one KTF title re-arms MC_knlSetTimer(1) every frame to
@@ -93,6 +94,7 @@ impl System {
                 pacing: Mutex::new(Pacing::default()),
                 screen_compositor: Mutex::new(None),
                 fake_net: Mutex::new(FakeNet::new(aid)),
+                resources: Mutex::default(),
             }),
         }
     }
@@ -137,6 +139,9 @@ impl System {
     /// 배틀몬스터's game thread waits for its paint that way (the tick end cost it a host frame per
     /// game frame: 13.9 -> 20fps of its 20). A single yield is left alone — 메이플스토리2007 yields
     /// once between repaint and sleep, and a paint started there delayed its sleep past a host frame.
+    ///
+    /// And unless the event thread's own key handler asked: that one goes on when the handler
+    /// returns (`EventQueue::dispatch_event` in wie-midp).
     pub fn request_redraw(&self) {
         self.shared.redraw_pending.store(true, Ordering::Release);
     }
@@ -170,6 +175,11 @@ impl System {
         if streak.0 == task {
             streak.1 = 0;
         }
+    }
+
+    /// Whether a guest repaint is waiting to be handed on (`request_redraw`).
+    pub fn redraw_requested(&self) -> bool {
+        self.shared.redraw_pending.load(Ordering::Acquire)
     }
 
     pub fn flush_redraw(&self) {
@@ -295,6 +305,12 @@ impl System {
     /// The in-engine stand-ins for this title's dead servers (`fake_server`).
     pub fn fake_net(&self) -> MutexGuard<'_, FakeNet> {
         self.shared.fake_net.lock()
+    }
+
+    /// Jar resources this instance has read by name — filled by `wie_jvm_support::JvmSupport::read_resource`.
+    /// It lives here because a `System` is the one thing every method of one game shares and no other game does.
+    pub fn resources(&self) -> MutexGuard<'_, BTreeMap<String, Arc<[u8]>>> {
+        self.shared.resources.lock()
     }
 
     pub fn audio(&self) -> RwLockWriteGuard<'_, Audio> {

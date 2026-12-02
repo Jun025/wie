@@ -12,7 +12,7 @@ use alloc::{format, string::String};
 
 use wie_backend::extract_zip;
 use wie_ktf::KtfEmulator;
-use wie_lgt::{LgtEmulator, detect_compile_model};
+use wie_lgt::{LgtEmulator, detect_compile_model, detect_jar_compile_model};
 use wie_skt::SktEmulator;
 
 pub struct Identity {
@@ -56,7 +56,7 @@ pub fn identify(filename: &str, data: &[u8]) -> Option<Identity> {
         let (platform, model) = if KtfEmulator::loadable_jar(data) {
             ("KTF", None)
         } else if LgtEmulator::loadable_jar(data) {
-            ("LGT", extract_zip(data).ok().and_then(|inner| detect_compile_model(&inner)))
+            ("LGT", detect_jar_compile_model(data))
         } else if SktEmulator::loadable_jar(data) {
             ("SKT", None)
         } else {
@@ -135,6 +135,12 @@ mod tests {
         let j2me = identify("a.jar", &jar).unwrap();
         assert_eq!((j2me.platform, j2me.model), ("J2ME", None));
         assert_eq!(j2me.content_key, Some(format!("jar:{}", md5_of(&jar))));
+
+        // The same LGT jar on its own: the same model, read out of the jar itself.
+        let jar = the_jar(&extract_zip(LGT).unwrap()).clone();
+        let lgt = identify("a.jar", &jar).unwrap();
+        assert_eq!((lgt.platform, lgt.model), ("LGT", Some("clet")));
+        assert_eq!(lgt.content_key, Some(format!("jar:{}", md5_of(&jar))));
     }
 
     #[test]

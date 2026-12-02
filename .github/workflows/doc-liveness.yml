@@ -78,7 +78,11 @@ jobs:
           targets: wasm32-unknown-unknown
 
       # Same cache key family as engine-contract.yml / publish-artifact.yml — either
-      # workflow warms the others (identical wasm32 release build of wie_featurephone).
+      # workflow warms the others (identical build: wasm32 `--profile featurephone` of
+      # wie_featurephone, via `npm run build:wasm` = scripts/build-wasm.sh).
+      # `-fp-` (2026-12-02, following the other three callers' 2026-12-01 rename): the key
+      # hashes Cargo.lock only, and a cache is never re-saved on an exact hit — under the old
+      # name this job built the new profile's directory cold every week (docs/report/0617 §6).
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -86,8 +90,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-publish-wasm-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-publish-wasm-
+          key: ${{ runner.os }}-publish-wasm-fp-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-publish-wasm-fp-
 
       - name: Install wasm-bindgen-cli (pinned to Cargo.lock)
         uses: taiki-e/install-action@v2

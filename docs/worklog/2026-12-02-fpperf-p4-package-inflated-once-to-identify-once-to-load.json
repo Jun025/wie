@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-p4-identify-and-archive-extract-cost-measure-and-land",
+  "title": "fpperf P4 — 꾸러미를 판별할 때 한 번 · 적재할 때 한 번만 푼다 · LGT 판별 CPU −89% · KTF 적재 CPU −87% · 적재 중 최대 보유 3배 → 1배",
+  "summary": "판별(identify)과 로더가 jar 를 통째로 여러 번 풀고(LGT 판별 2번 · 적재 2번 · 혼자 올라온 jar 3 ~ 4번 · KTF 적재 1번), jar 를 4 ~ 5번 해시하고, 풀어 낸 파일을 한 번 더 복사하던 것을 없앴다. zip 을 extract_zip 과 같은 이름으로 보되 달라는 항목만 푸는 ZipIndex 를 더해 로더들이 binary.mod · client.bin · 클래스 · 매니페스트만 읽게 했고, jar MD5 는 한 번 구해 넘기고, 풀린 파일은 파일시스템으로 옮긴다. 네이티브 16 MB급 꾸러미에서 LGT 판별 348 → 39 ms · KTF 적재 303 → 41 ms · 혼자 올라온 jar 판별 494 → 29 ms, 적재 중 최대 보유 96.7 → 33.3 MiB. 판별 결과는 코퍼스 464 꾸러미와 jar 428개에서 종전과 바이트 단위로 같다.",
+  "report": "docs/report/0629--2026-12-02--wie-fpperf-p4-identify-and-archive-extract-cost-measure-and-land.md",
+  "changes": [
+    "wie-backend: ZipIndex(이름은 중앙 디렉터리에서 · 항목은 달라고 할 때만) · owner_files 다섯 함수가 jar 대신 jar_md5 를 받는다",
+    "wie-lgt: loadable_jar · detect_compile_model 이 jar 를 통째로 풀지 않는다 · detect_jar_compile_model",
+    "wie-ktf find_client_bin · wie-skt loadable_jar/from_jar · wie-j2me from_jar: 필요한 항목만",
+    "네 로더의 load: 풀린 파일 지도를 값으로 받아 옮긴다 · from_archive 의 jar 복제 제거",
+    "시험: wie_identify/tests/cost.rs(할당 바이트 예산 단언 + CPU 표) · wie-backend zip_index 2 · bare LGT jar 판별"
+  ],
+  "limits": [
+    "SKT package_display_size 의 jar 통째 풀기 1번 + MD5 1번은 남았다 — 열린 PR #660 이 그 함수를 고친다(그 PR 의 zip_names 와 ZipIndex 는 같은 일을 한다)",
+    "깨진 항목이 있는 jar 는 종전에는 판별되지 않았고 이제는 판별된다(코퍼스에는 그런 파일이 없다)",
+    "판별과 적재가 바깥 zip 을 각각 한 번씩 푸는 것은 남겼다",
+    "실기 · 저사양 기기에서 재지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

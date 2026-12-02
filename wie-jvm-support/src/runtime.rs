@@ -5,7 +5,7 @@ use alloc::{
     sync::Arc,
     vec::Vec,
 };
-use core::time::Duration;
+use core::{ops::Deref, time::Duration};
 
 use spin::Mutex;
 
@@ -208,17 +208,43 @@ fn take_object(value: JvmResult<JavaValue>, field: &dyn Field) -> Option<Box<dyn
     }
 }
 
-#[derive(Clone)]
-pub struct JvmRuntime<T>
+/// One reference count to clone: the `jvm` crate's method proxy clones its context — this, for a
+/// runtime class — on every call of a Rust method (`MethodImpl::from_method_proto`), and so do the
+/// KTF and LGT method proxies. As a plain struct that clone was a `System` (two `String`s and
+/// seventeen counts) plus four more counts, taken and dropped per call: 11% of the emulator
+/// thread on a title that spins on `Thread.yield` (docs/report/0635).
+pub struct JvmRuntime<T>(Arc<JvmRuntimeInner<T>>)
+where
+    T: JvmImplementation + Sync + Send + 'static;
+
+pub struct JvmRuntimeInner<T> {
+    system: System,
+    implementation: T,
+    protos: Mutex<Vec<WieJavaClassProto>>,
+    file_table: Mutex<FileTableInner>,
+    pub(crate) classes: DefinedClasses,
+    guest_calls: GuestCalls,
+}
+
+// Not derived: that would ask `T: Clone` of a handle that never clones a `T`.
+impl<T> Clone for JvmRuntime<T>
 where
     T: JvmImplementation + Sync + Send + 'static,
 {
-    system: System,
-    implementation: T,
-    protos: Arc<Mutex<Vec<WieJavaClassProto>>>,
-    file_table: Arc<Mutex<FileTableInner>>,
-    pub(crate) classes: DefinedClasses,
-    guest_calls: GuestCalls,
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Deref for JvmRuntime<T>
+where
+    T: JvmImplementation + Sync + Send + 'static,
+{
+    type Target = JvmRuntimeInner<T>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
 impl<T> JvmRuntime<T>
@@ -230,14 +256,14 @@ where
         file_table.files.insert(STDOUT_FD, Box::new(StdoutFile { system: system.clone() }));
         file_table.files.insert(STDERR_FD, Box::new(StderrFile { system: system.clone() }));
 
-        Self {
+        Self(Arc::new(JvmRuntimeInner {
             system,
             implementation,
-            protos: Arc::new(Mutex::new(protos.into_vec().into_iter().flat_map(|x| x.into_vec()).collect())),
-            file_table: Arc::new(Mutex::new(file_table)),
+            protos: Mutex::new(protos.into_vec().into_iter().flat_map(|x| x.into_vec()).collect()),
+            file_table: Mutex::new(file_table),
             classes: DefinedClasses::default(),
             guest_calls: GuestCalls::default(),
-        }
+        }))
     }
 }
 

@@ -19,4 +19,6 @@ wie-lgt = { workspace = true }
 wie-skt = { workspace = true }
 
 [dev-dependencies]
+test-utils = { workspace = true }
+wie-j2me = { workspace = true }
 zip = { version = "^9.0", features = ["deflate"], default-features = false }

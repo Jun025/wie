@@ -27,6 +27,9 @@
 //              bucket share            = bucket samples ÷ engine work, where engine work = thread − spin − validator
 //            (spin = the runner reading the clock while the guest sleeps; validator = HeadlessScreen's own frame
 //            statistics — neither exists in the browser host). Per-paint values need a deadline run with ≥ 100 paints.
+//            A sample with `keys` + `from` (the SKT 3D one) adds `--inject --keep-timeout --keys <file> --pacing <from>`
+//            and is measured from <from> s on: `sample` attaches then, CPU is the run's total less `ps -o cputime=`
+//            read at that moment, paints and GCs are the pacing window's.
 //   browser  `audio-probe.mjs --json --secs 60 --jobs 2 --wasm A --wasm B` (headless Chromium, the shell's wasm path,
 //            the default key cycle); the two key-driven fixtures run 20 s. Times are the page's clock: read A against
 //            B inside one row pair and quote load1.
@@ -49,7 +52,9 @@ const SELF = fileURLToPath(import.meta.url);
 // and the two committed key-driven fixtures (they paint only in answer to a key — A4 · G2).
 const SAMPLES = [
   ...WATCH,
-  { sha12: '71d1d8235bd1', platform: 'skt', axes: ['native'] },
+  // `keys` + `from`: its 3D scene is behind a menu, so this sample runs a key script and everything it reports (call
+  // graph, CPU, paints, GCs) is the window from `from` seconds on — the stage. Unkeyed it never enters the renderer.
+  { sha12: '71d1d8235bd1', platform: 'skt', axes: ['native'], keys: 'docs/keys/skt-71d1d8235bd1-dance.keys', from: 16 },
   { sha12: 'keydraw_ktf', platform: 'ktf', axes: ['browser'], fixture: 'test_data/keydraw_ktf.zip' },
   { sha12: 'keydraw_lgt', platform: 'lgt', axes: ['browser'], fixture: 'test_data/keydraw_lgt.zip' },
 ];
@@ -64,7 +69,9 @@ const MIN_SHARE = 0.5; // percent of engine work under which a bucket row is dro
 export const BUCKETS = [
   ['spin', /^(mach_absolute_time|clock_gettime|__commpage_gettimeofday|<?std::time::|<std::sys::pal::unix::time::Timespec>)|HeadlessPlatform as wie_backend::platform::Platform>::now/],
   ['validator', /HeadlessScreen|frame_richness|wie_validate::(has_content|luma)/],
-  ['mascot', /wie_skvm::mascot|::m3d::/],
+  // The SKT 3D classes whole, not the rasterizer alone: `m.XO_World.draw` copies the model out of the JVM and composites
+  // the frame onto the canvas itself — two thirds of its time before docs/report/0640, none of it under `mascot::`.
+  ['mascot', /wie_skvm::mascot|wie_skvm::classes::m::|::m3d::/],
   ['draw', /wie_backend::canvas|api::graphics::framebuffer|lcdui::image::|^<?(image|png|fdeflate|zune_\w+|jpeg_decoder|ab_glyph\w*|ttf_parser)::/],
   ['audio', /wie_backend::system::audio|audio_formats|smaf|::midi|AudioSink|api::media|audio_clip/i],
   ['save', /DatabaseRepository|::database::|::rms::|RecordStore|record_store/],
@@ -171,6 +178,7 @@ const fixture = (s) => !!s.fixture;
 const CMD = {
   native: 'WIE_AOT=off /usr/bin/time -l -p <build>/wie_validate --timeout 60 --max-ticks 100000000000 --pacing 0 <game> + /usr/bin/sample <pid> 56 1',
   browser: 'node scripts/audio-probe.mjs --json --secs 60 --jobs 2 --wasm <A>/wasm --wasm <B>/wasm <game>',
+  keyed: 'WIE_AOT=off /usr/bin/time -l -p <build>/wie_validate --timeout 60 --max-ticks 100000000000 --pacing <from> --inject --keep-timeout --keys <keys> <game> + ps -o cputime= at <from> s + /usr/bin/sample <pid> <58 − from> 1',
   fixture: 'node scripts/audio-probe.mjs --json --secs 20 --jobs 2 --wasm <A>/wasm --wasm <B>/wasm test_data/<fixture>.zip',
   size: 'node scripts/wasm-size.mjs <build>/wasm/wie_web_bg.wasm --json',
   compile: 'node scripts/wasm-compile-probe.mjs --browser chromium --reps 3 <A>/wasm <B>/wasm',
@@ -268,7 +276,7 @@ export function sheet(rows, samples = SAMPLES, sameEngine = false) {
       const pair = pairs.length ? round(Math.max(...pairs.map(([a, b]) => Math.abs((100 * (b - a)) / a))), 1) : null;
       for (const c of cells) {
         const note = c.value !== null ? (c.reps < 2 ? '1 rep: no spread' : '') : c.ran ? 'unmeasured: the run gave no value (see the report)' : 'unmeasured: not run';
-        kept.push({ item, metric, unit, sample: s.sha12, side: c.side, value: c.value, load1: c.load1, cmd: CMD[axis === 'static' ? (src.startsWith('wasm') || src.startsWith('glue') ? 'size' : 'compile') : s.fixture ? 'fixture' : axis], spread: c.spread, pair, threshold: c.value === null ? null : round(Math.max(FLOOR, 2 * spread, sameEngine ? 2 * (pair ?? 0) : 0), 1), note, ...opt });
+        kept.push({ item, metric, unit, sample: s.sha12, side: c.side, value: c.value, load1: c.load1, cmd: CMD[axis === 'static' ? (src.startsWith('wasm') || src.startsWith('glue') ? 'size' : 'compile') : s.fixture ? 'fixture' : s.keys ? 'keyed' : axis], spread: c.spread, pair, threshold: c.value === null ? null : round(Math.max(FLOOR, 2 * spread, sameEngine ? 2 * (pair ?? 0) : 0), 1), note, ...opt });
       }
     }
     if (!kept.length) kept.push({ item, metric, unit, sample: '-', side: '-', value: null, load1: null, cmd: CMD[axis] ?? '', spread: null, pair: null, threshold: null, note: opt.bucket ? `unmeasured: no sample spends ${MIN_SHARE} % of engine work here (largest ${seen} %)` : 'unmeasured: no sample' });
@@ -290,14 +298,18 @@ const sh = (cmd, args, opts = {}) =>
   });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function nativeOne(dir, path, raw) {
+async function nativeOne(dir, path, raw, { keys, from = 0 } = {}) {
   let sampled = Promise.resolve();
-  const run = sh('/usr/bin/time', ['-l', '-p', join(dir, 'wie_validate'), '--timeout', '60', '--max-ticks', '100000000000', '--pacing', '0', path], {
+  let cpuBefore = 0; // CPU ms the process had spent when the window opened
+  const run = sh('/usr/bin/time', ['-l', '-p', join(dir, 'wie_validate'), '--timeout', '60', '--max-ticks', '100000000000', '--pacing', String(from), ...(keys ? ['--inject', '--keep-timeout', '--keys', join(ROOT, keys)] : []), path], {
     env: { ...process.env, WIE_AOT: 'off', RUST_MIN_STACK: '4194304' },
     started: (timePid) => {
-      sampled = sleep(1500).then(async () => {
+      sampled = sleep(from * 1000 || 1500).then(async () => {
         const pid = spawnSync('/usr/bin/pgrep', ['-P', String(timePid)]).stdout.toString().trim().split('\n')[0];
-        if (pid) await sh('/usr/bin/sample', [pid, '56', '1', '-file', raw]);
+        if (!pid) return;
+        // `ps` cputime is [h:]m:s.cc
+        if (from) cpuBefore = spawnSync('/bin/ps', ['-o', 'cputime=', '-p', pid]).stdout.toString().trim().split(':').reduce((t, x) => t * 60 + Number(x), 0) * 1000;
+        await sh('/usr/bin/sample', [pid, String(from ? 58 - from : 56), '1', '-file', raw]);
       });
     },
   });
@@ -306,7 +318,7 @@ async function nativeOne(dir, path, raw) {
   if (!line) return { note: 'no result line' };
   const j = JSON.parse(line);
   const num = (re) => Number(re.exec(err)?.[1]);
-  const r = { stop: j.stop, ticks: j.ticks, paints: j.paints, ms: j.ms, pacing: j.pacing ?? null, cpuMs: Math.round((num(/^user\s+([\d.]+)/m) + num(/^sys\s+([\d.]+)/m)) * 1000), footprint: num(/(\d+)\s+peak memory footprint/) || null };
+  const r = { stop: j.stop, ticks: j.ticks, paints: from ? j.pacing?.paints : j.paints, ms: j.ms, pacing: j.pacing ?? null, cpuMs: Math.round((num(/^user\s+([\d.]+)/m) + num(/^sys\s+([\d.]+)/m)) * 1000 - cpuBefore), footprint: num(/(\d+)\s+peak memory footprint/) || null };
   if (existsSync(raw)) Object.assign(r, aggregate(execFileSync('xcrun', ['llvm-cxxfilt'], { input: readFileSync(raw), maxBuffer: 1 << 30 }).toString()));
   return r;
 }
@@ -376,7 +388,7 @@ async function phaseAxis(o) {
     const load1 = round(loadavg()[0], 1);
     if (o.axis === 'native') {
       mkdirSync(join(o.out, 'raw'), { recursive: true });
-      const pair = await Promise.all([o.a, o.b].map((dir, i) => nativeOne(dir, path, join(o.out, 'raw', `${s.sha12}.${'ab'[i]}.rep${rep}.sample.txt`))));
+      const pair = await Promise.all([o.a, o.b].map((dir, i) => nativeOne(dir, path, join(o.out, 'raw', `${s.sha12}.${'ab'[i]}.rep${rep}.sample.txt`), s)));
       put(s.sha12, load1, pair, nativeValues);
       appendFileSync(join(o.out, 'shares.jsonl'), JSON.stringify({ rep, sample: s.sha12, a: pair[0].share && { total: pair[0].total, ...pair[0].share }, b: pair[1].share && { total: pair[1].total, ...pair[1].share } }) + '\n');
     } else put(s.sha12, load1, await browserPair(o.a, o.b, { ...s, path }), browserValues);
@@ -448,6 +460,16 @@ Total number in stack (recursive counted multiple, when >=5):
     +   ! 60 <zip::read::ZipArchive<R>>::by_name  (in wie_validate) + 4
     +   ! : 60 miniz_oxide::inflate::core::decompress  (in wie_validate) + 4
 `);
+  // The 3D class draws through the canvas: the composite and the rasterizer are both 3D, the caller's bytecode is not.
+  const world = aggregate(`Call graph:
+    100 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)
+    + 100 main  (in wie_validate) + 100
+    100 Thread_2
+    + 100 <jvm::jvm::Jvm>::execute_method::{closure#0}  (in wie_validate) + 4
+    +   70 <jvm_class_proto::method::MethodHolder<<wie_skvm::classes::m::xo_world::XOWorld>::draw, ()> as jvm_class_proto::method::MethodImpl<C>>::call  (in wie_validate) + 4
+    +   ! 40 <wie_backend::canvas::ImageBufferCanvas<T> as wie_backend::canvas::Canvas>::draw  (in wie_validate) + 4
+    +   ! 20 wie_skvm::mascot::render  (in wie_validate) + 4
+`);
   const v = nativeValues({ cpuMs: 30000, paints: 600, ticks: 20e6, stop: 'deadline', footprint: 123, pacing: { gcs: 6, starved_ticks: 2, timer_late_p95: 3 }, ...g });
   const row = (side, rep, vals, sample = '155972cac664', axis = 'native') => ({ axis, rep, sample, side, load1: 10, v: vals });
   const rows = [row('a', 1, v), row('a', 2, { ...v, arm_cpu_ms_per_1000_paints: v.arm_cpu_ms_per_1000_paints * 1.1 }), row('b', 1, v), row('b', 2, v)];
@@ -458,6 +480,7 @@ Total number in stack (recursive counted multiple, when >=5):
     ['시계 읽기 + 빈 바퀴 = spin 400 · 검증기 화면 100', g.share.spin === 400 && g.share.validator === 100],
     ['ARM → Java → 캔버스 는 캔버스 200 — 그 아래 ARM 코어의 메모리 쓰기도 캔버스(API 는 바깥 프레임이 갖는다)', g.share.draw === 200],
     ['API 가 겹치면 가장 바깥 API 프레임이 갖는다: 클래스 적재 아래의 꾸러미 풀기 60 은 클래스 적재 100 의 일부다(꾸러미 0)', nested.share.classload === 100 && nested.share.archive === 0],
+    ['SKT 3D 클래스(m.XO_World)가 부른 캔버스 합성과 래스터는 3D 다(70) — 그리기 0 · 부른 쪽 Java 30', world.share.mascot === 70 && world.share.draw === 0 && world.share.jvm === 30],
     ['이벤트 루프가 감싼 게임 코드는 이벤트가 아니다(계층은 안쪽이 갖는다): Java 100 · ARM 150 · 이벤트 0 · 실행기 50 · 남는 것 0', g.share.jvm === 100 && g.share.arm === 150 && g.share.event === 0 && g.share.executor === 50 && g.share.other === 0],
     ['몫의 분모는 spin · 검증기를 뺀 500: 캔버스 40 % · ARM 30 %', v.draw_share_pct === 40 && v.arm_share_pct === 30],
     ['1000 paints 당 CPU ms = 몫 × CPU ms ÷ paints: 캔버스 10000 · 엔진 일 25000', v.draw_cpu_ms_per_1000_paints === 10000 && v.engine_work_cpu_ms_per_1000_paints === 25000],

@@ -20,6 +20,7 @@ pub mod text_layout;
 #[cfg(test)]
 mod tick_occupancy;
 mod time;
+mod zip_index;
 
 pub use self::{
     audio_sink::{AudioCommand, AudioEventData, AudioHandle, AudioSequence, AudioSink, TimedAudioEvent},
@@ -36,6 +37,7 @@ pub use self::{
     task::YieldFuture,
     task_runner::{DefaultTaskRunner, TaskRunner},
     time::Instant,
+    zip_index::{ZipDirectory, ZipIndex},
 };
 
 use alloc::{
@@ -86,6 +88,16 @@ pub struct Options {
 }
 
 pub fn extract_zip(zip: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
+    read_zip(zip, true)
+}
+
+/// The names `extract_zip` would return, in its order, without inflating a single entry.
+pub fn zip_names(zip: &[u8]) -> Result<Vec<String>> {
+    Ok(read_zip(zip, false)?.into_keys().collect())
+}
+
+// One walk for both, so the names are re-rooted the same way whether or not the data is read.
+fn read_zip(zip: &[u8], with_data: bool) -> Result<BTreeMap<String, Vec<u8>>> {
     extern crate std; // XXX
 
     use std::io::{Cursor, Read};
@@ -109,7 +121,7 @@ pub fn extract_zip(zip: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
             };
 
             let mut data = Vec::new();
-            if let Err(err) = file.read_to_end(&mut data) {
+            if with_data && let Err(err) = file.read_to_end(&mut data) {
                 return Some(Err(WieError::FatalError(format!("Failed to read zip entry {name}: {err}"))));
             }
 
@@ -140,7 +152,7 @@ pub fn zip_entry(zip: &[u8], name: &str) -> Option<Vec<u8>> {
 /// exactly one directory holds one, that directory IS the game: re-root there and drop what lies
 /// outside it. Measured 2026-09-27: 3 KTF titles nest the game two or three levels deep, two of
 /// them next to a stray screenshot at the root, which the single-wrapper strip below cannot reach.
-fn reroot_at_marker(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+fn reroot_at_marker<T>(files: BTreeMap<String, T>) -> BTreeMap<String, T> {
     let is_marker = |path: &str| {
         let name = path.rsplit('/').next().unwrap_or(path);
         name == "__adf__" || name == "app_info" || name.ends_with(".msd")
@@ -170,7 +182,7 @@ fn reroot_at_marker(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8
 /// game look unrecognized. If — and only if — every entry shares the same first
 /// path component, strip it so the contents sit at the root. A multi-root
 /// archive (no shared prefix) is returned unchanged.
-fn strip_common_wrapper_dir(files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+fn strip_common_wrapper_dir<T>(files: BTreeMap<String, T>) -> BTreeMap<String, T> {
     if files.is_empty() {
         return files;
     }
@@ -222,8 +234,11 @@ mod tests {
             zip.start_file(name, stored).unwrap();
             zip.write_all(b"x").unwrap();
         }
-        let files = extract_zip(&zip.finish().unwrap().into_inner()).unwrap();
+        let zip = zip.finish().unwrap().into_inner();
+        let files = extract_zip(&zip).unwrap();
         assert!(files.contains_key("__adf__") && files.contains_key("g.jar"));
+        // The same names in the same order, with no entry read.
+        assert_eq!(zip_names(&zip).unwrap(), files.into_keys().collect::<Vec<_>>());
     }
 
     #[test]

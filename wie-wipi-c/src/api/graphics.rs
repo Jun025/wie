@@ -965,9 +965,10 @@ pub async fn draw_string(
 pub async fn repaint(context: &mut dyn WIPICContext, lcd: i32, x: i32, y: i32, width: i32, height: i32) -> Result<()> {
     tracing::debug!("MC_grpRepaint({lcd}, {x}, {y}, {width}, {height})");
 
-    let platform = context.system().platform();
-    let screen = platform.screen();
-    screen.request_redraw().unwrap();
+    // The engine hands the Redraw on, as it does `Display.repaint`'s — where the host would have, at
+    // the end of the host frame's tick, and for a key handler's own repaint as soon as the handler
+    // returns (`EventQueue::dispatch_event`).
+    context.system().request_redraw();
 
     Ok(())
 }

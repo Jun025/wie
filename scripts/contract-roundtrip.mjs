@@ -23,6 +23,11 @@
 //   builds it), so nonBlackPixels() > 0 is a real assertion here: it fails if the
 //   core stops composing frames or WebScreen::paint stops reaching the canvas.
 //   This fixture never exits — the loop stops at the first painted frame.
+// Scenario C-rgb (the swatch jar — CHANNEL ORDER of the blit, ASSERTED):
+//   the same guest plus one pure-red and one pure-blue square (make-draw-fixture.mjs
+//   SWATCHES), each read back from the canvas as exact RGBA. Scenario C counts
+//   non-black pixels and every other fixture draws green, white or black, so a
+//   `WebScreen::paint` that exchanged R and B passed everything here until this.
 // Scenario C-img (same J2ME instance — RESOURCE-BY-NAME, ASSERTED):
 //   startApp() opens a bundled PNG through Image.createImage(String) and paints
 //   a rect of the dimensions the host reported, so the pixel count answers
@@ -235,7 +240,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, drawFixtureJar, keyBarPixels } from "./make-draw-fixture.mjs";
+import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, SWATCHES, SWATCH_PX, colorFixtureJar, drawFixtureJar, keyBarPixels } from "./make-draw-fixture.mjs";
 import { DRAW_RESIZE_H, DRAW_RESIZE_W, RESIZE_DRAW_FIXTURE, RESIZE_FIXTURE, RESIZE_H, RESIZE_W } from "./make-resize-fixture.mjs";
 import { SOUND_MARK, soundFixtureJar } from "./make-sound-fixture.mjs";
 
@@ -339,6 +344,12 @@ const server = createServer(async (req, res) => {
     res.end(jar);
     return;
   }
+  if (url.pathname === "/fixtures/color_j2me.jar") {
+    const jar = colorFixtureJar();
+    res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
+    res.end(jar);
+    return;
+  }
   if (url.pathname === "/fixtures/sound_j2me.jar") {
     const jar = soundFixtureJar();
     res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
@@ -377,7 +388,7 @@ page.setDefaultTimeout(120_000);
 // Scenario I's expected key for the bare jar: `jar:` + the file's own MD5, computed HERE — not by the engine.
 const drawJarKey = `jar:${createHash("md5").update(drawFixtureJar()).digest("hex")}`;
 
-const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey }) => {
+const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey, swatches }) => {
   const steps = [];
   // wie_featurephone 은 게스트 stdout 을 console.log 로 낸다(Platform::write_stdout ->
   // web_sys::console::log_1). 원 함수를 그대로 호출하므로 Node 쪽 진단 수집은
@@ -638,6 +649,20 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
 
     c.emu.free();
     check("C: free() (no throw)", true);
+
+    // ── Scenario C-rgb: does the blit keep the CHANNEL ORDER? (ASSERTED) ──────
+    // Exact RGBA at each swatch's centre: the guest's 0xRRGGBB, opaque. The back
+    // canvas is opaque wherever the guest frame is, so getImageData returns the
+    // bytes putImageData was given — no premultiplication rounding to allow for.
+    const rgb = await bootFixture(mod2, "color_j2me.jar");
+    const pixelAt = (s) => [...rgb.canvas.getContext("2d").getImageData(s.x + s.at, s.y + s.at, 1, 1).data];
+    const want = (s) => [(s.color >> 16) & 0xff, (s.color >> 8) & 0xff, s.color & 0xff, 0xff];
+    const runRgb = await tickLoop(rgb.emu, rgb.canvas, 30_000, (px) => px > 0);
+    for (const s of swatches) {
+      const got = pixelAt(s);
+      check(`C-rgb: the guest's 0x${s.color.toString(16).padStart(6, "0")} square reaches the canvas as that colour`, runRgb.threw === null && got.join() === want(s).join(), runRgb.threw ?? `rgba(${got.join(",")}) at (${s.x + s.at},${s.y + s.at}), expected rgba(${want(s).join(",")})`);
+    }
+    rgb.emu.free();
 
     // ── Scenario E: does a key reach a *WIPI* guest, as the right WIPI code? ──
     // KTF adds a hop D never sees (CardCanvas -> WIPIKeyCode::from_midp_raw), so
@@ -1139,7 +1164,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     check("scenario aborted by exception", false, (e && e.stack) || String(e));
   }
   return steps;
-}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey });
+}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey, swatches: SWATCHES.map((s) => ({ ...s, at: SWATCH_PX >> 1 })) });
 
 await browser.close();
 server.close();

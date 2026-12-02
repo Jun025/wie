@@ -260,7 +260,7 @@ fn convert_smaf_events(events: Vec<(usize, SmafEvent)>) -> AudioSequence {
 mod tests {
     extern crate std;
 
-    use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
+    use alloc::{boxed::Box, collections::BTreeMap, sync::Arc, vec, vec::Vec};
     use std::sync::Mutex;
 
     use smaf_player::SmafEvent;
@@ -508,5 +508,25 @@ mod tests {
         // the entry of the dropped sequence goes at the next load that decodes
         audio.load_smaf(&note_clip(0x40)).unwrap();
         assert_eq!(audio.decoded[1].len(), 2);
+    }
+
+    // PCM is decoded for every load and its bytes are not kept as a key (the comment in `load`:
+    // the key would be half as much again as the samples). One WAV loaded twice is two sequences
+    // with the same content, and nothing is left in the tables of shared ones.
+    #[test]
+    fn a_wav_loaded_again_is_not_shared() {
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+        wav.extend([8000u32.to_le_bytes(), 8000u32.to_le_bytes(), [1, 0, 8, 0]].concat());
+        wav.extend(b"data\x03\0\0\0");
+        wav.extend([128, 255, 0]);
+
+        let mut audio = Audio::new(Box::new(RecordingSink(Arc::new(Mutex::new(Vec::new())))));
+        let first = audio.load(&wav).unwrap();
+        let again = audio.load(&wav).unwrap();
+
+        assert!(matches!(audio.files[&first].events[0].data, AudioEventData::Wave { .. }));
+        assert_eq!(audio.files[&first], audio.files[&again]);
+        assert!(!Arc::ptr_eq(&audio.files[&first], &audio.files[&again]));
+        assert!(audio.decoded.iter().all(BTreeMap::is_empty));
     }
 }
