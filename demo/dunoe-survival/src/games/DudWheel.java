@@ -154,7 +154,7 @@ final class DudWheel extends Game {
             sound(Sound.MOVE);
         } else {
             // Only the person's own screen says what a secret action was.
-            String mine = "내가 크레딧 " + paid + " 을 쌓았어요";
+            String mine = "내가 크레딧 " + paid + " 쌓았어요";
             if (kind == A_PEEK) {
                 see(s, slot, next);
                 mine = "내가 몰래 엿봤어요";

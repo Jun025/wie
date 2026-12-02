@@ -171,7 +171,7 @@ final class CoinJar extends Game {
             mem[s][1] = Math.max(0, mem[s][1] + rw);
         }
         to = receiver;
-        flash = who(turn) + " 검정 " + b + ", 흰색 " + w + " 을 넣었어요";
+        flash = who(turn) + " 검정 " + b + ", 흰색 " + w + " 넣었어요";
         say(who(turn) + " " + (to == 0 ? "나" : seat(to)) + "에게 건넸어요");
         sound(Sound.MOVE);
         phase = P_SHOW;
@@ -234,7 +234,7 @@ final class CoinJar extends Game {
         if (phase != P_RESET) return false;
         guessB = b;
         guessW = w;
-        say(b < 0 ? who(challenger) + " 답하지 못했어요" : who(challenger) + " 검정 " + b + ", 흰색 " + w + " 이라고 했어요");
+        say(b < 0 ? who(challenger) + " 답하지 못했어요" : who(challenger) + " 검정 " + b + "개, 흰색 " + w + "개라고 했어요");
         open(O_RESET);
         return true;
     }

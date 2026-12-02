@@ -131,7 +131,7 @@ final class LimitCards extends Game {
             pay(s, Math.min(ante, chips[s]));
             for (int i = 0; i < 3; i++) cards[s][n[s]++] = deck[top++];
         }
-        say("한계는 " + limit + ", 참가비는 " + ante + "예요");
+        say("한계 " + limit + ", 참가비 " + ante);
         phase = P_DEAL;
         wait = DEAL_T;
         time = full = 0;
@@ -198,7 +198,7 @@ final class LimitCards extends Game {
         if (phase != P_BET) return false;
         if (kind == B_RAISE) {
             if (raised[s] || to <= high || to > cap) return false;
-            say(who(s) + (high == 0 ? " " + to + " 을 걸었어요" : " " + to + " 으로 올렸어요"));
+            say(who(s) + " " + to + (high == 0 ? " 걸었어요" : " 까지 올렸어요"));
             pay(s, to - bet[s]);
             high = to;
             raised[s] = true;
@@ -269,7 +269,7 @@ final class LimitCards extends Game {
             rest = 0;
             name = s;
         }
-        say(k == 1 ? who(name) + " 팟 " + pot + " 을 가져가요" : best < 0 ? "모두 넘어서 팟을 나눠요" : k + "명이 팟을 나눠요");
+        say(k == 1 ? who(name) + " 팟 " + pot + " 가져가요" : best < 0 ? "모두 넘어서 팟을 나눠요" : k + "명이 팟을 나눠요");
         pot = 0;
         sound(won[0] > 0 ? Sound.BIG : Sound.GOOD);
         phase = P_PAY;
@@ -331,7 +331,7 @@ final class LimitCards extends Game {
                 while (!in[s]) s++;
                 won[s] = pot;
                 chips[s] += pot;
-                say(who(s) + " 팟 " + pot + " 을 가져가요");
+                say(who(s) + " 팟 " + pot + " 가져가요");
                 pot = 0;
                 for (int i = 0; i < P; i++) bet[i] = 0;
                 sound(s == 0 ? Sound.BIG : Sound.GOOD);
@@ -551,7 +551,7 @@ final class LimitCards extends Game {
         }
         String s = null;
         if (mine) s = phase == P_BET ? "2 8 고르기, 5 정하기, * 폴드" : "5 히트, # 스테이";
-        else if (phase == P_PAY && won[0] > 0 && me) s = "칩 " + won[0] + " 을 받았어요";
+        else if (phase == P_PAY && won[0] > 0 && me) s = "칩 " + won[0] + " 받았어요";
         status(g, s, w, bottom, mine ? Arcade.ACCENT : GOOD);
     }
 
