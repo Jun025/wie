@@ -127,3 +127,6 @@ main `cb8863de7` 의 release `wie_validate` · 해석기(`WIE_AOT=off`) · 0641 
 - #683(OPEN · draft)과의 겹침: 두 PR 이 다 건드리는 파일은 `net/wie/card_canvas.rs` · `net/wie/shell_card.rs` 둘이다. 이 PR 의 hunk 는 `card_canvas.rs` 13 · 157 ~ 161 · 230 ~ 236행과 `shell_card.rs` 의 시험 모듈(204행 이후)이고, #683 의 hunk 는 `card_canvas.rs` 171행과 236행 이후 · `shell_card.rs` 1 ~ 6 · 168행이다 — 같은 줄 0 · 맞닿은 줄 0(`gh pr diff 683` 으로 댔다). `lcdui/display.rs` 는 이 PR 에 없다.
 - 에뮬레이터 실행: 견본 네 판 × 3회(main · main + 기록 · 후 — short 임대 · 수십 초씩) · 57판 기록 1회(long 임대 1건 · 10분) · census 프로브 두 팔(`bash scripts/census-drive.sh … --only probe` — base 51판 · 후 212판 · 임대마다 동시 3 · `WIE_AOT=off`). `nohup` 0 · 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
 - 게임 파일 바이트 수정 0(읽기만 — 표시줄 클래스 참조는 zip 을 메모리에서 읽었고, 짝 대상은 sha12 이름의 심링크로 묶었다). 판별(sha12) 분기 0 · `compat.json` 변경 0.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 바꾼 6파일): 유입 1건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1건은 `shell_card.rs` 에 main 부터 있던 주석 한 줄이고 이 회차가 더한 줄이 아니다. 판은 전부 sha12 로만 적었다. (짝 대상을 묶은 sha12 이름의 심링크 디렉터리를 처음에 `game_lab/` 아래에 두었더니 도구가 그 이름들을 게임 파일명으로 읽어 96 · 133건을 냈다 — `game_lab/` 밖으로 옮긴 뒤의 값이 위다.)
+
+<!-- corpus-name-inflow v1 subjects=6 tree=47213d099db6cfed B=1/1 P=0/0 S=0/0 -->
