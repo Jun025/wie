@@ -125,6 +125,7 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --all -- -D warnings
           cargo clippy --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
           RUST_MIN_STACK=4194304 cargo test --all
           rustup toolchain install beta --component clippy
           cargo +beta clippy --all -- -D warnings
