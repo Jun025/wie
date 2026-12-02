@@ -88,3 +88,5 @@
 
 ### 게임 파일명 유입
 `node scripts/corpus-name-inflow.mjs`: BOUNDED 2회 / 1쌍 · SUFFIX-ATTACHED 0 · PREFIX-EMBEDDED 0. 그 1쌍은 `demo/arcade-common/README.md` 에 원래 있던 자체 데모(동물줄맞춤)의 디렉터리 이름이다 — 이 회차가 그 파일에 더한 문단에는 없다(«고친 파일»이라 본문 전체가 세어진다).
+
+<!-- corpus-name-inflow v1 subjects=24 tree=3d59ae223264a11e B=2/1 P=0/0 S=0/0 -->
