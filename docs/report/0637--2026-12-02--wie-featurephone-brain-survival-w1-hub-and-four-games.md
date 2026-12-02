@@ -85,3 +85,6 @@
 - 기억 족보의 점수 규칙과 합 네모 찾기의 제출 키는 기획과 다르다(위 표). 기획 문서의 그 절을 고치자는 제안을 회신에 적었다.
 - 키 목록은 판이 무작위라 «시간 제한이 대신 두게» 기다리는 구간이 길다 — 실행 하나가 5~9분이다.
 - 기록 지우기는 없다(티켓 경계).
+
+### 게임 파일명 유입
+`node scripts/corpus-name-inflow.mjs`: BOUNDED 2회 / 1쌍 · SUFFIX-ATTACHED 0 · PREFIX-EMBEDDED 0. 그 1쌍은 `demo/arcade-common/README.md` 에 원래 있던 자체 데모 디렉터리 이름 `dongmul-julmatchum` 이다 — 이 회차가 그 파일에 더한 문단에는 없다(파일이 «고친 파일»이라 본문 전체가 세어진다).
