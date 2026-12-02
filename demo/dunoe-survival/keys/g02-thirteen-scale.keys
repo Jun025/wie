@@ -1,0 +1,12 @@
+# wie_validate --keys: 열셋 저울 from the list to the result card. 보통.
+# 5 once a second for 125 s: in the hand-in it hands in the chosen card and chip, on the person's
+# turn it puts the stone on, at any other moment it does nothing. Fourteen rounds take 136 s at
+# the very least, so no press can land on the result card (where 5 would start again). The last
+# rounds play themselves by the clock (hand-in 30 s, turn 15 s), which the last waits cover.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 NUM5:1 NUM5:2
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+WAIT:100 WAIT:100 WAIT:60

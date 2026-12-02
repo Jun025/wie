@@ -1,0 +1,29 @@
+# wie_validate --keys: the collection's shell in one run, ending in a clean exit.
+# Logo → title (any key) → main menu → 생존 모드 (the "not yet" toast) → 기록 → 설정 (sound off and
+# on, vibration off, motion 줄임 → 끔 → 켬, right soft key back) → 게임 방법 (the collection's two pages,
+# then every page of each game) → 제작자 정보 → 자유 대전 → 일곱 상자, 보통 → the offered numbers
+# confirmed → a box → right soft key = pause → right soft key = 계속 → CLR = pause → 목록으로 (yes) →
+# CLR to the main menu → 이어하기 (the kept keys play back) → a box → CLR = pause → 게임 나가기 → yes.
+# Key names only; the round is random, so the two box presses are blind (a press that is not
+# the person's move does nothing). Run: ../README.md §확인.
+WAIT:3
+NUM5:1
+DOWN:0.6 NUM5:1.5
+DOWN:0.6 NUM5:1 DOWN:0.6 CLR:0.8
+DOWN:0.6 NUM5:1 NUM5:0.6 NUM5:0.6 DOWN:0.6 NUM5:0.6 DOWN:0.6 NUM5:0.6 NUM5:0.6 NUM5:0.6 RSOFT:0.8
+DOWN:0.6 NUM5:1 NUM5:1 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+CLR:0.8
+DOWN:0.6 LSOFT:1 CLR:0.8
+UP:0.4 UP:0.4 UP:0.4 UP:0.4 UP:0.4 NUM5:1 NUM5:1 NUM5:2
+NUM5:3 NUM5:4
+RSOFT:1.5 RSOFT:1.5
+NUM5:4
+CLR:1.5 DOWN:0.5 DOWN:0.5 DOWN:0.5 NUM5:1 NUM5:1.5
+CLR:1
+DOWN:0.6 NUM5:4
+NUM5:4
+CLR:1.5 UP:0.5 NUM5:1 NUM5:3

@@ -1,0 +1,8 @@
+# wie_validate --keys: 합 네모 찾기 from the list to the result card. 어려움.
+# In the first problem: a rectangle is drawn (5, moves, 5: the game says its sum), then the answer
+# 7 is typed and handed in with # — most likely wrong, which locks answering for 20 s. After that
+# nothing is pressed: the bots answer each problem within 80 s, which the last waits cover.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.6 NUM5:2
+WAIT:3 RIGHT:0.5 NUM5:0.6 RIGHT:0.6 DOWN:0.6 NUM5:1.5
+HASH:1.5 NUM7:1 HASH:1.5
+WAIT:100 WAIT:100 WAIT:100 WAIT:100 WAIT:100 WAIT:50

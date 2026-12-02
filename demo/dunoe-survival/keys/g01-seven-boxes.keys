@@ -1,0 +1,10 @@
+# wie_validate --keys: 일곱 상자 from the list to the result card. 보통.
+# The numbers the game offers (1 2 3 4 5 7 8) are confirmed, then 5 is pressed once a second for 12 s:
+# a press on the person's move puts the chosen box out, any other does nothing. Seven rounds take
+# 14 s at the very least, so no press can land on the result card (where 5 would start again).
+# The rest plays itself by the clock: the leftmost box goes out after 20 s, and a level score is
+# played again (the hiding then times out after 60 s). The last waits cover one such second set.
+WAIT:3 NUM5:1 NUM5:1 NUM5:1 NUM5:2
+NUM5:2
+NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
+WAIT:100 WAIT:100 WAIT:100 WAIT:60
