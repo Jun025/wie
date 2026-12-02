@@ -1,0 +1,12 @@
+# wie_validate --keys: SKT 71d1d8235bd1 — 시작 화면 → NUM2(새 게임) → 이야기 화면 넘기기 → 1스테이지: `m/XO_World` 가
+# 그리는 3D 춤 장면(코퍼스에서 이 API 를 부르는 유일한 판 — docs/report/0455). Key names only — no game bytes.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Every key is the default 0.15 s tap.
+#
+#   wie_validate --inject --keep-timeout --timeout 60 --max-ticks 100000000000 --pacing 16 \
+#     --keys docs/keys/skt-71d1d8235bd1-dance.keys <game>
+#
+# The stage is on screen from ≈ 14 s (the first two lines); `scripts/fpperf-sheet.mjs` measures from 16 s (its A5 row).
+# The last line is OK every 3 s through the stage up to 57 s — OK alone does not leave the start menu (docs/report/0465 §3-1).
+WAIT:2.5 OK:1 OK:1 OK:1 NUM2:1.5
+OK:1 OK:1 OK:1 OK:1 OK:1 OK:1 OK:1 OK:1
+OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3 OK:3

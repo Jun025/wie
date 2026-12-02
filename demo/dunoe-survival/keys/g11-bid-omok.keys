@@ -6,7 +6,7 @@
 # would start again). Played this way against 보통 a round took 23 rounds at most in 100 seeded
 # games (test/BidOmokCheck.java), about 6 s a round here; the presses cover that.
 # The first eight presses are slow, so that the screenshots in between show the marker and the bids.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
 HASH:2.5 HASH:2.5 HASH:2.5 HASH:2.5 HASH:2.5 HASH:2.5 HASH:2.5 HASH:2.5
 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45
 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45 HASH:0.45

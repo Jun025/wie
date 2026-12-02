@@ -2,7 +2,7 @@
 # As g10-fence-land.keys, with one key more: 6 on the first screen moves the choice to 셋이서
 # before the first # confirms it. Three seats have a square and a circle each, and each seat may
 # walk through one fence once.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.6 NUM5:2
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.6 NUM5:2
 WAIT:1.5 RIGHT:1
 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4
 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4 HASH:0.4

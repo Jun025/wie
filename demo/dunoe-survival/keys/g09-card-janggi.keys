@@ -5,7 +5,7 @@
 # under the cursor and then the square offered, and when cards run out it lays the order offered.
 # # does nothing at any other moment and nothing on the result card, so the list may outlast the
 # match: 400 seeded matches played this way ended within 93 s of game time, the list covers 200 s.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
 WAIT:2 NUM2:0.5 NUM4:0.5 NUM5:0.5 NUM1:0.5 NUM3:0.5 HASH:0.5
 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5
 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5 HASH:0.5

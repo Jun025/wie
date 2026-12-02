@@ -29,6 +29,11 @@ public class HubCheck {
                 if (k != -6 || h.game.soft() != null) h.keyPressed(k); // the left soft key would open the menu
             }
             if (h.state == Hub.PLAY) h.turn();
+            // A bot job is finished within the step. The hub spreads a job over loop turns by the clock (50 ms a turn),
+            // and here nothing may hang on the clock: a job cut short on a busy machine would shift every key after it by
+            // a tick in one hub and not in the other. It also means a pause never falls between the tick that opens a job
+            // and the job, which the record could not tell from the pause after it (playing back always does the job).
+            while (h.state == Hub.PLAY && h.game.busy) h.turn();
         }
         return n;
     }
