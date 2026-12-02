@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-ci-rust-target-cache-restore-only-on-pr",
+  "title": "Rust CI 의 target 캐시를 PR 에서는 복원만 한다 — 저장은 main push 에서만",
+  "summary": "rust.yml 의 「Cache cargo build」 스텝을 actions/cache/restore@v5 와 잡 끝의 actions/cache/save@v5(main push 이고 정확 적중이 아닐 때만)로 나눴다. PR 범위에 3 ~ 5 GB 짜리 캐시가 저장되면서 10 GB 저장소의 main 범위 캐시를 밀어내던 것을 막는다.",
+  "report": "docs/report/0650--2026-12-02--wie-ci-rust-target-cache-restore-only-on-pr.md",
+  "changes": [
+    ".github/workflows/rust.yml: target 캐시 스텝을 restore / save 로 분리 · save 는 env.FULL 이고 push 이고 cache-hit 가 아닐 때만"
+  ],
+  "limits": [
+    "Cargo.lock 을 바꾸는 PR 은 push 마다 main 의 옛 lock 캐시에서 접두 복원해 바뀐 의존을 다시 짓는다",
+    "주간 · 손 dispatch 의 macOS · Windows · beta 다리는 캐시를 저장하지 않아 매번 콜드다 — 늘어나는 시간은 재지 않았다",
+    "착지 뒤 main push 에서 저장 스텝이 도는지는 이 회차에서 확인하지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

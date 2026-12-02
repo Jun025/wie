@@ -11,7 +11,7 @@ mod name;
 mod value;
 mod vtable;
 
-use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeSet, format, sync::Arc};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeSet, format, sync::Arc, vec};
 use core::mem::{offset_of, size_of};
 use jvm_implementation::KtfJvmImplementation;
 
@@ -20,10 +20,8 @@ use futures::TryFutureExt;
 
 use jvm::{ClassDefinition, ClassInstance, ClassInstanceRef, Field, JavaError, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_types::FieldAccessFlags;
-use rustjava_runtime::classes::java::{
-    lang::Throwable,
-    util::{Enumeration, jar::JarEntry},
-};
+use rustjava_runtime::classes::java::lang::Throwable;
+use spin::Mutex;
 
 use wie_backend::System;
 use wie_core_arm::ArmCore;
@@ -39,6 +37,7 @@ use self::{
     name::JavaFullName,
 };
 use super::interface::register_java_interface_svc_handler;
+use crate::adf::{JarListing, list_jar};
 
 pub use self::{
     array_class_definition::JavaArrayClassDefinition,
@@ -145,46 +144,27 @@ impl KtfJvmSupport {
         }
 
         // find client.bin
-        let jar_name_java = JavaLangString::from_rust_string(&jvm, jar_name.unwrap()).await.unwrap();
-        let jar_file = jvm
-            .new_class("java/util/jar/JarFile", "(Ljava/lang/String;)V", (jar_name_java,))
-            .or_else(async |error| Err(JvmSupport::to_wie_err(&jvm, error).await))
-            .await?;
-        let entries: ClassInstanceRef<Enumeration> = jvm
-            .invoke_virtual(&jar_file, "java/util/jar/JarFile", "entries", "()Ljava/util/Enumeration;", [])
-            .await
-            .unwrap();
+        let jar_name = jar_name.unwrap();
+        let Some(JarListing { names, client_bin }) = Self::read_jar(system, jar_name).await else {
+            // A missing jar, or one that is not a zip (an OMA DRM container): `JarFile` reports it, as it always has.
+            let jar_name_java = JavaLangString::from_rust_string(&jvm, jar_name).await.unwrap();
+            return Err(
+                match jvm.new_class("java/util/jar/JarFile", "(Ljava/lang/String;)V", (jar_name_java,)).await {
+                    Err(error) => JvmSupport::to_wie_err(&jvm, error).await,
+                    Ok(_) => WieError::FatalError(format!("client.bin could not be read from {jar_name}")),
+                },
+            );
+        };
+        let (binary_name, client_bin) = client_bin.ok_or_else(|| WieError::FatalError("client.bin not found".into()))?;
+        let binary_name = JavaLangString::from_rust_string(&jvm, &binary_name).await.unwrap();
 
         // Also collect the jar's `.class` entries: 3 KTF titles ship their source `Clet.class`
         // next to the AOT client.bin that holds the same classes, and the loader must pick client.bin.
-        let mut binary_name = None;
-        let mut jar_classes = BTreeSet::new();
-        loop {
-            let has_more_elements: bool = jvm
-                .invoke_virtual(&entries, "java/util/Enumeration", "hasMoreElements", "()Z", [])
-                .await
-                .unwrap();
-            if !has_more_elements {
-                break;
-            }
-
-            let entry: ClassInstanceRef<JarEntry> = jvm
-                .invoke_virtual(&entries, "java/util/Enumeration", "nextElement", "()Ljava/lang/Object;", [])
-                .await
-                .unwrap();
-            let name = jvm
-                .invoke_virtual(&entry, "java/util/jar/JarEntry", "getName", "()Ljava/lang/String;", [])
-                .await
-                .unwrap();
-            let name_rust = JavaLangString::to_rust_string(&jvm, &name).await.unwrap();
-
-            if let Some(class_name) = name_rust.strip_suffix(".class") {
-                jar_classes.insert(class_name.to_owned());
-            } else if binary_name.is_none() && name_rust.starts_with("client.bin") {
-                binary_name = Some(name);
-            }
-        }
-        let binary_name = binary_name.ok_or_else(|| WieError::FatalError("client.bin not found".into()))?;
+        let jar_classes = names
+            .iter()
+            .filter_map(|name| name.strip_suffix(".class"))
+            .map(ToOwned::to_owned)
+            .collect::<BTreeSet<_>>();
 
         let class_loader_class = JavaClassDefinition::new(
             core,
@@ -194,6 +174,7 @@ impl KtfJvmSupport {
                 core: core.clone(),
                 system: system.clone(),
                 jar_classes: Arc::new(jar_classes),
+                client_bin: Arc::new(Mutex::new(Some(client_bin))),
             }) as Box<_>,
             jvm_implementation.java_functions(),
         )
@@ -219,6 +200,16 @@ impl KtfJvmSupport {
             .await?;
 
         Ok((jvm, class_loader))
+    }
+
+    /// The jar as the class path holds it — the bytes `java.util.jar.JarFile` would open — listed
+    /// without the JVM (`list_jar`). `None` when there is no such file or `list_jar` has none.
+    async fn read_jar(system: &System, jar_name: &str) -> Option<JarListing> {
+        let filesystem = system.filesystem();
+        let mut jar = vec![0; filesystem.size(jar_name).await?];
+        let read = filesystem.read(jar_name, 0, jar.len(), &mut jar).await?;
+
+        list_jar(&jar[..read])
     }
 
     // Native initialization must have linked the class catalog before registration.
@@ -544,6 +535,7 @@ mod test {
                     core: core.clone(),
                     system: system_clone.clone(),
                     jar_classes: Default::default(),
+                    client_bin: Default::default(),
                 }),
                 java_functions.clone(),
             )
@@ -735,6 +727,7 @@ mod test {
                     core: core.clone(),
                     system: system_clone.clone(),
                     jar_classes: Default::default(),
+                    client_bin: Default::default(),
                 }),
                 JavaSvcFunctions::default(),
             )
@@ -844,6 +837,7 @@ mod test {
                     core: core.clone(),
                     system: system_clone.clone(),
                     jar_classes: Arc::new([SHADOWED.into()].into()),
+                    client_bin: Default::default(),
                 }),
                 java_functions.clone(),
             )

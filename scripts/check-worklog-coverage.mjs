@@ -96,9 +96,9 @@
 // `landedRounds: 53` from separate branches before either landed, and they merged
 // into one row only because the two additions were byte-identical.
 //
-// This file is the single source of the measurement. AGENTS.md keeps the *why*
-// (the threshold, the cadence, why --first-parent is load-bearing) and points
-// here for the *how*; two copies of the commands would drift.
+// This file is the single source of the measurement. AGENTS.md keeps the rule
+// (the threshold, the cadence, that --first-parent is load-bearing) and points
+// here for the *how*; the *why* behind each is docs/report/0647 §A.
 //
 // Usage: node scripts/check-worklog-coverage.mjs            (check only; what CI runs)
 //        node scripts/check-worklog-coverage.mjs --record   (idempotently append when due)
