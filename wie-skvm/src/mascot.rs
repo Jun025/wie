@@ -586,7 +586,9 @@ pub fn parse_bmp(data: &[u8]) -> Option<Texture> {
 }
 
 /// Parallel projection `screen = center + (view · v) · scale / 4096` (micro3D `setParallelScale`),
-/// z-buffered, into an ARGB buffer covering `clip` (`x, y, w, h`). Untextured models draw grey.
+/// z-buffered, into an ARGB buffer covering the part of `clip` (`x, y, w, h`) the model's vertices span —
+/// the caller composites every pixel of it, and a figure is a fraction of the screen. `None` when that
+/// part is empty. Untextured models draw grey.
 pub struct Frame {
     pub x: i32,
     pub y: i32,
@@ -627,7 +629,17 @@ pub fn render(
     if cw <= 0 || ch <= 0 {
         return None;
     }
-    let (width, height) = (cw as usize, ch as usize);
+    // the same clamp as each triangle's own range below, over every vertex: no triangle reaches outside it
+    let span = |axis: usize, low: i32, high: i32| {
+        let min = screen.iter().fold(f32::INFINITY, |a, q| a.min(q[axis])).max(low as f32) as i32;
+        let max = screen.iter().fold(f32::NEG_INFINITY, |a, q| a.max(q[axis])).min(high as f32) as i32;
+        (min, max)
+    };
+    let ((left, right), (top, bottom)) = (span(0, cx, cx + cw - 1), span(1, cy, cy + ch - 1));
+    if right < left || bottom < top {
+        return None;
+    }
+    let (width, height) = ((right - left + 1) as usize, (bottom - top + 1) as usize);
     let mut pixels = vec![0u32; width * height];
     let mut depth = vec![f32::INFINITY; width * height];
 
@@ -651,7 +663,7 @@ pub fn render(
                 if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
                     continue;
                 }
-                let i = (y - cy) as usize * width + (x - cx) as usize;
+                let i = (y - top) as usize * width + (x - left) as usize;
                 let z = w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2];
                 if z >= depth[i] {
                     continue;
@@ -675,8 +687,8 @@ pub fn render(
     }
 
     Some(Frame {
-        x: cx,
-        y: cy,
+        x: left,
+        y: top,
         width,
         height,
         pixels,
@@ -753,7 +765,12 @@ mod tests {
         let verts = pose(&model, None);
         // identity view: +x right, +y down on screen; the quad is wound so it faces the viewer
         let frame = render(&model, &verts, Some(&tex), &IDENTITY, (4096, 4096), (20, 20), (0, 0, 40, 40)).unwrap();
-        let at = |x: usize, y: usize| frame.pixels[y * 40 + x];
+        // the frame is the quad's span (10..=30), not the 40×40 clip
+        assert_eq!((frame.x, frame.y, frame.width, frame.height), (10, 10, 21, 21));
+        let at = |x: i32, y: i32| match (usize::try_from(x - frame.x), usize::try_from(y - frame.y)) {
+            (Ok(x), Ok(y)) if x < frame.width && y < frame.height => frame.pixels[y * frame.width + x],
+            _ => 0,
+        };
         assert_eq!(at(27, 12), 0xffff_0000); // texel (1, 0)
         assert_eq!(at(12, 27), 0xff00_ff00); // texel (0, 1)
         assert_eq!(at(27, 27), 0xff00_00ff); // texel (1, 1) — the quad's second triangle
@@ -764,6 +781,11 @@ mod tests {
         rotation_y(&mut back, 2048);
         let frame = render(&model, &verts, Some(&tex), &back, (4096, 4096), (20, 20), (0, 0, 40, 40)).unwrap();
         assert!(frame.pixels.iter().all(|&p| p == 0));
+        // a clip narrower than the quad cuts the frame, and one beside it leaves nothing to composite
+        let frame = render(&model, &verts, Some(&tex), &IDENTITY, (4096, 4096), (20, 20), (25, 0, 15, 12)).unwrap();
+        assert_eq!((frame.x, frame.y, frame.width, frame.height), (25, 10, 6, 2));
+        assert_eq!(frame.pixels[2], 0xffff_0000); // (27, 10): texel (1, 0)
+        assert!(render(&model, &verts, Some(&tex), &IDENTITY, (4096, 4096), (20, 20), (31, 0, 9, 40)).is_none());
     }
 
     #[test]
