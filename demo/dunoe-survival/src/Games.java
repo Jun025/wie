@@ -19,6 +19,11 @@ final class Games {
             new FenceLand(),
             new BidOmok(),
             new EquationLights(),
+            new BlockCount(),
+            new GemSwap(),
+            new FormulaTower(),
+            new SecretTicker(),
+            new TurfTiles(),
         };
     }
 }

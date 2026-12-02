@@ -68,6 +68,9 @@ public class HubCheck {
         boolean ids = true;
         for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) ids &= Games.all()[i].id() != Games.all()[j].id();
         ok(ids, "게임 " + n + "가지의 id 가 서로 다르다 (기록과 이어하기가 id 로 찾는다)");
+        String list = "";
+        for (int i = 0; i < n; i++) list += " " + Games.all()[i].id();
+        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
         for (int i = 0; i < n; i++) {
             int back = 0, tried = 0, keysKept = 0;
             String first = null;
