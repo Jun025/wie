@@ -218,3 +218,5 @@ bash $OUT/review-c1b/rerun.sh $S <새 이름> <키 묶음> [wie_validate 인자�
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더한 2파일): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) — 고친 뒤 다시 돌린 값이다.
 
+
+<!-- corpus-name-inflow v1 subjects=2 tree=7f13cc42f3f800b2 B=0/0 P=0/0 S=0/0 -->
