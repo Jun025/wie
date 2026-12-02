@@ -987,8 +987,11 @@ impl Graphics {
                 let clip = canvas.device_clip(clip);
                 let corners = [(x1, y1), (x2, y2), (x3, y3)].map(|(x, y)| (x.saturating_add(translate_x), y.saturating_add(translate_y)));
                 let color = Rgb8Pixel::to_color(rgb as _);
-                for (y, left, right) in scaled_triangle_spans(corners, canvas.scale(), clip.y, clip.y.saturating_add(clip.height as i32)) {
-                    canvas.device().fill_rect(left, y, (right - left + 1) as u32, 1, color, clip);
+                // rows of the image inside the clip: a far-off corner or a huge clip walks no row that is not there
+                let bottom = (clip.y as i64 + clip.height as i64).min(canvas.device().image().height() as i64) as i32;
+                for (y, left, right) in scaled_triangle_spans(corners, canvas.scale(), clip.y.max(0), bottom) {
+                    let width = (right as i64 - left as i64 + 1).min(u32::MAX as i64) as u32;
+                    canvas.device().fill_rect(left, y, width, 1, color, clip);
                 }
 
                 return Ok(());
@@ -1130,8 +1133,8 @@ impl Graphics {
         canvas.draw_text_styled(
             context.system().platform().font(),
             string,
-            translate_x + x,
-            translate_y + y,
+            translate_x.saturating_add(x),
+            translate_y.saturating_add(y),
             anchor.into(),
             Rgb8Pixel::to_color(color as _),
             clip,
@@ -1274,9 +1277,10 @@ fn scaled_triangle_spans(corners: [(i32, i32); 3], scale: u32, y_from: i32, y_to
             }
         }
         if left <= right {
-            // half a unit either side, in pixels: those whose middle lies within
-            let first = (left * scale as f64 - 0.5).ceil();
-            let last = ((right + 1.0) * scale as f64 - 0.5).floor();
+            // half a unit either side, in pixels: those whose middle lies within. A middle on the edge itself is
+            // within — said with a tolerance, so rounding cannot take it on one side and leave it on the other.
+            let first = (left * scale as f64 - 0.5 - 1e-6).ceil();
+            let last = ((right + 1.0) * scale as f64 - 0.5 + 1e-6).floor();
             spans.push((row as i32, first as i32, last as i32));
         }
     }
@@ -1319,8 +1323,8 @@ pub(crate) fn draw_transformed(
         let (out_w, out_h) = if matches!(transform, 4..=7) { (h, w) } else { (w, h) };
         // an image of several pixels a unit is turned pixel by pixel, and drawn as one
         if let Some((scale, backing)) = src.scaled() {
-            let pixels = scale as i32;
-            let region = transformed_region(backing, sx * pixels, sy * pixels, w * pixels, h * pixels, transform);
+            let pixels = |units: i32| units.saturating_mul(scale as i32);
+            let region = transformed_region(backing, pixels(sx), pixels(sy), pixels(w), pixels(h), transform);
             canvas.draw(x, y, out_w as _, out_h as _, &ScaledImage::new(region, scale), 0, 0, clip);
             return;
         }
@@ -1366,6 +1370,36 @@ mod test {
     use wie_util::Result;
 
     use crate::{classes::javax::microedition::lcdui::Image, get_protos};
+
+    // At `scale` pixels a unit a triangle covers the hull of its units' blocks: a point is its whole block, a
+    // right angle keeps its two straight sides on block edges, the slanted side moves a pixel at a time, and
+    // only the rows asked for come back — however far off the corners are.
+    #[test]
+    fn scaled_triangle_spans_cover_the_hull_of_the_units() {
+        use super::scaled_triangle_spans;
+
+        for scale in 2..=4u32 {
+            let s = scale as i32;
+            let point = scaled_triangle_spans([(3, 2); 3], scale, i32::MIN, i32::MAX);
+            assert_eq!(point, (2 * s..3 * s).map(|y| (y, 3 * s, 4 * s - 1)).collect::<alloc::vec::Vec<_>>());
+
+            let spans = scaled_triangle_spans([(0, 0), (4, 0), (0, 4)], scale, i32::MIN, i32::MAX);
+            assert_eq!(spans.len(), (5 * s) as usize);
+            assert!(spans.iter().all(|&(_, left, _)| left == 0));
+            // the top row is the five units whole; the bottom unit's rows reach past its block, toward the unit above
+            assert_eq!(spans[0].2, 5 * s - 1);
+            assert!((s - 1..2 * s).contains(&spans.last().unwrap().2));
+            // mirrored left to right it is the same shape mirrored: the slanted edge rounds the same way on both sides
+            let mirrored = scaled_triangle_spans([(4, 0), (0, 0), (4, 4)], scale, i32::MIN, i32::MAX);
+            assert!(spans.iter().zip(&mirrored).all(|(a, b)| (b.1, b.2) == (5 * s - 1 - a.2, 5 * s - 1)));
+            // never wider further down, and narrower by at most one pixel a row: no step a unit wide
+            assert!(spans.windows(2).all(|pair| pair[1].2 <= pair[0].2 && pair[0].2 - pair[1].2 <= 1));
+
+            assert_eq!(scaled_triangle_spans([(0, 0), (4, 0), (0, 4)], scale, s, s + 2).len(), 2);
+            let far = scaled_triangle_spans([(i32::MIN, i32::MIN), (i32::MAX, 0), (0, i32::MAX)], scale, 0, 5);
+            assert_eq!(far.len(), 5);
+        }
+    }
 
     #[test]
     fn triangle_spans_cover_rows_within_the_clip() {
