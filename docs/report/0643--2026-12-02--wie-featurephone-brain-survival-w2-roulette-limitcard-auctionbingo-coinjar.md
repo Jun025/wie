@@ -115,3 +115,5 @@
 
 ### 게임 파일명 유입
 `node scripts/corpus-name-inflow.mjs`: BOUNDED 1회 / 1쌍 · SUFFIX-ATTACHED 0 · PREFIX-EMBEDDED 0. 그 1쌍은 「확인」 절에 적은 자체 데모(동물줄맞춤)의 빌드 스크립트 경로에 든 디렉터리 이름이다 — 우리가 만든 데모이고 남의 게임 이름이 아니다.
+
+
