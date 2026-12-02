@@ -34,7 +34,7 @@ const STRIP_INK: Color = Color {
 // Row `y` of the strip's picture on a `width` x `height` strip: an antenna with four signal bars on the
 // left and a battery on the right, as rectangles on a 24-row grid scaled to `height`. One shape for
 // every handset and nothing that changes between frames (no clock, no moving bars) — the census
-// compares frames by their bytes. docs/report/0657.
+// compares frames by their bytes. docs/report/0660.
 fn strip_row(width: i32, height: i32, y: i32) -> Vec<Color> {
     let right = width * 24 / height;
     let rects = [

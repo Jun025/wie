@@ -644,7 +644,7 @@ mod test {
                 assert_eq!(bounds(new_card().await?.into()).await?, [rows, w, h - rows]);
 
                 // The strip is painted on its rows: on the pixels nothing has painted yet, and not while a
-                // card made before show() has those rows as its own (docs/report/0657).
+                // card made before show() has those rows as its own (docs/report/0660).
                 for owned in [false, true] {
                     if owned {
                         let _: () = jvm
