@@ -54,6 +54,7 @@ lints the wasm target, and the test run needs a raised stack.
 cargo fmt --all -- --check                       # rust.yml: formatting gate
 cargo clippy --all -- -D warnings                # rust.yml: lint gate (warnings are errors)
 cargo clippy --target wasm32-unknown-unknown -- -D warnings   # rust.yml: wasm lint gate
+cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings   # rust.yml: same gate, the wasm32-only crate — the line above never compiles it
 RUST_MIN_STACK=4194304 cargo test --all          # rust.yml: tests (the env var is required)
 ```
 

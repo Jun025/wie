@@ -163,6 +163,8 @@ jobs:
         if: env.FULL == 'true'
       - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
         if: env.FULL == 'true'
+      - run: cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
+        if: env.FULL == 'true'
 
       - if: env.FULL == 'true' && matrix.os == 'windows-latest'
         run: |
