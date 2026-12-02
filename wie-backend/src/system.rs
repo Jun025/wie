@@ -3,7 +3,7 @@ mod audio_formats;
 mod event_queue;
 mod file_system;
 
-use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use spin::{Mutex, MutexGuard, RwLock, RwLockWriteGuard};
@@ -21,6 +21,7 @@ use crate::{
     task::{SleepFuture, YieldFuture},
     task_runner::TaskRunner,
     time::Instant,
+    zip_index::ZipDirectory,
 };
 
 use self::{audio::Audio, event_queue::EventQueue};
@@ -57,6 +58,8 @@ struct Shared {
     screen_compositor: Mutex<Option<ScreenCompositor>>,
     fake_net: Mutex<FakeNet>,
     resources: Mutex<BTreeMap<String, Arc<[u8]>>>,
+    // (the jar the class path names, its directory once an entry has been asked for)
+    class_path_jar: Mutex<(Option<String>, Option<Arc<ZipDirectory>>)>,
 }
 
 // A sleep this short is a poll, not a pace: one KTF title re-arms MC_knlSetTimer(1) every frame to
@@ -97,6 +100,7 @@ impl System {
                 screen_compositor: Mutex::new(None),
                 fake_net: Mutex::new(FakeNet::new(aid)),
                 resources: Mutex::default(),
+                class_path_jar: Mutex::default(),
             }),
         }
     }
@@ -313,6 +317,64 @@ impl System {
     /// It lives here because a `System` is the one thing every method of one game shares and no other game does.
     pub fn resources(&self) -> MutexGuard<'_, BTreeMap<String, Arc<[u8]>>> {
         self.shared.resources.lock()
+    }
+
+    /// Names the jar this instance's class path holds (`JvmSupport::new_jvm`): the one `jar_resource` reads.
+    pub fn set_class_path_jar(&self, name: &str) {
+        *self.shared.class_path_jar.lock() = (Some(name.to_owned()), None);
+    }
+
+    /// The entry `name` of the class path's jar, as the system class loader's `getResourceAsStream`
+    /// gives it read to the end; `Some(None)` where the loader finds none. Here that is one inflate.
+    /// The loader builds a `URL` and a `JarURLConnection` in the interpreter to find the entry and
+    /// again to open it, and its bytes then cross Java `read` calls: host code asking it for a jar
+    /// entry was 28 to 34% of the CPU three LGT titles spent to their first frame and about half of
+    /// two KTF titles' (docs/report/0664).
+    ///
+    /// `None` is «ask the loader»: no jar was named, a file stored since has the jar's name, the jar
+    /// is not a zip, or the entry's data does not read — the loader answers those as it always has.
+    pub async fn jar_resource(&self, name: &str) -> Option<Option<Vec<u8>>> {
+        self.class_path_jar(name, |directory, read_at| match directory.read(name, read_at) {
+            Some(data) => data.map(Some),
+            None => Some(None),
+        })
+        .await
+    }
+
+    /// How long `jar_resource(name)` is, from the jar's directory: nothing is inflated to say it.
+    pub async fn jar_resource_size(&self, name: &str) -> Option<Option<usize>> {
+        self.class_path_jar(name, |directory, read_at| Some(directory.size(name, read_at).map(|size| size as usize)))
+            .await
+    }
+
+    async fn class_path_jar<T>(
+        &self,
+        name: &str,
+        answer: impl FnOnce(&ZipDirectory, &dyn Fn(usize, &mut [u8]) -> bool) -> Option<Option<T>>,
+    ) -> Option<Option<T>> {
+        let jar_name = self.shared.class_path_jar.lock().0.clone()?;
+        // A class loader's names carry no leading '/': the loader finds none under one that does.
+        if name.starts_with('/') {
+            return Some(None);
+        }
+        self.filesystem()
+            .shipped(&jar_name, |jar| {
+                let read_at = |offset: usize, out: &mut [u8]| {
+                    let bytes = offset.checked_add(out.len()).and_then(|end| jar.get(offset..end));
+                    bytes.map(|bytes| out.copy_from_slice(bytes)).is_some()
+                };
+                // The shipped files are mounted before the title starts and not again, so the directory
+                // read at the first entry is this jar's for good; the length is a check on that, not the reason.
+                let mut kept = self.shared.class_path_jar.lock();
+                let directory = match &kept.1 {
+                    Some(directory) if directory.archive_len() == jar.len() as u64 => directory.clone(),
+                    _ => kept.1.insert(Arc::new(ZipDirectory::new(jar.len() as u64, &read_at)?)).clone(),
+                };
+                drop(kept);
+
+                answer(&directory, &read_at)
+            })
+            .await?
     }
 
     pub fn audio(&self) -> RwLockWriteGuard<'_, Audio> {
