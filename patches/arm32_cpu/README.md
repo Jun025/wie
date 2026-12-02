@@ -16,13 +16,13 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
    65,536 Thumb words, so equal decode is proven exhaustively, not sampled.
 2. `Cpu::step`, `execute_thumb` and `execute_arm` are `#[inline(always)]`. As a function of its own
    `step` set up a 336-byte frame and saved and restored twelve registers around every guest
-   instruction; inside the caller's loop that is paid once per run (`docs/report/0632` §3).
+   instruction; inside the caller's loop that is paid once per run (`docs/report/0634` §3).
 3. `src/reg.rs` `slot()`: r0–r7, PC and CPSR are read and written at their own index instead of
    through `REG_MAP[bank][reg]` — those columns are the same in every row.
    `the_slot_of_every_register_is_the_table_s` holds `slot` to the table for all 6 × 18 entries.
 
 Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine
-(`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0632` §3).
+(`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0634` §3).
 
 **Carried along, not behaviour**:
 - The optional `serde-serialize` / `advanced_disasm` features and their `cfg` blocks are removed.

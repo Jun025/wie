@@ -1372,7 +1372,7 @@ mod tests {
     }
 
     // A Thumb routine shaped like the titles' inner loops: shifts, immediates, flags, a taken and an
-    // untaken branch, 0.29 data accesses an instruction, a call every 3.5k instructions. It never ends.
+    // untaken branch, 0.23 data accesses an instruction, a call every 3.5k instructions. It never ends.
     fn inner_loop_routine() -> Arm32CpuEngine {
         #[rustfmt::skip]
         const CODE: [u16; 30] = [
@@ -1402,7 +1402,7 @@ mod tests {
 
     // What the routine holds after 100,000 instructions — the values the interpreter gave before
     // `step` was folded into the loop and the bank-free registers left the bank table
-    // (docs/report/0632). Neither change may move a register or a stored word.
+    // (docs/report/0634). Neither change may move a register or a stored word.
     #[test]
     fn the_inner_loop_routine_computes_what_it_did_before() {
         use ArmRegister::*;

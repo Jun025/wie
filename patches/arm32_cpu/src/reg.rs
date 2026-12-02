@@ -45,8 +45,9 @@ const REG_MAP: [[usize; 18]; 6] = [
 
 // wie patch: r0–r7, PC and CPSR have one slot whatever the bank, and that slot is the register's own
 // number — the rows of REG_MAP differ only in columns 8..=14 and 17. Asking the table for them cost
-// two loads and a bounds check per access, and a Thumb instruction makes about nine such accesses
-// (docs/report/0632). `the_slot_of_every_register_is_the_table_s` holds this to the table.
+// two loads and a bounds check per access, and a Thumb instruction makes six such accesses to PC and
+// CPSR alone, before its operands (docs/report/0575 §3 · 0634 §3).
+// `the_slot_of_every_register_is_the_table_s` holds this to the table.
 #[inline(always)]
 fn slot(bank: usize, reg: Reg) -> usize {
     let reg = reg as usize;
