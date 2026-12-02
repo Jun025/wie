@@ -202,3 +202,5 @@
 - `stored_zip`(시험용 zip 만들기)을 `wie-jvm-support` 의 시험 모듈에서 `test-utils` 로 옮겼다 — LGT · KTF 의 시험이 같이 쓴다. 시험 전용이고 본문은 그대로다.
 - 계측 · 측정 드라이버는 `game_lab/fpperf-p2b/` 에 있다(0636 · 0649 의 것을 이 밑에 맞춘 것 — 계측 패치가 얹혀야 도는 도구라 repo 에 넣지 않았다). long 임대는 phase 마다 한 건씩 잡았다(여덟 건 · 가장 긴 것은 스모크의 1,547 s).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 19파일): BOUNDED 9회 / 7쌍 · 판단 필요 0건(SUFFIX-ATTACHED). 이 회차가 게임 이름을 새로 들인 쌍은 0 이다 — 아홉 번 모두 고친 다섯 파일(`system.rs` · `hardening.rs` · KTF · LGT 의 `context.rs` · LGT `emulator.rs`)에 `main` 에서부터 있던 주석 · 시험 문자열이다. 이 회차가 `.rs` · `.toml` 에 더한 줄에는 한글이 0줄이다.
+
+<!-- corpus-name-inflow v1 subjects=19 tree=f2ca01f653c82b5a B=9/7 P=3/2 S=0/0 -->
