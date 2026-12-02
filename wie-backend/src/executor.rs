@@ -18,7 +18,9 @@ type Task = Pin<Box<dyn Future<Output = Result<()>> + Send>>;
 // (the browser shell once per `requestAnimationFrame`, ~16.7ms at 60Hz), and the ARM core yields
 // every `INSTRUCTIONS_PER_YIELD` instructions, so a CPU-bound guest gets exactly this share of
 // each frame. At 8ms a guest frame costing 8-16ms of emulation spilled into a second host frame
-// and ran at half its native rate; 14ms leaves ~2.7ms of a 60Hz frame to the host.
+// and ran at half its native rate; 14ms leaves ~2.7ms of a 60Hz frame to the host on paper and
+// about 2 in a browser — the clock is whole milliseconds and a slice is in flight when the budget
+// ends, so a tick that fills it returns 14.5-14.7ms in (median; 15.0 at p95 — docs/report/0632 §5).
 // This is the default for hosts that do not know their frame interval; a host that does passes
 // its own budget to `tick_for` (see `FramePacer`: less on a faster display, up to 30ms on a 30Hz one).
 pub const TICK_BUDGET_MS: u64 = 14;
@@ -312,49 +314,49 @@ impl Executor {
         self.step_started.store(now.raw(), Ordering::Relaxed);
         self.woken.0.store(false, Ordering::Relaxed);
         let waker = Waker::from(self.woken.clone());
+        let mut context = Context::from_waker(&waker);
 
-        let mut next_tasks = BTreeMap::new();
-        let tasks = core::mem::take(&mut self.inner.lock().tasks);
-        let mut sleeping_tasks = core::mem::take(&mut self.inner.lock().sleeping_tasks);
-
-        // ascending task id == spawn order; keeps dispatch deterministic
+        // The table is taken out of the lock — a task spawns, sleeps and exits through it — and
+        // polled where it stands. Moved into a second map entry by entry and back, as this was, a
+        // step cost two tree nodes allocated and freed however little its tasks did: a guest
+        // spinning on `Thread.yield` takes 190k steps a second (docs/report/0632).
+        let mut tasks = core::mem::take(&mut self.inner.lock().tasks);
         let mut first_error = None;
 
-        for (task_id, mut task) in tasks.into_iter() {
+        // `retain` visits in ascending key order: task id == spawn order; keeps dispatch deterministic
+        tasks.retain(|&task_id, task| {
             if self.halted.load(Ordering::Relaxed) {
-                next_tasks.insert(task_id, task);
-                continue;
+                return true;
             }
-            let item = sleeping_tasks.get(&task_id);
-            if let Some(item) = item {
-                if item.wake <= now {
-                    sleeping_tasks.remove(&task_id);
-                } else {
-                    next_tasks.insert(task_id, task);
-                    continue;
-                }
-            }
-
-            let mut context = Context::from_waker(&waker);
-            self.inner.lock().current_task_id = Some(task_id);
-
-            match task.as_mut().poll(&mut context) {
-                Poll::Ready(Ok(())) => {}
-                Poll::Ready(Err(err)) => {
-                    if first_error.is_none() {
-                        first_error = Some(err);
+            {
+                let mut inner = self.inner.lock();
+                if let Some(sleeper) = inner.sleeping_tasks.get(&task_id) {
+                    if sleeper.wake > now {
+                        return true;
                     }
+                    inner.sleeping_tasks.remove(&task_id);
                 }
-                Poll::Pending => {
-                    next_tasks.insert(task_id, task);
-                }
+                inner.current_task_id = Some(task_id);
             }
 
+            let poll = task.as_mut().poll(&mut context);
             self.inner.lock().current_task_id = None;
-        }
 
-        self.inner.lock().sleeping_tasks.extend(sleeping_tasks);
-        self.inner.lock().tasks.extend(next_tasks);
+            match poll {
+                Poll::Ready(Ok(())) => false,
+                Poll::Ready(Err(err)) => {
+                    first_error.get_or_insert(err);
+                    false
+                }
+                Poll::Pending => true,
+            }
+        });
+
+        // What the step spawned went into the lock's own table, each with an id past every one here.
+        let mut inner = self.inner.lock();
+        tasks.append(&mut inner.tasks);
+        inner.tasks = tasks;
+        drop(inner);
 
         if let Some(err) = first_error { Err(err) } else { Ok(()) }
     }
