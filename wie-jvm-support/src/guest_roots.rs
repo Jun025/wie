@@ -114,10 +114,16 @@ fn roots<M: GuestMemory>(memory: &M) -> BTreeSet<u32> {
         }
     };
 
+    // This core's blocks in address order, as one slice: a word finds its block by binary search
+    // there. A tree range per word was a fifth of a collection on a KTF title with a large heap
+    // (docs/report/0635).
+    let ours = blocks
+        .range((id, 0)..=(id, u32::MAX))
+        .map(|((_, start), (end, owner))| (*start, *end, *owner))
+        .collect::<Vec<_>>();
     // Blocks do not overlap, so the last one by start ends highest: a word outside [low, high]
     // points into none of them.
-    let ours = || blocks.range((id, 0)..=(id, u32::MAX));
-    let (Some(((_, low), _)), Some((_, (high, _)))) = (ours().next(), ours().next_back()) else {
+    let (Some((low, ..)), Some((_, high, _))) = (ours.first(), ours.last()) else {
         return BTreeSet::new();
     };
     let (low, high) = (*low, *high);
@@ -125,7 +131,8 @@ fn roots<M: GuestMemory>(memory: &M) -> BTreeSet<u32> {
     let mut roots = BTreeSet::new();
     for word in words.into_iter().filter(|word| (low..=high).contains(word)) {
         // Two candidates: the block the word is in, and the one before it when the word is its end.
-        for (_, (end, owner)) in blocks.range((id, 0)..=(id, word)).rev().take(2) {
+        let starting_at_or_below = ours.partition_point(|(start, ..)| *start <= word);
+        for (_, end, owner) in ours[..starting_at_or_below].iter().rev().take(2) {
             if word <= *end {
                 roots.insert(*owner);
             }
@@ -134,10 +141,7 @@ fn roots<M: GuestMemory>(memory: &M) -> BTreeSet<u32> {
     // The live-object curve a leak shows up in: instances at this collection, before it frees
     // anything (RUST_LOG=wie_jvm_support::guest_roots=debug).
     if tracing::enabled!(tracing::Level::DEBUG) {
-        let instances = blocks
-            .range((id, 0)..=(id, u32::MAX))
-            .filter(|(start, (_, owner))| start.1 == *owner)
-            .count();
+        let instances = ours.iter().filter(|(start, _, owner)| start == owner).count();
         tracing::debug!("guest roots {} of {instances} instances", roots.len());
     }
     roots
@@ -313,7 +317,71 @@ impl Field for GuestRoot {
 
 #[cfg(test)]
 mod tests {
-    use super::{REGIONS, add_region, forget, is_tracked, track};
+    use alloc::{boxed::Box, collections::BTreeSet, vec::Vec};
+
+    use jvm::ClassInstance;
+    use wie_util::{ByteRead, Result};
+
+    use super::{GuestMemory, REGIONS, add_region, forget, is_tracked, roots, track};
+
+    #[derive(Clone)]
+    struct Words(usize, Vec<u32>);
+
+    impl ByteRead for Words {
+        fn read_bytes(&self, _: u32, _: &mut [u8]) -> Result<usize> {
+            unreachable!("no region is registered")
+        }
+    }
+
+    impl GuestMemory for Words {
+        fn id(&self) -> usize {
+            self.0
+        }
+
+        fn root_words(&self) -> Result<Vec<u32>> {
+            Ok(self.1.clone())
+        }
+
+        fn object_from_raw(&self, _: u32) -> Option<Box<dyn ClassInstance>> {
+            None
+        }
+    }
+
+    // The scan against the definition it implements: an instance is a root when a word lies in
+    // [start, end] of one of its two blocks — the end included, so a block's end that is the next
+    // block's start names both. Blocks sit back to back, and each word is the only one near its
+    // instance: every fourth instance is reached through its end alone, the one after it through
+    // its start alone, and a word in the gap between a header and its storage reaches nothing.
+    #[test]
+    fn the_scan_finds_every_instance_a_word_points_into_and_no_other() {
+        let id = usize::MAX - 2;
+        let mut next = 0x4000_0000u32;
+        let (mut blocks, mut words) = (Vec::new(), Vec::new());
+        for i in 0..200u32 {
+            let (header, storage) = (12, 4 + (i * 7) % 40);
+            let (ptr_raw, ptr_fields) = (next, next + header + 8);
+            track(id, ptr_raw, header as usize, ptr_fields, storage as usize);
+            blocks.extend([(ptr_raw, ptr_raw + header, ptr_raw), (ptr_fields, ptr_fields + storage, ptr_raw)]);
+            next = ptr_fields + storage;
+            match i % 4 {
+                0 => words.push(next),
+                2 => words.push(ptr_raw + header + 1),
+                _ => {}
+            }
+        }
+        words.extend([0x3fff_fff0, next + 1]);
+        let expected = words
+            .iter()
+            .flat_map(|word| blocks.iter().filter(move |(start, end, _)| (start..=end).contains(&word)))
+            .map(|(.., owner)| *owner)
+            .collect::<BTreeSet<_>>();
+
+        let found = roots(&Words(id, words));
+        forget(id);
+
+        assert_eq!(expected.len(), 100);
+        assert_eq!(found, expected);
+    }
 
     // A freed core's id can be the next core's: `forget` must leave nothing under it.
     #[test]
