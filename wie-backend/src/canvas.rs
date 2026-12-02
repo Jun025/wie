@@ -26,8 +26,11 @@ pub const FONT_SIZE: f32 = 10.0;
 
 // The second field keeps every character `draw_text` has drawn, rasterized (clones share it). Outlining
 // and rasterizing one again on every draw was 45% of `draw_text` (docs/report/0618).
-// ponytail: never evicted — one entry a distinct character, so the font's glyph count bounds it
-// (about 2 MB if a title drew every Hangul syllable). Cap it if a font with far more glyphs is ever loaded.
+// ponytail: never evicted — one entry a distinct character drawn, in the font or not: a character the font
+// lacks keeps its own copy of the `.notdef` box (6×13, 78 B). So the bound is the characters a title draws,
+// not the font's glyph count — at about 80 B an entry beside its coverage, about 2.6 MB for every Hangul
+// syllable and about 11 MB for the whole BMP (51,055 of its characters are `.notdef` in the bundled font).
+// Cap it, or key it by glyph id, if a title ever draws that many.
 #[derive(Clone, Debug)]
 pub struct Font(FontArc, Arc<Mutex<HashMap<char, Arc<Glyph>>>>);
 
@@ -1127,14 +1130,14 @@ pub fn string_width(font: &Font, string: &str, pt_size: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use alloc::{borrow::Cow, sync::Arc, vec, vec::Vec};
+    use alloc::{borrow::Cow, collections::BTreeSet, sync::Arc, vec, vec::Vec};
     use spin::Mutex;
 
     use wie_util::Result;
 
     use crate::canvas::{Clip, Image, ImageBuffer, ImageBufferCanvas, decode_image};
 
-    use super::{AbgrPixel, ArgbPixel, Canvas, Color, PixelType, Rgb8Pixel, Rgb332Pixel, Rgb565Pixel, VecImageBuffer};
+    use super::{AbgrPixel, ArgbPixel, Canvas, Color, Font, PixelType, Rgb8Pixel, Rgb332Pixel, Rgb565Pixel, TextAlignment, VecImageBuffer};
 
     fn full_clip(size: u32) -> Clip {
         Clip {
@@ -1467,9 +1470,14 @@ mod tests {
     #[test]
     fn test_draw_and_fill_rect_reach_the_image_a_row_at_a_time() {
         let background = || (0..64).map(|i| 0xff00_0000 | (i * 0x03_0507)).collect::<Vec<u32>>();
-        // 5×4: alpha cycles transparent / half / opaque, and row 2 is opaque throughout
+        // 5×4: alpha cycles transparent / half / opaque, row 2 is opaque throughout, and row 3 is half
+        // throughout — a row to blend that holds no transparent pixel
         let source = (0..20u32).map(|i| {
-            let alpha = if i / 5 == 2 { 255 } else { [0, 128, 255][i as usize % 3] };
+            let alpha = match i / 5 {
+                2 => 255,
+                3 => 128,
+                _ => [0, 128, 255][i as usize % 3],
+            };
             (alpha << 24) | (i * 0x0b_0d11)
         });
         let source = VecImageBuffer::<ArgbPixel>::from_raw(5, 4, source.collect());
@@ -1534,6 +1542,26 @@ mod tests {
         let source = VecImageBuffer::<ArgbPixel>::from_raw(2, 1, vec![0x80c8_6400, 0x00ff_ffff]);
         canvas.draw(0, 0, 2, 1, &source, 0, 0, full_clip(2));
         assert_eq!(&*canvas.image().raw(), bytemuck::cast_slice::<u32, u8>(&[0xff64_3263, 0xff01_0203]));
+    }
+
+    // The font keeps what it rasterized: a character is outlined and rasterized once, however often it is
+    // drawn (that work was 45% of `draw_text` — docs/report/0618). Each rasterization allocates its glyph,
+    // so among glyphs held alive the distinct allocations are the rasterizations.
+    #[test]
+    fn test_font_rasterizes_a_character_once() {
+        let font = Font::try_from_static(include_bytes!("../../assets/neodgm.ttf")).unwrap();
+        let mut canvas = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::new(64, 16));
+        for _ in 0..2 {
+            canvas.draw_text(&font, "가A가 A", 0, 0, TextAlignment::Left, WHITE, full_clip(64));
+        }
+        // `draw_text` draws from the store: one entry a distinct character
+        assert_eq!(font.1.lock().len(), 3);
+
+        // and so does a clone of the font, from the same one
+        let glyphs = [&font, &font.clone()].map(|font| "가A가 A".chars().map(|c| font.glyph(c)).collect::<Vec<_>>());
+        let rasterized = glyphs.iter().flatten().map(Arc::as_ptr).collect::<BTreeSet<_>>();
+        assert_eq!((glyphs.iter().flatten().count(), rasterized.len()), (10, 3));
+        assert_eq!(font.1.lock().len(), 3);
     }
 
     #[test]
