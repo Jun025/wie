@@ -31,24 +31,31 @@ pub use self::{
     file_system::{FilesystemOverlay, normalize_guest_path},
 };
 
+// Cloned once per WIPI C call and per timer callback (the SVC handler's context and the KTF/LGT
+// `*WIPICContext` each hold a `System`, and are cloned whole), so a clone is the executor's handle
+// and one reference count — not a count per field and a copy of the two ids (docs/report/0654).
 #[derive(Clone)]
 pub struct System {
+    executor: Executor,
+    shared: Arc<Shared>,
+}
+
+struct Shared {
     pid: String,
     aid: String,
-    executor: Executor,
     platform: Arc<Box<dyn Platform>>,
     filesystem: FilesystemOverlay,
-    event_queue: Arc<RwLock<EventQueue>>,
-    audio: Arc<RwLock<Audio>>,
+    event_queue: RwLock<EventQueue>,
+    audio: RwLock<Audio>,
     task_runner: Arc<dyn TaskRunner>,
-    random_state: Arc<RwLock<u32>>,
-    redraw_pending: Arc<AtomicBool>,
+    random_state: RwLock<u32>,
+    redraw_pending: AtomicBool,
     // (task, yields since that task last slept)
-    yield_streak: Arc<Mutex<(u64, u32)>>,
-    pacing: Arc<Mutex<Pacing>>,
-    screen_compositor: Arc<Mutex<Option<ScreenCompositor>>>,
-    fake_net: Arc<Mutex<FakeNet>>,
-    resources: Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>,
+    yield_streak: Mutex<(u64, u32)>,
+    pacing: Mutex<Pacing>,
+    screen_compositor: Mutex<Option<ScreenCompositor>>,
+    fake_net: Mutex<FakeNet>,
+    resources: Mutex<BTreeMap<String, Arc<[u8]>>>,
 }
 
 // A sleep this short is a poll, not a pace: one KTF title re-arms MC_knlSetTimer(1) every frame to
@@ -70,23 +77,25 @@ impl System {
         let platform = Arc::new(platform);
 
         Self {
-            pid: pid.to_owned(),
-            aid: aid.to_owned(), // TODO create metadata dictionary or something
             executor: Executor::new(),
-            // fork: files stay scoped by the aid. Upstream moved this to the pid; here that would
-            // change the key every existing save is stored under (docs/report/0551 §8).
-            filesystem: FilesystemOverlay::new(platform.clone(), aid),
-            platform,
-            event_queue: Arc::new(RwLock::new(EventQueue::new())),
-            audio: Arc::new(RwLock::new(Audio::new(audio_sink))),
-            task_runner: Arc::new(task_runner),
-            random_state: Arc::new(RwLock::new(1)),
-            redraw_pending: Arc::new(AtomicBool::new(false)),
-            yield_streak: Arc::new(Mutex::new((0, 0))),
-            pacing: Arc::new(Mutex::new(Pacing::default())),
-            screen_compositor: Arc::new(Mutex::new(None)),
-            fake_net: Arc::new(Mutex::new(FakeNet::new(aid))),
-            resources: Arc::default(),
+            shared: Arc::new(Shared {
+                pid: pid.to_owned(),
+                aid: aid.to_owned(), // TODO create metadata dictionary or something
+                // fork: files stay scoped by the aid. Upstream moved this to the pid; here that would
+                // change the key every existing save is stored under (docs/report/0551 §8).
+                filesystem: FilesystemOverlay::new(platform.clone(), aid),
+                platform,
+                event_queue: RwLock::new(EventQueue::new()),
+                audio: RwLock::new(Audio::new(audio_sink)),
+                task_runner: Arc::new(task_runner),
+                random_state: RwLock::new(1),
+                redraw_pending: AtomicBool::new(false),
+                yield_streak: Mutex::new((0, 0)),
+                pacing: Mutex::new(Pacing::default()),
+                screen_compositor: Mutex::new(None),
+                fake_net: Mutex::new(FakeNet::new(aid)),
+                resources: Mutex::default(),
+            }),
         }
     }
 
@@ -95,10 +104,10 @@ impl System {
     }
 
     pub fn tick_for(&mut self, budget_ms: u64) -> Result<()> {
-        let platform = self.platform.clone();
+        let platform = self.shared.platform.clone();
         let max_wait = platform.wake_margin_ms().map(|ms| max_wait(ms, platform.speed()));
         let result = if platform.in_wake_tick() {
-            self.pacing.lock().tick_resumed();
+            self.shared.pacing.lock().tick_resumed();
             self.executor.resume_tick(move || platform.now(), max_wait)
         } else {
             // What the frame before still holds: its tick ended on a wake the host never came back for.
@@ -108,7 +117,7 @@ impl System {
         // Only a host with a margin comes back for a wake.
         let wake = self.executor.next_wake().filter(|_| max_wait.is_some());
         let frame_over = {
-            let mut pacing = self.pacing.lock();
+            let mut pacing = self.shared.pacing.lock();
             pacing.tick_ended(self.executor.wants_cpu(), self.executor.next_due(), wake);
             pacing.wake().is_none()
         };
@@ -134,24 +143,24 @@ impl System {
     /// And unless the event thread's own key handler asked: that one goes on when the handler
     /// returns (`EventQueue::dispatch_event` in wie-midp).
     pub fn request_redraw(&self) {
-        self.redraw_pending.store(true, Ordering::Release);
+        self.shared.redraw_pending.store(true, Ordering::Release);
     }
 
     /// See [`TaskRunner::others_preempted`].
     pub fn guest_others_preempted(&self) -> bool {
-        self.task_runner.others_preempted()
+        self.shared.task_runner.others_preempted()
     }
 
     /// See [`TaskRunner::hold_others`].
     pub fn guest_hold_others(&self, on: bool) -> bool {
-        self.task_runner.hold_others(on)
+        self.shared.task_runner.hold_others(on)
     }
 
     pub fn guest_yielded(&self) {
-        self.pacing.lock().guest_yielded();
+        self.shared.pacing.lock().guest_yielded();
         let task = self.current_task_id();
         let spinning = {
-            let mut streak = self.yield_streak.lock();
+            let mut streak = self.shared.yield_streak.lock();
             *streak = if streak.0 == task { (task, streak.1 + 1) } else { (task, 1) };
             streak.1 >= 2
         };
@@ -162,7 +171,7 @@ impl System {
 
     pub fn guest_slept(&self) {
         let task = self.current_task_id();
-        let mut streak = self.yield_streak.lock();
+        let mut streak = self.shared.yield_streak.lock();
         if streak.0 == task {
             streak.1 = 0;
         }
@@ -170,11 +179,11 @@ impl System {
 
     /// Whether a guest repaint is waiting to be handed on (`request_redraw`).
     pub fn redraw_requested(&self) -> bool {
-        self.redraw_pending.load(Ordering::Acquire)
+        self.shared.redraw_pending.load(Ordering::Acquire)
     }
 
     pub fn flush_redraw(&self) {
-        if self.redraw_pending.swap(false, Ordering::AcqRel) {
+        if self.shared.redraw_pending.swap(false, Ordering::AcqRel) {
             self.event_queue().push(Event::Redraw);
         }
     }
@@ -182,26 +191,26 @@ impl System {
     /// A guest `Thread.sleep`: records how late it woke (`Pacing`).
     pub async fn guest_sleep(&self, timeout: u64) {
         self.guest_slept();
-        let now = self.platform.now();
+        let now = self.shared.platform.now();
         self.sleep_from(now, timeout).await;
-        let late = self.platform.now().raw().saturating_sub((now + timeout).raw());
-        self.pacing.lock().guest_slept(timeout, late);
+        let late = self.shared.platform.now().raw().saturating_sub((now + timeout).raw());
+        self.shared.pacing.lock().guest_slept(timeout, late);
     }
 
     pub fn pacing(&self) -> MutexGuard<'_, Pacing> {
-        self.pacing.lock()
+        self.shared.pacing.lock()
     }
 
     pub fn spawn<C>(&self, callable: C)
     where
         C: AsyncCallable<Result<()>> + 'static + Send,
     {
-        let runner_clone = self.task_runner.clone();
+        let runner_clone = self.shared.task_runner.clone();
         self.executor.spawn(async move || runner_clone.run(Box::pin(callable.call())).await);
     }
 
     pub fn sleep(&self, timeout: u64) -> SleepFuture {
-        self.sleep_from(self.platform.now(), timeout)
+        self.sleep_from(self.shared.platform.now(), timeout)
     }
 
     // The deadline counts from the call (upstream #1491), read by the caller as `now`.
@@ -218,7 +227,7 @@ impl System {
     /// for a sleep that long, so a thread that polls every millisecond for a timer due at `pace`
     /// still runs it on time rather than on the host's next frame.
     pub fn sleep_toward(&self, timeout: u64, pace: Instant) -> SleepFuture {
-        self.poll_until(self.platform.now() + timeout, Some(pace), Some(pace))
+        self.poll_until(self.shared.platform.now() + timeout, Some(pace), Some(pace))
     }
 
     /// A poll that sleeps until `until` and keeps a tick alive only for `pace` (`sleep_toward`), for
@@ -254,34 +263,34 @@ impl System {
     /// backend first and fall back to the in-memory virtual layer loaded
     /// from archives; writes always hit the platform backend.
     pub fn filesystem(&self) -> &FilesystemOverlay {
-        &self.filesystem
+        &self.shared.filesystem
     }
 
     pub fn pid(&self) -> &str {
-        &self.pid
+        &self.shared.pid
     }
 
     pub fn aid(&self) -> &str {
-        &self.aid
+        &self.shared.aid
     }
 
     pub fn random_state(&self) -> u32 {
-        *self.random_state.read()
+        *self.shared.random_state.read()
     }
 
     pub fn set_random_state(&self, random_state: u32) {
-        *self.random_state.write() = random_state;
+        *self.shared.random_state.write() = random_state;
     }
 
     pub fn platform(&self) -> &dyn Platform {
-        self.platform.as_ref().as_ref()
+        self.shared.platform.as_ref().as_ref()
     }
 
     /// The program exits: none of its threads runs again (see [`Executor::halt`]), then the host
     /// is told. Every guest exit path goes through here, not `platform().exit()` directly.
     pub fn exit(&self) {
         self.executor.halt();
-        self.platform.exit();
+        self.shared.platform.exit();
     }
 
     /// [`exit`](Self::exit) from a guest thread, which then never returns to the guest either.
@@ -295,41 +304,42 @@ impl System {
 
     /// The in-engine stand-ins for this title's dead servers (`fake_server`).
     pub fn fake_net(&self) -> MutexGuard<'_, FakeNet> {
-        self.fake_net.lock()
+        self.shared.fake_net.lock()
     }
 
     /// Jar resources this instance has read by name — filled by `wie_jvm_support::JvmSupport::read_resource`.
     /// It lives here because a `System` is the one thing every method of one game shares and no other game does.
     pub fn resources(&self) -> MutexGuard<'_, BTreeMap<String, Arc<[u8]>>> {
-        self.resources.lock()
+        self.shared.resources.lock()
     }
 
     pub fn audio(&self) -> RwLockWriteGuard<'_, Audio> {
-        self.audio.as_ref().write()
+        self.shared.audio.write()
     }
 
     pub fn event_queue(&self) -> RwLockWriteGuard<'_, EventQueue> {
-        self.event_queue.write()
+        self.shared.event_queue.write()
     }
 
     /// Break the reference cycles through this system so the emulator owning it can be freed:
     /// its tasks and the screen compositor capture clones of the system and the core.
     pub fn teardown(&self) {
         self.executor.clear();
-        let compositor = self.screen_compositor.lock().take();
+        let compositor = self.shared.screen_compositor.lock().take();
         drop(compositor);
     }
 
     pub fn set_screen_compositor(&self, compositor: ScreenCompositor) {
-        *self.screen_compositor.lock() = Some(compositor);
+        *self.shared.screen_compositor.lock() = Some(compositor);
     }
 
     pub fn has_screen_compositor(&self) -> bool {
-        self.screen_compositor.lock().is_some()
+        self.shared.screen_compositor.lock().is_some()
     }
 
     pub fn compose_screen(&self, current: &dyn Image, target: &mut dyn ImageBuffer) -> bool {
-        self.screen_compositor
+        self.shared
+            .screen_compositor
             .lock()
             .as_mut()
             .is_some_and(|compositor| compositor(current, target))
