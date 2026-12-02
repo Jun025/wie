@@ -74,4 +74,4 @@
 
 이 diff 가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄 · 도구가 찾은 이름 12개와 대조)에서 걸리는 것은 §5 의 그 한 줄뿐이다 — 게임 이름은 0회. 이 회차의 판은 전부 sha12 로만 적었다. 0619 끝의 표식도 이 브랜치의 것으로 갈았다(그 파일을 고쳤으므로).
 
-<!-- corpus-name-inflow v1 subjects=5 tree=bba2ba7d518850e8 B=25/18 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=5 tree=633b8e6e7fdc1ab6 B=25/18 P=0/0 S=0/0 -->
