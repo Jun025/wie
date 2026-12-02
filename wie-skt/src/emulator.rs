@@ -67,6 +67,13 @@ const DISPLAY_OVERRIDES: [([u8; 16], (u32, u32)); 1] = [(
 /// draws a null image and stops; 78bd51675574 holds only `_120` of three. The widest width held
 /// beside a missing one is the screen it was cut for. Corpus scan 2026-10-02: those two titles of
 /// 462 packages, both SKT.
+///
+/// One stem held at two handset widths is not that ladder where no class names a third. Ten corpus
+/// packages have the shape — f6fe2adc8cce's `_120` and `_128` the one SKT — and in every one the
+/// numbers are indices: a series a hundred long that happens to pass through two widths. Of the
+/// corpus's 82 SKT titles no clue read at load — names, image sizes, bytecode constants, the literal
+/// rectangles or the widths the code compares against — tells the 26 drawn for a small handset from
+/// the rest (docs/report/0644).
 fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
     if let Some(size) = display_override(md5::compute(jar).0) {
         return Some(size);
@@ -92,19 +99,20 @@ fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
 fn holds_a_variant_beside_a_missing_one(names: &[String]) -> bool {
     let names = names.iter().map(|name| name.trim_start_matches('/')).collect::<BTreeSet<_>>();
     names.iter().any(|name| {
-        let Some((stem_width, ext)) = name.rsplit_once('.') else {
-            return false;
-        };
-        let Some((stem, width)) = stem_width.rsplit_once('_') else {
-            return false;
-        };
-        let Some(&(held, _)) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width) else {
-            return false;
-        };
-        HANDSET_DISPLAYS
-            .iter()
-            .any(|&(w, _)| w > held && !names.contains(format!("{stem}_{w}.{ext}").as_str()))
+        width_variant(name).is_some_and(|(stem, held, ext)| {
+            HANDSET_DISPLAYS
+                .iter()
+                .any(|&(w, _)| w > held && !names.contains(format!("{stem}_{w}.{ext}").as_str()))
+        })
     })
+}
+
+/// `<stem>_<width>.<ext>` taken apart, where the width is a handset's.
+fn width_variant(path: &str) -> Option<(&str, u32, &str)> {
+    let (stem_width, ext) = path.rsplit_once('.')?;
+    let (stem, width) = stem_width.rsplit_once('_')?;
+    let &(width, _) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width)?;
+    Some((stem, width, ext))
 }
 
 fn display_override(digest: [u8; 16]) -> Option<(u32, u32)> {
@@ -117,13 +125,7 @@ fn display_size_for<'a>(names: &BTreeSet<&str>, references: impl Iterator<Item =
         let Some(path) = str::from_utf8(reference).ok().map(|x| x.trim_start_matches('/')) else {
             continue;
         };
-        let Some((stem_width, ext)) = path.rsplit_once('.') else {
-            continue;
-        };
-        let Some((stem, width)) = stem_width.rsplit_once('_') else {
-            continue;
-        };
-        let Some(&(missing, _)) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width) else {
+        let Some((stem, missing, ext)) = width_variant(path) else {
             continue;
         };
         if names.contains(path) {

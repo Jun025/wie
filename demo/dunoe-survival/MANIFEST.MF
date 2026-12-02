@@ -1,6 +1,6 @@
 MIDlet-Name: 두뇌 서바이벌
 MIDlet-Vendor: otterpebble
-MIDlet-Version: 1.2.0
+MIDlet-Version: 1.3.0
 MIDlet-1: 두뇌 서바이벌, , DunoeSurvival
 MicroEdition-Profile: MIDP-2.0
 MicroEdition-Configuration: CLDC-1.1

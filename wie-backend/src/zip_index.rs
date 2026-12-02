@@ -86,6 +86,15 @@ impl ZipDirectory {
         self.len
     }
 
+    /// The entry names in the order the archive lists them — the order `java.util.zip.ZipFile.entries()`
+    /// gives. `None` if one does not decode.
+    pub fn names(&self, read_at: &dyn Fn(usize, &mut [u8]) -> bool) -> Option<Vec<String>> {
+        self.archive(read_at)
+            .file_names()
+            .map(|name| name.ok().map(|name| name.into_owned()))
+            .collect()
+    }
+
     /// The uncompressed size the entry `name` declares; `None` if `by_name` finds none.
     pub fn size(&self, name: &str, read_at: &dyn Fn(usize, &mut [u8]) -> bool) -> Option<u64> {
         self.archive(read_at).by_name(name).ok().map(|file| file.size())
@@ -213,11 +222,13 @@ mod tests {
     #[test]
     fn a_directory_answers_as_a_fresh_archive_does_and_is_read_once() {
         for method in [CompressionMethod::Stored, CompressionMethod::Deflated] {
-            let mut zip = zip_of(&[("a/B.class", &[3; 300]), ("binary.mod", b"mod"), ("empty", b"")], method);
+            let mut zip = zip_of(&[("binary.mod", b"mod"), ("a/B.class", &[3; 300]), ("empty", b"")], method);
             let directory = {
                 let bytes = |offset: usize, out: &mut [u8]| zip.get(offset..offset + out.len()).map(|x| out.copy_from_slice(x)).is_some();
                 let directory = ZipDirectory::new(zip.len() as u64, &bytes).unwrap();
                 let mut fresh = ZipArchive::new(Cursor::new(&zip)).unwrap();
+                // as listed: not sorted
+                assert_eq!(directory.names(&bytes).unwrap(), ["binary.mod", "a/B.class", "empty"]);
                 for name in ["a/B.class", "binary.mod", "empty", "absent", "B.class", "/binary.mod"] {
                     let mut expected = Vec::new();
                     let expected = fresh.by_name(name).ok().map(|mut file| {
