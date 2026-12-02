@@ -31,9 +31,10 @@ abstract class Game {
     static final int EASY = 0, NORMAL = 1, HARD = 2;
     /** key(): {@code act} is a Canvas game action (2 4 6 8 5 arrive folded in), or SOFT for the left soft key. */
     static final int UP = Canvas.UP, DOWN = Canvas.DOWN, LEFT = Canvas.LEFT, RIGHT = Canvas.RIGHT, FIRE = Canvas.FIRE, SOFT = 100;
-    /** Seat 0 is the person; seats 1.. are these, in order. */
-    static final String[] ANIMALS = {"곰", "토끼", "고양이", "여우", "펭귄", "개구리", "부엉이", "다람쥐"};
-    static final int[] FUR = {0xB98A5E, 0xDDD6EE, 0x8B9BB9, 0xE89A52, 0x3E4A66, 0x8BC98B, 0xA58E76, 0xC9825B};
+    /** Seat 0 is the person; seats 1.. are these, in order. The last seven only sit at 둘 중 하나's table of sixteen. */
+    static final String[] ANIMALS = {"곰", "토끼", "고양이", "여우", "펭귄", "개구리", "부엉이", "다람쥐", "판다", "사슴", "호랑이", "늑대", "오리", "악어", "너구리"};
+    static final int[] FUR = {0xB98A5E, 0xDDD6EE, 0x8B9BB9, 0xE89A52, 0x3E4A66, 0x8BC98B, 0xA58E76, 0xC9825B, 0xD9D9D9, 0xC89B6A, 0xF0A030, 0x7F8794,
+        0xF2D24B, 0x5FA06A, 0x7A6A5A};
     static final int GOOD = 0x2E9E66, BAD = 0xE8685A, WARN = 0xF2B84B;
     static final int TL = Graphics.TOP | Graphics.LEFT, TC = Graphics.TOP | Graphics.HCENTER, TR = Graphics.TOP | Graphics.RIGHT;
 
@@ -178,7 +179,7 @@ abstract class Game {
     }
 
     // ---- drawing, shared ----
-    /** A seat's face in a disc of radius r: the person is a plain dark disc, each animal has its own ears. */
+    /** A seat's face in a disc of radius r: the person is a plain dark disc, an animal has its fur and one of eight ear shapes. */
     static void face(Graphics g, int seat, int cx, int cy, int r) {
         if (seat == 0) {
             g.setColor(Arcade.ACCENT);
@@ -189,8 +190,8 @@ abstract class Game {
             g.drawLine(cx - 2, cy + r / 2, cx + 2, cy + r / 2);
             return;
         }
-        int k = (seat - 1) % ANIMALS.length, e = r / 2 + 1;
-        g.setColor(FUR[k]);
+        int fur = (seat - 1) % ANIMALS.length, k = fur % 8, e = r / 2 + 1;
+        g.setColor(FUR[fur]);
         if (k == 0 || k == 7) { // round ears
             g.fillArc(cx - r, cy - r - 1, e + 2, e + 2, 0, 360);
             g.fillArc(cx + r - e - 1, cy - r - 1, e + 2, e + 2, 0, 360);
@@ -211,7 +212,7 @@ abstract class Game {
             g.setColor(0xF7F3EA);
             g.fillArc(cx - r / 2 - 1, cy - 1, r + 3, r, 0, 360);
         }
-        g.setColor(k == 4 ? Arcade.WHITE : Arcade.TEXT);
+        g.setColor(fur == 4 ? Arcade.WHITE : Arcade.TEXT);
         g.fillRect(cx - r / 2, cy - 2, 2, 2);
         g.fillRect(cx + r / 2 - 1, cy - 2, 2, 2);
         g.setColor(Arcade.TEXT);

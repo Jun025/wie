@@ -71,6 +71,8 @@ final class TurfTiles extends Game {
         }
     }
 
+    /** How many rounds a game is: fewer when it is played small inside 둘 중 하나. */
+    int rounds = ROUNDS;
     /** The park: 0 bare, seat + 1 a piece's cell, TREE. Manholes lie under it: 0 or the owner's seat + 1. */
     final int[] park = new int[W * H], hole = new int[W * H];
     /** The drawn order (prio[0] goes first) and each seat's place in it. */
@@ -543,7 +545,7 @@ final class TurfTiles extends Game {
                 break;
             case P_SCORE:
                 if (--wait > 0) break;
-                if (++round == ROUNDS) {
+                if (++round == rounds) {
                     phase = P_END;
                     over = true;
                 } else {
@@ -747,7 +749,7 @@ final class TurfTiles extends Game {
 
     // ---- result ----
     String round() {
-        return Math.min(round + 1, ROUNDS) + "/" + ROUNDS;
+        return Math.min(round + 1, rounds) + "/" + rounds;
     }
 
     int place(int seat) {

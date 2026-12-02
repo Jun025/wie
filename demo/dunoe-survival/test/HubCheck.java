@@ -49,7 +49,12 @@ public class HubCheck {
                     x = ((Random) x).nextLong();
                     y = ((Random) y).nextLong();
                 }
-                if (!same(x, y)) return c.getName() + "." + f.getName();
+                if (x instanceof Game && y instanceof Game) { // a game played inside the game (둘 중 하나): by its fields too
+                    String d = differ(x, y);
+                    if (d != null) return c.getName() + "." + f.getName() + " > " + d;
+                } else if (!same(x, y)) {
+                    return c.getName() + "." + f.getName();
+                }
             }
         }
         return null;
@@ -70,7 +75,7 @@ public class HubCheck {
         ok(ids, "게임 " + n + "가지의 id 가 서로 다르다 (기록과 이어하기가 id 로 찾는다)");
         String list = "";
         for (int i = 0; i < n; i++) list += " " + Games.all()[i].id();
-        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
+        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 20"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
         for (int i = 0; i < n; i++) {
             int back = 0, tried = 0, keysKept = 0;
             String first = null;

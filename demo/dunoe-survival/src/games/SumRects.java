@@ -28,6 +28,8 @@ final class SumRects extends Game {
     static final int[] EXAMPLE = {3, 4, 9, 1, 7, 2, 5, 0, 8};
     static final int EXAMPLE_TARGET = 7, EXAMPLE_ANSWER = 3;
 
+    /** How many problems a game is: fewer when it is played small inside 둘 중 하나. */
+    int problems = PROBLEMS;
     int n, target, answer, prob, phase, elapsed, lock, solver, wait, tries;
     private int step;
     private final int[] made = new int[T_HI + 1], weight = new int[T_HI + 1];
@@ -220,7 +222,7 @@ final class SumRects extends Game {
             if (phase == P_SOLVE && timeUp()) rest();
         } else if (phase == P_REST) {
             if (--wait > 0) return;
-            if (++prob == PROBLEMS) {
+            if (++prob == problems) {
                 phase = P_END;
                 over = true;
             } else {
@@ -235,7 +237,7 @@ final class SumRects extends Game {
     }
 
     String round() {
-        return Math.min(prob + 1, PROBLEMS) + "/" + PROBLEMS;
+        return Math.min(prob + 1, problems) + "/" + problems;
     }
 
     int place(int seat) {

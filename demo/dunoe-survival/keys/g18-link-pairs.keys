@@ -1,0 +1,26 @@
+# wie_validate --keys: 짝 잇기 from the list to the result card. 보통 (8x8, eight colours).
+# The first line goes from the logo to the round (the DOWN count is the game's place on the list: the eighteenth).
+# The second line lays two pieces on the first board: 5 lays the colour in hand under the cursor when it is
+# the person's turn and the cell is empty (else nothing). The first board cannot end in these seconds, so no
+# 5 falls on the result card.
+# After that only 0 is pressed, every 1.5 s. Two 0 in a row at the start of the person's turn say 불가능: the
+# bot then draws the paths it holds and takes the point. Two 0 in a row while the person has to draw give
+# the drawing up, which is the bot's point too. Anywhere else 0 does nothing, on the result card as well.
+# So the bot wins three boards. A board the person begins cannot be called on its first turn: there the turn
+# clock (40 s) lays one piece anywhere, the bot lays two, and the next 0 0 calls.
+# A round is about two and a half minutes; the presses cover five (a loop down to five turns a second).
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+WAIT:2 NUM5:2 RIGHT:0.5 RIGHT:0.5 RIGHT:0.5 NUM5:2
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5 NUM0:1.5
+WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
