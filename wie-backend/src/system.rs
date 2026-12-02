@@ -3,7 +3,7 @@ mod audio_formats;
 mod event_queue;
 mod file_system;
 
-use alloc::{borrow::ToOwned, boxed::Box, string::String, sync::Arc};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc};
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use spin::{Mutex, MutexGuard, RwLock, RwLockWriteGuard};
@@ -48,6 +48,7 @@ pub struct System {
     pacing: Arc<Mutex<Pacing>>,
     screen_compositor: Arc<Mutex<Option<ScreenCompositor>>>,
     fake_net: Arc<Mutex<FakeNet>>,
+    resources: Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>,
 }
 
 // A sleep this short is a poll, not a pace: one KTF title re-arms MC_knlSetTimer(1) every frame to
@@ -85,6 +86,7 @@ impl System {
             pacing: Arc::new(Mutex::new(Pacing::default())),
             screen_compositor: Arc::new(Mutex::new(None)),
             fake_net: Arc::new(Mutex::new(FakeNet::new(aid))),
+            resources: Arc::default(),
         }
     }
 
@@ -294,6 +296,12 @@ impl System {
     /// The in-engine stand-ins for this title's dead servers (`fake_server`).
     pub fn fake_net(&self) -> MutexGuard<'_, FakeNet> {
         self.fake_net.lock()
+    }
+
+    /// Jar resources this instance has read by name — filled by `wie_jvm_support::JvmSupport::read_resource`.
+    /// It lives here because a `System` is the one thing every method of one game shares and no other game does.
+    pub fn resources(&self) -> MutexGuard<'_, BTreeMap<String, Arc<[u8]>>> {
+        self.resources.lock()
     }
 
     pub fn audio(&self) -> RwLockWriteGuard<'_, Audio> {
