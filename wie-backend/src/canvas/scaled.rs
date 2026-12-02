@@ -147,8 +147,9 @@ impl Font {
 }
 
 /// An image whose every pixel is `scale` × `scale` pixels of `backing`: its size, and what a read of it gives, are
-/// in the units of the title that drew it. A read gives the middle pixel of the block — a colour that was drawn,
-/// never a mix of several — so a title reading back what it filled gets what it filled.
+/// in the units of the title that drew it. A read gives the mean of the block (colour weighted by alpha), so a
+/// block of one colour reads as that colour and a stroke thinner than a unit still shows in the unit it crosses —
+/// a title that reads back text it drew (to enlarge it itself) gets every stroke, as it did at a pixel a unit.
 pub struct ScaledImage<I> {
     backing: I,
     scale: u32,
@@ -180,9 +181,7 @@ where
     }
 
     fn get_pixel(&self, x: i32, y: i32) -> Color {
-        let (scale, middle) = (self.scale as i32, self.scale as i32 / 2);
-
-        self.backing.get_pixel(x * scale + middle, y * scale + middle)
+        block_mean(&self.backing, x, y, self.scale)
     }
 
     fn raw(&self) -> Cow<'_, [u8]> {
@@ -199,6 +198,33 @@ where
 
     fn scaled(&self) -> Option<(u32, &dyn Image)> {
         Some((self.scale, &self.backing))
+    }
+}
+
+// The mean of the block of `image` that unit (x, y) is: alpha as it is, colour weighted by it.
+fn block_mean(image: &dyn Image, x: i32, y: i32, scale: u32) -> Color {
+    let scale = scale as i32;
+    let (mut a, mut r, mut g, mut b) = (0u32, 0u32, 0u32, 0u32);
+    for py in y * scale..(y + 1) * scale {
+        for px in x * scale..(x + 1) * scale {
+            let color = image.get_pixel(px, py);
+            a += color.a as u32;
+            r += color.r as u32 * color.a as u32;
+            g += color.g as u32 * color.a as u32;
+            b += color.b as u32 * color.a as u32;
+        }
+    }
+    if a == 0 {
+        return Color { a: 0, r: 0, g: 0, b: 0 };
+    }
+    let mean = |sum: u32| ((sum + a / 2) / a) as u8;
+    let pixels = (scale * scale) as u32;
+
+    Color {
+        a: ((a + pixels / 2) / pixels) as u8,
+        r: mean(r),
+        g: mean(g),
+        b: mean(b),
     }
 }
 
@@ -502,13 +528,12 @@ where
     }
 
     fn get_pixel(&self, x: i32, y: i32) -> Option<Color> {
-        let middle = (self.scale / 2) as i32;
-        if x < 0 || y < 0 {
+        let image = &self.inner.image_buffer;
+        if x < 0 || y < 0 || x as u32 >= image.width() / self.scale || y as u32 >= image.height() / self.scale {
             return None;
         }
 
-        self.inner
-            .get_pixel(self.at(x as i64).saturating_add(middle), self.at(y as i64).saturating_add(middle))
+        Some(block_mean(image, x, y, self.scale))
     }
 
     fn set_xor_mode(&mut self, xor_mode: bool) {
@@ -1165,18 +1190,35 @@ mod tests {
         }
     }
 
-    // A scaled image reads in units: its size, the middle pixel of each block, and bytes of that size.
+    // A scaled image reads in units: its size, the mean of each block (colour weighted by alpha), bytes of that size.
     #[test]
     fn a_scaled_image_reads_in_units() {
         for scale in 2..=4u32 {
-            let raw: Vec<u32> = (0..3 * scale * 2 * scale).map(|i| 0xff000000 | i).collect();
+            // unit (0, 0) one colour, (1, 0) transparent, (2, 0) one opaque stroke a pixel wide down its left edge,
+            // (0, 1) half opaque white over nothing
+            let mut raw = vec![0u32; (3 * scale * 2 * scale) as usize];
+            let mut put = |x: u32, y: u32, pixel: u32| raw[(y * 3 * scale + x) as usize] = pixel;
+            for y in 0..scale {
+                for x in 0..scale {
+                    put(x, y, 0xff336699);
+                    if (x + y) % 2 == 0 {
+                        put(x, scale + y, 0xffffffff);
+                    }
+                }
+                put(2 * scale, y, 0xff000000);
+            }
             let image = ScaledImage::new(VecImageBuffer::<ArgbPixel>::from_raw(3 * scale, 2 * scale, raw), scale);
-            let middle = scale / 2;
-            let expected: Vec<u32> = (0..2)
-                .flat_map(|y| (0..3).map(move |x| 0xff000000 | ((y * scale + middle) * 3 * scale + x * scale + middle)))
-                .collect();
-            assert_eq!(pixels(&image), expected);
-            assert_eq!(&*image.raw(), bytemuck::cast_slice::<u32, u8>(&expected));
+            assert_eq!((image.width(), image.height(), image.bytes_per_pixel()), (3, 2, 4));
+            let read = pixels(&image);
+            assert_eq!(read[0], 0xff336699);
+            assert_eq!(read[1], 0);
+            // the stroke shows in its unit: 1/scale of it covered, black
+            let stroke = (255 * scale + scale * scale / 2) / (scale * scale);
+            assert_eq!(read[2], stroke << 24);
+            // white keeps its colour, at the share of the block it covers
+            let whites = (scale * scale).div_ceil(2);
+            assert_eq!(read[3], ((255 * whites + scale * scale / 2) / (scale * scale)) << 24 | 0xffffff);
+            assert_eq!(&*image.raw(), bytemuck::cast_slice::<u32, u8>(&read));
             let (inner_scale, backing) = image.scaled().unwrap();
             assert_eq!((inner_scale, backing.width(), backing.height()), (scale, 3 * scale, 2 * scale));
         }

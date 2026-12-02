@@ -591,9 +591,9 @@ export const zip = (entries) => {
 // are identical except for the drawString in paint(). Default false ⇒
 // drawFixtureJar() (what contract-roundtrip.mjs imports) is byte-for-byte what
 // it was before the text fixture existed.
-export const drawFixtureJar = (withText = false, withSwatches = false) =>
+export const drawFixtureJar = (withText = false, withSwatches = false, renderScale = 0) =>
   zip([
-    ["META-INF/MANIFEST.MF", Buffer.from(MANIFEST, "utf8")],
+    ["META-INF/MANIFEST.MF", Buffer.from(renderScale ? `${MANIFEST}${RENDER_SCALE_KEY}: ${renderScale}\n` : MANIFEST, "utf8")],
     ["DrawMIDlet.class", drawMidlet()],
     ["DrawCanvas.class", drawCanvas(withText, withSwatches)],
     // The resource startApp() opens by name. Entry name has no leading slash;
@@ -616,6 +616,11 @@ export const textFixtureJar = () => drawFixtureJar(true);
 // The swatch jar (Scenario C-rgb). In memory only: nothing on disk needs it — `wie_validate` has no
 // canvas whose channel order could be wrong.
 export const colorFixtureJar = () => drawFixtureJar(false, true);
+
+// The swatch jar with the render-scale line in its manifest (Scenario C-hd). Same classes: the guest is told the
+// same screen and draws the same squares — the engine's canvas is `scale` times the size. In memory only.
+export const RENDER_SCALE_KEY = "Otterpebble-Render-Scale"; // wie-j2me RENDER_SCALE_KEY; the contract pins it (renderScale.manifestKey)
+export const scaledFixtureJar = (scale) => drawFixtureJar(false, true, scale);
 
 // Run directly to drop BOTH jars on disk (handy for `wie_validate <jar>`).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

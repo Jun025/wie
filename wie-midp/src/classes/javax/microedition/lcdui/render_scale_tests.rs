@@ -289,10 +289,16 @@ fn a_twin_at_the_scale_keeps_its_pixels_through_copies_and_transforms() -> Resul
         }
 
         let image = named(&jvm, "/pic.png").await?;
-        // getRGB: the middle pixel of each block
+        // getRGB: the mean of each block of four
         let read = get_rgb(&jvm, &image, 4, 2).await?;
-        let middles: Vec<i32> = (0..8).map(|i| twin[((i / 4 * 2 + 1) * 8 + i % 4 * 2 + 1) as usize] as i32).collect();
-        assert_eq!(read, middles);
+        let means: Vec<i32> = (0..8u32)
+            .map(|i| {
+                let block = [0, 1, 8, 9].map(|at| twin[((i / 4 * 2) * 8 + i % 4 * 2 + at) as usize]);
+                let channel = |shift: u32| (block.iter().map(|pixel| (pixel >> shift) & 0xff).sum::<u32>() + 2) / 4;
+                (0xff000000 | channel(16) << 16 | channel(8) << 8 | channel(0)) as i32
+            })
+            .collect();
+        assert_eq!(read, means);
 
         let copy: ClassInstanceRef<Image> = jvm
             .invoke_static(
@@ -372,7 +378,7 @@ fn a_twin_at_the_scale_keeps_its_pixels_through_copies_and_transforms() -> Resul
         let _: () = jvm
             .invoke_virtual(&g, G, "drawImage", "(Ljavax/microedition/lcdui/Image;III)V", (image, 0, 0, TOP_LEFT))
             .await?;
-        assert_eq!(get_rgb(&jvm, &small, 4, 2).await?, middles);
+        assert_eq!(get_rgb(&jvm, &small, 4, 2).await?, means);
         let string = JavaLangString::from_rust_string(&jvm, "가").await?;
         let _: () = jvm
             .invoke_virtual(&g, G, "drawString", "(Ljava/lang/String;III)V", (string, 0, 0, TOP_LEFT))

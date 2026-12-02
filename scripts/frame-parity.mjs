@@ -15,9 +15,17 @@
 //   mismatch  B parts from both A runs before they part from each other — and paints a frame neither painted
 //   nopaint   neither A run painted (nothing to compare; B painting anyway is a mismatch)
 //
+// Two A runs are a small sample of what one build paints: a title with two timings shows A = A and B ≠ A one
+// time in four with nothing changed. So a mismatch is read like a smoke_gate FAIL — run it again:
+// `--retry N` repeats the three runs up to N more times, and each round's B is judged against every A list
+// so far. A round that lands in what A painted ends it (the row says which round); a mismatch that stays is
+// B painting, N + 1 times running, a frame no A run painted where the A runs agree.
+//
 // Usage (three validators at once = the sweep cap of 3; do not raise it):
 //   node scripts/frame-parity.mjs run --a <wie_validate A> --b <wie_validate B> --out <dir> [--frames 12]
-//        [--timeout 8] [--budget <s>] <corpus dir>...      exit 3 = budget spent, more remain: run again
+//        [--timeout 8] [--budget <s>] [--retry <n>] [--recheck] <corpus dir>...
+//        exit 3 = budget spent, more remain: run again. --recheck = only the titles whose row is alike,
+//        mismatch or error (their new row replaces the old one in the report)
 //   node scripts/frame-parity.mjs report --out <dir>        exit 0 no mismatch · 1 mismatch · 2 nothing compared
 //   node scripts/frame-parity.mjs selftest
 // A sweep is a «long pool» job: one `build-slot run --long -- node scripts/frame-parity.mjs run --budget 900 …`
@@ -35,13 +43,16 @@ const commonPrefix = (x, y) => {
   return n;
 };
 
-/** The verdict for one title from its three frame lists (null = that run gave no JSON line). */
-export function verdict(a1, a2, b) {
+/**
+ * The verdict for one title from its three frame lists (null = that run gave no JSON line).
+ * `earlier`: the A lists of the rounds before this one (--retry) — B may equal any of them, or paint only their frames.
+ */
+export function verdict(a1, a2, b, earlier = []) {
   if (!a1 || !a2 || !b) return 'error';
   if (!a1.length && !a2.length) return b.length ? 'mismatch' : 'nopaint';
   const eq = (x, y) => x.length === y.length && x.every((h, i) => h === y[i]);
-  if (eq(b, a1) || eq(b, a2)) return 'same';
-  const painted = new Set([...a1, ...a2]);
+  if ([a1, a2, ...earlier].some((a) => eq(b, a))) return 'same';
+  const painted = new Set([a1, a2, ...earlier].flat());
   if (b.length && b.every((h) => painted.has(h))) return 'subset';
   // a list cut short by the deadline is a prefix of the other: that is not parting
   const parted = (x, y) => (commonPrefix(x, y) === Math.min(x.length, y.length) ? Infinity : commonPrefix(x, y));
@@ -86,16 +97,24 @@ function validate(bin, path, frames, timeout) {
   });
 }
 
-const rowsOf = (out) =>
-  existsSync(join(out, 'rows.jsonl'))
-    ? readFileSync(join(out, 'rows.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
-    : [];
+// One row a title: a later row (a --recheck) replaces the earlier one.
+const rowsOf = (out) => {
+  const last = new Map();
+  if (existsSync(join(out, 'rows.jsonl'))) {
+    for (const l of readFileSync(join(out, 'rows.jsonl'), 'utf8').split('\n').filter(Boolean)) {
+      const row = JSON.parse(l);
+      last.set(row.sha12, row);
+    }
+  }
+  return [...last.values()];
+};
 
 function args(argv) {
-  const o = { frames: 12, timeout: 8, budget: Infinity, dirs: [] };
+  const o = { frames: 12, timeout: 8, budget: Infinity, retry: 0, recheck: false, dirs: [] };
   for (let i = 0; i < argv.length; i++) {
-    const m = /^--(a|b|out|frames|timeout|budget)$/.exec(argv[i]);
-    if (m) o[m[1]] = ['frames', 'timeout', 'budget'].includes(m[1]) ? Number(argv[++i]) : argv[++i];
+    const m = /^--(a|b|out|frames|timeout|budget|retry)$/.exec(argv[i]);
+    if (m) o[m[1]] = ['frames', 'timeout', 'budget', 'retry'].includes(m[1]) ? Number(argv[++i]) : argv[++i];
+    else if (argv[i] === '--recheck') o.recheck = true;
     else o.dirs.push(argv[i]);
   }
   return o;
@@ -107,16 +126,28 @@ async function run(o) {
     return 2;
   }
   mkdirSync(o.out, { recursive: true });
-  const done = new Set(rowsOf(o.out).map((r) => r.sha12));
-  const todo = titles(o.dirs).filter((t) => !done.has(t.sha12));
+  const before = new Map(rowsOf(o.out).map((r) => [r.sha12, r]));
+  const open = (r) => ['alike', 'mismatch', 'error'].includes(r.verdict);
+  // a title rechecked with these retries is done: asking again is a new command (more retries), not a loop
+  const todo = titles(o.dirs).filter((t) => {
+    const row = before.get(t.sha12);
+    return o.recheck ? row && open(row) && !(row.rechecked >= o.retry) : !row;
+  });
   const started = Date.now();
   for (const [i, t] of todo.entries()) {
     if ((Date.now() - started) / 1000 > o.budget) {
       console.error(`frame-parity: budget spent — ${todo.length - i} title(s) remain`);
       return 3;
     }
-    const [a1, a2, b] = await Promise.all([o.a, o.a, o.b].map((bin) => validate(bin, t.path, o.frames, o.timeout)));
-    const row = { sha12: t.sha12, platform: a1.platform, verdict: verdict(a1.frames, a2.frames, b.frames), a1, a2, b };
+    const earlier = [];
+    let row;
+    for (let round = 1; round <= 1 + o.retry; round++) {
+      const [a1, a2, b] = await Promise.all([o.a, o.a, o.b].map((bin) => validate(bin, t.path, o.frames, o.timeout)));
+      row = { sha12: t.sha12, platform: a1.platform, verdict: verdict(a1.frames, a2.frames, b.frames, earlier), round, a1, a2, b };
+      if (!open(row)) break;
+      earlier.push(...[a1.frames, a2.frames].filter(Boolean));
+    }
+    if (o.recheck) row.rechecked = o.retry;
     appendFileSync(join(o.out, 'rows.jsonl'), JSON.stringify(row) + '\n');
   }
   return 0;
@@ -138,7 +169,8 @@ function report(o) {
     console.log(`${r.verdict} ${r.sha12} ${r.platform} a1=${r.a1.frames?.[0] ?? '-'} b=${r.b.frames?.[0] ?? '-'} results=${r.a1.result}/${r.a2.result}/${r.b.result}`);
   }
   const compared = rows.length - count('nopaint') - count('error');
-  console.log(`FRAME_PARITY titles=${rows.length} compared=${compared} mismatch=${count('mismatch')} error=${count('error')}`);
+  const retried = rows.filter((r) => r.round > 1 && !['alike', 'mismatch', 'error'].includes(r.verdict)).length;
+  console.log(`FRAME_PARITY titles=${rows.length} compared=${compared} mismatch=${count('mismatch')} error=${count('error')} settled_on_a_retry=${retried}`);
   if (!compared) return 2;
   return count('mismatch') ? 1 : 0;
 }
@@ -155,6 +187,9 @@ function selftest() {
     ['A parts from itself at 2, B from A at 1', verdict(f('abc'), f('abd'), f('aXY')), 'mismatch'],
     ['a shorter A is a prefix, not a parting: B must not differ', verdict(f('ab'), f('abc'), f('abX')), 'mismatch'],
     ['B went one frame past both A runs', verdict(f('ab'), f('abc'), f('abcd')), 'subset'],
+    ['a retry: B is a list an earlier A round gave', verdict(f('abc'), f('abc'), f('abX'), [f('abX')]), 'same'],
+    ['a retry: B paints only frames the A rounds painted', verdict(f('abc'), f('abc'), f('aXc'), [f('abX')]), 'subset'],
+    ['a retry: still a frame no A round painted', verdict(f('abc'), f('abc'), f('abY'), [f('abX')]), 'mismatch'],
     ['nobody painted', verdict([], [], []), 'nopaint'],
     ['only B painted', verdict([], [], f('a')), 'mismatch'],
     ['B gave no line', verdict(f('a'), f('a'), null), 'error'],
