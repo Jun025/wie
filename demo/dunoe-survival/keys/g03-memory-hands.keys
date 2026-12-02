@@ -1,0 +1,25 @@
+# wie_validate --keys: 기억 족보 from the list to the result card. 보통.
+# The block «right, 5, right, 5, #» every 5 s for 75 s: while picking it picks two cards and
+# confirms them (# confirms like the left soft key, and unlike it does nothing at other
+# moments), otherwise it does nothing. Five deals take 81 s at the very least, so no press can
+# land on the result card. The rest plays itself by the clock (a deal without a pick is lost
+# after 20 s), which the last waits cover, extra deals included.
+WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+RIGHT:3 NUM5:0.5 RIGHT:0.5 NUM5:0.5 HASH:0.5
+WAIT:100 WAIT:100 WAIT:100 WAIT:100 WAIT:60
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

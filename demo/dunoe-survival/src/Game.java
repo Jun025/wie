@@ -1,0 +1,232 @@
+/*
+ * 두뇌 서바이벌 — Copyright (c) 2026 otterpebble. MIT License (see ../LICENSE).
+ *
+ * What one game of the collection is. The hub (Hub.java) knows nothing else about a game:
+ * it lists it, starts it with a seed and a level, hands it keys and loop turns, paints it
+ * between the header and the soft-key bar, and reads the ranking when it says it is over.
+ * How to add a game: ../README.md.
+ *
+ * Two rules every game keeps, because saving and the checks under ../test rest on them:
+ *
+ * 1. One seed, no clock. Everything random comes from {@link #rnd}, and every length of time
+ *    is a number of tick() calls (a loop turn is 100 ms), never milliseconds. So the same
+ *    seed and the same keys at the same ticks give the same round. That is how 이어하기 works:
+ *    the hub keeps the seed and the keys, not the board, and plays them back (Hub.replay).
+ *    A game therefore has nothing to save, and must not look at the clock or at Hub state
+ *    to decide anything (painting may).
+ *
+ * 2. A bot never computes inside tick(). A bot's move that is more than a handful of
+ *    operations is a job: set {@link #busy}, and the hub calls {@link #think()} again and
+ *    again, at most 50 ms of it per loop turn, until it returns true. No tick() and no key()
+ *    happens in between (keys wait), so how many loop turns the job took cannot change the
+ *    round. Keep one think() call small: a few hundred simple steps.
+ */
+
+import java.util.Random;
+import javax.microedition.lcdui.Canvas;
+import javax.microedition.lcdui.Font;
+import javax.microedition.lcdui.Graphics;
+
+abstract class Game {
+    static final int EASY = 0, NORMAL = 1, HARD = 2;
+    /** key(): {@code act} is a Canvas game action (2 4 6 8 5 arrive folded in), or SOFT for the left soft key. */
+    static final int UP = Canvas.UP, DOWN = Canvas.DOWN, LEFT = Canvas.LEFT, RIGHT = Canvas.RIGHT, FIRE = Canvas.FIRE, SOFT = 100;
+    /** Seat 0 is the person; seats 1.. are these, in order. */
+    static final String[] ANIMALS = {"곰", "토끼", "고양이", "여우", "펭귄", "개구리", "부엉이", "다람쥐"};
+    static final int[] FUR = {0xB98A5E, 0xDDD6EE, 0x8B9BB9, 0xE89A52, 0x3E4A66, 0x8BC98B, 0xA58E76, 0xC9825B};
+    static final int GOOD = 0x2E9E66, BAD = 0xE8685A, WARN = 0xF2B84B;
+    static final int TL = Graphics.TOP | Graphics.LEFT, TC = Graphics.TOP | Graphics.HCENTER, TR = Graphics.TOP | Graphics.RIGHT;
+
+    /** Null under ../test: then nothing sounds and nothing moves. */
+    Hub hub;
+    Random rnd;
+    /** Per seat: the bot level playing it, or -1 for the person. A check seats a bot at 0 too. */
+    int[] bot;
+    boolean over;
+    /** A bot job is running: the hub calls think() instead of tick() and holds the keys back. */
+    boolean busy;
+    /** The header's time bar, in ticks: what is left of how much (full 0 = no bar). */
+    int time, full;
+    final int lineH = Font.getDefaultFont().getHeight();
+
+    // ---- what a game supplies ----
+    /** The code in the plan's table (G01 = 1): what its record is kept under, so never reuse one. */
+    abstract int id();
+
+    abstract String name();
+
+    /** How many play, the person included. */
+    abstract int seats();
+
+    /** The game's mark on the list, centred on (cx, cy), within 22 px. */
+    abstract void icon(Graphics g, int cx, int cy);
+
+    /** A new round: {@link #rnd} and {@link #bot} are set. */
+    abstract void begin();
+
+    /** {@code code} is the key as pressed when it is 0~9, * or #, else 0; {@code act} as on {@link #UP}. */
+    abstract void key(int code, int act);
+
+    abstract void tick();
+
+    /** One slice of the running bot job; true when the job is finished. */
+    boolean think() {
+        return true;
+    }
+
+    abstract void paint(Graphics g, int top, int w, int bottom);
+
+    /** What the left soft key does now, as its label; null = it opens the menu like the right one. */
+    String soft() {
+        return null;
+    }
+
+    /** The header's right side, such as "3/7". */
+    String round() {
+        return null;
+    }
+
+    /** 1 for first; seats that tie share a place. Read once the game is over. */
+    abstract int place(int seat);
+
+    /** A seat's line on the result card, such as "4점". */
+    abstract String note(int seat);
+
+    /** The person's score for the record (more is better), and how the record screen words one. */
+    abstract int score();
+
+    abstract String scoreText(int score);
+
+    /** Help pages: each is its title, then its lines. Three to six pages, one of them with a picture. */
+    abstract String[][] help();
+
+    /** A help page's picture, centred on cx with its top at y; returns its height (0 = no picture). */
+    int helpArt(Graphics g, int page, int cx, int y) {
+        return 0;
+    }
+
+    // ---- what a game gets ----
+    final void start(long seed, int level) {
+        int[] b = new int[seats()];
+        for (int i = 0; i < b.length; i++) b[i] = i == 0 ? -1 : level;
+        start(seed, b);
+    }
+
+    /** For the checks: any seat may be a bot, each at its own level. */
+    final void start(long seed, int[] bots) {
+        rnd = new Random(seed);
+        bot = bots;
+        over = busy = false;
+        time = full = 0;
+        begin();
+    }
+
+    /** One loop turn without a hub: the bot job to its end, or one tick. The checks drive a game with this. */
+    final void turn() {
+        if (busy) {
+            while (!think()) {}
+            busy = false;
+        } else {
+            tick();
+        }
+    }
+
+    /** The table's level: the strongest bot's, 보통 with no bot seated. */
+    final int level() {
+        int l = -1;
+        for (int i = 0; i < bot.length; i++) l = Math.max(l, bot[i]);
+        return l < 0 ? NORMAL : l;
+    }
+
+    /** Starts the header clock at {@code ticks}. */
+    final void clock(int ticks) {
+        time = full = ticks;
+    }
+
+    /** Counts the clock down one tick; true on the tick it runs out. */
+    final boolean timeUp() {
+        return time > 0 && --time == 0;
+    }
+
+    final String seat(int i) {
+        return i == 0 ? "나" : ANIMALS[i - 1];
+    }
+
+    /** "곰이" / "토끼가" / "내가": the seat as a subject. */
+    final String who(int i) {
+        if (i == 0) return "내가";
+        String n = ANIMALS[i - 1];
+        return n + ((n.charAt(n.length() - 1) - 0xAC00) % 28 != 0 ? "이" : "가");
+    }
+
+    final void sound(int clip) {
+        if (hub != null && !hub.replaying) hub.sound.play(clip);
+    }
+
+    final void buzz(int ms) {
+        if (hub != null && !hub.replaying) hub.buzz(ms);
+    }
+
+    /** Painting only: whether to show movement (설정 「움직임」 켬). */
+    final boolean moving() {
+        return hub != null && hub.motion == 0;
+    }
+
+    /** Painting only: a counter that goes up every loop turn, for blinking. */
+    final int frame() {
+        return hub == null ? 0 : hub.frame;
+    }
+
+    // ---- drawing, shared ----
+    /** A seat's face in a disc of radius r: the person is a plain dark disc, each animal has its own ears. */
+    static void face(Graphics g, int seat, int cx, int cy, int r) {
+        if (seat == 0) {
+            g.setColor(Arcade.ACCENT);
+            g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
+            g.setColor(Arcade.WHITE);
+            g.fillRect(cx - r / 2, cy - 1, 2, 2);
+            g.fillRect(cx + r / 2 - 1, cy - 1, 2, 2);
+            g.drawLine(cx - 2, cy + r / 2, cx + 2, cy + r / 2);
+            return;
+        }
+        int k = (seat - 1) % ANIMALS.length, e = r / 2 + 1;
+        g.setColor(FUR[k]);
+        if (k == 0 || k == 7) { // round ears
+            g.fillArc(cx - r, cy - r - 1, e + 2, e + 2, 0, 360);
+            g.fillArc(cx + r - e - 1, cy - r - 1, e + 2, e + 2, 0, 360);
+        } else if (k == 1) { // long ears
+            g.fillRoundRect(cx - r + 1, cy - r - e - 1, e, r + 2, e, e);
+            g.fillRoundRect(cx + r - e, cy - r - e - 1, e, r + 2, e, e);
+        } else if (k == 2 || k == 3 || k == 6) { // pointed ears
+            for (int i = 0; i <= e; i++) {
+                g.drawLine(cx - r + i, cy - r - 2 + i, cx - r + i, cy - r / 2);
+                g.drawLine(cx + r - i, cy - r - 2 + i, cx + r - i, cy - r / 2);
+            }
+        } else if (k == 5) { // eye bumps
+            g.fillArc(cx - r + 1, cy - r - 2, e + 2, e + 2, 0, 360);
+            g.fillArc(cx + r - e - 2, cy - r - 2, e + 2, e + 2, 0, 360);
+        }
+        g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
+        if (k == 3 || k == 4 || k == 6) { // a pale lower face
+            g.setColor(0xF7F3EA);
+            g.fillArc(cx - r / 2 - 1, cy - 1, r + 3, r, 0, 360);
+        }
+        g.setColor(k == 4 ? Arcade.WHITE : Arcade.TEXT);
+        g.fillRect(cx - r / 2, cy - 2, 2, 2);
+        g.fillRect(cx + r / 2 - 1, cy - 2, 2, 2);
+        g.setColor(Arcade.TEXT);
+        g.fillRect(cx - 1, cy + 1, 2, 2);
+    }
+
+    /** A hollow rectangle {@code t} pixels thick. */
+    static void frame(Graphics g, int x, int y, int w, int h, int t) {
+        for (int i = 0; i < t; i++) g.drawRect(x + i, y + i, w - 1 - 2 * i, h - 1 - 2 * i);
+    }
+
+    /** One line of status text across the bottom of the board. */
+    final void status(Graphics g, String s, int w, int bottom, int color) {
+        if (s == null) return;
+        g.setColor(color);
+        g.drawString(s, w / 2, bottom - lineH - 3, TC);
+    }
+}
