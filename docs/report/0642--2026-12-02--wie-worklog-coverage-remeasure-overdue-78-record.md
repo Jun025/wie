@@ -22,4 +22,4 @@
 
 **게임 파일명 유입**: `node scripts/corpus-name-inflow.mjs --corpus <레인 트리의 game_lab>`(이 브랜치가 더한 2파일) — 유입 0건(BOUNDED) + 판단 필요 0건(SUFFIX-ATTACHED).
 
-<!-- corpus-name-inflow v1 subjects=2 tree=6e113036bc4c2725 B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=2 tree=2b58e1870c62f090 B=0/0 P=0/0 S=0/0 -->
