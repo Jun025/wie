@@ -20,7 +20,7 @@ type Task = Pin<Box<dyn Future<Output = Result<()>> + Send>>;
 // each frame. At 8ms a guest frame costing 8-16ms of emulation spilled into a second host frame
 // and ran at half its native rate; 14ms leaves ~2.7ms of a 60Hz frame to the host on paper and
 // about 2 in a browser — the clock is whole milliseconds and a slice is in flight when the budget
-// ends, so a tick that fills it returns 14.5-14.7ms in (median; 15.0 at p95 — docs/report/0632 §5).
+// ends, so a tick that fills it returns 14.5-14.7ms in (median; 15.0 at p95 — docs/report/0654 §5).
 // This is the default for hosts that do not know their frame interval; a host that does passes
 // its own budget to `tick_for` (see `FramePacer`: less on a faster display, up to 30ms on a 30Hz one).
 pub const TICK_BUDGET_MS: u64 = 14;
@@ -319,7 +319,7 @@ impl Executor {
         // The table is taken out of the lock — a task spawns, sleeps and exits through it — and
         // polled where it stands. Moved into a second map entry by entry and back, as this was, a
         // step cost two tree nodes allocated and freed however little its tasks did: a guest
-        // spinning on `Thread.yield` takes 190k steps a second (docs/report/0632).
+        // spinning on `Thread.yield` takes 190k steps a second (docs/report/0654).
         let mut tasks = core::mem::take(&mut self.inner.lock().tasks);
         let mut first_error = None;
 
@@ -407,7 +407,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use alloc::sync::Arc;
+    use alloc::{sync::Arc, vec::Vec};
     use core::{
         cell::Cell,
         future::{Future, poll_fn},
@@ -416,6 +416,7 @@ mod tests {
         task::{Context, Poll},
     };
 
+    use spin::Mutex;
     use wie_util::WieError;
 
     use super::Executor;
@@ -484,6 +485,50 @@ mod tests {
         });
         executor.tick(advancing_clock(0)).unwrap();
         assert!(completed.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn test_tasks_are_polled_in_spawn_order_through_steps_that_spawn_and_finish() {
+        // The table is polled where it stands and what a step spawned is merged in behind it: the
+        // order stays spawn order whatever finished or started on the way, the thing boot-order
+        // sensitive titles hang on (`ExecutorInner::tasks`).
+        fn logged(
+            order: Arc<Mutex<Vec<u32>>>,
+            name: u32,
+            polls: u32,
+            mut on_first: impl FnMut() + Send + 'static,
+        ) -> impl Future<Output = ()> + Send {
+            let mut polled = 0;
+            poll_fn(move |cx| {
+                if polled == 0 {
+                    on_first();
+                }
+                polled += 1;
+                order.lock().push(name);
+                if polled < polls {
+                    cx.waker().wake_by_ref();
+                    Poll::Pending
+                } else {
+                    Poll::Ready(())
+                }
+            })
+        }
+
+        let mut executor = Executor::new();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let (spawner, spawned_order) = (executor.clone(), order.clone());
+        let first = logged(order.clone(), 1, 3, move || {
+            let fourth = logged(spawned_order.clone(), 4, 2, || {});
+            spawner.spawn(move || fourth);
+        });
+        executor.spawn(move || first);
+        for (name, polls) in [(2, 1), (3, 3)] {
+            let task = logged(order.clone(), name, polls, || {});
+            executor.spawn(move || task);
+        }
+
+        executor.tick(advancing_clock(0)).unwrap();
+        assert_eq!(*order.lock(), [1, 2, 3, 1, 3, 4, 1, 3, 4]);
     }
 
     #[test]

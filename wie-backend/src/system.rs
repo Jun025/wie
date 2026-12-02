@@ -31,9 +31,9 @@ pub use self::{
     file_system::{FilesystemOverlay, normalize_guest_path},
 };
 
-// Cloned once per Java native call (`JvmRuntime` is the context every one is handed, and it holds
-// a `System`), so a clone is the executor's handle and one reference count — not a count per field
-// and a copy of the two ids, which was 1.5-8.5% of what a Java title cost (docs/report/0632).
+// Cloned once per WIPI C call and per timer callback (the SVC handler's context and the KTF/LGT
+// `*WIPICContext` each hold a `System`, and are cloned whole), so a clone is the executor's handle
+// and one reference count — not a count per field and a copy of the two ids (docs/report/0654).
 #[derive(Clone)]
 pub struct System {
     executor: Executor,

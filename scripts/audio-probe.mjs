@@ -514,7 +514,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keys, statsEvery, 
     frameP95Ms: Math.round(pct(frameMs, 0.95) ?? 0),
     frameMaxMs: Math.round(Math.max(0, ...frameMs)),
     // --json only. Frames that came a vsync or more late (interval > 1.5 × the median) of the `frames` counted,
-    // and the tick's p95: how often a tick that ran past its budget cost the host a frame (docs/report/0632).
+    // and the tick's p95: how often a tick that ran past its budget cost the host a frame (docs/report/0654).
     framesLate: frameMs.filter((v) => v > 1.5 * (pct(frameMs, 0.5) ?? 0)).length,
     frames: frameMs.length,
     tickP95Ms: pct(tickMs, 0.95),

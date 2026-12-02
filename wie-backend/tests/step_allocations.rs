@@ -1,5 +1,5 @@
 //! What the scheduler itself asks of the allocator, counted — a number no host's load moves
-//! (docs/report/0632). Its own binary: the counting allocator is this file's alone.
+//! (docs/report/0654). Its own binary: the counting allocator is this file's alone.
 
 use std::{
     alloc::{GlobalAlloc, Layout, System as Heap},
