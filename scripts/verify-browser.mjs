@@ -33,28 +33,31 @@ if (process.env.WIE_CHROME_CHANNEL) launchOpts.channel = process.env.WIE_CHROME_
 const browser = await chromium.launch(launchOpts);
 
 // Every request of EVERY attempt feeds the leak audit below — a retry must never
-// hide a request a failed attempt made. Console errors count from the attempt
-// that completed only; the failed attempt's are printed, not dropped.
+// hide a request a failed attempt made. Console errors count from the LAST attempt
+// only; an earlier attempt's are printed, not dropped.
 const requests = [];
 let logs = [];
+let net; // this attempt's requests: url → "done" | how far it got. Printed when the attempt fails.
 let page;
 
 // One attempt = a fresh page through boot → upload → run. Healthy runs reach
-// `run-game` 0.8–2.2s after upload (58 main deploys, 2026-10-01~06); the two reds
-// waited 10s and 30s on a page that never got there, and a by-hand rerun passed —
-// stuck, not slow, so a larger timeout buys nothing and one fresh page does
-// (docs/report/0463).
+// `run-game` 0.8–4.8s after upload (67 clean main deploys, 2026-11-23~12-02).
 async function attempt() {
   logs = [];
+  net = new Map();
   page = await browser.newPage();
   page.on("console", (m) => logs.push(`[console.${m.type()}] ${m.text()}`));
   page.on("pageerror", (e) => logs.push(`[pageerror] ${e.message}`));
   page.on("request", (req) => {
+    net.set(req.url(), "no response");
     requests.push({ method: req.method(), url: req.url(), postLen: (req.postData() || "").length, post: req.postData() || "" });
   });
   page.on("response", (res) => {
+    net.set(res.url(), `${res.status()}, body not finished`);
     if (res.status() >= 400) logs.push(`[http ${res.status()}] ${res.url()}`);
   });
+  page.on("requestfinished", (req) => net.set(req.url(), "done"));
+  page.on("requestfailed", (req) => net.set(req.url(), `failed: ${req.failure()?.errorText}`));
 
   console.log(`▶ loading ${BASE}`);
   await page.goto(BASE, { waitUntil: "networkidle" });
@@ -69,16 +72,36 @@ async function attempt() {
   await page.waitForSelector('[data-testid="screen"]', { timeout: 10000 });
 }
 
-try {
-  await attempt();
-} catch (e) {
-  if (e.name !== "TimeoutError") throw e;
-  // ponytail: exactly one retry — a page that is really broken fails twice and stays red.
-  console.log(`▶ attempt 1 timed out (${e.message.split("\n")[0]}) — its logs:`);
+// A fresh per-deploy URL is NOT uniformly live when `wrangler pages deploy` returns:
+// for a while it can answer 404 for `/`, for `/api/*`, or for the wasm, each on its
+// own schedule (5 of 72 main deploys, 2026-11-23~12-02 — docs/report/0661). A clean
+// boot makes no >=400 response at all (67 of 67), so "timed out, or saw one" means
+// "not ready yet": try again on a fresh page until READY_BUDGET_MS has passed. The
+// attempt that runs out the budget is the verdict — a deploy that is really broken
+// fails every attempt and is red ~2 min later than before, never green.
+// 120 s: the latest a deploy was seen still unready is 68 s after it completed, and
+// the first attempt starts >=18 s after it, so the verdict attempt ends >=138 s
+// after it — twice the worst seen.
+const READY_BUDGET_MS = 120_000;
+const deadline = Date.now() + READY_BUDGET_MS;
+for (let n = 1; ; n++) {
+  let timedOut = null;
+  try {
+    await attempt();
+  } catch (e) {
+    if (e.name !== "TimeoutError") throw e;
+    timedOut = e;
+  }
+  if (!timedOut && !logs.some((l) => l.startsWith("[http "))) break;
+  const last = Date.now() >= deadline;
+  if (last && !timedOut) break; // completed, with a >=400: judged below (its console.error → exit 3)
+  console.log(`▶ attempt ${n} ${timedOut ? `timed out (${timedOut.message.split("\n")[0]})` : "saw a >=400 response"} — its logs:`);
   for (const l of logs) console.log("   " + l);
-  console.log("▶ retrying once on a fresh page");
+  for (const [url, state] of net) if (state !== "done") console.log(`   [unfinished: ${state}] ${url}`);
+  if (last) throw timedOut;
+  console.log("▶ not ready yet? retrying on a fresh page in 5s");
   await page.close();
-  await attempt();
+  await new Promise((r) => setTimeout(r, 5000));
 }
 
 // Let the emulator run.

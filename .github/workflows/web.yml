@@ -205,8 +205,12 @@ jobs:
       # a separate decision.
       #
       # It drives `steps.deploy.outputs.deployment-url` — the immutable per-deploy
-      # URL, which is live when the action returns — NOT the `wie-web.pages.dev`
-      # alias, whose swing-over delay nothing here measures. So it verifies the
+      # URL — NOT the `wie-web.pages.dev` alias, whose swing-over delay nothing
+      # here measures. That URL is NOT uniformly live when the action returns
+      # (this comment said it was until 2026-12-03): 5 of 72 main deploys still
+      # answered 404 for `/`, `/api/*` or the wasm 23-46s later, and 3 went red.
+      # The wait for it lives in the script (READY_BUDGET_MS), not in a `sleep`
+      # here — the lag does not track time-since-deploy. So it verifies the
       # artifact that was just uploaded; the gate3 round's own run against the
       # production alias (merge contract 4-C) verifies the alias, and neither
       # replaces the other.
