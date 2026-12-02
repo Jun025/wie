@@ -37,7 +37,7 @@ pub use self::{
     task::YieldFuture,
     task_runner::{DefaultTaskRunner, TaskRunner},
     time::Instant,
-    zip_index::ZipIndex,
+    zip_index::{ZipDirectory, ZipIndex},
 };
 
 use alloc::{

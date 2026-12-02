@@ -172,3 +172,22 @@ pub fn test_helloworld_unmodified_archive() -> Result<()> {
 
     Ok(())
 }
+
+/// The loader takes `binary.mod` out of the jar itself (docs/report/0636), and a jar that holds none
+/// is still reported where it was: by the start task on a tick, not by the constructor.
+#[test]
+fn a_jar_without_binary_mod_is_reported_by_the_start_task() {
+    // An archive of no entries: the 22-byte end-of-central-directory record alone.
+    let mut empty_jar = b"PK\x05\x06".to_vec();
+    empty_jar.resize(22, 0);
+    let options = Options {
+        enable_gdbserver: false,
+        aot: None,
+        profile: None,
+    };
+    let mut emulator = LgtEmulator::from_jar(Box::new(TestPlatform::new()), "none.jar", empty_jar, "pid", "aid", None, options)
+        .expect("the constructor does not look for binary.mod");
+
+    let error = (0..50).find_map(|_| emulator.tick().err()).expect("the start task reports the jar");
+    assert!(error.to_string().contains("Missing binary.mod in none.jar"), "{error}");
+}

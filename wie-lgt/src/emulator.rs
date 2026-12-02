@@ -10,14 +10,12 @@ use alloc::{
 };
 
 use encoding_rs::EUC_KR;
-use jvm::{
-    JavaError,
-    runtime::{JavaIoInputStream, JavaLangClassLoader},
-};
+use jvm::JavaError;
 
 use wie_backend::{
     Emulator, Event, Options, Pacing, Platform, System, TaskRunner, ZipIndex,
     owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, jar_md5, turn_owner_sound_on},
+    zip_entry,
 };
 use wie_core_arm::{Allocator, ArmCore};
 use wie_jvm_support::JvmSupport;
@@ -137,6 +135,12 @@ impl LgtEmulator {
         files: BTreeMap<String, Vec<u8>>,
         options: Options,
     ) -> Result<Self> {
+        // The loader takes `binary.mod` out of the jar itself, by the name the class loader would find it
+        // under. Asked for as a resource (`getResourceAsStream`, then `read` to the end) the same bytes
+        // came through Java `read` calls a buffer at a time: 7 to 25 ms of an LGT boot's CPU to its
+        // first frame, up to 17% of it (docs/report/0636). A jar without one is reported where it was, in the start task.
+        let binary_mod = files.get(jar_filename).and_then(|jar| zip_entry(jar, "binary.mod"));
+
         let mut core = ArmCore::new(options)?;
         let system = System::new(platform, &app_info.pid, &app_info.aid, LgtTaskRunner { core: core.clone() });
 
@@ -153,29 +157,24 @@ impl LgtEmulator {
         // the same way, or an entrypoint stored as `P/<name>.jar` names an entry that does not exist.
         let jar_filename = jar_filename.trim_start_matches("P/").to_owned();
 
-        system.spawn(async move || Self::do_start(&mut core_clone, &mut system_clone, jar_filename, app_info).await);
+        system.spawn(async move || Self::do_start(&mut core_clone, &mut system_clone, jar_filename, binary_mod, app_info).await);
 
         Ok(Self { core, system })
     }
 
     #[tracing::instrument(name = "start", skip_all)]
-    async fn do_start(core: &mut ArmCore, system: &mut System, jar_filename: String, app_info: LgtAppInfo) -> Result<()> {
+    async fn do_start(
+        core: &mut ArmCore,
+        system: &mut System,
+        jar_filename: String,
+        binary_mod: Option<Vec<u8>>,
+        app_info: LgtAppInfo,
+    ) -> Result<()> {
         let properties = app_info.slvl.iter().map(|x| ("wie.slvl", x.as_str())).collect::<Vec<_>>();
         let jvm = LgtJvmSupport::init(core, system, Some(&jar_filename), &properties).await?;
 
-        let class_loader = match JavaLangClassLoader::get_system_class_loader(&jvm).await {
-            Ok(class_loader) => class_loader,
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
-        };
-        let stream = match JavaLangClassLoader::get_resource_as_stream(&jvm, &class_loader, "binary.mod").await {
-            Ok(Some(stream)) => stream,
-            Ok(None) => return Err(WieError::FatalError(format!("Missing binary.mod in {jar_filename}"))),
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
-        };
-
-        let binary_mod = match JavaIoInputStream::read_until_end(&jvm, &stream).await {
-            Ok(binary_mod) => binary_mod,
-            Err(error) => return Err(JvmSupport::to_wie_err(&jvm, error).await),
+        let Some(binary_mod) = binary_mod else {
+            return Err(WieError::FatalError(format!("Missing binary.mod in {jar_filename}")));
         };
 
         if let Err(error) = load_native(core, system, &jvm, &jar_filename, &binary_mod).await {

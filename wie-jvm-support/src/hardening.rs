@@ -39,15 +39,18 @@
 //!   `global_references` as roots. (Corrected 2026-09-04; the first version of this comment
 //!   called it "impossible without a fork", which reported a risk that does not exist.)
 
-use alloc::{boxed::Box, format, vec, vec::Vec};
+use alloc::{boxed::Box, format, sync::Arc, vec, vec::Vec};
 
 use encoding_rs::{EUC_KR, UTF_8};
 use jvm::{
-    ClassInstance, JavaChar, JavaError, JavaValue, Jvm,
+    Array, ArrayRawBuffer, ClassInstance, ClassInstanceRef, JavaChar, JavaError, JavaValue, Jvm,
     runtime::{JavaLangClass, JavaLangString},
 };
 use jvm_class_proto::{JavaMethodProto, MethodBody};
 use rustjava_runtime::{Runtime, RuntimeClassProto};
+use spin::Mutex;
+
+use wie_backend::ZipDirectory;
 
 /// Wraps a method body so a null in any of `args` raises NPE instead of reaching code
 /// that unwraps it.
@@ -450,6 +453,189 @@ fn resource_from_midlet_jar(proto: &mut RuntimeClassProto) -> bool {
     true
 }
 
+/// `ZipFile.getEntry` and `getInputStream` over a central directory read once per `ZipFile`. The pin
+/// parses it at every call (`get_zip_archive`) and `getResourceAsStream` makes three calls a resource:
+/// an LGT title whose jar holds 915 to 2,761 entries spent 12 to 30% of its CPU to the first frame
+/// reading that directory again (docs/report/0636). The two bodies below are the pin's own with the
+/// parse taken out. Where there is no directory to use — an archive that does not parse, a null
+/// argument — the pin's body runs and raises what it raises.
+///
+/// One table per JVM (`harden` runs once per class definition), keyed by the `ZipFile`'s identity.
+/// An identity comes back only for a new object, and a new `ZipFile` passes `<init>`, which forgets
+/// the key first — so a directory never answers for another archive. `zipData` is private and
+/// `<init>` alone writes it.
+#[derive(Clone, Default)]
+struct ZipDirectories(Arc<Mutex<Vec<KeptZipDirectory>>>);
+
+/// A `ZipFile`'s identity and its archive's directory.
+type KeptZipDirectory = (usize, Arc<ZipDirectory>);
+/// A directory and the bytes of the archive it is of.
+type OpenZip = (Arc<ZipDirectory>, Box<dyn ArrayRawBuffer>);
+
+// ponytail: the last four `ZipFile`s only. A title reads its jar through the one `JarFile` the pin
+// caches; one that keeps more open at once parses the directory of those pushed out, as before.
+const ZIP_DIRECTORIES_KEPT: usize = 4;
+
+impl ZipDirectories {
+    fn forget(&self, zip_file: &dyn ClassInstance) {
+        let key = zip_file.identity();
+        self.0.lock().retain(|(kept, _)| *kept != key);
+    }
+
+    /// The directory of `zip_file`'s archive and the archive's bytes; `None` where the pin's body must answer.
+    async fn of(&self, jvm: &Jvm, zip_file: Box<dyn ClassInstance>) -> Result<Option<OpenZip>, JavaError> {
+        let zip_data: ClassInstanceRef<Array<i8>> = jvm.get_field(&zip_file, "java/util/zip/ZipFile", "zipData", "[B").await?;
+        if zip_data.is_null() {
+            return Ok(None);
+        }
+        let len = jvm.array_length(&zip_data).await? as u64;
+        let bytes = jvm.array_raw_buffer(&zip_data).await?;
+
+        let key = zip_file.identity();
+        let kept = self
+            .0
+            .lock()
+            .iter()
+            .find(|(kept, _)| *kept == key)
+            .map(|(_, directory)| directory.clone());
+        if let Some(directory) = kept.filter(|directory| directory.archive_len() == len) {
+            return Ok(Some((directory, bytes)));
+        }
+        let Some(directory) = ZipDirectory::new(len, &|offset, out| bytes.read(offset, out).is_ok()) else {
+            return Ok(None);
+        };
+        let directory = Arc::new(directory);
+        let mut all = self.0.lock();
+        all.retain(|(kept, _)| *kept != key);
+        if all.len() == ZIP_DIRECTORIES_KEPT {
+            all.remove(0);
+        }
+        all.push((key, directory.clone()));
+
+        Ok(Some((directory, bytes)))
+    }
+}
+
+struct ZipFileInit {
+    inner: Box<dyn MethodBody<JavaError, dyn Runtime>>,
+    directories: ZipDirectories,
+}
+
+#[async_trait::async_trait]
+impl MethodBody<JavaError, dyn Runtime> for ZipFileInit {
+    async fn call(&self, jvm: &Jvm, context: &mut (dyn Runtime + 'static), args: Box<[JavaValue]>) -> Result<JavaValue, JavaError> {
+        if let Some(JavaValue::Object(Some(this))) = args.first() {
+            self.directories.forget(&**this);
+        }
+
+        self.inner.call(jvm, context, args).await
+    }
+}
+
+struct ZipFileGetEntry {
+    inner: Box<dyn MethodBody<JavaError, dyn Runtime>>,
+    directories: ZipDirectories,
+}
+
+#[async_trait::async_trait]
+impl MethodBody<JavaError, dyn Runtime> for ZipFileGetEntry {
+    async fn call(&self, jvm: &Jvm, context: &mut (dyn Runtime + 'static), args: Box<[JavaValue]>) -> Result<JavaValue, JavaError> {
+        let (Some(JavaValue::Object(Some(this))), Some(JavaValue::Object(Some(name)))) = (args.first().cloned(), args.get(1).cloned()) else {
+            return self.inner.call(jvm, context, args).await;
+        };
+        // In the pin's order: the entry and the name first, then the archive.
+        let entry = jvm.new_class("java/util/zip/ZipEntry", "(Ljava/lang/String;)V", (name.clone(),)).await?;
+        let name = JavaLangString::to_rust_string(jvm, &name).await?;
+        let Some((directory, bytes)) = self.directories.of(jvm, this).await? else {
+            return self.inner.call(jvm, context, args).await;
+        };
+        let Some(size) = directory.size(&name, &|offset, out| bytes.read(offset, out).is_ok()) else {
+            return Ok(JavaValue::Object(None));
+        };
+        let _: () = jvm
+            .invoke_virtual(&entry, "java/util/zip/ZipEntry", "setSize", "(J)V", (size as i64,))
+            .await?;
+
+        Ok(JavaValue::Object(Some(entry)))
+    }
+}
+
+struct ZipFileGetInputStream {
+    inner: Box<dyn MethodBody<JavaError, dyn Runtime>>,
+    directories: ZipDirectories,
+}
+
+#[async_trait::async_trait]
+impl MethodBody<JavaError, dyn Runtime> for ZipFileGetInputStream {
+    async fn call(&self, jvm: &Jvm, context: &mut (dyn Runtime + 'static), args: Box<[JavaValue]>) -> Result<JavaValue, JavaError> {
+        let (Some(JavaValue::Object(Some(this))), Some(JavaValue::Object(Some(entry)))) = (args.first().cloned(), args.get(1).cloned()) else {
+            return self.inner.call(jvm, context, args).await;
+        };
+        let entry_name: Box<dyn ClassInstance> = jvm
+            .invoke_virtual(&entry, "java/util/zip/ZipEntry", "getName", "()Ljava/lang/String;", ())
+            .await?;
+        let entry_name = JavaLangString::to_rust_string(jvm, &entry_name).await?;
+        let Some((directory, bytes)) = self.directories.of(jvm, this).await? else {
+            return self.inner.call(jvm, context, args).await;
+        };
+        let data = directory.read(&entry_name, &|offset, out| bytes.read(offset, out).is_ok());
+        let data = match data {
+            Some(Some(data)) => data,
+            Some(None) => return Err(jvm.exception("java/util/zip/ZipException", "invalid entry data").await),
+            // getInputStream returns null when the entry is not in this zip
+            None => return Ok(JavaValue::Object(None)),
+        };
+
+        let mut java_buf = jvm.instantiate_array("B", data.len() as _).await?;
+        jvm.array_raw_buffer_mut(&mut java_buf).await?.write(0, &data)?;
+        let input_stream = jvm.new_class("java/io/ByteArrayInputStream", "([B)V", (java_buf,)).await?;
+
+        Ok(JavaValue::Object(Some(input_stream)))
+    }
+}
+
+type Body = Box<dyn MethodBody<JavaError, dyn Runtime>>;
+
+fn rewrap(proto: &mut RuntimeClassProto, name: &str, descriptor: &str, wrap: impl FnOnce(Body) -> Body) -> bool {
+    let Some(index) = proto.methods.iter().position(|x| x.name == name && x.descriptor == descriptor) else {
+        tracing::error!("hardening: {}::{name}{descriptor} not found — NOT rewrapped", proto.name);
+        return false;
+    };
+    let old = proto.methods.remove(index);
+    proto.methods.insert(
+        index,
+        JavaMethodProto {
+            name: old.name,
+            descriptor: old.descriptor,
+            access_flags: old.access_flags,
+            body: wrap(old.body),
+        },
+    );
+
+    true
+}
+
+fn keep_zip_directories(proto: &mut RuntimeClassProto) -> usize {
+    let directories = ZipDirectories::default();
+    let (init, get_entry, get_input_stream) = (directories.clone(), directories.clone(), directories);
+
+    rewrap(proto, "<init>", "(Ljava/io/File;)V", |inner| {
+        Box::new(ZipFileInit { inner, directories: init })
+    }) as usize
+        + rewrap(proto, "getEntry", "(Ljava/lang/String;)Ljava/util/zip/ZipEntry;", |inner| {
+            Box::new(ZipFileGetEntry {
+                inner,
+                directories: get_entry,
+            })
+        }) as usize
+        + rewrap(proto, "getInputStream", "(Ljava/util/zip/ZipEntry;)Ljava/io/InputStream;", |inner| {
+            Box::new(ZipFileGetInputStream {
+                inner,
+                directories: get_input_stream,
+            })
+        }) as usize
+}
+
 /// Adds a method the pin does not define. Refuses to shadow an existing one: if the pin grows
 /// the method later, we must drop ours rather than silently win the lookup.
 #[allow(dead_code)] // slice D: wie 사본이 전부 upstream 으로 흡수돼 현재 호출자 0.
@@ -519,6 +705,8 @@ pub fn harden(proto: &mut RuntimeClassProto) -> usize {
 
         "java/lang/Class" => resource_from_midlet_jar(proto) as usize,
 
+        "java/util/zip/ZipFile" => keep_zip_directories(proto),
+
         // No `java/util/Timer` arm any more: slice D removed it because the pin declares all
         // four `schedule` forms itself (see the module header). The comment that used to sit
         // here still claimed one-shot `schedule` was absent — the opposite of the measurement
@@ -554,6 +742,7 @@ mod tests {
             ("java/io/InputStreamReader", 2), // read body + ASCII charset
             ("java/util/Calendar", 1),
             ("java/lang/Class", 1),
+            ("java/util/zip/ZipFile", 3), // <init> forgets · getEntry and getInputStream read the kept directory
         ] {
             let mut proto = get_runtime_class_proto(name).unwrap();
             assert_eq!(harden(&mut proto), expected, "{name}: hardening not applied");
@@ -875,6 +1064,103 @@ mod reader_read_tests {
                 };
                 assert_eq!(got.as_deref(), want, "{name}");
             }
+
+            done_clone.store(true, Ordering::Relaxed);
+            Ok::<_, wie_util::WieError>(())
+        });
+
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
+    }
+
+    /// `getEntry` and `getInputStream` answer from the directory read at the first call: with the
+    /// archive's central directory wiped afterwards (where the pin's bodies raise `ZipException`) both
+    /// still answer. A `ZipFile` whose `<init>` runs again reads its new archive's directory — the two
+    /// jars are the same length and layout, so only forgetting tells them apart.
+    #[test]
+    fn a_zip_file_reads_its_directory_once_and_a_new_one_reads_its_own() -> Result<()> {
+        extern crate std;
+        use core::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        use jvm::runtime::JavaIoInputStream;
+        use test_utils::TestPlatform;
+        use wie_backend::{DefaultTaskRunner, System};
+
+        use crate::{JvmSupport, RustJavaJvmImplementation};
+
+        let (jar_a, jar_b) = (
+            stored_zip(&[("x", b"one"), ("only-a", b"a")]),
+            stored_zip(&[("x", b"two"), ("only-b", b"b")]),
+        );
+        assert_eq!(jar_a.len(), jar_b.len());
+        let central = jar_a.windows(4).position(|x| x == b"PK\x01\x02").unwrap();
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        system.filesystem().add_virtual("a.jar", jar_a.clone());
+        system.filesystem().add_virtual("b.jar", jar_b);
+
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = done.clone();
+        let system_clone = system.clone();
+        system.spawn(async move || {
+            let jvm = JvmSupport::new_jvm(&system_clone, None, Box::new([]), &[], RustJavaJvmImplementation).await?;
+
+            async fn file(jvm: &jvm::Jvm, name: &str) -> Box<dyn jvm::ClassInstance> {
+                let name = JavaLangString::from_rust_string(jvm, name).await.unwrap();
+                jvm.new_class("java/io/File", "(Ljava/lang/String;)V", (name,)).await.unwrap()
+            }
+            // (declared size, bytes) of an entry, as a guest gets them
+            async fn entry(jvm: &jvm::Jvm, zip: &Box<dyn jvm::ClassInstance>, name: &str) -> Option<(i64, Vec<u8>)> {
+                let name = JavaLangString::from_rust_string(jvm, name).await.unwrap();
+                let entry: Option<Box<dyn jvm::ClassInstance>> = jvm
+                    .invoke_virtual(
+                        zip,
+                        "java/util/zip/ZipFile",
+                        "getEntry",
+                        "(Ljava/lang/String;)Ljava/util/zip/ZipEntry;",
+                        (name,),
+                    )
+                    .await
+                    .unwrap();
+                let entry = entry?;
+                let size: i64 = jvm.invoke_virtual(&entry, "java/util/zip/ZipEntry", "getSize", "()J", ()).await.unwrap();
+                let stream: Box<dyn jvm::ClassInstance> = jvm
+                    .invoke_virtual(
+                        zip,
+                        "java/util/zip/ZipFile",
+                        "getInputStream",
+                        "(Ljava/util/zip/ZipEntry;)Ljava/io/InputStream;",
+                        (entry,),
+                    )
+                    .await
+                    .unwrap();
+                Some((size, JavaIoInputStream::read_until_end(jvm, &stream).await.unwrap()))
+            }
+
+            let zip = jvm
+                .new_class("java/util/zip/ZipFile", "(Ljava/io/File;)V", (file(&jvm, "a.jar").await,))
+                .await
+                .unwrap();
+            assert_eq!(entry(&jvm, &zip, "x").await, Some((3, b"one".to_vec())));
+            assert_eq!(entry(&jvm, &zip, "none").await, None);
+
+            let mut zip_data: Box<dyn jvm::ClassInstance> = jvm.get_field(&zip, "java/util/zip/ZipFile", "zipData", "[B").await.unwrap();
+            let wiped = vec![0; jar_a.len() - central];
+            jvm.array_raw_buffer_mut(&mut zip_data).await.unwrap().write(central, &wiped).unwrap();
+            assert_eq!(entry(&jvm, &zip, "x").await, Some((3, b"one".to_vec())));
+            assert_eq!(entry(&jvm, &zip, "only-a").await, Some((1, b"a".to_vec())));
+            assert_eq!(entry(&jvm, &zip, "none").await, None);
+
+            let _: () = jvm
+                .invoke_special(&zip, "java/util/zip/ZipFile", "<init>", "(Ljava/io/File;)V", (file(&jvm, "b.jar").await,))
+                .await
+                .unwrap();
+            assert_eq!(entry(&jvm, &zip, "x").await, Some((3, b"two".to_vec())));
+            assert_eq!(entry(&jvm, &zip, "only-b").await, Some((1, b"b".to_vec())));
+            assert_eq!(entry(&jvm, &zip, "only-a").await, None);
 
             done_clone.store(true, Ordering::Relaxed);
             Ok::<_, wie_util::WieError>(())
