@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-03",
+  "kind": "sound",
+  "titles": [
+    "d1b55085bddc0829201fbad43bd6072f5b0fb9b7dd805eca147422867f1a35b2",
+    "d6abd6258d08284eb8c39b8ee92c883d36f5f9d034349662b2a1907ac643e08e"
+  ],
+  "summary_ko": "SKT 게임 하나에서 시작하고 조금 뒤에 나와야 할 배경음악이 빠지던 것을 고쳤어요. 전에는 그 자리에서 한동안 소리가 없었는데, 이제 음악이 제때 나와요.",
+  "pr": "https://github.com/Jun025/wie/pull/689"
+}

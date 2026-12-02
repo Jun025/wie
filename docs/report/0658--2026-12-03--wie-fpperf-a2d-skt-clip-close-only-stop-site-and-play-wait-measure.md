@@ -135,7 +135,7 @@
 
 - `c6cadf75c454` 의 7,688 ms 곡 시작 수는 0624 §8-2 의 «후»(3 ~ 4)와 같은 자리다 — 재시작 수정은 그대로다.
 - `71d1d8235bd1` 은 §B-2 의 6회차(처음 지은 변형)까지 «후» 12프로세스 전부 PASS 이고 싱크 Play 는 12 ~ 16 이다(«전» 은 14 ~ 16 · 다른 길을 간 한 프로세스 제외) — 교착(0465)은 나지 않았다.
-- **SKT `smoke_gate`**(«후» 의 최종 release 바이너리 · `WIE_AOT=off BIN=… PLATFORM_FILTER=skt WORKING_DIR=game_lab/working bash scripts/smoke_gate.sh` · `build-slot run --long` 임대 안): SMOKE_PENDING(임대 대기 중 — 다음 커밋에서 채운다).
+- **SKT `smoke_gate`**(«후» 의 최종 release 바이너리 · `WIE_AOT=off BIN=… PLATFORM_FILTER=skt WORKING_DIR=game_lab/working bash scripts/smoke_gate.sh` · `build-slot run --long` 임대 안): `ran 50 titles: 50 PASS / 0 FAIL` · `checked 50 baseline titles, 0 absent, 0 regressions` · rc=0(끝날 때 load1 32.3).
 
 ### 시험 · 되돌리면 red
 
@@ -162,7 +162,8 @@
 
 - 네 게이트(코드 트리): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(1,122 통과 · 0 실패) · `cargo +beta clippy --all -- -D warnings` rc=0. 코드만 고친 트리에서 한 번, 이 기록과 worklog 를 더한 트리에서 한 번 더 — 두 번 모두 위 값이다.
 - 러너 줄(최종 트리 · debug `wie_validate` · 기본 AOT): `draw_j2me` · `helloworld_ktf` · `helloworld_lgt` PASS · `keydraw_ktf`(paints 79) · `keydraw_lgt`(paints 55) `--inject --expect-last-frame` PASS rc=0 · `text_j2me --timeout 5` PASS.
-- `node scripts/check-worklog-json.mjs` OK · `node scripts/player-data.mjs` OK.
+- `node scripts/check-worklog-json.mjs` OK · `node scripts/player-data.mjs` OK(205 updates) · `node scripts/check-docs-report-serial.mjs` OK. 이용자 소식 `docs/player-updates/2026-12-03-skt-requested-song-no-longer-dropped.json`(두 꾸러미 · PR #689).
+- PR #689 의 CI(앞 두 커밋 · head `eaf2b2655`): `contract` · `build-web` · `rust_ci (ubuntu-latest, stable)` pass — 나머지 다섯 `rust_ci` 다리는 PR 에서 빈 통과다(AGENTS.md §The four gates). beta 는 로컬 `cargo +beta clippy` rc=0 이 유일한 그물이다.
 - 게임 파일 바이트 수정 0 · 해시/AID 키 행 추가 0 · 잠금 해제 0. 풀어 본 클래스 · dump · 로그 · 바이너리 사본 · phase 스크립트는 전부 repo 와 코퍼스 밖 스크래치(`/tmp/a2d/`)다. 회차를 끝낼 때 내가 띄운 프로세스 0.
 
 ### 후속
