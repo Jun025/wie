@@ -8,6 +8,7 @@ public class Graphics {
     public void drawRect(int x, int y, int w, int h) {}
     public void fillRoundRect(int x, int y, int w, int h, int aw, int ah) {}
     public void fillArc(int x, int y, int w, int h, int s, int a) {}
+    public void drawArc(int x, int y, int w, int h, int s, int a) {}
     public void drawRoundRect(int x, int y, int w, int h, int aw, int ah) {}
     public void drawLine(int x1, int y1, int x2, int y2) {}
     public void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3) {}

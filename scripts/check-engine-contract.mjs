@@ -312,6 +312,22 @@ for (const [platform, spec] of Object.entries(contract.gameActionTables)) {
   else bad(`game action fallback drift (${platform}, ${spec.fn}): \`_ => ${fallback[1].trim()}\`, contract pins \`${spec.fallback}\` — see gameActionTablesNote before "fixing" this`);
 }
 
+// ── 4f. The manifest line that turns the render scale on, and the values it takes ─
+// A game of ours writes this line in its jar; an engine that renamed it, or took another value, would draw
+// that game at 240x320 again with no error anywhere. The source is wie-j2me — this pins it, both ways.
+{
+  const { manifestKey, values, file } = contract.renderScale;
+  const src = await readFile(path.join(root, file), "utf8");
+  if (src.includes(`const RENDER_SCALE_KEY: &str = "${manifestKey}";`)) ok(`render scale manifest key pinned: ${manifestKey}`);
+  else bad(`render scale key drift: \`const RENDER_SCALE_KEY: &str = "${manifestKey}";\` not found in ${file} — a jar carrying the pinned line would be drawn unscaled`);
+  const body = /fn render_scale\([^)]*\) -> u32 \{([\s\S]*?)\n\}/.exec(src)?.[1] ?? "";
+  const arms = [...body.matchAll(/Some\("([^"]*)"\) => (\d+),/g)].map((m) => [m[1], Number(m[2])]);
+  const taken = arms.map(([, k]) => k);
+  if (arms.length > 0 && arms.every(([text, k]) => text === String(k)) && JSON.stringify(taken) === JSON.stringify(values) && /\n\s*_ => 1,/.test(body))
+    ok(`render scale values pinned: ${values.join(", ")} (anything else = 1)`);
+  else bad(`render scale value drift: ${file} render_scale takes [${taken.join(", ")}], contract pins [${values.join(", ")}] and "anything else is 1"`);
+}
+
 if (libRs.includes(`b"${contract.saveMagic}"`)) ok(`save magic pinned: ${contract.saveMagic}`);
 else bad(`save magic drift: b"${contract.saveMagic}" not found in wie_featurephone/src/lib.rs — stored featurephone save blobs would stop importing`);
 

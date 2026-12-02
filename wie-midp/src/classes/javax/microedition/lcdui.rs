@@ -18,6 +18,8 @@ mod item;
 mod item_command_listener;
 mod item_state_listener;
 mod list;
+#[cfg(test)]
+mod render_scale_tests;
 mod screen;
 mod string_item;
 mod text_box;

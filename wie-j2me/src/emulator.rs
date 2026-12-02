@@ -72,6 +72,16 @@ impl J2MEEmulator {
         }
         let system = System::new(platform, id, id, DefaultTaskRunner);
 
+        let scale = render_scale(&descriptor.properties);
+        if scale > 1 {
+            let screen = system.platform().screen();
+            // The title keeps the size the host gave; the host screen becomes `scale` times it.
+            match screen.resize(screen.width() * scale, screen.height() * scale) {
+                Ok(()) => system.set_render_scale(scale),
+                Err(error) => tracing::warn!("Ignoring {RENDER_SCALE_KEY} {scale}: {error}"),
+            }
+        }
+
         // Each file moves into the filesystem: the map is this loader's own.
         for (path, data) in files {
             system.filesystem().add_virtual(&path, data);
@@ -156,6 +166,22 @@ impl Emulator for J2MEEmulator {
 
     fn tick_for(&mut self, budget_ms: u64) -> Result<()> {
         self.system.tick_for(budget_ms)
+    }
+}
+
+/// The descriptor line that has a title drawn at a multiple of its own resolution: it still sees the
+/// screen it was given (240×320), and shapes, text and images land on `scale`² pixels a pixel of it
+/// (`wie_backend::canvas::ScaledCanvas`). Ours alone — no handset or toolkit ever wrote this name, so a
+/// title that was shipped cannot carry it and is drawn as it always was.
+const RENDER_SCALE_KEY: &str = "Otterpebble-Render-Scale";
+
+/// What `RENDER_SCALE_KEY` asks for: 2, 3 or 4, written exactly so. Absent, or any other value, is 1.
+fn render_scale(properties: &BTreeMap<String, String>) -> u32 {
+    match properties.get(RENDER_SCALE_KEY).map(String::as_str) {
+        Some("2") => 2,
+        Some("3") => 3,
+        Some("4") => 4,
+        _ => 1,
     }
 }
 
@@ -248,13 +274,154 @@ impl J2MEDescriptor {
 mod tests {
     extern crate std;
 
-    use alloc::{boxed::Box, string::ToString, vec::Vec};
-    use std::io::{Cursor, Write};
+    use alloc::{boxed::Box, collections::btree_map::BTreeMap, format, string::String, string::ToString, sync::Arc, vec::Vec};
+    use core::sync::atomic::Ordering;
+    use std::{
+        io::{Cursor, Write},
+        sync::Mutex,
+    };
 
-    use test_utils::TestPlatform;
+    use test_utils::{TestClock, TestPlatform};
+    use wie_backend::{Emulator, Event, Platform, extract_zip};
     use zip::{ZipWriter, write::SimpleFileOptions};
 
-    use super::{J2MEDescriptor, J2MEEmulator};
+    use super::{J2MEDescriptor, J2MEEmulator, RENDER_SCALE_KEY, render_scale};
+
+    const DRAW_FIXTURE: &[u8] = include_bytes!("../../test_data/draw_j2me.zip");
+    const TEXT_FIXTURE: &[u8] = include_bytes!("../../test_data/text_j2me.zip");
+
+    // The jar inside a committed fixture zip, with `lines` added to its manifest.
+    fn fixture_jar(zip: &[u8], lines: &[&str]) -> Vec<u8> {
+        let jar = extract_zip(zip).unwrap().into_values().next().unwrap();
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        for (path, mut data) in extract_zip(&jar).unwrap() {
+            if path.eq_ignore_ascii_case("META-INF/MANIFEST.MF") {
+                for line in lines {
+                    data.extend_from_slice(format!("\n{line}\n").as_bytes());
+                }
+            }
+            writer.start_file(path, SimpleFileOptions::default()).unwrap();
+            writer.write_all(&data).unwrap();
+        }
+
+        writer.finish().unwrap().into_inner()
+    }
+
+    // The frame a jar has on a 240x320 host screen once it has settled: its size, its pixels, and the scale
+    // the loader set.
+    fn settled_frame(jar: Vec<u8>) -> (u32, u32, Vec<u32>, u32) {
+        let clock = TestClock::stepping_micros(10);
+        let frame = Arc::new(Mutex::new(None));
+        let painted = frame.clone();
+        let platform = TestPlatform::with_clock(clock.clone()).on_paint(move |image| {
+            let pixels = image
+                .colors()
+                .iter()
+                .map(|c| (c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32)
+                .collect::<Vec<_>>();
+            *painted.lock().unwrap() = Some((image.width(), image.height(), pixels));
+        });
+        platform.screen().resize(240, 320).unwrap();
+        let redraw = platform.redraw_flag();
+        let mut emulator = J2MEEmulator::from_jar(Box::new(platform), "fixture.jar", jar).unwrap();
+        for _ in 0..200 {
+            emulator.tick().unwrap();
+            if redraw.swap(false, Ordering::SeqCst) {
+                emulator.handle_event(Event::Redraw);
+            }
+            clock.advance(17);
+        }
+        let screen = emulator.system.platform().screen();
+        let (width, height, pixels) = frame.lock().unwrap().take().expect("the fixture paints");
+        assert_eq!((screen.width(), screen.height()), (width, height), "the frame is the host screen's size");
+
+        (width, height, pixels, emulator.system.render_scale())
+    }
+
+    fn fnv1a(pixels: &[u32]) -> u64 {
+        pixels.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &pixel| {
+            pixel
+                .to_le_bytes()
+                .iter()
+                .fold(hash, |hash, &byte| (hash ^ byte as u64).wrapping_mul(0x100_0000_01b3))
+        })
+    }
+
+    #[test]
+    fn only_the_exact_line_asks_for_a_render_scale() {
+        let asked = |key: &str, value: &str| {
+            let manifest = format!("MIDlet-1: App, , example.Main\n{key}: {value}\n");
+            render_scale(&J2MEDescriptor::parse(manifest.as_bytes()).properties)
+        };
+        assert_eq!(RENDER_SCALE_KEY, "Otterpebble-Render-Scale");
+        assert_eq!(
+            [asked(RENDER_SCALE_KEY, "2"), asked(RENDER_SCALE_KEY, "3"), asked(RENDER_SCALE_KEY, " 4 ")],
+            [2, 3, 4]
+        );
+        for value in ["1", "0", "5", "-2", "2.0", "2x", "", "two", "22"] {
+            assert_eq!(asked(RENDER_SCALE_KEY, value), 1, "{value:?}");
+        }
+        // names a handset or a toolkit wrote, and ours in another spelling
+        for key in [
+            "otterpebble-render-scale",
+            "OTTERPEBBLE-RENDER-SCALE",
+            "Otterpebble-Render-Scale-X",
+            "Render-Scale",
+            "Nokia-MIDlet-Canvas-Scaling-Orientation-Switch",
+            "Nokia-MIDlet-Original-Display-Size",
+            "MIDlet-Touch-Support",
+            "MIDxlet-ScreenSize",
+        ] {
+            assert_eq!(asked(key, "3"), 1, "{key}");
+        }
+        assert_eq!(render_scale(&BTreeMap::<String, String>::new()), 1);
+    }
+
+    // ★The regression axis for every title that was shipped: a jar without the line is drawn as it always was —
+    // the host screen keeps its size, the scale stays 1, and the frame is the pinned one. The two hashes were
+    // taken on `origin/main` cb8863de7, before the render scale existed; a change that moves them has changed
+    // what an unscaled title draws (the fixtures: one filled rect / one drawString).
+    #[test]
+    fn a_jar_without_the_line_is_drawn_as_it_always_was() {
+        for (fixture, pinned) in [(DRAW_FIXTURE, 0x922e_5865_02cf_cf25u64), (TEXT_FIXTURE, 0x4a22_f81b_c07a_5699u64)] {
+            let (width, height, pixels, scale) = settled_frame(fixture_jar(fixture, &[]));
+            assert_eq!((width, height, scale), (240, 320, 1));
+            assert_eq!(fnv1a(&pixels), pinned, "{:#018x}", fnv1a(&pixels));
+            // nor with lines that are not the line
+            let other = fixture_jar(
+                fixture,
+                &[
+                    "Nokia-MIDlet-Original-Display-Size: 480,640",
+                    "otterpebble-render-scale: 3",
+                    "Otterpebble-Render-Scale: 5",
+                ],
+            );
+            assert_eq!(settled_frame(other), (width, height, pixels, scale));
+        }
+    }
+
+    // With the line the same jar is told the same screen and draws the same picture on `scale`² pixels a pixel:
+    // the rect fixture block for block, the text fixture with no soft pixel left.
+    #[test]
+    fn the_line_draws_the_same_jar_at_the_scale() {
+        let (_, _, plain, _) = settled_frame(fixture_jar(DRAW_FIXTURE, &[]));
+        for scale in 2..=4u32 {
+            let line = format!("Otterpebble-Render-Scale: {scale}");
+            let (width, height, pixels, set) = settled_frame(fixture_jar(DRAW_FIXTURE, &[&line]));
+            assert_eq!((width, height, set), (240 * scale, 320 * scale, scale));
+            for (i, pixel) in pixels.iter().enumerate() {
+                let (x, y) = (i as u32 % width / scale, i as u32 / width / scale);
+                assert_eq!(*pixel, plain[(y * 240 + x) as usize], "pixel {i} at scale {scale}");
+            }
+        }
+
+        let colours = |pixels: &[u32]| pixels.iter().collect::<alloc::collections::BTreeSet<_>>().len();
+        let (_, _, soft, _) = settled_frame(fixture_jar(TEXT_FIXTURE, &[]));
+        let (width, height, crisp, _) = settled_frame(fixture_jar(TEXT_FIXTURE, &["Otterpebble-Render-Scale: 3"]));
+        assert_eq!((width, height), (720, 960));
+        assert!(colours(&soft) > 2, "the unscaled text has partly covered pixels");
+        assert_eq!(colours(&crisp), 2, "the scaled text is paper and ink, nothing between");
+    }
 
     #[test]
     // fork: upstream asserts "App title" (the `MIDlet-1` title) for all four ids below; ours keep the

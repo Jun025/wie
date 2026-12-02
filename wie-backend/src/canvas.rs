@@ -1,5 +1,6 @@
 mod lbmp;
 mod res;
+mod scaled;
 
 use alloc::{borrow::Cow, boxed::Box, format, string::ToString, sync::Arc, vec, vec::Vec};
 use core::mem::size_of;
@@ -21,6 +22,7 @@ use wie_util::{Result, WieError};
 
 use self::lbmp::decode_lbmp;
 pub use self::res::decode_res;
+pub use self::scaled::{FONT_GRID, ScaledCanvas, ScaledFont, ScaledFontSize, ScaledImage};
 
 pub const FONT_SIZE: f32 = 10.0;
 
@@ -31,8 +33,14 @@ pub const FONT_SIZE: f32 = 10.0;
 // not the font's glyph count — at about 80 B an entry beside its coverage, about 2.6 MB for every Hangul
 // syllable and about 11 MB for the whole BMP (51,055 of its characters are `.notdef` in the bundled font).
 // Cap it, or key it by glyph id, if a title ever draws that many.
+// The third field is the same for a scaled canvas (`scaled.rs`): a character at the size and weight it was
+// drawn with there. Empty on a title that never draws at a render scale.
 #[derive(Clone, Debug)]
-pub struct Font(FontArc, Arc<Mutex<HashMap<char, Arc<Glyph>>>>);
+pub struct Font(
+    FontArc,
+    Arc<Mutex<HashMap<char, Arc<Glyph>>>>,
+    Arc<Mutex<HashMap<scaled::GlyphKey, Arc<Glyph>>>>,
+);
 
 /// A character at `FONT_SIZE`: its advance, the top-left of its box from the pen, and the box's coverage row by row.
 #[derive(Debug)]
@@ -46,13 +54,13 @@ struct Glyph {
 impl Font {
     pub fn try_from_static(data: &'static [u8]) -> Result<Self> {
         FontArc::try_from_slice(data)
-            .map(|font| Self(font, Default::default()))
+            .map(|font| Self(font, Default::default(), Default::default()))
             .map_err(|error| WieError::FatalError(format!("Invalid font data: {error}")))
     }
 
     pub fn try_from_vec(data: Vec<u8>) -> Result<Self> {
         FontArc::try_from_vec(data)
-            .map(|font| Self(font, Default::default()))
+            .map(|font| Self(font, Default::default(), Default::default()))
             .map_err(|error| WieError::FatalError(format!("Invalid font data: {error}")))
     }
 
@@ -111,6 +119,11 @@ pub trait Image: Send {
     }
     fn raw(&self) -> Cow<'_, [u8]>;
     fn colors(&self) -> Vec<Color>;
+    /// The pixels behind an image whose every pixel is `scale`×`scale` of them (`ScaledImage`), and that scale.
+    /// `None` for every other image: what it shows is what it holds.
+    fn scaled(&self) -> Option<(u32, &dyn Image)> {
+        None
+    }
 }
 
 pub trait ImageBuffer: Send {

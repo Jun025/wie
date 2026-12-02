@@ -4,7 +4,7 @@ mod event_queue;
 mod file_system;
 
 use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use spin::{Mutex, MutexGuard, RwLock, RwLockWriteGuard};
 
@@ -50,6 +50,7 @@ struct Shared {
     task_runner: Arc<dyn TaskRunner>,
     random_state: RwLock<u32>,
     redraw_pending: AtomicBool,
+    render_scale: AtomicU32,
     // (task, yields since that task last slept)
     yield_streak: Mutex<(u64, u32)>,
     pacing: Mutex<Pacing>,
@@ -90,6 +91,7 @@ impl System {
                 task_runner: Arc::new(task_runner),
                 random_state: RwLock::new(1),
                 redraw_pending: AtomicBool::new(false),
+                render_scale: AtomicU32::new(1),
                 yield_streak: Mutex::new((0, 0)),
                 pacing: Mutex::new(Pacing::default()),
                 screen_compositor: Mutex::new(None),
@@ -327,6 +329,18 @@ impl System {
         self.executor.clear();
         let compositor = self.shared.screen_compositor.lock().take();
         drop(compositor);
+    }
+
+    /// How many pixels of the host screen a unit of the title's own coordinates is, each way. 1 for every
+    /// title but one whose loader set it (wie-j2me, on `Otterpebble-Render-Scale`): there the host screen is
+    /// that many times the size the title is told, and `canvas::ScaledCanvas` draws on it.
+    pub fn render_scale(&self) -> u32 {
+        self.shared.render_scale.load(Ordering::Relaxed)
+    }
+
+    /// For a loader, before the title runs: the screen it has resized is `scale` times the title's.
+    pub fn set_render_scale(&self, scale: u32) {
+        self.shared.render_scale.store(scale.max(1), Ordering::Relaxed);
     }
 
     pub fn set_screen_compositor(&self, compositor: ScreenCompositor) {

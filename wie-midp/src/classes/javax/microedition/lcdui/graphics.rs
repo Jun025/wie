@@ -8,12 +8,13 @@ use jvm_class_proto::{JavaFieldProto, JavaMethodProto, TypeConverter};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
 
-use wie_backend::canvas::{ArgbPixel, Canvas as BackendCanvas, Clip, PixelType, Rgb8Pixel, TextAlignment, VecImageBuffer};
+use wie_backend::canvas::{ArgbPixel, Canvas as BackendCanvas, Clip, PixelType, Rgb8Pixel, ScaledImage, TextAlignment, VecImageBuffer};
 use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
 
 use crate::classes::javax::microedition::lcdui::{Font, Image};
 
 bitflags::bitflags! {
+    #[derive(Clone, Copy)]
     struct Anchor: i32 {
         const HCENTER = 1;
         const VCENTER = 2;
@@ -471,9 +472,12 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("javax.microedition.lcdui.Graphics::drawChar({this:?}, {ch}, {x}, {y}, {})", anchor.0);
 
-        let mut canvas = Self::canvas(jvm, &mut this).await?;
-
         let string = RustString::from_utf16(&[ch]).unwrap();
+        if context.system().render_scale() > 1 && Self::draw_scaled_text(jvm, context, &mut this, &string, x, y, anchor).await? {
+            return Ok(());
+        }
+
+        let mut canvas = Self::canvas(jvm, &mut this).await?;
 
         let translate_x: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateX", "I").await?;
         let translate_y: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateY", "I").await?;
@@ -508,10 +512,13 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("javax.microedition.lcdui.Graphics::drawChar({this:?}, {chars:?}, {offset}, {length}, {x}, {y})");
 
-        let mut canvas = Self::canvas(jvm, &mut this).await?;
-
         let chars = jvm.load_array(&chars, offset as _, length as _).await?;
         let string = RustString::from_utf16(&chars).unwrap();
+        if context.system().render_scale() > 1 && Self::draw_scaled_text(jvm, context, &mut this, &string, x, y, anchor).await? {
+            return Ok(());
+        }
+
+        let mut canvas = Self::canvas(jvm, &mut this).await?;
 
         let translate_x: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateX", "I").await?;
         let translate_y: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateY", "I").await?;
@@ -548,6 +555,9 @@ impl Graphics {
         );
 
         let string = JavaLangString::to_rust_string(jvm, &string).await?;
+        if context.system().render_scale() > 1 && Self::draw_scaled_text(jvm, context, &mut this, &string, x, y, anchor).await? {
+            return Ok(());
+        }
 
         let mut canvas = Self::canvas(jvm, &mut this).await?;
 
@@ -586,6 +596,9 @@ impl Graphics {
 
         let string = JavaLangString::to_rust_string(jvm, &string).await?;
         let substring = string.chars().skip(offset as usize).take(len as usize).collect::<RustString>();
+        if context.system().render_scale() > 1 && Self::draw_scaled_text(jvm, context, &mut this, &substring, x, y, anchor).await? {
+            return Ok(());
+        }
 
         let mut canvas = Self::canvas(jvm, &mut this).await?;
 
@@ -950,7 +963,7 @@ impl Graphics {
     #[allow(clippy::too_many_arguments)]
     async fn fill_triangle(
         jvm: &Jvm,
-        _: &mut WieJvmContext,
+        context: &mut WieJvmContext,
         mut this: ClassInstanceRef<Self>,
         x1: i32,
         y1: i32,
@@ -965,6 +978,22 @@ impl Graphics {
         let translate_x: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateX", "I").await?;
         let translate_y: i32 = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "translateY", "I").await?;
         let clip = Self::clip(jvm, &this).await?;
+        // At a render scale the rows are the image's, not the title's: the edges are as fine as its pixels.
+        if context.system().render_scale() > 1 {
+            let image = Self::image(jvm, &mut this).await?;
+            if let Some(mut canvas) = Image::scaled_canvas(jvm, &image).await? {
+                let xor_mode: bool = jvm.get_field(&this, "javax/microedition/lcdui/Graphics", "xorMode", "Z").await?;
+                canvas.set_xor_mode(xor_mode);
+                let clip = canvas.device_clip(clip);
+                let corners = [(x1, y1), (x2, y2), (x3, y3)].map(|(x, y)| (x.saturating_add(translate_x), y.saturating_add(translate_y)));
+                let color = Rgb8Pixel::to_color(rgb as _);
+                for (y, left, right) in scaled_triangle_spans(corners, canvas.scale(), clip.y, clip.y.saturating_add(clip.height as i32)) {
+                    canvas.device().fill_rect(left, y, (right - left + 1) as u32, 1, color, clip);
+                }
+
+                return Ok(());
+            }
+        }
         let mut canvas = Self::canvas(jvm, &mut this).await?;
 
         let color = Rgb8Pixel::to_color(rgb as _);
@@ -1070,6 +1099,48 @@ impl Graphics {
         Ok(())
     }
 
+    /// `drawString` and its kin on a title drawing at a render scale: the font in force at the size and weight
+    /// it was asked for (`Font::scaled`), onto the pixels of the image. False — nothing drawn — when the image
+    /// drawn on is not a scaled one (one the title decoded or built from pixels); the caller draws as ever.
+    async fn draw_scaled_text(
+        jvm: &Jvm,
+        context: &mut WieJvmContext,
+        this: &mut ClassInstanceRef<Self>,
+        string: &str,
+        x: i32,
+        y: i32,
+        anchor: Anchor,
+    ) -> JvmResult<bool> {
+        let image = Self::image(jvm, this).await?;
+        let Some(mut canvas) = Image::scaled_canvas(jvm, &image).await? else {
+            return Ok(false);
+        };
+        let xor_mode: bool = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "xorMode", "Z").await?;
+        canvas.set_xor_mode(xor_mode);
+
+        let font: ClassInstanceRef<Font> = jvm
+            .get_field(this, "javax/microedition/lcdui/Graphics", "font", "Ljavax/microedition/lcdui/Font;")
+            .await?;
+        let style = Font::scaled(jvm, &font, canvas.scale()).await?;
+        let translate_x: i32 = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "translateX", "I").await?;
+        let translate_y: i32 = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "translateY", "I").await?;
+        let color: i32 = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "color", "I").await?;
+        let clip = Self::clip(jvm, this).await?;
+
+        canvas.draw_text_styled(
+            context.system().platform().font(),
+            string,
+            translate_x + x,
+            translate_y + y,
+            anchor.into(),
+            Rgb8Pixel::to_color(color as _),
+            clip,
+            style,
+        );
+
+        Ok(true)
+    }
+
     pub(crate) async fn canvas(jvm: &Jvm, this: &mut ClassInstanceRef<Graphics>) -> JvmResult<Box<dyn BackendCanvas>> {
         let image = Self::image(jvm, this).await?;
         let mut canvas = Image::canvas(jvm, &image).await?;
@@ -1160,6 +1231,59 @@ fn triangle_spans(a: (i32, i32), b: (i32, i32), c: (i32, i32), y_from: i32, y_to
     spans
 }
 
+// `triangle_spans` for an image of `scale` pixels a unit: rows and columns of pixels, for rows in [y_from, y_to).
+// What it covers is the hull of the blocks the triangle's own pixels are — every pixel within half a unit of the
+// triangle through the corner pixels' centres — so an edge runs straight where the title's rows would step, and
+// the triangle still meets whatever was drawn against those pixels.
+fn scaled_triangle_spans(corners: [(i32, i32); 3], scale: u32, y_from: i32, y_to: i32) -> Vec<(i32, i32, i32)> {
+    let scale = scale as i64;
+    let top = corners.iter().map(|corner| corner.1).min().unwrap() as i64;
+    let bottom = corners.iter().map(|corner| corner.1).max().unwrap() as i64;
+    // the triangle's leftmost and rightmost x at height y, in units from the middle of pixel 0
+    let reach = |y: f64| {
+        let (mut left, mut right) = (f64::MAX, f64::MIN);
+        for i in 0..3 {
+            let ((x0, y0), (x1, y1)) = (corners[i], corners[(i + 1) % 3]);
+            let (x0, y0, x1, y1) = (x0 as f64, y0 as f64, x1 as f64, y1 as f64);
+            if y < y0.min(y1) || y > y0.max(y1) {
+                continue;
+            }
+            let (low, high) = if y0 == y1 {
+                (x0.min(x1), x0.max(x1))
+            } else {
+                let x = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                (x, x)
+            };
+            left = left.min(low);
+            right = right.max(high);
+        }
+        (left, right)
+    };
+
+    let mut spans = Vec::new();
+    for row in (top * scale).max(y_from as i64)..((bottom + 1) * scale).min(y_to as i64) {
+        // the middle of this row of pixels, and the half unit either side of it that reaches it
+        let y = (row as f64 + 0.5) / scale as f64 - 0.5;
+        let (low, high) = ((y - 0.5).max(top as f64), (y + 0.5).min(bottom as f64));
+        let (mut left, mut right) = (f64::MAX, f64::MIN);
+        for at in [low, high].into_iter().chain(corners.iter().map(|corner| corner.1 as f64)) {
+            if at >= low && at <= high {
+                let (l, r) = reach(at);
+                left = left.min(l);
+                right = right.max(r);
+            }
+        }
+        if left <= right {
+            // half a unit either side, in pixels: those whose middle lies within
+            let first = (left * scale as f64 - 0.5).ceil();
+            let last = ((right + 1.0) * scale as f64 - 0.5).floor();
+            spans.push((row as i32, first as i32, last as i32));
+        }
+    }
+
+    spans
+}
+
 fn round(x: f64) -> i32 {
     // no_std: f64::round is not in core
     if x >= 0.0 { (x + 0.5) as i32 } else { (x - 0.5) as i32 }
@@ -1192,8 +1316,15 @@ pub(crate) fn draw_transformed(
     if transform == 0 {
         canvas.draw(x, y, w.max(0) as _, h.max(0) as _, src, sx, sy, clip);
     } else if w > 0 && h > 0 {
-        let region = transformed_region(src, sx, sy, w, h, transform);
         let (out_w, out_h) = if matches!(transform, 4..=7) { (h, w) } else { (w, h) };
+        // an image of several pixels a unit is turned pixel by pixel, and drawn as one
+        if let Some((scale, backing)) = src.scaled() {
+            let pixels = scale as i32;
+            let region = transformed_region(backing, sx * pixels, sy * pixels, w * pixels, h * pixels, transform);
+            canvas.draw(x, y, out_w as _, out_h as _, &ScaledImage::new(region, scale), 0, 0, clip);
+            return;
+        }
+        let region = transformed_region(src, sx, sy, w, h, transform);
         canvas.draw(x, y, out_w as _, out_h as _, &region, 0, 0, clip);
     }
 }
