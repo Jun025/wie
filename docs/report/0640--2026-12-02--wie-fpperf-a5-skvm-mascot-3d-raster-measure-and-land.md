@@ -112,6 +112,7 @@
 - **엔진 러너**: 커밋된 픽스처 6종 전부 `PASS` · rc 0(`draw_j2me.jar` · `helloworld_{ktf,lgt}.zip` · `keydraw_{ktf,lgt}.zip --inject --expect-last-frame` 27/27 키 · `text_j2me.jar`).
 - **`scripts/smoke_gate.sh`**: `PLATFORM_FILTER=skt` — 50판 확인 · 없음 0 · 퇴행 0 · rc 0. `wie-skvm` 에 의존하는 크레이트는 `wie-skt` 하나라 SKT 만 돌렸다(KTF · LGT · J2ME 는 이 코드를 링크하지 않는다).
 - **계약**: `node scripts/check-engine-contract.mjs` 144 pass · 0 violation(이 브랜치로 지은 산출물 — 글루 41,832 B · wasm 12,600,933 B). JS 표면은 건드리지 않았다. `npm run audit` 통과.
+- 이용자 소식: `docs/player-updates/2026-12-02-skt-3d-dance-scene-draws-lighter.json`(`speed` · 이 1판) — `node scripts/player-data.mjs` OK.
 - 게임 파일 바이트 수정 0 · 한 판 전용(해시 키) 조정 추가 0 · 잠긴 타이틀 해제 0. 처방은 `m.XO_World` 를 부르는 어느 판에나 같은 일반 구현이다.
 
 ### 6. 고치지 않은 것 — 수치

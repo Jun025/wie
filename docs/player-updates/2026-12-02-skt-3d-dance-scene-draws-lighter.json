@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "kind": "speed",
+  "titles": [
+    "71d1d8235bd1cbad0911d53af22d00ab7d1c23ad27e99defa58f9c9c15cc44a7"
+  ],
+  "summary_ko": "3D 인물이 춤추는 장면에서 엔진이 인물을 그릴 때 하는 일이 절반 아래로 줄었어요. 그 장면에서 화면이 조금 더 자주 그려져요. 화면에 나오는 내용과 게임 진행은 그대로예요.",
+  "pr": "https://github.com/Jun025/wie/pull/672"
+}
