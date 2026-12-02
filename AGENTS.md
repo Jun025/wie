@@ -413,7 +413,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   Per title it runs main twice and the branch once at the same moment, each with `wie_validate --frame-hashes N`, and
   reports `mismatch` only where the branch paints a frame neither main run painted while they agree. The validator is on
   the wall clock, so read a mismatch like a smoke_gate FAIL — `--recheck --retry N` — before believing it. One
-  `build-slot run --long` lease per `run --budget 900` call; rows carry sha12 only (`docs/report/0661`).
+  `build-slot run --long` lease per `run --budget 900` call; rows carry sha12 only (`docs/report/0662`).
 
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node

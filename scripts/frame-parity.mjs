@@ -19,7 +19,7 @@
 // time in four with nothing changed. So a mismatch is read like a smoke_gate FAIL — run it again:
 // `--retry N` repeats the three runs up to N more times, and each round's B is judged against every A list
 // so far. A round that lands in what A painted ends it (the row says which round); a mismatch that stays is
-// B painting, N + 1 times running, a frame no A run painted where the A runs agree.
+// B painting, N + 1 times running, a frame no A run painted before the place any two A runs part.
 //
 // Usage (three validators at once = the sweep cap of 3; do not raise it):
 //   node scripts/frame-parity.mjs run --a <wie_validate A> --b <wie_validate B> --out <dir> [--frames 12]
@@ -58,7 +58,11 @@ export function verdict(a1, a2, b, earlier = []) {
   const parted = (x, y) => (commonPrefix(x, y) === Math.min(x.length, y.length) ? Infinity : commonPrefix(x, y));
   // B went on past where both A runs stopped: it agrees with each as far as that one goes
   if (parted(b, a1) === Infinity && parted(b, a2) === Infinity) return 'subset';
-  return Math.max(parted(b, a1), parted(b, a2)) >= parted(a1, a2) && parted(a1, a2) !== Infinity ? 'alike' : 'mismatch';
+  // where A parts from itself is the earliest any two A lists part — over every round, not this one's pair alone:
+  // a title that showed two openings in round 1 has not become stable because round 4's two runs happened to agree
+  const as = [a1, a2, ...earlier];
+  const own = Math.min(...as.flatMap((x, i) => as.slice(i + 1).map((y) => parted(x, y))));
+  return Math.max(...as.map((a) => parted(b, a))) >= own && own !== Infinity ? 'alike' : 'mismatch';
 }
 
 function titles(dirs) {
@@ -88,7 +92,8 @@ function validate(bin, path, frames, timeout) {
       clearTimeout(guard);
       try {
         const line = JSON.parse(out.trim().split('\n').pop());
-        resolve({ platform: line.platform, result: line.result, paints: line.paints, frames: line.frame_hashes ?? null });
+        // a line with no list is a run that ended before its screen existed (a file that does not load): it painted nothing
+        resolve({ platform: line.platform, result: line.result, paints: line.paints, frames: line.frame_hashes ?? [] });
       } catch {
         resolve({ platform: '?', result: 'NOLINE', paints: 0, frames: null });
       }
@@ -189,7 +194,9 @@ function selftest() {
     ['B went one frame past both A runs', verdict(f('ab'), f('abc'), f('abcd')), 'subset'],
     ['a retry: B is a list an earlier A round gave', verdict(f('abc'), f('abc'), f('abX'), [f('abX')]), 'same'],
     ['a retry: B paints only frames the A rounds painted', verdict(f('abc'), f('abc'), f('aXc'), [f('abX')]), 'subset'],
-    ['a retry: still a frame no A round painted', verdict(f('abc'), f('abc'), f('abY'), [f('abX')]), 'mismatch'],
+    ['a retry: a new frame where the A rounds part from each other too', verdict(f('abc'), f('abc'), f('abY'), [f('abX')]), 'alike'],
+    ['a retry: a new frame before any A round parts from another', verdict(f('abc'), f('abc'), f('aYc'), [f('abX')]), 'mismatch'],
+    ['a retry: A parted from itself at 0 in an earlier round — this round agreeing does not make B a mismatch', verdict(f('abc'), f('abc'), f('Zbc'), [f('Xbc')]), 'alike'],
     ['nobody painted', verdict([], [], []), 'nopaint'],
     ['only B painted', verdict([], [], f('a')), 'mismatch'],
     ['B gave no line', verdict(f('a'), f('a'), null), 'error'],
