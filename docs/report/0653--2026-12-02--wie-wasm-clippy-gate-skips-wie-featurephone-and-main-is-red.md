@@ -53,3 +53,5 @@ cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
 ### 5. 착지하면 일어나는 일
 
 `wie_featurephone/src/screen.rs` 는 `publish-artifact.yml` 의 `**/*.rs` 에 걸린다. 착지하면 엔진 아티팩트가 새로 지어져 릴리스되고 otterpebble 로 전파된다. 내보내는 표면(`docs/contracts/featurephone-engine-contract.json`)은 바뀌지 않는다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=2cba3440a3a54c52 B=0/0 P=0/0 S=0/0 -->
