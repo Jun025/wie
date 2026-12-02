@@ -129,4 +129,4 @@ main `cb8863de7` 의 release `wie_validate` · 해석기(`WIE_AOT=off`) · 0641 
 - 게임 파일 바이트 수정 0(읽기만 — 표시줄 클래스 참조는 zip 을 메모리에서 읽었고, 짝 대상은 sha12 이름의 심링크로 묶었다). 판별(sha12) 분기 0 · `compat.json` 변경 0.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 바꾼 6파일): 유입 1건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1건은 `shell_card.rs` 에 main 부터 있던 주석 한 줄이고 이 회차가 더한 줄이 아니다. 판은 전부 sha12 로만 적었다. (짝 대상을 묶은 sha12 이름의 심링크 디렉터리를 처음에 `game_lab/` 아래에 두었더니 도구가 그 이름들을 게임 파일명으로 읽어 96 · 133건을 냈다 — `game_lab/` 밖으로 옮긴 뒤의 값이 위다.)
 
-<!-- corpus-name-inflow v1 subjects=6 tree=a44bd2f3c6fc1c56 B=1/1 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=6 tree=960cbebd06b7c469 B=1/1 P=0/0 S=0/0 -->
