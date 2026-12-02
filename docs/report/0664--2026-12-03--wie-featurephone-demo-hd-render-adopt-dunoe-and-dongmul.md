@@ -168,3 +168,5 @@
 ### 12. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs` — 유입 3건(BOUNDED · 6회 / 3쌍) + 판단 필요 0건(SUFFIX-ATTACHED). 여섯 번 모두 같은 이름 하나, 우리가 만든 동물줄맞춤의 디렉터리 · jar 이름(로마자)이다 — 우리 jar 가 코퍼스에 들어 있어 잡힌다. 세 번은 `demo/arcade-common/README.md` 에 main 부터 있던 줄이고(이 브랜치가 그 파일에 더한 줄에는 0회), 세 번은 이 회차 문서의 jar 표와 worklog 의 경로다. 받은 게임의 이름은 0.
+
+<!-- corpus-name-inflow v1 subjects=10 tree=46e6a35cca67642f B=6/3 P=0/0 S=0/0 -->
