@@ -67,6 +67,14 @@ const DISPLAY_OVERRIDES: [([u8; 16], (u32, u32)); 1] = [(
 /// draws a null image and stops; 78bd51675574 holds only `_120` of three. The widest width held
 /// beside a missing one is the screen it was cut for. Corpus scan 2026-10-02: those two titles of
 /// 462 packages, both SKT.
+///
+/// A class need not name the missing width where one stem is held at two: that is a ladder the
+/// package spells out by itself. f6fe2adc8cce builds the name from the screen width — no constant
+/// holds it — and holds `_120` and `_128`, so on a 240-wide screen it drew its 128-wide layout in
+/// the middle of a black one. A lone `_120` says nothing: the number may be an index. Of the
+/// corpus's 82 SKT titles no other clue read at load — image sizes, bytecode constants, the literal
+/// rectangles or the widths the code compares against — tells the 26 drawn for a small handset from
+/// the rest (docs/report/0641).
 fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
     if let Some(size) = display_override(md5::compute(jar).0) {
         return Some(size);
@@ -92,19 +100,20 @@ fn package_display_size(jar: &[u8]) -> Option<(u32, u32)> {
 fn holds_a_variant_beside_a_missing_one(names: &[String]) -> bool {
     let names = names.iter().map(|name| name.trim_start_matches('/')).collect::<BTreeSet<_>>();
     names.iter().any(|name| {
-        let Some((stem_width, ext)) = name.rsplit_once('.') else {
-            return false;
-        };
-        let Some((stem, width)) = stem_width.rsplit_once('_') else {
-            return false;
-        };
-        let Some(&(held, _)) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width) else {
-            return false;
-        };
-        HANDSET_DISPLAYS
-            .iter()
-            .any(|&(w, _)| w > held && !names.contains(format!("{stem}_{w}.{ext}").as_str()))
+        width_variant(name).is_some_and(|(stem, held, ext)| {
+            HANDSET_DISPLAYS
+                .iter()
+                .any(|&(w, _)| w > held && !names.contains(format!("{stem}_{w}.{ext}").as_str()))
+        })
     })
+}
+
+/// `<stem>_<width>.<ext>` taken apart, where the width is a handset's.
+fn width_variant(path: &str) -> Option<(&str, u32, &str)> {
+    let (stem_width, ext) = path.rsplit_once('.')?;
+    let (stem, width) = stem_width.rsplit_once('_')?;
+    let &(width, _) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width)?;
+    Some((stem, width, ext))
 }
 
 fn display_override(digest: [u8; 16]) -> Option<(u32, u32)> {
@@ -112,18 +121,23 @@ fn display_override(digest: [u8; 16]) -> Option<(u32, u32)> {
 }
 
 fn display_size_for<'a>(names: &BTreeSet<&str>, references: impl Iterator<Item = &'a [u8]>) -> Option<(u32, u32)> {
-    let mut held = None;
+    // The package's own ladder: a stem held at two widths or more, the widest handset's not among them.
+    let mut held = names
+        .iter()
+        .filter_map(|name| {
+            let (stem, _, ext) = width_variant(name)?;
+            let mut rungs = HANDSET_DISPLAYS
+                .iter()
+                .filter(|(w, _)| names.contains(format!("{stem}_{w}.{ext}").as_str()));
+            let (_, &top) = (rungs.next()?, rungs.next_back()?);
+            (Some(&top) != HANDSET_DISPLAYS.last()).then_some(top)
+        })
+        .max();
     for reference in references {
         let Some(path) = str::from_utf8(reference).ok().map(|x| x.trim_start_matches('/')) else {
             continue;
         };
-        let Some((stem_width, ext)) = path.rsplit_once('.') else {
-            continue;
-        };
-        let Some((stem, width)) = stem_width.rsplit_once('_') else {
-            continue;
-        };
-        let Some(&(missing, _)) = HANDSET_DISPLAYS.iter().find(|(w, _)| w.to_string() == width) else {
+        let Some((stem, missing, ext)) = width_variant(path) else {
             continue;
         };
         if names.contains(path) {
@@ -608,19 +622,39 @@ mod tests {
     // for — with the gate inverted every such package (two of the corpus's 84) gets no display.
     #[test]
     fn a_jar_holding_a_variant_beside_a_missing_one_is_still_scanned() {
-        let jar = |names: &[&str]| {
-            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-            for name in names {
-                writer.start_file(*name, SimpleFileOptions::default()).unwrap();
-                writer
-                    .write_all(&if name.ends_with(".class") { class_with(&["a_240.png"]) } else { vec![0] })
-                    .unwrap();
-            }
-            writer.finish().unwrap().into_inner()
-        };
+        let jar = |names: &[&str]| jar_with(names, &["a_240.png"]);
         assert_eq!(super::package_display_size(&jar(&["a_176.png", "M.class"])), Some((176, 220)));
         // Every wider variant held: the names rule it out, as the scan would.
         assert_eq!(super::package_display_size(&jar(&["a_176.png", "a_240.png", "M.class"])), None);
+    }
+
+    // A jar of these entries, each `.class` holding `constants` in its pool.
+    fn jar_with(names: &[&str], constants: &[&str]) -> Vec<u8> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        for name in names {
+            writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+            writer
+                .write_all(&if name.ends_with(".class") { class_with(constants) } else { vec![0] })
+                .unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    // f6fe2adc8cce's shape: the class builds the name from the screen width, so no constant names a
+    // width — the two widths the package holds of one stem are all there is to read.
+    #[test]
+    fn a_stem_held_at_two_handset_widths_is_the_screen_with_no_class_naming_one() {
+        let size = |names: &[&str]| super::package_display_size(&jar_with(names, &["a_", ".lbm"]));
+        assert_eq!(size(&["a_120.lbm", "a_128.lbm", "M.class"]), Some((128, 160)));
+        // One width is not a ladder — the number may be an index — and neither are two stems' one each.
+        assert_eq!(size(&["a_120.lbm", "M.class"]), None);
+        assert_eq!(size(&["a_120.lbm", "b_128.lbm", "M.class"]), None);
+        // A ladder that reaches the widest handset is a package for that one.
+        assert_eq!(size(&["a_176.lbm", "a_240.lbm", "M.class"]), None);
+        assert_eq!(size(&["a_120.lbm", "a_128.lbm", "a_240.lbm", "M.class"]), None);
+        // Beside a class that names another stem's missing width, the wider of the two answers stands.
+        let named = super::package_display_size(&jar_with(&["a_120.png", "a_128.png", "b_176.png", "M.class"], &["b_240.png"]));
+        assert_eq!(named, Some((176, 220)));
     }
 
     #[test]

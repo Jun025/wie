@@ -1,0 +1,22 @@
+{
+  "schema": "wie-worklog/1",
+  "date": "2026-12-02",
+  "task": "wie-fpperf-c1d-skt-small-handset-display-size-from-package-clues",
+  "title": "SKT 작은 단말용 판 — 꾸러미 단서 일곱 갈래를 82판에 재니 26판을 가르는 것은 없다 · 한 줄기를 두 폭으로 가진 한 판만 규칙으로 128x160",
+  "summary": "C1b 의 B1(SKT 82판 가운데 26판이 240x320 의 일부에만 그린다)을 꾸러미 안 단서로 가를 수 있는지 쟀다. 자원 이름 · 기술자 · 그림 크기(PNG + LBM) · 바이트코드 상수의 수 · 리터럴 화면 사각형과 뒷버퍼 · 가운데 맞춤 상수 · 화면 폭과 견주는 상수를 82판에서 뽑아 표로 냈고, 대조군 변화 없이 26판을 가르는 단서는 없었다(그림 단서는 B1 15판과 함께 대조군 11판을 잡고, 폭 비교는 8판과 8판이다). 대조군에도 작은 창으로 그리는 판이 6 있어 꾸러미의 꼴이 같다. 갈리는 꼴은 «한 줄기를 단말 폭 둘 이상으로 가지고 240 은 없다» 하나이고 82판에 한 판(f6fe2adc8cce)이다 — 그 판을 규칙으로 128x160 에 맞췄다. 82판 전/후 화면 크기 대조에서 바뀐 판 1 · 대조군 변화 0, 적재 → 첫 화면 CPU 는 0627 의 자로 변화 없음. 남은 B1 25판과 경계 9판은 맞는 크기 추정과 근거를 장부 행 후보로 회차 기록 §6 에 남겼다(행은 넣지 않았다).",
+  "report": "docs/report/0641--2026-12-02--wie-fpperf-c1d-skt-small-handset-display-size-from-package-clues.md",
+  "changes": [
+    "wie-skt/src/emulator.rs — display_size_for 에 «한 줄기를 단말 폭 둘 이상으로 가지고 가장 넓은 것이 240 이 아니면 그 폭» 갈래 · 이름 쪼개기를 width_variant 하나로 · 시험 1개(package_display_size 를 직접 부른다)",
+    "docs/player-updates/2026-12-02-skt-small-screen-game-fills-the-screen.json — 화면이 달라진 한 판"
+  ],
+  "limits": [
+    "고친 판은 26판 가운데 1판이다 — 나머지 25판은 꾸러미 단서로 가르지 못했다",
+    "§6 의 «맞는 크기 추정» 은 0630 의 검수 기록과 단서 표에서 읽은 값이고 그 크기로 돌려 본 것이 아니다",
+    "넣지 않은 규칙 R5(상수 176 이 40회 이상 · 240 이 11회 이하)는 이 82판에서 4판을 대조군 변화 없이 잡지만 문턱이 표본 안에서 그은 선이다",
+    "128x160 을 브라우저 호스트에서 띄워 보지는 않았다 — 네이티브 러너의 프레임으로만 봤다",
+    "CPU 짝 측정의 «후» 바이너리는 lint 수정(last → next_back) 앞의 트리로 지었다 — 화면 크기 82판 대조는 커밋한 트리로 다시 돌렸다"
+  ],
+  "proposals": [],
+  "adoptedProposals": ["2026-12-02-fpperf-c1b-frame-review-lgt-skt#p0"],
+  "declinedProposals": []
+}
