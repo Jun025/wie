@@ -24,6 +24,8 @@ final class Games {
             new FormulaTower(),
             new SecretTicker(),
             new TurfTiles(),
+            new LinkPairs(),
+            new EitherOr(),
         };
     }
 }

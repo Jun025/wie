@@ -35,6 +35,8 @@ final class BlockCount extends Game {
     /** The heap on the help page: 3x3, sixteen blocks. */
     static final int[] EXAMPLE = {1, 2, 1, 2, 4, 2, 1, 2, 1};
 
+    /** How many problems a game is: fewer when it is played small inside 둘 중 하나. */
+    int problems = PROBLEMS;
     int n, answer, prob, phase, elapsed, lock, solver, wait, tries;
     /** The heap as pillar heights, row by row (cell = y * n + x), and the same heap turned a quarter. */
     final int[] tall = new int[25], turned = new int[25];
@@ -240,7 +242,7 @@ final class BlockCount extends Game {
             if (phase == P_SOLVE && timeUp()) rest();
         } else if (phase == P_REST) {
             if (--wait > 0) return;
-            if (++prob == PROBLEMS) {
+            if (++prob == problems) {
                 phase = P_END;
                 over = true;
             } else {
@@ -255,7 +257,7 @@ final class BlockCount extends Game {
     }
 
     String round() {
-        return Math.min(prob + 1, PROBLEMS) + "/" + PROBLEMS;
+        return Math.min(prob + 1, problems) + "/" + problems;
     }
 
     int place(int seat) {

@@ -277,11 +277,7 @@ impl WieAudioClip {
                 if !paused && !looping && now >= until {
                     return Ok(());
                 }
-                if paused || looping {
-                    Self::park(jvm, this).await?;
-                } else {
-                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", ((until - now).min(20),)).await?;
-                }
+                Self::park(jvm, context, this).await?;
             }
         }
         .await;
@@ -290,12 +286,17 @@ impl WieAudioClip {
         result
     }
 
-    // A wait with no end of its own (looping, paused) sleeps on the clip's monitor until `unpark`,
-    // not on a timer. Polling it with sleep(20) woke the sound thread 50 times a second for as long
-    // as the music played, and each of those sleeps is one a tick stays alive for
+    // The wait sleeps on the clip's monitor until `unpark`: for good while there is no end to wait
+    // for (looping, paused), and for what is left of the clip otherwise (`Object.wait(ms)`).
+    //
+    // It used to poll with sleep(20). Each of those sleeps is one a tick stays alive for
     // (`System::guest_sleep`): 2b6d78567795, which runs with no frame cap, painted 8-16% fewer
-    // frames in 30 s (docs/report/0624 §8).
-    async fn park(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
+    // frames in 30 s while its music looped (docs/report/0624 §8). And a thread asleep in that poll
+    // does not see a stop() or close() until the sleep is over: d1b55085bddc's request method
+    // calls close(), yields up to 10 times for the sound thread to be back at its wait, then opens
+    // the next song and raises the flag — the thread woke after that, lowered the flag and closed
+    // the clip, and the song never played (docs/report/0658 §B).
+    async fn park(jvm: &Jvm, context: &mut WieJvmContext, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
         jvm.monitor_enter(this).await?;
         let waited = async {
             // Entering may have waited for a thread that holds the clip, and what that thread did
@@ -303,8 +304,12 @@ impl WieAudioClip {
             let stopped: bool = jvm.get_field(this, "net/wie/WieAudioClip", "userStopped", "Z").await?;
             let paused: bool = jvm.get_field(this, "net/wie/WieAudioClip", "paused", "Z").await?;
             let looping: bool = jvm.get_field(this, "net/wie/WieAudioClip", "looping", "Z").await?;
+            let until: i64 = jvm.get_field(this, "net/wie/WieAudioClip", "soundingUntil", "J").await?;
+            let left = until - context.system().platform().now().raw() as i64;
             if !stopped && (paused || looping) {
                 let _: () = jvm.invoke_virtual(this, "java/lang/Object", "wait", "()V", ()).await?;
+            } else if !stopped && left > 0 {
+                let _: () = jvm.invoke_virtual(this, "java/lang/Object", "wait", "(J)V", (left,)).await?;
             }
 
             Ok(())
@@ -1003,6 +1008,57 @@ mod test {
                 })
                 .collect();
             assert_eq!(shape, ["play", "stop"], "{method}");
+        }
+    }
+
+    /// A sound thread's play() waits on the clip, not in a sleep(20) poll: while the clip sounds the
+    /// only sleeps are this test's own, a close() or stop() has run() over one yield later, and
+    /// left alone the wait ends when the clip does — on one timed wait, not one sleep per 20 ms.
+    ///
+    /// The yield is d1b55085bddc's: its request method calls close(), yields up to 10 times for the
+    /// sound thread to be back at its wait, then opens the next song and raises the flag. A thread
+    /// still asleep in a poll woke after that, lowered the flag and closed the clip — the song the
+    /// game had just asked for never played.
+    #[test]
+    fn play_on_a_sound_thread_waits_on_the_clip_not_on_a_poll() {
+        for (ender, expected) in [("close", 2), ("stop", 2), ("", 1)] {
+            let result = run_jvm_test_with_system(
+                Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
+                Box::new(TestPlatform::with_clock(TestClock::stepping(1))),
+                move |jvm, system| async move {
+                    let (clip, runnable) = open_sound_thread_clip(&jvm).await?;
+                    let length = system.audio().duration(0).unwrap();
+                    let thread = jvm.new_class("java/lang/Thread", "(Ljava/lang/Runnable;)V", (runnable,)).await?;
+                    let _: () = jvm.invoke_virtual(&thread, "java/lang/Thread", "start", "()V", ()).await?;
+                    system.pacing().take();
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (length as i64 / 2,)).await?;
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, 0, "play() did not wait for the clip");
+                    let pacing = system.pacing().take().summary_json();
+                    assert!(
+                        pacing.contains("\"sleeps\":1,"),
+                        "the waiting thread slept beside this test's one sleep: {pacing}"
+                    );
+
+                    if ender.is_empty() {
+                        let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (length as i64,)).await?;
+                        // This test's sleep and the timed wait's own timer.
+                        let pacing = system.pacing().take().summary_json();
+                        assert!(
+                            pacing.contains("\"sleeps\":2,"),
+                            "the rest of the wait took more than its one timer: {pacing}"
+                        );
+                    } else {
+                        let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", ender, "()V", ()).await?;
+                        let _: () = jvm.invoke_static("java/lang/Thread", "yield", "()V", ()).await?;
+                    }
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, expected, "{ender}() did not end play() as expected");
+
+                    Ok(())
+                },
+            );
+            assert!(result.is_ok(), "{ender}: {result:?}");
         }
     }
 

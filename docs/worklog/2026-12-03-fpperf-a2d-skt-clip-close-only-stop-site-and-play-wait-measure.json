@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-fpperf-a2d-skt-clip-close-only-stop-site-and-play-wait-measure",
+  "title": "SKT 소리 — play() 대기를 20 ms 폴링에서 클립 모니터의 시한 대기로(새 소리 요청이 떨어지던 판을 고쳤다) · close() 만 부르는 «멈춤» 자리는 close() 한 가지 의미로 풀리지 않는다(고치지 않음)",
+  "summary": "운영자가 채택한 두 제안(2026-12-02-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix 의 #p0 · #p1)을 한 회차에 직렬로 다뤘다. A(#p0): 9a2cf5ffc9d3 의 close() 만 부르는 자리 5곳을 javap 로 읽었다 — 2곳은 소리를 끄고 부르고(지금도 멎는다), 1곳은 앱을 끝내는 자리, 2곳이 소리가 켜진 채 조용해져야 하는 «멈춤» 자리다. close() 로만 끊는 11판과 71d1d8235bd1 을 한 표로 놓으면 한 가지 close() 의미가 전부를 만족시키지 못한다(71d1d8235bd1 의 멈춤은 예외여야 교착이 없고 9a2cf5ffc9d3 의 멈춤은 정상 반환이어야 조용하다 · 요청 길이 예외를 요구하는 판이 7이고 그중 넷은 잠금 순서다) — 권고 계약 3항이 서지 않아 고치지 않았다. B(#p1): play() 대기가 30초 창의 33 ~ 98% 를 차지하는 네 판에서 main ↔ 변형을 같은 순간 3프로세스 × 6회차로 쟀다 — paints 의 후 − 전 평균은 −0.1 ~ +0.7% 이고 repaint → paint p95 도 내려가지 않아 티켓의 프레임 조건에는 못 미쳤다. 대신 그 폴링이 결함의 원인임을 찾았다: d1b55085bddc · d6abd6258d08 의 요청 메서드는 close() 뒤 Thread.yield() 를 10번까지 돌며 소리 스레드가 대기로 돌아오길 기다린 다음 곡을 여는데, 폴링의 잠 안에 있던 스레드는 그 뒤에 깨어 방금 올린 깃발을 내리고 클립을 닫는다. 8회차에서 «전» 12프로세스는 전부 청한 소리를 하나 이상 떨어뜨렸고(open 75 가운데 14 · 11프로세스에서 3초 자리의 20초 반복 곡이 빠졌다) «후» 12프로세스는 0 이다(open 79). 캠페인 규칙의 «결함 수정» 으로 착지시켰다.",
+  "changes": [
+    "wie-skvm/src/classes/net/wie/wie_audio_clip.rs — wait_until_done 이 어느 대기든 park 를 탄다 · park 는 한 번 재생의 남은 시간을 Object.wait(ms) 로 잔다(반복 · 일시정지는 종전대로 Object.wait()) · 시험 play_on_a_sound_thread_waits_on_the_clip_not_on_a_poll",
+    "docs/report/0658 — §A 호출 자리 5곳 표 · close-only 11판 + 71d1d8235bd1 표(해시 목록) · §B 판 고르기 · 프레임 표 · 떨어진 요청 표 · 재측",
+    "docs/player-updates/2026-12-03-skt-requested-song-no-longer-dropped.json"
+  ],
+  "verification": [
+    "네 게이트 + beta clippy rc=0 · cargo test --all 1,122 통과 · 0 실패",
+    "변이: play() 대기를 sleep(≤ 20) 폴링으로 되돌리면 새 시험 FAILED(\"sleeps\":27)",
+    "재측(최종 트리의 바이너리): c6cadf75c454 60초 — 7,688 ms 반복 곡의 시작 3 ↔ 3 · f6fe2adc8cce 30초 — 곡 시작 2 ↔ 2 · 71d1d8235bd1 PASS · Play 15 ~ 16 ↔ 16 · SKT smoke_gate 는 docs/report/0658 §B-4"
+  ],
+  "limits": [
+    "B 의 착지 근거는 티켓 Goal 2 가 건 프레임 조건이 아니라 공통 Acceptance 가 인용한 캠페인 규칙의 «결함 수정» 이다. 프레임으로는 «고치지 않음» 이 맞는 수치다(후 − 전 paints 평균 −0.1 ~ +0.7% · +5% 를 넘은 것은 71d1d8235bd1 의 한 회차뿐).",
+    "프레임 표와 떨어진 요청 표의 «후» 는 처음 지은 변형이고(park 의 조건식 한 줄의 모양이 최종본과 다르다 · 진리표는 같다) 재측 표의 «후» 가 최종 트리다.",
+    "d1dce4a36141 은 같은 소리 클래스를 가졌지만 30초 자동 실행이 그 길에 닿지 않았다 — 그 판에서 고쳐졌다고는 말하지 못한다.",
+    "9a2cf5ffc9d3 의 «멈춤» 두 자리는 0624 때 그대로다(일정 화면에 들어설 때 메뉴 곡이 처음부터 다시 시작한다). 클립 수준의 일반 구현으로는 고칠 길이 없다 — 그 자리와 «쉬었다 돌아와 다시 틀기» 가 클립에 보내는 호출 열이 같다. 실제 기기의 close() 는 재지 못했다.",
+    "71d1d8235bd1 의 요청 길에는 정적으로 닮은 순서 문제가 보인다(반복 곡이 나는 동안 청한 소리 · 예외를 받은 스레드의 catch 가 방금 적힌 깃발을 내린다). 이 회차의 방법으로는 세지 못했고 폴링과는 무관하다."
+  ],
+  "proposals": [],
+  "adoptedProposals": [
+    "2026-12-02-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix#p0",
+    "2026-12-02-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix#p1"
+  ],
+  "declinedProposals": []
+}
