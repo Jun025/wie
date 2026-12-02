@@ -3,18 +3,19 @@
 // Loaded by `audio.rs` from a Blob URL (the engine artifact is exactly two files, so this source
 // travels inside the wasm as a string rather than as a third file). `audio.rs` posts one message
 // per `AudioCommand`:
-//   { t: "play", h: handle, r: repeat, d: durationMs, ev?: [[timeMs, 0, Uint8Array midi] |
-//                                                          [timeMs, 1, channels, rate, Int16Array]] }
+//   { t: "play", h: handle, s: sequence, r: repeat, d: durationMs, ev?: [[timeMs, 0, Uint8Array midi] |
+//                                                                       [timeMs, 1, channels, rate, Int16Array]] }
 //   { t: "stop", h: handle }
-//   { t: "evict", h: handle }   — forget the handle's sequence; audio.rs resends `ev` on its next play
+//   { t: "evict", s: sequence } — forget that sequence; audio.rs resends `ev` on its next play
 //   { t: "gain", h: handle, g } — the game's volume for that handle (0..1): its playback now, else its next play
 //   { t: "stats" }              — replies { t: "stats", sequences, playbacks, voices, soundfont, synths, idle, built, work, held, holds } on the port
 //   { t: "sfwait" }             — a soundfont is on its way (audio.rs sends it before any play when it has a URL)
 //   { t: "sf", data: ArrayBuffer } — the soundfont (sf2/sf3); replies { t: "sf", ok, ms?, error? }
 //   { t: "sfoff" }              — it will not come (fetch, HTTP or prelude failed): FM for the session
-// `ev` rides only on the first play of a handle (a handle's sequence never changes); later plays
-// reuse it. audio.rs keeps at most RESIDENT_SEQUENCES handles here and evicts the least recently
-// played, because nothing tells it when a handle is retired. `stats` is for measuring that from a
+// `ev` rides only on the first play of a sequence; later plays name it by `s`, whatever handle they
+// are on — a game that opens a handle per sound plays one sequence on many handles, and a handle
+// can be given another sequence (resident.rs has the rule). audio.rs keeps at most RESIDENT_SEQUENCES
+// here and evicts the least recently played, because nothing tells it when one is retired. `stats` is for measuring that from a
 // page (nothing in the engine asks). Everything below runs on the audio thread, so timing is sample-accurate and does not
 // depend on the emulator's tick rate.
 //
@@ -79,8 +80,10 @@ const SF_GAIN = 2.7;
 // How long a soundfont synth keeps rendering after its last voice ends: its reverb/chorus tail.
 const SF_TAIL_S = 1.0;
 // At most this many soundfont synths render at once (sounding, fading, or playing their tail). One
-// synth costs ~3-4% of a core in CPU time, ~90% of it effects (docs/report 0355 has the table), so 3
-// bounds the soundfont at ~12% on the desktop it was measured on — BGM plus two MIDI effects at once.
+// synth takes 1-2% of a render quantum on a desktop — 28 µs of the 2,667 with one note, 54 µs with
+// sixteen, so about 26 µs whatever it plays (its effects) — and three with eight notes each 4.5%:
+// BGM plus two MIDI effects at once. Timed in a real worklet scope (docs/report/0643); 0355's
+// "3-4% of a core" for one synth was read under node's vm, where this code runs several times slower.
 // A 4th concurrent MIDI play takes the slot of a synth that is only playing its tail, else plays FM.
 const MAX_SF_SYNTHS = 3;
 // After a work item that held the thread d ms, the next waits until WORK_REST × d ms of audio has
@@ -89,8 +92,11 @@ const MAX_SF_SYNTHS = 3;
 // desktop (~15x that on the emulator), so one item stays under a 90 ms buffer where a whole
 // instrument did not.
 const WORK_REST = 2;
-// While nothing sounds — no playback, voice or synth, only plays held for the soundfont — a stall
+// While nothing sounds — no playback or voice, no synth but ones that were stopped and have faded
+// out (they render unheard, to drain their reverb), only plays held for the soundfont — a stall
 // cannot be heard, so work runs back to back for up to this long per `process()` and does not rest.
+// (Until 2026-12-02 a faded synth counted as sounding: a game that plays a song and stops it within
+// the same tick made its next song wait ~104 ms for its samples instead of ~5 — docs/report/0643.)
 // A held play is otherwise as slow to start as one item per rest makes it, and a game that stops a
 // short sound before it starts loses that sound entirely (docs/report 0441 measured 56 such plays
 // in 38 titles with one item per rest, against 7 without holding).
@@ -163,7 +169,7 @@ function drumPatch(note) {
 class WieAudioProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.sequences = new Map(); // handle -> { events: [{ f, midi? , pcm? }], lengthFrames }
+    this.sequences = new Map(); // sequence id -> { events: [{ f, midi? , pcm? }], lengthFrames }
     this.playbacks = new Map(); // handle -> { seq, start, repeat, next, channels, gain }
     this.gains = new Map(); // handle -> gain for its next play (backend Audio sends one before every play)
     this.voices = [];
@@ -177,19 +183,21 @@ class WieAudioProcessor extends AudioWorkletProcessor {
     this.queued = new Set(); // samples already in `work`
     this.rest = 0; // frames to render before the next work item
     this.scratch = null;
-    this.held = new Map(); // handle -> { repeat, since } — MIDI plays waiting for the soundfont
+    this.held = new Map(); // handle -> { seq, repeat, since } — MIDI plays waiting for the soundfont
     this.holds = 0; // plays ever held (stats — `held` alone misses a hold released before anyone asked)
     this.port.onmessage = (event) => this.onMessage(event.data);
   }
 
   onMessage(message) {
     if (message.t === "play") this.play(message);
-    else if (message.t === "stop") this.stop(message.h);
-    // A playing sequence keeps sounding: its playback holds the sequence object itself.
-    else if (message.t === "evict") {
-      this.sequences.delete(message.h);
+    else if (message.t === "stop") {
+      this.stop(message.h);
+      // A gain still waiting here was for a play this stop reached while it was held: no play is left to take it.
       this.gains.delete(message.h);
-    } else if (message.t === "gain") {
+    }
+    // A playing (or held) sequence keeps sounding: its playback holds the sequence object itself.
+    else if (message.t === "evict") this.sequences.delete(message.s);
+    else if (message.t === "gain") {
       const playback = this.playbacks.get(message.h);
       if (playback) playback.gain = message.g;
       else this.gains.set(message.h, message.g);
@@ -281,7 +289,7 @@ class WieAudioProcessor extends AudioWorkletProcessor {
   // Runs at most one work item per call — none while resting from the last one — while anything
   // sounds; while nothing does, items up to SILENT_WORK_MS (see there).
   runWork(frames) {
-    const silent = this.playbacks.size === 0 && this.voices.length === 0 && this.synths.length === 0;
+    const silent = this.playbacks.size === 0 && this.voices.length === 0 && this.synths.every((entry) => entry.fade === 0);
     if (this.rest > 0 && !silent) {
       this.rest -= frames;
       return;
@@ -386,7 +394,7 @@ class WieAudioProcessor extends AudioWorkletProcessor {
     return synth;
   }
 
-  load(handle, durationMs, events) {
+  load(id, durationMs, events) {
     const rate = sampleRate / 1000;
     let lengthMs = durationMs;
     const out = [];
@@ -403,16 +411,16 @@ class WieAudioProcessor extends AudioWorkletProcessor {
       }
     }
     const midi = out.some((event) => event.midi);
-    this.sequences.set(handle, { events: out, midi, lengthFrames: Math.round(Math.max(lengthMs, MIN_LOOP_MS) * rate) });
+    this.sequences.set(id, { events: out, midi, lengthFrames: Math.round(Math.max(lengthMs, MIN_LOOP_MS) * rate) });
   }
 
   play(message) {
-    if (message.ev) this.load(message.h, message.d, message.ev);
-    const seq = this.sequences.get(message.h);
+    if (message.ev) this.load(message.s, message.d, message.ev);
+    const seq = this.sequences.get(message.s);
     if (!seq) return;
     this.stop(message.h);
     if (this.mustWait(seq)) {
-      this.held.set(message.h, { repeat: !!message.r, since: currentFrame });
+      this.held.set(message.h, { seq, repeat: !!message.r, since: currentFrame });
       this.holds++;
     } else this.begin(message.h, seq, !!message.r);
   }
@@ -430,15 +438,14 @@ class WieAudioProcessor extends AudioWorkletProcessor {
   // whole session, if the soundfont has not parsed by then.
   releaseHeld(now = Infinity) {
     for (const [handle, wait] of this.held) {
-      const seq = this.sequences.get(handle);
       const late = now - wait.since >= (HOLD_MAX_MS * sampleRate) / 1000;
-      if (seq && !late && this.mustWait(seq)) continue;
+      if (!late && this.mustWait(wait.seq)) continue;
       if (late && (this.soundfont === "pending" || this.soundfont === "loading")) {
         this.giveUp(`not ready within ${HOLD_MAX_MS} ms of a play`);
         return; // giveUp released everything
       }
       this.held.delete(handle);
-      if (seq) this.begin(handle, seq, wait.repeat);
+      this.begin(handle, wait.seq, wait.repeat);
     }
   }
 

@@ -465,7 +465,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   how achieved play speed is measured where `wie_validate`'s never-sleeping loop cannot see it (`docs/report/0498`).
   `--cpu-throttle n` stands in for a slow device and prints the engine's `achieved_speed()` beside it (`docs/report/0532`).
   `--wake-margin off --wake-margin 3` pairs today's tick against the host-wake loop on busy % — the engine's share of the main thread (`docs/report/0556`).
-  `scripts/fpperf-sheet.mjs run <rev A> <rev B> <out>` (local only too) drives it and sampled native pairs into the fpperf-2026-12 before/after table — rows, thresholds and how to read them: `docs/report/0622`.
+  `scripts/fpperf-sheet.mjs run <rev A> <rev B> <out>` (local only too) drives it and sampled native pairs into the fpperf-2026-12 before/after table — rows, thresholds and how to read them: `docs/report/0622`. `scripts/audio-worklet-cost.mjs` (no game file) times one `process()` quantum of the worklet inside a real AudioWorkletGlobalScope — never under node's `vm`, where the same code reads ~20× slower (`docs/report/0643`).
 
 - **`scripts/wasm-size.mjs` · `scripts/wasm-compile-probe.mjs` — local tools, zero callers, no game file.** The first
   prints an artifact's raw · brotli · gzip bytes, its sections and its code per crate (the crate table needs a
