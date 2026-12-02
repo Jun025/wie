@@ -684,6 +684,52 @@ mod test {
         );
     }
 
+    /// The same song opened again on a clip that still holds it is not decoded again: `open` loads
+    /// before it lets the previous handle go, so the new handle shares that handle's sequence
+    /// (c6cadf75c454 opens its music 992 times in 60 s — docs/report/0619 §2). Let go first, the
+    /// sequence dies with its only handle and every `open` decodes. The first Play is taken out of
+    /// the log because the log keeps what it was sent; a sink does only while the sound lasts.
+    #[test]
+    fn opening_the_same_song_again_shares_what_the_clip_still_holds() {
+        let platform = TestPlatform::new();
+        let log = platform.audio_log();
+
+        let result = run_jvm_test_with_system(
+            Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
+            Box::new(platform),
+            move |jvm, _system| async move {
+                let (clip, _) = open_sound_thread_clip(&jvm).await?;
+                let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "play", "()V", ()).await?;
+                let AudioCommand::Play { sequence, .. } = log.lock().remove(0) else {
+                    panic!("expected the first play");
+                };
+                let first = Arc::downgrade(&sequence);
+                drop(sequence);
+
+                let bytes = smaf();
+                let mut data = jvm.instantiate_array("B", bytes.len()).await?;
+                jvm.store_array(&mut data, 0, bytes.iter().map(|&x| x as i8)).await?;
+                let _: () = jvm
+                    .invoke_virtual(&clip, "net/wie/WieAudioClip", "open", "([BII)V", (data, 0, bytes.len() as i32))
+                    .await?;
+                let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "play", "()V", ()).await?;
+
+                let second = log.lock().iter().find_map(|command| match command {
+                    AudioCommand::Play { sequence, .. } => Some(sequence.clone()),
+                    AudioCommand::Stop { .. } => None,
+                });
+                let (first, second) = (first.upgrade(), second.expect("the second play"));
+                assert!(
+                    first.is_some_and(|first| Arc::ptr_eq(&first, &second)),
+                    "the second open() decoded the song again"
+                );
+
+                Ok(())
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+    }
+
     /// 사고뭉치트윈스's song change, and 나이트메이커's per-frame `loop`. A loop left behind by a
     /// closed clip is stopped when another loop starts; an open clip's loop is not (the game can
     /// still stop it); and `loop` on a clip that is already looping sends nothing.

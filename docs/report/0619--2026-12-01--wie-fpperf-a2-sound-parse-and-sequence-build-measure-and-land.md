@@ -84,7 +84,7 @@
 
 - **⒜ 같은 바이트는 해석 결과를 나눠 쓴다**(`Audio::load_decoded`). 키는 원본 바이트 자체다(해시가 아니라 — 충돌이 없다). 값은 `Weak` 라, 그 시퀀스를 쥔 핸들(또는 재생 중인 싱크)이 하나도 없으면 사라진다. `load` 와 `load_smaf` 는 MIDI · WAV 파일을 다르게 읽으므로 표가 둘이다. 죽은 항목은 다음 해석 때 걷는다.
   - 값: 처음 싣는 클립은 원본 사본 하나를 키로 더 쥔다 — `first` 의 CPU +2.1% · 할당 +2.3% · 보관 +12.3%(클립당 원본 크기만큼). 서로 다른 클립 수에 비례하는 값이고 재생 횟수와는 무관하다. 실행 표의 «끝에 쥔 힙» 에서 다시 싣지 않는 판이 7~20% 는 것이 이 값이다.
-  - **PCM WAV 는 나눠 쓰지 않는다**(셋째 커밋 `3fcd5d329`). 둘째 커밋까지는 WAV 도 키를 쥐었고, 실행 표의 `835acd535a5f` 가 그 결과다: 살아 있는 WAV 둘의 힙이 417,208 → 626,228 B(+50% — 8비트 WAV 는 원본이 표본의 절반이다), 14판 합이 +10.5%. WAV 해석은 복사에 가깝고(13개 15.3 µs) 그 판은 플레이어를 제때 닫으므로 나눠 쓸 값이 없다. 그 열의 합에서 그 판의 증가분을 빼면 1,731,780 → 1,704,179 B(−1.6%)다 — 셋째 커밋으로 그 판을 다시 잰 값은 아래 «재측» 줄.
+  - **PCM WAV 는 나눠 쓰지 않는다**(셋째 커밋 `3fcd5d329`). 둘째 커밋까지는 WAV 도 키를 쥐었고, 실행 표의 `835acd535a5f` 가 그 결과다: 살아 있는 WAV 둘의 힙이 417,208 → 626,228 B(+50% — 8비트 WAV 는 원본이 표본의 절반이다), 14판 합이 +10.5%. WAV 해석은 복사에 가깝고(13개 15.3 µs) 그 판은 플레이어를 제때 닫으므로 나눠 쓸 값이 없다. 그 열의 합에 셋째 커밋으로 그 판을 다시 잰 값(416,744 B — 아래 «재측» 줄)을 넣으면 1,731,780 → 1,703,715 B(−1.6%)다(§8-1 ⑶ — 이 줄은 처음에 1,704,179 였다).
   - 한계(`ponytail:` 주석): 닫은 «뒤» 다시 싣는 판은 그 사이 시퀀스가 사라져 다시 해석한다(표의 `97506b6246e2` 13 → 12). 작은 강한 LRU 가 그 자리의 처방이지만 남는 값(클립당 20 µs)이 그만한 장치를 정당화하지 않는다.
 - **⒝ MIDP 의 두 번째 해석 제거.** `lengthMs = duration(handle)`. 두 식은 같은 사건 목록 위의 같은 max 다(`convert_smaf_events` 가 `End` 를 거르기 «전» 에 잰다). MIDI · WAV 에서는 «전» 의 `sequence_length_ms(..)` 가 0 이라 `max` 는 원래 `duration` 이었다. 0444 가 지킨 시험(`test_a_padded_clip_still_has_a_length`)은 그대로 green.
 - **⒞ WIPI-C 클립이 갈아 끼운 데이터를 놓는다**(`Audio::release`). `close` 와 달리 `Stop` 을 보내지 않는다 — 싱크는 재생 중인 시퀀스를 따로 쥐고 있어 소리는 종전대로 끝까지 간다. `playing` 에 남은 핸들의 볼륨은 지우지 않는다(마스터 볼륨이 바뀌면 그 소리에 종전 gain 이 가야 한다).
@@ -114,7 +114,7 @@
 - **다시 싣는 판의 보관이 재생 수에서 클립 수로 내려왔다**: `3ccc6cf147d2` 는 핸들 27개가 시퀀스 2개를 나눠 쥔다(207,196 → 100,076 B · 「전」 은 효과음 한 번에 4.4 KB 씩 더 는다). `d1234e0ddb75` 5 → 2 · `0606d43702e7` 6 → 4 · `1065985081fc` 3 → 2.
 - **싱크 payload 는 그대로다**(판마다 두 쪽이 같은 바이트 — 두 쪽의 재생 수가 다른 두 판만 다르다). §8.
 
-- «재측»(셋째 커밋으로 J2ME 두 판만 다시): 이 문서를 쓸 때 `build-slot --long` 줄에 서 있다 — 값은 회신에 적는다. 그때까지 그 판의 «후» 힙은 클립 단위의 값으로 읽는다(WAV 13개의 보관 540,808 = 540,808 B).
+- «재측»(셋째 커밋으로 J2ME 두 판만 다시 · head 의 계측 바이너리 · 두 쪽 같은 순간 · load1 30.6 · 49.0): `835acd535a5f` 의 SMAF 해석기 호출 34 → 0 · 끝에 산 핸들 2 · 2 가 쥔 PCM 416,744 = 416,744 B(키 사본 없음 — 둘째 커밋의 626,228 B 가 «전» 과 같은 크기로 돌아왔다). 그 실행은 두 쪽의 재생 수가 34 · 73 으로 갈렸다(키가 벽시계로 들어가 판이 다른 길을 간다 — dump 는 첫 9줄까지 같다). 클립 단위로도 같다(WAV 13개의 보관 540,808 = 540,808 B). §8-1 ⑵ — 이 줄은 처음에 «값은 회신에 적는다» 로 비어 있었다.
 
 ### 5. 조사 중 본 기존 결함 — wasm32 에서 조각 길이가 넘친다
 
@@ -129,7 +129,7 @@
 | MIDI · `MTrk` 길이 8(정상) | 사건 2 | 사건 2 |
 | MIDI · `MTrk` 길이 `0xFFFFFFFF` | −1(«MIDI 아님» → SMAF 로 읽혀 빈 시퀀스 = 무음) | 사건 2 |
 
-`data` 길이 `0xFFFFFFFF` 는 흘려 쓰는(streaming) WAV 가 실제로 싣는 값이다. 코퍼스에서 그런 파일을 보지는 못했다 — 이용자가 올린 일반 MIDP 판이 그런 WAV 를 가졌다면 브라우저에서만 서는 꼴이다. 네이티브 시험(`a_chunk_declaring_more_than_the_file_holds_still_plays`)은 결과를 고정할 뿐이다: 64비트에서는 고치기 전에도 통과한다(그 한계를 시험 주석에 적었다 · `parse_smaf_in` 의 0444 m1 시험과 같은 성격).
+`data` 길이 `0xFFFFFFFF` 는 흘려 쓰는(streaming) WAV 가 실제로 싣는 값이다. 코퍼스에서 그런 파일을 보지는 못했다 — 이용자가 올린 일반 MIDP 판이 그런 WAV 를 가졌다면 브라우저에서만 서는 꼴이다. 네이티브 시험(`a_chunk_declaring_more_than_the_file_holds_still_plays`)은 결과를 고정할 뿐이다: 64비트에서는 고치기 전에도 통과한다(그 한계를 시험 주석에 적었다 · `parse_smaf_in` 의 0444 m1 시험과 같은 성격). 폭과 무관하게 red 가 되는 시험은 0638 이 더했다(§8-1 ⑷).
 
 ### 6. 동작 불변
 
@@ -145,7 +145,7 @@
 - 네 게이트(head 의 코드 `3fcd5d329`): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(73 묶음 · 1,078 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0.
 - 새 시험 4: `loading_the_same_clip_again_shares_what_was_decoded` · `release_drops_the_sequence_without_stopping_its_play` · `a_chunk_declaring_more_than_the_file_holds_still_plays`(`wie-backend`) · `new_data_releases_what_the_clip_held_test`(`wie-wipi-c`). 뺀 시험 1: `wie-midp` 의 `test_sequence_length_covers_the_longest_pcm_tail`(재던 함수가 없어졌다 — 같은 입력의 시험이 `wie-backend` `smaf_duration_covers_the_longest_pcm_tail`).
 - 러너 블록(head · 디버그): `draw_j2me.jar` PASS · `helloworld_ktf.zip` PASS · `helloworld_lgt.zip` PASS · `keydraw_ktf.zip` PASS rc=0(paints 79) · `keydraw_lgt.zip` PASS rc=0(paints 55) · `text_j2me.jar` PASS.
-- `scripts/smoke_gate.sh`(`WIE_AOT=off` — 해석기 · release · 통신사 하나가 `build-slot --long` 임대 하나): SKT 50판 50 PASS · 0 FAIL · 퇴행 0 · rc=0(둘째 커밋 `c18e0bb17` 의 바이너리 — 셋째 커밋은 WAV 를 `load` 로 싣는 판에만 닿고 SKT 는 `load_smaf` 만 쓴다). LGT · KTF 는 head 의 바이너리로 줄에 서 있다 — 결과는 회신에 적는다.
+- `scripts/smoke_gate.sh`(`WIE_AOT=off` — 해석기 · release · 통신사 하나가 `build-slot --long` 임대 하나): SKT 50판 50 PASS · 0 FAIL · 퇴행 0 · rc=0(둘째 커밋 `c18e0bb17` 의 바이너리 — 셋째 커밋은 WAV 를 `load` 로 싣는 판에만 닿고 SKT 는 `load_smaf` 만 쓴다). LGT(head 의 바이너리): 54 PASS · 0 FAIL · 기준선 52판 대조 0 absent · 0 regressions · rc=0. KTF 190판은 작성 회차가 돌리지 못했고(long 임대 대기) 검수(게이트②)가 PR head `674cf3ba` 로 돌렸다: 190 PASS · 0 FAIL · 기준선 190판 대조 0 absent · 0 regressions · rc=0(§8-1 ⑴ — 이 줄은 처음에 «결과는 회신에 적는다» 로 비어 있었다).
 - `node scripts/check-engine-contract.mjs` 143 pass · 0 violation · `node scripts/contract-roundtrip.mjs` rc=0(첫 커밋의 코드로 묶은 wasm — 글루 41,667 B · 표면 무변경). PR 의 `contract` 잡이 head 로 다시 돈다.
 - `bash scripts/audit-no-leak.sh` AUDIT PASSED.
 
@@ -158,8 +158,19 @@
 - **`playing` 은 저절로 끝난 1회 재생을 잊지 않는다** — `set_master_volume` 이 그 전부에 gain 을 보낸다. 14판 × 60초에서 마스터 볼륨 호출은 합 11회라 지금은 값이 없다.
 - **Java 쪽 플레이어 누수 자체**(닫지 않고 버린 `SmafPlayer` 의 핸들)는 남는다 — 핸들 표의 항목 하나(시퀀스는 ⒜ 로 공유)다. GC 가 버린 객체를 엔진이 알 길(finalizer)이 지금 없다.
 
+### 8-1. 정정 · 채움 (2026-12-02 · `docs/report/0638` · 검수 F1 · F2 · F5 · F6)
+
+착지한 뒤 고친 것이다. 위 본문의 해당 줄은 고친 값으로 바꿨고, 무엇이 달라졌는지는 여기에 적는다. 값의 출처는 작성 회차의 회신과 검수 회신(`reports/…a2….done.md` · `.review.md`)이고 0638 이 다시 돌린 smoke · 재측은 없다.
+
+- ⑴ **§7 의 smoke 결과(F2).** LGT = `54 PASS / 0 FAIL` · `checked 52 baseline titles, 0 absent, 0 regressions` · rc=0(작성 회차 · head 의 바이너리 · `WIE_AOT=off` · release). KTF = `== ran 190 titles: 190 PASS / 0 FAIL ==` · `checked 190 baseline titles, 0 absent, 0 regressions` · rc=0 — 작성 회차는 long 임대 대기(건당 22 ~ 75분)로 돌리지 못했고, 검수가 PR head `674cf3ba` 의 release 바이너리로 돌렸다(임대 대기 40분 29초 · 실행 47분 · 실행 중 load1 28 ~ 105 · 재시도로 넘긴 FAIL 0). SKT 50/50 과 합쳐 세 통신사 294판 PASS · 퇴행 0 이다.
+- ⑵ **§4 의 «재측»(F2).** 위 «재측» 줄의 값이 작성 회차의 회신에만 있었다: `835acd535a5f` SMAF 해석기 호출 34 → 0 · 산 핸들 2 · 2 의 PCM 416,744 = 416,744 B. 회신이 적은 것은 이 한 판의 값이다(다시 돌린 다른 한 판 `8238f5449347` 의 값은 회신에 없다).
+- ⑶ **`retained_heap_at_60s` 의 «후» 합(F6).** 1,704,179 → **1,703,715 B**(차 464 B · `delta_pct` −1.6 그대로). 종전 값은 1,913,199 − 626,228 + 417,208 로, 더한 417,208 이 그 판의 «전» 값이었다. 재측값 416,744 를 넣은 것이 1,703,715 다. §2 표의 합 행(1,731,780 → 1,913,199)은 둘째 커밋의 짝 실행 그대로라 고치지 않았다.
+- ⑷ **시험 구멍 셋(F1 · F5)을 0638 이 잠갔다.** 착지 시점에는 ⒜ 조각 끝 계산의 `saturating_add` 두 곳을 `pos + 8 + len` 으로 되돌려도 ⒝ SKT `open` 을 «놓고 → 싣기» 로 되돌려도 ⒞ PCM WAV 를 나눠 쓰게 바꿔도 네 크레이트의 단위 시험 398건이 전부 green 이었다(검수의 M6 · M8 · M9). ⒜ 는 64비트에서 넘치지 않아서다 — 끝 계산을 `chunk_end(pos, len)` 한 함수로 뽑아 `usize::MAX` 로 시험한다(§5).
+
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치의 추가 · 수정 11파일 × 코퍼스 고유 이름 451개): 유입 9건(BOUNDED · 16회) + 판단 필요 0건(SUFFIX-ATTACHED). 16회 전부 이 회차가 고친 세 파일(`wie-backend/src/system.rs` · `wie-midp/.../smaf_player.rs` · `wie-skvm/.../wie_audio_clip.rs`)에 원래 있던 주석 줄이다 — 도구는 고친 파일의 본문 전체를 읽는다. 이 diff 가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0회다. 이 회차의 판은 전부 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=11 tree=65fcbd60dff2a59e B=16/9 P=0/0 S=0/0 -->
+아래 표식은 0638 이 이 파일을 고친 뒤 그 브랜치에서 다시 찍은 것이다 — 그 수는 `docs/report/0638` §7 이고, 윗문단의 수(11파일 · 9건 · 16회)는 A2 의 브랜치에서 잰 값이다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=4d704e6748c33b92 B=25/18 P=0/0 S=0/0 -->
