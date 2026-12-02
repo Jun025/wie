@@ -5,7 +5,7 @@ use bytemuck::{Zeroable, cast_slice, cast_vec};
 
 use jvm::{
     Array, ArrayRawBufferMut, ClassInstanceRef, Jvm, Result as JvmResult,
-    runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
+    runtime::{JavaIoInputStream, JavaLangString},
 };
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
@@ -14,7 +14,7 @@ use rustjava_runtime::classes::java::lang::String;
 use wie_backend::canvas::{
     ArgbPixel, Canvas, Color, Image as BackendImage, ImageBuffer, ImageBufferCanvas, PixelType, Rgb332Pixel, Rgb565Pixel, decode_image,
 };
-use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
+use wie_jvm_support::{JvmSupport, WieJavaClassProto, WieJvmContext};
 
 use crate::classes::javax::microedition::lcdui::{Graphics, graphics::transformed_region};
 
@@ -144,21 +144,19 @@ impl Image {
         Ok(image)
     }
 
-    async fn create_image_from_name(jvm: &Jvm, _: &mut WieJvmContext, name: ClassInstanceRef<String>) -> JvmResult<ClassInstanceRef<Image>> {
+    async fn create_image_from_name(jvm: &Jvm, context: &mut WieJvmContext, name: ClassInstanceRef<String>) -> JvmResult<ClassInstanceRef<Image>> {
         tracing::debug!("javax.microedition.lcdui.Image::createImage({name:?})");
 
         let name = JavaLangString::to_rust_string(jvm, &name).await?;
 
-        let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
-        let stream = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, &name).await?;
-        let Some(stream) = stream else {
+        // The bytes are kept per game, the Image is not: every call decodes into an object of its own.
+        let Some(image_data) = JvmSupport::read_resource(jvm, context.system(), &name).await? else {
             let exception = jvm
                 .exception("java/io/FileNotFoundException", &format!("Resource not found: {name}"))
                 .await;
             return Err(exception);
         };
 
-        let image_data = JavaIoInputStream::read_until_end(jvm, &stream).await?;
         let image_data_len = image_data.len() as i32;
 
         let mut image_array = jvm.instantiate_array("B", image_data_len as _).await?;

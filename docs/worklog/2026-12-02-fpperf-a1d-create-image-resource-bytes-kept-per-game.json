@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-02",
+  "task": "wie-fpperf-a1d-create-image-resource-bytes-per-instance-cache",
+  "title": "Image.createImage(이름) — 같은 이름을 다시 받으면 꾸러미를 다시 뒤지지 않는다 · 게임 인스턴스마다 «이름 → 바이트» 보관",
+  "summary": "캠페인 fpperf-2026-12 의 A1 5절-1 을 운영자 채택(2026-12-01-fpperf-a1-canvas-row-io-glyph-cache#p0 · 적정성 검토 shrink)으로 열었다. Image.createImage(이름)은 부를 때마다 시스템 클래스 로더로 자원을 찾았고, 그 길은 해석기로 URL · JarURLConnection 객체를 만들고 ZipFile 이 jar 의 중앙 디렉터리를 항목 조회에 한 번 · 스트림에 한 번 다시 읽는다. 60초에 이름 97개를 633번 부르는 KTF 표본 1065985081fc 에서 그 진입이 헛돌기 뺀 엔진 일의 28.7 ~ 33.8% 였다(착수 시점 main 재실측). 이름으로 읽은 자원의 바이트를 게임 인스턴스(System)가 쥐게 하고 JvmSupport::read_resource 가 그것을 먼저 본다 — Image 객체는 호출마다 새로 만든다. 그 표본에서 꾸러미 조회 633 → 97회 · 진입 표본 −94% · −86% · 엔진 일(ms / 1000 paints) −24.7% · −33.1%(짝 2회) · 보관 123,020 B. 프레임은 A · B 가 같다.",
+  "report": "docs/report/0639--2026-12-02--wie-fpperf-a1d-create-image-resource-bytes-per-instance-cache.md",
+  "changes": [
+    "wie-backend/src/system.rs — System 에 resources(이름 → Arc<[u8]>) 한 칸과 접근자",
+    "wie-jvm-support/src/lib.rs — JvmSupport::read_resource(보관에 있으면 그것 · 없으면 시스템 클래스 로더로 읽어 넣는다 · 못 찾은 이름은 넣지 않는다) + 시험 1(두 게임이 같은 이름으로 각자의 바이트를 받는다 · 두 번째 읽기는 첫 번째의 그 할당이다)",
+    "wie-midp/.../lcdui/image.rs — create_image_from_name 이 read_resource 를 쓴다(wie-wipi-java 의 같은 이름 메서드는 이것을 부르므로 고칠 줄이 없다)"
+  ],
+  "limits": [
+    "이득이 보이는 표본은 일곱 중 하나다 — 같은 이름을 되부르는 판만 달라진다(d1234e0ddb75 는 38회 / 38개라 그대로)",
+    "그 표본은 이 호스트에서 게임 박자(5.1 paints/s)에 묶여 있어 장수는 같다 — 준 것은 그 화면의 엔진 CPU 다",
+    "브라우저(wasm) · 실기에서 재지 않았다",
+    "보관에 상한이 없다 — 이름으로 읽은 것만 들고 최대는 jar 를 다 푼 크기다(그 표본 123,020 B)",
+    "다른 자원 읽기 네 자리(wie-ktf · wie-lgt 의 wipi_c context · wie-lgt/emulator.rs · wie-skvm 둘)는 옮기지 않았다 — 일곱 표본에서 스레드의 0.10% 아래다",
+    "RustJava 의 ZipFile 이 호출마다 중앙 디렉터리를 다시 읽는 것은 그대로다(upstream — 문안은 회신에만)"
+  ],
+  "proposals": [],
+  "adoptedProposals": ["2026-12-01-fpperf-a1-canvas-row-io-glyph-cache#p0"],
+  "declinedProposals": []
+}

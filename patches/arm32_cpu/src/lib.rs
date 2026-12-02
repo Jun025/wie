@@ -150,6 +150,9 @@ impl Cpu {
     ///
     /// As a testing convenience, this method returns false if a undefined
     /// instruction exception is triggered.
+    // wie patch: always inside the caller's instruction loop, with `execute_thumb` / `execute_arm`.
+    // As its own function it built a frame and saved twelve registers per guest instruction — README.md.
+    #[inline(always)]
     pub fn step(&mut self, mem: &mut impl Memory) -> bool {
         let mut mem = AlignmentWrapper::new(mem);
 

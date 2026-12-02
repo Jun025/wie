@@ -9,9 +9,12 @@ mod jvm_implementation;
 pub mod native;
 mod runtime;
 
-use alloc::{boxed::Box, format};
+use alloc::{borrow::ToOwned, boxed::Box, format, sync::Arc};
 
-use jvm::{JavaError, JavaValue, Jvm, runtime::JavaLangString};
+use jvm::{
+    JavaError, JavaValue, Jvm, Result as JvmResult,
+    runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
+};
 use rustjava_runtime::Runtime;
 
 use wie_backend::System;
@@ -96,6 +99,32 @@ impl JvmSupport {
         .map_err(|x| WieError::FatalError(format!("Failed to create JVM: {x}")))?;
 
         Ok(jvm)
+    }
+
+    /// The system class loader's resource `name`, read out of the jar once per game instance.
+    ///
+    /// A lookup is not cheap: the loader builds a `URL` and a `JarURLConnection` in the interpreter
+    /// and `ZipFile` parses the jar's central directory again for the entry and again for its stream.
+    /// A KTF title that calls `Image.createImage(name)` 633 times a minute for 97 names spent 29 to
+    /// 34% of its engine work there. The class path is the jar the instance was started from and
+    /// nothing else, and the runtime reads that file once and keeps it (`JarURLConnection.openedFiles`),
+    /// so a name means the same bytes for as long as the instance lives. A name that is not found is
+    /// asked again every time.
+    ///
+    /// ponytail: no cap — it holds what the title has asked for by name, at most the jar unpacked.
+    pub async fn read_resource(jvm: &Jvm, system: &System, name: &str) -> JvmResult<Option<Arc<[u8]>>> {
+        if let Some(data) = system.resources().get(name) {
+            return Ok(Some(data.clone()));
+        }
+
+        let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
+        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, name).await? else {
+            return Ok(None);
+        };
+        let data: Arc<[u8]> = JavaIoInputStream::read_until_end(jvm, &stream).await?.into();
+        system.resources().insert(name.to_owned(), data.clone());
+
+        Ok(Some(data))
     }
 
     /// Ends a launch that ran on the startup thread `Jvm::new` attached: an error becomes a
@@ -213,6 +242,53 @@ mod tests {
 
             Ok(())
         })
+    }
+
+    /// Two games open in one process ask for the same name: each gets its own jar's bytes, first
+    /// time and after. And a name read once is not looked up again — the second read is the first
+    /// one's allocation, where a lookup would have read the entry into a new one.
+    #[test]
+    fn a_resource_is_read_once_and_from_its_own_games_jar() -> Result<()> {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+
+        use test_utils::TestPlatform;
+        use wie_backend::{DefaultTaskRunner, System};
+
+        use crate::{JvmSupport, RustJavaJvmImplementation, hardening::reader_read_tests::stored_zip};
+
+        let done = alloc::sync::Arc::new(AtomicUsize::new(0));
+        let mut games: alloc::vec::Vec<System> = [&b"first game"[..], b"second game"]
+            .into_iter()
+            .map(|own| {
+                let system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+                system.filesystem().add_virtual("t.jar", stored_zip(&[("a.png", own)]));
+
+                let (done, game) = (done.clone(), system.clone());
+                system.spawn(async move || {
+                    let jvm = JvmSupport::new_jvm(&game, Some("t.jar"), Box::new([]), &[], RustJavaJvmImplementation).await?;
+                    let read = async |name| JvmSupport::read_resource(&jvm, &game, name).await.unwrap();
+
+                    let first = read("a.png").await.unwrap();
+                    assert_eq!(&*first, own);
+                    assert!(alloc::sync::Arc::ptr_eq(&first, &read("a.png").await.unwrap()));
+                    // Only what was found is kept.
+                    assert_eq!(read("none.png").await, None);
+                    assert!(!game.resources().contains_key("none.png"));
+
+                    done.fetch_add(1, Ordering::Relaxed);
+                    Ok::<_, wie_util::WieError>(())
+                });
+                system
+            })
+            .collect();
+
+        while done.load(Ordering::Relaxed) < games.len() {
+            for game in &mut games {
+                game.tick()?;
+            }
+        }
+
+        Ok(())
     }
 
     /// `java.class.path` is split by `java.io.File.pathSeparator`, so the constant we build it

@@ -95,6 +95,7 @@ impl Instruction {
 impl Cpu {
     /// Executes one instruction and returns whether the CPU should continue
     /// executing.
+    #[inline(always)] // wie patch: see `Cpu::step`
     pub(crate) fn execute_arm(&mut self, mmu: &mut impl Memory) -> bool {
         let pc = self.reg[reg::PC];
         let inst = mmu.r32(pc);
