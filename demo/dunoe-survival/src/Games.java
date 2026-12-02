@@ -15,6 +15,11 @@ final class Games {
             new LimitCards(),
             new ShapeAuction(),
             new CoinJar(),
+            new BlockCount(),
+            new GemSwap(),
+            new FormulaTower(),
+            new SecretTicker(),
+            new TurfTiles(),
         };
     }
 }
