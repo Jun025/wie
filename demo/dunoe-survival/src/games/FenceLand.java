@@ -647,7 +647,7 @@ final class FenceLand extends Game {
     }
 
     String round() {
-        return phase <= P_PLACE ? null : "울타리 " + moves;
+        return phase <= P_PLACE ? null : moves + "수"; // short: the hub writes 생각 중 to its left
     }
 
     int place(int seat) {

@@ -431,7 +431,7 @@ final class BidOmok extends Game {
 
     // ---- result ----
     String round() {
-        return round + "라운드";
+        return busy ? null : round + "라운드"; // while a bot thinks the hub writes 생각 중 there
     }
 
     int place(int seat) {

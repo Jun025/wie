@@ -572,7 +572,8 @@ final class CardJanggi extends Game {
     }
 
     String round() {
-        return set + "판 " + cards + "/" + LIMIT;
+        // while a bot thinks the hub writes 생각 중 to the left of this, so the longer form would run into it
+        return busy ? cards + "/" + LIMIT : set + "판 " + cards + "/" + LIMIT;
     }
 
     int place(int seat) {
