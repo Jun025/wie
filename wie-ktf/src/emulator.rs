@@ -8,7 +8,7 @@ use jvm::{ClassInstance, Result as JvmResult, runtime::JavaLangString};
 
 use wie_backend::{
     Emulator, Event, Options, Pacing, Platform, System, TaskRunner,
-    owner_files::{drop_owner_files, turn_owner_sound_on},
+    owner_files::{drop_owner_files, jar_md5, turn_owner_sound_on},
 };
 use wie_core_arm::{Allocator, ArmCore};
 use wie_jvm_support::JvmSupport;
@@ -220,13 +220,13 @@ impl KtfEmulator {
         }
 
         let (jar_filename, jar) = archive_jar_entry(&adf.aid, &files);
-        if let Some(jar) = jar.cloned() {
-            drop_owner_files(&mut files, &jar, DEVICE_BOUND_SAVES);
-            drop_owner_files(&mut files, &jar, OWNER_PROGRESS_SAVES);
-            turn_owner_sound_on(&mut files, &jar);
+        if let Some(jar_md5) = jar.map(|jar| jar_md5(jar)) {
+            drop_owner_files(&mut files, jar_md5, DEVICE_BOUND_SAVES);
+            drop_owner_files(&mut files, jar_md5, OWNER_PROGRESS_SAVES);
+            turn_owner_sound_on(&mut files, jar_md5);
         }
 
-        Self::load(platform, &jar_filename, adf, &files, options)
+        Self::load(platform, &jar_filename, adf, files, options)
     }
 
     pub fn from_jar(
@@ -249,7 +249,7 @@ impl KtfEmulator {
             slvl: None,
         };
 
-        Self::load(platform, jar_filename, adf, &files, options)
+        Self::load(platform, jar_filename, adf, files, options)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -297,20 +297,21 @@ impl KtfEmulator {
         validate_client_bin_entry(&filename, &client_bin)
     }
 
-    fn load(platform: Box<dyn Platform>, jar_filename: &str, adf: KtfAdf, files: &BTreeMap<String, Vec<u8>>, options: Options) -> Result<Self> {
+    fn load(platform: Box<dyn Platform>, jar_filename: &str, adf: KtfAdf, files: BTreeMap<String, Vec<u8>>, options: Options) -> Result<Self> {
         let mut core = ArmCore::new(options)?;
         let system = System::new(platform, &adf.pid, &adf.aid, KtfTaskRunner { core: core.clone() });
 
+        // Each file moves into the filesystem: the archive map is this loader's own.
         for (path, data) in files {
-            let path = private_path(path);
+            let path = private_path(&path);
             // Upstream runs `validate_jar` here. fork: only the header verdict is taken this early — a jar
             // that is not a zip, or holds no client.bin, reports from the start task as it always has.
             if path == jar_filename
-                && let Ok((filename, client_bin)) = find_client_bin(data)
+                && let Ok((filename, client_bin)) = find_client_bin(&data)
             {
                 validate_client_bin_entry(&filename, &client_bin)?;
             }
-            system.filesystem().add_virtual(path, data.clone());
+            system.filesystem().add_virtual(path, data);
         }
 
         Allocator::init(&mut core)?;
