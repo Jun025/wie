@@ -173,4 +173,4 @@
 
 아래 표식은 0638 이 이 파일을 고친 뒤 그 브랜치에서 다시 찍은 것이다 — 그 수는 `docs/report/0638` §7 이고, 윗문단의 수(11파일 · 9건 · 16회)는 A2 의 브랜치에서 잰 값이다.
 
-<!-- corpus-name-inflow v1 subjects=5 tree=4d704e6748c33b92 B=25/18 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=5 tree=bba2ba7d518850e8 B=25/18 P=0/0 S=0/0 -->
