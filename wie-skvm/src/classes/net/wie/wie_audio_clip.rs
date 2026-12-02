@@ -35,8 +35,9 @@ use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
 // So a loop start stops every loop left behind by a closed clip (`orphanLoops`). Loops of clips
 // that are still open are left alone — the game can still stop those itself.
 //
-// `loop` on a clip that is already looping does nothing: 나이트메이커 calls it every frame, and
-// restarting there sent 86,769 plays in 60 s, each cutting the music back to its first note.
+// `loop` on a clip that is already looping does not start it again: 나이트메이커 calls it every
+// frame, and restarting there sent 86,769 plays in 60 s, each cutting the music back to its first
+// note. On a sound thread `loop` then does not return until something ends the loop (see `loop`).
 pub struct WieAudioClip;
 
 impl WieAudioClip {
@@ -169,7 +170,7 @@ impl WieAudioClip {
         let until = duration.map_or(0, |duration| now + duration as i64);
         jvm.put_field(this, "net/wie/WieAudioClip", "soundingUntil", "J", until).await?;
 
-        Ok(())
+        Self::unpark(jvm, this).await
     }
 
     async fn orphan_loops(jvm: &Jvm) -> JvmResult<Vec<i32>> {
@@ -212,7 +213,7 @@ impl WieAudioClip {
         jvm.put_field(this, "net/wie/WieAudioClip", "looping", "Z", false).await?;
         jvm.put_field(this, "net/wie/WieAudioClip", "soundingUntil", "J", 0i64).await?;
 
-        Ok(())
+        Self::unpark(jvm, this).await
     }
 
     // Ends with a yield. f6fe2adc8cce runs its music from a thread whose whole body is
@@ -255,7 +256,7 @@ impl WieAudioClip {
     }
 
     fn on_sound_thread(jvm: &Jvm) -> bool {
-        // [0] is this play() itself.
+        // [0] is this play() or loop() itself.
         jvm.stack_trace().iter().skip(1).take(2).any(|frame| frame.ends_with(".run()V"))
     }
 
@@ -269,13 +270,18 @@ impl WieAudioClip {
                     return Err(JavaError::JavaException(exception));
                 }
                 let paused: bool = jvm.get_field(this, "net/wie/WieAudioClip", "paused", "Z").await?;
+                // A loop never runs out: only stop()/close() (above) or another thread's open() ends the wait.
+                let looping: bool = jvm.get_field(this, "net/wie/WieAudioClip", "looping", "Z").await?;
                 let until: i64 = jvm.get_field(this, "net/wie/WieAudioClip", "soundingUntil", "J").await?;
                 let now = context.system().platform().now().raw() as i64;
-                if !paused && now >= until {
+                if !paused && !looping && now >= until {
                     return Ok(());
                 }
-                let step = if paused { 20 } else { (until - now).min(20) };
-                let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (step,)).await?;
+                if paused || looping {
+                    Self::park(jvm, this).await?;
+                } else {
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", ((until - now).min(20),)).await?;
+                }
             }
         }
         .await;
@@ -284,20 +290,77 @@ impl WieAudioClip {
         result
     }
 
-    /// stop()/close() from another thread while a sound thread's play() waits on this clip.
+    // A wait with no end of its own (looping, paused) sleeps on the clip's monitor until `unpark`,
+    // not on a timer. Polling it with sleep(20) woke the sound thread 50 times a second for as long
+    // as the music played, and each of those sleeps is one a tick stays alive for
+    // (`System::guest_sleep`): 2b6d78567795, which runs with no frame cap, painted 8-16% fewer
+    // frames in 30 s (docs/report/0624 §8).
+    async fn park(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
+        jvm.monitor_enter(this).await?;
+        let waited = async {
+            // Entering may have waited for a thread that holds the clip, and what that thread did
+            // has already notified: look again before sleeping on it.
+            let stopped: bool = jvm.get_field(this, "net/wie/WieAudioClip", "userStopped", "Z").await?;
+            let paused: bool = jvm.get_field(this, "net/wie/WieAudioClip", "paused", "Z").await?;
+            let looping: bool = jvm.get_field(this, "net/wie/WieAudioClip", "looping", "Z").await?;
+            if !stopped && (paused || looping) {
+                let _: () = jvm.invoke_virtual(this, "java/lang/Object", "wait", "()V", ()).await?;
+            }
+
+            Ok(())
+        }
+        .await;
+        jvm.monitor_exit(this).await?;
+
+        waited
+    }
+
+    /// Wakes the sound thread waiting on this clip, after a change its wait has to look at.
+    // ponytail: takes the clip's monitor — a guest thread that held `synchronized (clip)` while it
+    // waited for the thread calling stop()/open() would deadlock here; none of the SKT corpus's 140
+    // monitor sites locks a clip (docs/report/0624 §8).
+    async fn unpark(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
+        let blocking: bool = jvm.get_field(this, "net/wie/WieAudioClip", "blocking", "Z").await?;
+        if blocking {
+            jvm.monitor_enter(this).await?;
+            jvm.object_notify(this, usize::MAX).await?;
+            jvm.monitor_exit(this).await?;
+        }
+
+        Ok(())
+    }
+
+    /// stop()/close() from another thread while a sound thread's play() or loop() waits on this clip.
     async fn stop_user(jvm: &Jvm, this: &mut ClassInstanceRef<Self>) -> JvmResult<bool> {
         let blocking: bool = jvm.get_field(this, "net/wie/WieAudioClip", "blocking", "Z").await?;
         if blocking {
             jvm.put_field(this, "net/wie/WieAudioClip", "userStopped", "Z", true).await?;
+            Self::unpark(jvm, this).await?;
         }
 
         Ok(blocking)
     }
 
+    // On a sound thread loop() does not return while the clip loops — the same wait as play(), with
+    // no end of its own: stop() or close() from another thread ends it with `UserStopException`,
+    // another thread's open() lets it return. The SDK interface declares `loop() throws
+    // UserStopException` like play(), and the corpus is written against it: all 77 loop() sites
+    // (75 of 82 SKT titles) sit beside the play() in a sound thread's `run()` (69) or its helper
+    // (8), inside a `catch (Exception)`, and each of those titles has a stop() or close() another
+    // thread calls (docs/report/0624 §2).
+    //
+    // c6cadf75c454's thread is `while (on) { try { clip.open(song); clip.loop(); } catch (Exception e)
+    // {} finally { clip.close(); } Thread.sleep(50); }`. A loop() that returned at once had it open
+    // the song again every 51 ms: 988 starts of a 7,688 ms song in 54 s, each cut by the next open().
     async fn r#loop(jvm: &Jvm, context: &mut WieJvmContext, mut this: ClassInstanceRef<Self>) -> JvmResult<()> {
         tracing::debug!("net.wie.WieAudioClip::loop({this:?})");
 
-        Self::start(jvm, context, &mut this, true).await
+        Self::start(jvm, context, &mut this, true).await?;
+        if Self::on_sound_thread(jvm) && Self::handle(jvm, &this).await?.is_some() {
+            Self::wait_until_done(jvm, context, &mut this).await?;
+        }
+
+        Ok(())
     }
 
     async fn pause(jvm: &Jvm, context: &mut WieJvmContext, mut this: ClassInstanceRef<Self>) -> JvmResult<()> {
@@ -385,7 +448,8 @@ mod test {
 
     /// The shape of an SKT sound thread: `run()` plays the static clip, directly or (`viaHelper`)
     /// through a helper as 8 titles do; `effect()` plays it through the same helper from anywhere
-    /// else. `outcome`: 1 = play() returned, 2 = it threw `UserStopException`.
+    /// else. With `loops` set it calls loop() where it called play().
+    /// `outcome`: 1 = play() returned, 2 = it threw `UserStopException`.
     struct SoundThread;
 
     impl SoundThread {
@@ -404,6 +468,7 @@ mod test {
                     JavaFieldProto::new("clip", "Lcom/skt/m/AudioClip;", FieldAccessFlags::STATIC),
                     JavaFieldProto::new("outcome", "I", FieldAccessFlags::STATIC),
                     JavaFieldProto::new("viaHelper", "Z", FieldAccessFlags::STATIC),
+                    JavaFieldProto::new("loops", "Z", FieldAccessFlags::STATIC),
                 ],
                 access_flags: ClassAccessFlags::PUBLIC,
             }
@@ -419,7 +484,8 @@ mod test {
             let played = if via_helper {
                 jvm.invoke_static::<_, ()>("test/SoundThread", "helper", "()V", ()).await
             } else {
-                jvm.invoke_virtual::<_, ()>(&clip, "com/skt/m/AudioClip", "play", "()V", ()).await
+                jvm.invoke_virtual::<_, ()>(&clip, "com/skt/m/AudioClip", Self::method(jvm).await?, "()V", ())
+                    .await
             };
             let outcome = match played {
                 Ok(()) => 1,
@@ -435,7 +501,14 @@ mod test {
 
         async fn helper(jvm: &Jvm, _context: &mut WieJvmContext) -> JvmResult<()> {
             let clip: ClassInstanceRef<AudioClip> = jvm.get_static_field("test/SoundThread", "clip", "Lcom/skt/m/AudioClip;").await?;
-            jvm.invoke_virtual(&clip, "com/skt/m/AudioClip", "play", "()V", ()).await
+            jvm.invoke_virtual(&clip, "com/skt/m/AudioClip", Self::method(jvm).await?, "()V", ())
+                .await
+        }
+
+        async fn method(jvm: &Jvm) -> JvmResult<&'static str> {
+            let loops: bool = jvm.get_static_field("test/SoundThread", "loops", "Z").await?;
+
+            Ok(if loops { "loop" } else { "play" })
         }
     }
 
@@ -802,38 +875,49 @@ mod test {
     }
 
     /// While paused, a sound thread's play() keeps waiting — past the clip's length — and another
-    /// thread's open() lets it return normally (docs/report/0465 §2).
+    /// thread's open() lets it return normally (docs/report/0465 §2). A resume() starts the clip
+    /// again and the wait goes on to its new end: the paused wait is parked, so resume() has to wake it.
     #[test]
     fn a_sound_threads_play_waits_through_pause_and_returns_on_open() {
-        let result = run_jvm_test_with_system(
-            Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
-            Box::new(TestPlatform::with_clock(TestClock::stepping(1))),
-            move |jvm, system| async move {
-                let (clip, runnable) = open_sound_thread_clip(&jvm).await?;
-                let length = system.audio().duration(0).unwrap();
-                let thread = jvm.new_class("java/lang/Thread", "(Ljava/lang/Runnable;)V", (runnable,)).await?;
-                let _: () = jvm.invoke_virtual(&thread, "java/lang/Thread", "start", "()V", ()).await?;
-                let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
+        for ender in ["open", "resume"] {
+            let result = run_jvm_test_with_system(
+                Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
+                Box::new(TestPlatform::with_clock(TestClock::stepping(1))),
+                move |jvm, system| async move {
+                    let (clip, runnable) = open_sound_thread_clip(&jvm).await?;
+                    let length = system.audio().duration(0).unwrap();
+                    let thread = jvm.new_class("java/lang/Thread", "(Ljava/lang/Runnable;)V", (runnable,)).await?;
+                    let _: () = jvm.invoke_virtual(&thread, "java/lang/Thread", "start", "()V", ()).await?;
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
 
-                let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "pause", "()V", ()).await?;
-                let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (length as i64 + 200,)).await?;
-                let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
-                assert_eq!(outcome, 0, "play() returned while paused");
+                    let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "pause", "()V", ()).await?;
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (length as i64 + 200,)).await?;
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, 0, "play() returned while paused");
 
-                let bytes = smaf();
-                let mut data = jvm.instantiate_array("B", bytes.len()).await?;
-                jvm.store_array(&mut data, 0, bytes.iter().map(|&x| x as i8)).await?;
-                let _: () = jvm
-                    .invoke_virtual(&clip, "net/wie/WieAudioClip", "open", "([BII)V", (data, 0, bytes.len() as i32))
-                    .await?;
-                let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
-                let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
-                assert_eq!(outcome, 1, "open() did not let play() return normally");
+                    if ender == "open" {
+                        let bytes = smaf();
+                        let mut data = jvm.instantiate_array("B", bytes.len()).await?;
+                        jvm.store_array(&mut data, 0, bytes.iter().map(|&x| x as i8)).await?;
+                        let _: () = jvm
+                            .invoke_virtual(&clip, "net/wie/WieAudioClip", "open", "([BII)V", (data, 0, bytes.len() as i32))
+                            .await?;
+                    } else {
+                        let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "resume", "()V", ()).await?;
+                        let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
+                        let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                        assert_eq!(outcome, 0, "play() returned as soon as the clip was resumed");
+                        let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (length as i64,)).await?;
+                    }
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, 1, "{ender}() did not let play() return normally");
 
-                Ok(())
-            },
-        );
-        assert!(result.is_ok(), "{result:?}");
+                    Ok(())
+                },
+            );
+            assert!(result.is_ok(), "{ender}: {result:?}");
+        }
     }
 
     /// The way out of 71d1d8235bd1's deadlock: another thread's close() (its stop()) — or stop()
@@ -873,5 +957,98 @@ mod test {
                 .collect();
             assert_eq!(shape, ["play", "stop"], "{method}");
         }
+    }
+
+    /// c6cadf75c454's music thread: `open` → `loop` → `close` → `sleep(50)`, again and again, and the
+    /// game ends the song with stop() from its own thread. loop() on a sound thread (`run()`, or its
+    /// helper) therefore waits for as long as the clip loops — a loop() that returned at once had
+    /// that thread start its 7,688 ms song 988 times in 54 s. Another thread's stop() or close() ends
+    /// the wait with `UserStopException`; another thread's open() lets loop() return.
+    ///
+    /// The waiting thread is parked, not polling: it sleeps 0 times while the song loops (a
+    /// sleep(20) poll cost 2b6d78567795 8-16% of its frames), and whatever ends the wait ends it in
+    /// the step it is called in — one yield later run() is over.
+    #[test]
+    fn loop_on_a_sound_thread_blocks_until_another_thread_ends_it() {
+        for (via_helper, method, expected) in [(false, "stop", 2), (true, "close", 2), (false, "open", 1)] {
+            let platform = TestPlatform::with_clock(TestClock::stepping(1));
+            let log = platform.audio_log();
+            let result = run_jvm_test_with_system(
+                Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
+                Box::new(platform),
+                move |jvm, system| async move {
+                    let (clip, runnable) = open_sound_thread_clip(&jvm).await?;
+                    let length = system.audio().duration(0).unwrap();
+                    jvm.put_static_field("test/SoundThread", "loops", "Z", true).await?;
+                    jvm.put_static_field("test/SoundThread", "viaHelper", "Z", via_helper).await?;
+                    let thread = jvm.new_class("java/lang/Thread", "(Ljava/lang/Runnable;)V", (runnable,)).await?;
+                    let _: () = jvm.invoke_virtual(&thread, "java/lang/Thread", "start", "()V", ()).await?;
+                    // Three times the song: a loop has no end of its own.
+                    system.pacing().take();
+                    let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (3 * length as i64,)).await?;
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, 0, "loop() returned while the clip was looping");
+                    let pacing = system.pacing().take().summary_json();
+                    assert!(
+                        pacing.contains("\"sleeps\":1,"),
+                        "the waiting thread slept beside this test's one sleep: {pacing}"
+                    );
+
+                    if method == "open" {
+                        let bytes = smaf();
+                        let mut data = jvm.instantiate_array("B", bytes.len()).await?;
+                        jvm.store_array(&mut data, 0, bytes.iter().map(|&x| x as i8)).await?;
+                        let _: () = jvm
+                            .invoke_virtual(&clip, "net/wie/WieAudioClip", "open", "([BII)V", (data, 0, bytes.len() as i32))
+                            .await?;
+                    } else {
+                        let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", method, "()V", ()).await?;
+                    }
+                    let _: () = jvm.invoke_static("java/lang/Thread", "yield", "()V", ()).await?;
+                    let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                    assert_eq!(outcome, expected, "{method}() did not end loop() as expected");
+
+                    Ok(())
+                },
+            );
+            assert!(result.is_ok(), "{method}: {result:?}");
+            let shape: Vec<(&str, bool)> = log
+                .lock()
+                .iter()
+                .map(|command| match command {
+                    AudioCommand::Play { repeat, .. } => ("play", *repeat),
+                    AudioCommand::Stop { .. } => ("stop", false),
+                })
+                .collect();
+            // One start for the whole wait, and whatever ended it stopped the sound.
+            assert_eq!(shape, [("play", true), ("stop", false)], "{method}");
+        }
+    }
+
+    /// A stop() inside `synchronized (clip)` lands while the sound thread is still waiting to enter
+    /// that monitor to park: nobody is parked yet, so its notify wakes no one. The thread must see
+    /// the stop once it gets in rather than park on a loop that has already been ended.
+    #[test]
+    fn a_stop_made_while_the_sound_thread_waits_to_park_is_not_lost() {
+        let result = run_jvm_test_with_system(
+            Box::new([wie_midp::get_protos().into(), get_protos().into(), Box::new([SoundThread::as_proto()])]),
+            Box::new(TestPlatform::with_clock(TestClock::stepping(1))),
+            move |jvm, _system| async move {
+                let (clip, runnable) = open_sound_thread_clip(&jvm).await?;
+                jvm.put_static_field("test/SoundThread", "loops", "Z", true).await?;
+                jvm.monitor_enter(&clip).await?;
+                let thread = jvm.new_class("java/lang/Thread", "(Ljava/lang/Runnable;)V", (runnable,)).await?;
+                let _: () = jvm.invoke_virtual(&thread, "java/lang/Thread", "start", "()V", ()).await?;
+                let _: () = jvm.invoke_static("java/lang/Thread", "sleep", "(J)V", (100i64,)).await?;
+                let _: () = jvm.invoke_virtual(&clip, "net/wie/WieAudioClip", "stop", "()V", ()).await?;
+                jvm.monitor_exit(&clip).await?;
+                let _: () = jvm.invoke_static("java/lang/Thread", "yield", "()V", ()).await?;
+                let outcome: i32 = jvm.get_static_field("test/SoundThread", "outcome", "I").await?;
+                assert_eq!(outcome, 2, "the stop() was lost: loop() is still waiting");
+
+                Ok(())
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
     }
 }
