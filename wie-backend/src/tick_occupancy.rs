@@ -3,11 +3,15 @@
 //! load moves (docs/report/0556). `cargo test -p wie-backend tick_occupancy -- --nocapture` prints
 //! the table. Its tests also hold the host-wake path (`Platform::wake_margin_ms`) to the paced
 //! sleep's timing.
+//!
+//! A guest that waits in a `Thread.yield` loop has no wake to hand the host, and fills every tick
+//! (`YIELDERS`). `yield_wait_table` prints what that costs, beside a candidate that is NOT in the
+//! engine — `Guess`, measured here only (docs/report/0659).
 
 extern crate std;
 
-use alloc::{sync::Arc, vec::Vec};
-use core::sync::atomic::{AtomicU64, Ordering};
+use alloc::{collections::VecDeque, sync::Arc, vec::Vec};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{println, string::String};
 
 use spin::Mutex;
@@ -18,6 +22,7 @@ use crate::{
     pacing::Pacing,
     speed_clock::{AchievedSpeed, SpeedClock, max_wait},
     task::{SleepFuture, YieldFuture},
+    time::Instant,
 };
 
 // Wall µs a clock read costs; waiting for a wake is nothing but reads.
@@ -37,6 +42,15 @@ const CALLBACK_LATE_US: u64 = 1_000;
 // Wall µs of one poll.
 const POLL_WORK_US: u64 = 50;
 const SECONDS: u64 = 10;
+// Wall µs of one turn of a guest's `Thread.yield` loop: the step, the loop's bytecode, its clock read.
+const SPIN_US: u64 = 50;
+// Guest method entries in a slice of work (`GUEST_CALLS_PER_YIELD`), and in a turn of a loop that
+// runs the game's own methods before it yields. A turn of a bare wait enters none: the clock read
+// and the yield are native.
+const SLICE_CALLS: u64 = 1_000;
+const TURN_CALLS: u64 = 8;
+// Slices of emulation in the event thread's paint.
+const PAINT_SLICES: u64 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
@@ -48,6 +62,168 @@ enum Shape {
     HeavySleep(u64),
     // An event thread polling every 1ms for a key that never comes (`POLL_SLEEP_MS`).
     Menu,
+    // `FRAME_SLICES` of work, then `Thread.yield` in a loop that reads the clock until `n` ms after
+    // the frame began — no sleep anywhere (d1234e0ddb75, whose loops end 100ms apart: 86% of the
+    // main thread in a browser, docs/report/0654 §5).
+    YieldUntil(u64),
+    // The same, 30 frames at the first wait and 30 at the second, over and over.
+    YieldBlocks(u64, u64),
+    // The same, each frame's wait drawn anew from the range.
+    YieldVaried(u64, u64),
+    // The same wait, but every turn of the loop runs the game's own methods before it yields: a main
+    // loop that looks at the time inside its update (976141a9525b runs its own methods between its
+    // yields 2,800 times a second).
+    YieldWorking(u64),
+    // Work, a repaint, `Thread.yield` until the event thread has painted it, then `sleep(n)` — the
+    // thread `System::request_redraw` hands the repaint on early for.
+    YieldPaint(u64),
+}
+
+// What `System` keeps for a guest's `Thread.yield` and its repaint (`guest_yielded`,
+// `request_redraw`, `flush_redraw`), and the candidate's state.
+#[derive(Default)]
+struct Guest {
+    redraw_pending: AtomicBool,
+    // `Event::Redraw` is in the queue.
+    redraw_queued: AtomicBool,
+    painted: AtomicBool,
+    // Yields since the game thread last slept.
+    yield_streak: AtomicU64,
+    // Guest method entries of the game thread so far.
+    calls: AtomicU64,
+    guess: Mutex<Option<Guess>>,
+}
+
+impl Guest {
+    fn flush_redraw(&self) {
+        if self.redraw_pending.swap(false, Ordering::SeqCst) {
+            self.redraw_queued.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn ran(&self, calls: u64) {
+        self.calls.fetch_add(calls, Ordering::SeqCst);
+    }
+
+    fn clock_read(&self, now: Instant) {
+        if let Some(guess) = self.guess.lock().as_mut() {
+            guess.clock_read(now.raw());
+        }
+    }
+}
+
+// Spins a guess is made from: the scratch build that ran in a browser used this many
+// (`yield_wait_table`'s second table is the choice).
+const GUESS_FROM: usize = 16;
+// The guessed sleep ends this many guest ms short of the guess: the spin's last turns stay the
+// game's own, so a right guess ends the loop on the same clock read as today.
+const GUESS_GUARD_MS: u64 = 1;
+// A shorter sleep than this is not worth a wake.
+const GUESS_MIN_SLEEP_MS: u64 = 2;
+
+/// The candidate, not in the engine: a `Thread.yield` loop that reads the clock every turn and
+/// enters no method of the game's is waiting for a time. Where the last `GUESS_FROM` such loops each ended is known — the first clock
+/// read after their last yield — so the next is guessed to end the shortest of those intervals after
+/// the last one, and the thread sleeps (a paced sleep, which the host's wake already serves) until
+/// just short of it instead of yielding. A guess that proves late is dropped: the thread spins as
+/// today until `from` more loops are in. One that cannot be told from a late wake is checked: the
+/// next loop is left to spin to its own end.
+#[derive(Default)]
+struct Guess {
+    from: usize,
+    // `Guest::calls` at this thread's last yield.
+    calls: u64,
+    // Yields in this spin — since the wake, once it has slept.
+    yields: u32,
+    // This turn read the clock; and the first read since the last yield, the one that ends a spin.
+    read: bool,
+    first_read: Option<u64>,
+    last_yield: u64,
+    ends: VecDeque<u64>,
+    // This spin slept toward a guess of this.
+    slept: Option<u64>,
+    woke: u64,
+    // This spin is not slept: the one before came back from its sleep to a loop already over.
+    watch: bool,
+    spins: u64,
+    naps: u64,
+    late_guesses: u64,
+}
+
+impl Guess {
+    fn clock_read(&mut self, now: u64) {
+        self.read = true;
+        self.first_read.get_or_insert(now);
+    }
+
+    // A `Thread.yield` at `now`. `Some(until)`: sleep until then instead.
+    fn yielded(&mut self, now: u64, calls: u64) -> Option<u64> {
+        // The thread has run methods of its own since its last yield: the spin before is over.
+        if calls - self.calls > 4 {
+            self.ended();
+        }
+        self.calls = calls;
+        self.yields += 1;
+        self.last_yield = now;
+        self.first_read = None;
+        let read = core::mem::take(&mut self.read);
+        if !read || self.watch || self.slept.is_some() || self.yields != 2 || self.ends.len() <= self.from {
+            return None;
+        }
+        let period = self.ends.iter().zip(self.ends.iter().skip(1)).map(|(a, b)| b - a).min()?;
+        let due = self.ends.back()? + period;
+        let until = due.saturating_sub(GUESS_GUARD_MS);
+        if until < now + GUESS_MIN_SLEEP_MS {
+            return None;
+        }
+        self.slept = Some(due);
+        self.yields = 0;
+        self.naps += 1;
+        Some(until)
+    }
+
+    fn woken(&mut self, now: u64) {
+        self.woke = now;
+    }
+
+    fn ended(&mut self) {
+        self.spins += 1;
+        let end = self.first_read.take().unwrap_or(self.last_yield);
+        // It slept and came back to a loop that was already over. Before the guess said it would be:
+        // the guess was late, and so was the game's frame. After: the wake was late (the host's), and
+        // the guess may have been too — left unchecked it confirms itself, since the loop then ends
+        // where the sleep did (`YieldBlocks`: seven frames 49ms late for two guesses known late).
+        let over = self.slept.take().filter(|_| self.yields == 0);
+        self.watch = over.is_some();
+        if over.is_some_and(|due| self.woke < due) {
+            self.late_guesses += 1;
+            self.ends.clear();
+        }
+        self.ends.push_back(end);
+        if self.ends.len() > self.from + 1 {
+            self.ends.pop_front();
+        }
+        self.yields = 0;
+    }
+}
+
+// A guest's `Thread.yield` (`JvmRuntime::yield`): `System::guest_yielded` — a second one in a row
+// hands a waiting repaint on — then the executor's yield, or the candidate's sleep.
+async fn thread_yield(guest: &Guest, executor: &Executor, now: &(impl Fn() -> Instant + Sync)) {
+    if guest.yield_streak.fetch_add(1, Ordering::SeqCst) >= 1 {
+        guest.flush_redraw();
+    }
+    let calls = guest.calls.load(Ordering::SeqCst);
+    let until = guest.guess.lock().as_mut().and_then(|guess| guess.yielded(now().raw(), calls));
+    match until {
+        Some(until) => {
+            SleepFuture::new(Instant::from_epoch_millis(until), executor).await;
+            if let Some(guess) = guest.guess.lock().as_mut() {
+                guess.woken(now().raw());
+            }
+        }
+        None => YieldFuture::new().await,
+    }
 }
 
 // The host's wake timer: fires this many µs after it was due, uniformly up to the bound.
@@ -64,6 +240,8 @@ impl Jitter {
 struct Split {
     wall_us: u64,
     emulate_us: u64,
+    // In a `Thread.yield` loop.
+    spin_us: u64,
     wait_us: u64,
     ticks: u64,
     // How late each `sleep(n)` woke, guest ms past `n`.
@@ -76,11 +254,15 @@ struct Split {
     wake_ticks_idle: u64,
     wake_ticks_past_vsync: u64,
     wake_tick_max_us: u64,
+    // Guest ms from one game frame's start to the next (the yield shapes).
+    periods: Vec<u64>,
+    // `Guess`: spins seen, those it slept through, and guesses that proved late.
+    guessed: (u64, u64, u64),
 }
 
 impl Split {
     fn busy(&self) -> f64 {
-        (self.emulate_us + self.wait_us) as f64 / self.wall_us as f64
+        (self.emulate_us + self.spin_us + self.wait_us) as f64 / self.wall_us as f64
     }
 
     fn pct(&self, us: u64) -> f64 {
@@ -102,9 +284,18 @@ impl Split {
 /// `FramePacer` gives that display. `margin`: `None` is today's host; `Some(ms)` a host that ends a
 /// tick on a wake further off than `ms` and comes back for it on a timer late by up to `jitter_us`.
 fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us: u64) -> Split {
+    run_guessing(shape, speed, period_us, margin, jitter_us, None)
+}
+
+/// `run`; `guess` puts the candidate (`Guess`, from that many spins) under the guest's `Thread.yield`.
+fn run_guessing(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us: u64, guess: Option<usize>) -> Split {
     let wall = Arc::new(AtomicU64::new(1_000_000));
     let emulated = Arc::new(AtomicU64::new(0));
+    let spun = Arc::new(AtomicU64::new(0));
     let late = Arc::new(Mutex::new(Vec::new()));
+    let periods = Arc::new(Mutex::new(Vec::new()));
+    let guest = Arc::new(Guest::default());
+    *guest.guess.lock() = guess.map(|from| Guess { from, ..Guess::default() });
     let clock = Arc::new(SpeedClock::new());
     clock.set_speed(1_000.0, speed);
     let mut executor = Executor::new();
@@ -120,7 +311,34 @@ fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us:
         let (wall, clock) = (wall.clone(), clock.clone());
         move || clock.now(wall.load(Ordering::SeqCst) as f64 / 1000.0)
     };
+    let spin = {
+        let (wall, spun) = (wall.clone(), spun.clone());
+        move || {
+            wall.fetch_add(SPIN_US, Ordering::SeqCst);
+            spun.fetch_add(SPIN_US, Ordering::SeqCst);
+        }
+    };
+    if let Shape::YieldPaint(_) = shape {
+        // The event thread: paints a repaint handed on to it, and looks at its queue 1ms after the
+        // step it runs in began (`System::poll` with nothing due — it keeps no tick alive).
+        let (executor, guest, work) = (executor.clone(), guest.clone(), work.clone());
+        executor.clone().spawn(move || async move {
+            for _ in 0.. {
+                if guest.redraw_queued.swap(false, Ordering::SeqCst) {
+                    for _ in 0..PAINT_SLICES {
+                        work(SLICE_US);
+                        YieldFuture::new().await;
+                    }
+                    guest.painted.store(true, Ordering::SeqCst);
+                }
+                SleepFuture::idle_toward(executor.step_started() + 1, None, Instant::from_epoch_millis(u64::MAX), &executor).await;
+            }
+        });
+    }
     let (task_executor, task_late, task_now) = (executor.clone(), late.clone(), guest_now.clone());
+    let (task_guest, task_periods) = (guest.clone(), periods.clone());
+    let mut waits = Jitter(5, 0);
+    let (mut began, mut frames) = (None::<Instant>, 0u64);
     let slices = if let Shape::HeavySleep(_) = shape {
         HEAVY_FRAME_SLICES
     } else {
@@ -150,6 +368,56 @@ fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us:
                     // `System::sleep` at `POLL_SLEEP_MS`: a poll, which keeps no tick alive.
                     SleepFuture::toward(task_now() + 1, None, &task_executor).await;
                 }
+                Shape::YieldUntil(_) | Shape::YieldBlocks(..) | Shape::YieldVaried(..) | Shape::YieldWorking(_) | Shape::YieldPaint(_) => {
+                    let start = task_now();
+                    if let Some(began) = began.replace(start) {
+                        task_periods.lock().push(start.raw() - began.raw());
+                    }
+                    frames += 1;
+                    for _ in 0..slices.0 + frame_work.next() {
+                        work(SLICE_US);
+                        task_guest.ran(SLICE_CALLS);
+                        YieldFuture::new().await;
+                    }
+                    if let Shape::YieldPaint(ms) = shape {
+                        task_guest.painted.store(false, Ordering::SeqCst);
+                        // `Display.repaint` -> `System::request_redraw`.
+                        task_guest.redraw_pending.store(true, Ordering::SeqCst);
+                        while !task_guest.painted.load(Ordering::SeqCst) {
+                            spin();
+                            thread_yield(&task_guest, &task_executor, &task_now).await;
+                        }
+                        // `System::guest_slept`.
+                        task_guest.yield_streak.store(0, Ordering::SeqCst);
+                        let due = task_now() + ms;
+                        SleepFuture::new(due, &task_executor).await;
+                        task_late.lock().push(task_now().raw().saturating_sub(due.raw()));
+                        continue;
+                    }
+                    let due = start
+                        + match shape {
+                            Shape::YieldBlocks(a, b) => [a, b][(frames / 30 % 2) as usize],
+                            Shape::YieldVaried(low, high) => {
+                                waits.1 = high - low;
+                                low + waits.next()
+                            }
+                            Shape::YieldUntil(ms) | Shape::YieldWorking(ms) => ms,
+                            _ => 0,
+                        };
+                    loop {
+                        let now = task_now();
+                        task_guest.clock_read(now);
+                        if now >= due {
+                            task_late.lock().push(now.raw() - due.raw());
+                            break;
+                        }
+                        spin();
+                        if let Shape::YieldWorking(_) = shape {
+                            task_guest.ran(TURN_CALLS);
+                        }
+                        thread_yield(&task_guest, &task_executor, &task_now).await;
+                    }
+                }
             }
         }
     });
@@ -166,7 +434,7 @@ fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us:
     let mut pacing = Pacing::default();
     let mut frame_end = 0.0;
     let mut tick = |executor: &mut Executor, split: &mut Split, pacing: &mut Pacing, budget: Option<u64>| {
-        let (w0, e0) = (wall.load(Ordering::SeqCst), emulated.load(Ordering::SeqCst));
+        let (w0, e0, s0) = (wall.load(Ordering::SeqCst), emulated.load(Ordering::SeqCst), spun.load(Ordering::SeqCst));
         let read = {
             let (wall, clock) = (wall.clone(), clock.clone());
             move || clock.now(wall.fetch_add(READ_US, Ordering::SeqCst) as f64 / 1000.0)
@@ -175,16 +443,23 @@ fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us:
         match budget {
             Some(budget) => {
                 frame_end = begin + budget as f64;
+                // As `System::tick_for`: what the frame before still holds.
+                guest.flush_redraw();
                 executor.tick_for(read, clock.budget(budget), max_wait).unwrap()
             }
             None => executor.resume_tick(read, max_wait).unwrap(),
         }
-        let (w1, e1) = (wall.load(Ordering::SeqCst), emulated.load(Ordering::SeqCst));
+        let (w1, e1, s1) = (wall.load(Ordering::SeqCst), emulated.load(Ordering::SeqCst), spun.load(Ordering::SeqCst));
         split.emulate_us += e1 - e0;
-        split.wait_us += (w1 - w0) - (e1 - e0);
+        split.spin_us += s1 - s0;
+        split.wait_us += (w1 - w0) - (e1 - e0) - (s1 - s0);
         split.ticks += 1;
         let end = w1 as f64 / 1000.0;
         pacing.tick_ended(executor.wants_cpu(), executor.next_due(), executor.next_wake());
+        // The host frame's tick is over (`System::tick_for`): only a host with a margin has a wake.
+        if margin.is_none() || pacing.wake().is_none() {
+            guest.flush_redraw();
+        }
         let due = pacing.due().map(|due| clock.wall_at(end, due));
         // The browser host's `advance`: a wake tick's budget is what the frame's had left.
         achieved.tick(begin, end, (frame_end - begin).max(0.0), executor.wants_cpu(), due);
@@ -219,6 +494,10 @@ fn run(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, jitter_us:
     split.wall_us = wall.load(Ordering::SeqCst) - start;
     split.achieved = achieved.get(speed);
     split.late = core::mem::take(&mut *late.lock());
+    split.periods = core::mem::take(&mut *periods.lock());
+    if let Some(guess) = guest.guess.lock().as_ref() {
+        split.guessed = (guess.spins, guess.naps, guess.late_guesses);
+    }
     executor.clear();
     split
 }
@@ -420,4 +699,141 @@ fn without_the_margin_a_late_timer_makes_the_wake_late() {
     let tight = run(Shape::Sleep(60), 1.0, 16_667, Some(0), WEBKIT_JITTER_US);
     let before = run(Shape::Sleep(60), 1.0, 16_667, None, 0);
     assert!(tight.late_p50() > before.late_p50(), "{} vs {}", tight.late_p50(), before.late_p50());
+}
+
+// The waits of the two titles of docs/report/0654 §5, as traced (docs/report/0659 §3): 100ms, and a
+// main loop at 36 frames a second.
+const YIELDERS: [Shape; 6] = [
+    Shape::YieldUntil(100),
+    Shape::YieldUntil(28),
+    Shape::YieldBlocks(100, 50),
+    Shape::YieldVaried(50, 100),
+    Shape::YieldWorking(28),
+    Shape::YieldPaint(50),
+];
+const YIELD_SPEEDS: [f64; 2] = [1.0, 2.0];
+
+fn pct_of(values: &[u64], p: f64) -> u64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_unstable();
+    sorted
+        .get(((sorted.len() as f64 * p) as usize).min(sorted.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or(0)
+}
+
+fn yield_row(label: &str, shape: Shape, speed: f64, period_us: u64, s: &Split) -> String {
+    std::format!(
+        "| {label} | {shape:?} | {speed}x | {}Hz | {:.1} | {:.1} | {:.1} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+        (1e6 / period_us as f64).round(),
+        s.pct(s.emulate_us),
+        s.pct(s.spin_us),
+        s.pct(s.wait_us),
+        s.busy() * 100.0,
+        s.periods.len(),
+        pct_of(&s.periods, 0.5),
+        pct_of(&s.periods, 0.95),
+        s.late_p50(),
+        pct_of(&s.late, 0.95),
+        s.late_max(),
+        s.wake_ticks,
+        s.guessed.0,
+        s.guessed.1,
+        s.guessed.2,
+    )
+}
+
+#[test]
+fn yield_wait_table() {
+    println!(
+        "| host | shape | speed | display | emulate % | spin % | wait % | busy % | frames | period p50 | period p95 | late p50 | late p95 | late max | wake ticks | spins | slept | late guesses |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for shape in YIELDERS {
+        for period in PERIODS {
+            for speed in YIELD_SPEEDS {
+                let off = run(shape, speed, period, None, 0);
+                let now = run(shape, speed, period, Some(MARGIN_MS), WEBKIT_JITTER_US);
+                let guess = run_guessing(shape, speed, period, Some(MARGIN_MS), WEBKIT_JITTER_US, Some(GUESS_FROM));
+                println!("{}", yield_row("no wake", shape, speed, period, &off));
+                println!("{}", yield_row("wake 3ms", shape, speed, period, &now));
+                println!("{}", yield_row("guess", shape, speed, period, &guess));
+                let case = std::format!("{shape:?} {speed}x {period}us");
+                if let Shape::YieldPaint(_) = shape {
+                    // Waiting for a paint is not what fills a tick: under 2% of the frame is the spin, the
+                    // rest of the wait is the sleep the host wake already hands back. The candidate
+                    // leaves it alone — the loop reads no clock.
+                    assert!(now.spin_us * 50 < now.wall_us, "{case}: spin {}us", now.spin_us);
+                    assert!(now.wait_us <= off.wait_us, "{case}");
+                    assert_eq!((guess.guessed.1, guess.busy()), (0, now.busy()), "{case}");
+                    continue;
+                }
+                // Waiting for the clock is: the tick runs to its budget whatever the display, and the
+                // host wake has nothing to come back for (docs/report/0654 §5: 86.9 -> 86.8%).
+                assert_eq!((now.wake_ticks, now.busy()), (0, off.busy()), "{case}");
+                assert!(now.busy() > if period == 16_667 { 0.85 } else { 0.6 }, "{case}: {}", now.busy());
+                if let Shape::YieldWorking(_) = shape {
+                    // A loop that runs the game's own methods every turn is not one the candidate can
+                    // tell from the game at work: it never sleeps it.
+                    assert_eq!((guess.guessed.1, guess.busy()), (0, now.busy()), "{case}");
+                }
+                if let Shape::YieldUntil(100) = shape {
+                    // A steady wait the candidate hands back, the game's frames where they were.
+                    assert!(guess.busy() < now.busy() - 0.1, "{case}: {} vs {}", guess.busy(), now.busy());
+                    assert_eq!(guess.guessed.2, 0, "{case}");
+                    assert_eq!(
+                        (guess.periods.len(), pct_of(&guess.late, 0.95)),
+                        (now.periods.len(), pct_of(&now.late, 0.95)),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+    println!();
+    println!(
+        "| guess from | shape | speed | display | busy % | frames | period p50 | period p95 | late p50 | late p95 | late max | slept | late guesses |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for shape in YIELDERS {
+        for (speed, period) in [(1.0, 16_667), (2.0, 8_333)] {
+            let runs =
+                [None, Some(4), Some(16), Some(64)].map(|from| (from, run_guessing(shape, speed, period, Some(MARGIN_MS), WEBKIT_JITTER_US, from)));
+            for (from, s) in &runs {
+                println!(
+                    "| {} | {shape:?} | {speed}x | {}Hz | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                    from.map_or(String::from("-"), |from| std::format!("{from}")),
+                    (1e6 / period as f64).round(),
+                    s.busy() * 100.0,
+                    s.periods.len(),
+                    pct_of(&s.periods, 0.5),
+                    pct_of(&s.periods, 0.95),
+                    s.late_p50(),
+                    pct_of(&s.late, 0.95),
+                    s.late_max(),
+                    s.guessed.1,
+                    s.guessed.2,
+                );
+            }
+            let [(_, now), (_, four), (_, sixteen), (_, many)] = &runs;
+            let case = std::format!("{shape:?} {speed}x {period}us");
+            match shape {
+                // Where the wait differs frame by frame, a guess from the last four is late often
+                // enough to move the p95; from the last 64 it is the shortest wait seen, and is not.
+                Shape::YieldVaried(..) => {
+                    assert!(pct_of(&four.late, 0.95) > pct_of(&now.late, 0.95), "{case}");
+                    assert!(pct_of(&many.late, 0.95) <= pct_of(&now.late, 0.95), "{case}");
+                }
+                // Where it shortens to a wait the guess has not seen, the frame after is late by the
+                // difference: nothing the engine sees says so beforehand. From 64 both waits are in
+                // what it has seen, and it sleeps the shorter one's worth of either.
+                Shape::YieldBlocks(a, b) => {
+                    assert!(now.late_max() < 10, "{case}: {}", now.late_max());
+                    assert!(four.late_max() + 2 >= a - b && sixteen.late_max() + 2 >= a - b, "{case}");
+                    assert!(many.late_max() < 10 && many.busy() > sixteen.busy(), "{case}");
+                }
+                _ => {}
+            }
+        }
+    }
 }
