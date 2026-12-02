@@ -12,7 +12,8 @@ use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
 
 use wie_backend::canvas::{
-    ArgbPixel, Canvas, Color, Image as BackendImage, ImageBuffer, ImageBufferCanvas, PixelType, Rgb332Pixel, Rgb565Pixel, decode_image,
+    ArgbPixel, Canvas, Color, Image as BackendImage, ImageBuffer, ImageBufferCanvas, PixelType, Rgb332Pixel, Rgb565Pixel, ScaledCanvas, ScaledImage,
+    decode_image,
 };
 use wie_jvm_support::{JvmSupport, WieJavaClassProto, WieJvmContext};
 
@@ -124,8 +125,18 @@ impl Image {
         Self::init(jvm, context, this, 1, 1, img_data.into(), 4).await
     }
 
-    async fn create_image(jvm: &Jvm, _: &mut WieJvmContext, width: i32, height: i32) -> JvmResult<ClassInstanceRef<Image>> {
+    async fn create_image(jvm: &Jvm, context: &mut WieJvmContext, width: i32, height: i32) -> JvmResult<ClassInstanceRef<Image>> {
         tracing::debug!("javax.microedition.lcdui.Image::createImage({width}, {height})");
+
+        // What a title drawing at a render scale draws on holds that many pixels a unit, each way.
+        let scale = context.system().render_scale();
+        if scale > 1 {
+            let data = vec![0; (width * height * 4) as usize * (scale * scale) as usize];
+            let mut image = Self::create_scaled_instance(jvm, width as _, height as _, scale, &data).await?;
+            jvm.put_field(&mut image, "javax/microedition/lcdui/Image", "mutable", "Z", true).await?;
+
+            return Ok(image);
+        }
 
         let bytes_per_pixel = 4;
 
@@ -148,6 +159,13 @@ impl Image {
         tracing::debug!("javax.microedition.lcdui.Image::createImage({name:?})");
 
         let name = JavaLangString::to_rust_string(jvm, &name).await?;
+
+        let scale = context.system().render_scale();
+        if scale > 1
+            && let Some(image) = Self::create_scaled_image_from_name(jvm, context, &name, scale).await?
+        {
+            return Ok(image);
+        }
 
         // The bytes are kept per game, the Image is not: every call decodes into an object of its own.
         let Some(image_data) = JvmSupport::read_resource(jvm, context.system(), &name).await? else {
@@ -202,6 +220,9 @@ impl Image {
         tracing::debug!("javax.microedition.lcdui.Image::createImage({image:?})");
 
         let src_image = Image::image(jvm, &image).await?;
+        if let Some((scale, backing)) = src_image.scaled() {
+            return Self::create_scaled_instance(jvm, src_image.width(), src_image.height(), scale, &backing.raw()).await;
+        }
 
         Self::create_image_instance(jvm, src_image.width(), src_image.height(), &src_image.raw(), src_image.bytes_per_pixel()).await
     }
@@ -249,6 +270,12 @@ impl Image {
         let inside = x >= 0 && y >= 0 && width > 0 && height > 0 && (x + width) as u32 <= src.width() && (y + height) as u32 <= src.height();
         if !inside || !(0..=7).contains(&transform) {
             return Err(jvm.exception("java/lang/IllegalArgumentException", "invalid region or transform").await);
+        }
+        if let Some((scale, backing)) = src.scaled() {
+            let pixels = scale as i32;
+            let region = transformed_region(backing, x * pixels, y * pixels, width * pixels, height * pixels, transform);
+
+            return Self::create_scaled_instance(jvm, region.width() / scale, region.height() / scale, scale, &region.raw()).await;
         }
         let region = transformed_region(&*src, x, y, width, height, transform);
 
@@ -378,6 +405,11 @@ impl Image {
             1 => Box::new(JavaImageBuffer::<Rgb332Pixel>::new(jvm, this).await?) as _,
             2 => Box::new(JavaImageBuffer::<Rgb565Pixel>::new(jvm, this).await?) as _,
             4 => Box::new(JavaImageBuffer::<ArgbPixel>::new(jvm, this).await?) as _,
+            // its size and its pixels in the title's units; `BackendImage::scaled` gives the pixels behind them
+            8 | 12 | 16 => {
+                let scale = bytes_per_pixel as u32 / 4;
+                Box::new(ScaledImage::new(JavaImageBuffer::<ArgbPixel>::scaled(jvm, this, scale).await?, scale)) as _
+            }
             _ => unimplemented!("Unsupported pixel format: {bytes_per_pixel}"),
         })
     }
@@ -392,6 +424,8 @@ impl Image {
             1 => Box::new(JavaImageBuffer::<Rgb332Pixel>::new(jvm, this).await?) as _,
             2 => Box::new(JavaImageBuffer::<Rgb565Pixel>::new(jvm, this).await?) as _,
             4 => Box::new(JavaImageBuffer::<ArgbPixel>::new(jvm, this).await?) as _,
+            // a writer onto the pixels themselves
+            8 | 12 | 16 => Box::new(JavaImageBuffer::<ArgbPixel>::scaled(jvm, this, bytes_per_pixel as u32 / 4).await?) as _,
             _ => unimplemented!("Unsupported pixel format: {bytes_per_pixel}"),
         })
     }
@@ -406,8 +440,76 @@ impl Image {
             1 => Box::new(ImageBufferCanvas::new(JavaImageBuffer::<Rgb332Pixel>::new(jvm, this).await?)) as _,
             2 => Box::new(ImageBufferCanvas::new(JavaImageBuffer::<Rgb565Pixel>::new(jvm, this).await?)) as _,
             4 => Box::new(ImageBufferCanvas::new(JavaImageBuffer::<ArgbPixel>::new(jvm, this).await?)) as _,
+            8 | 12 | 16 => {
+                let scale = bytes_per_pixel as u32 / 4;
+                Box::new(ScaledCanvas::new(JavaImageBuffer::<ArgbPixel>::scaled(jvm, this, scale).await?, scale)) as _
+            }
             _ => unimplemented!("Unsupported pixel format: {bytes_per_pixel}"),
         })
+    }
+
+    /// The canvas of a scaled image as its own type, for what `Canvas` has no call for (a text style, a shape
+    /// laid out in pixels). `None` for every other image.
+    pub(crate) async fn scaled_canvas(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<Option<ScaledCanvas<JavaImageBuffer<ArgbPixel>>>> {
+        let width: i32 = jvm.get_field(this, "javax/microedition/lcdui/Image", "w", "I").await?;
+        let bpl: i32 = jvm.get_field(this, "javax/microedition/lcdui/Image", "bpl", "I").await?;
+
+        Ok(match bpl / width {
+            bytes @ (8 | 12 | 16) => {
+                let scale = bytes as u32 / 4;
+                Some(ScaledCanvas::new(JavaImageBuffer::<ArgbPixel>::scaled(jvm, this, scale).await?, scale))
+            }
+            _ => None,
+        })
+    }
+
+    // A scaled image — what a title drawing at a render scale (`Otterpebble-Render-Scale`, wie-j2me) draws on, and
+    // an image it brought at that scale. `w` and `h` stay the title's units; `imgData` holds `scale`² 32-bit pixels
+    // for each, so a row of it takes `w * 4 * scale` bytes and that is its `bpl`. `bpl / w` — the bytes a pixel of
+    // every other image — is then 8, 12 or 16, which is how the three readers above tell: no field of its own, so
+    // no read is added to the draws of a title that has none.
+    async fn create_scaled_instance(jvm: &Jvm, width: u32, height: u32, scale: u32, data: &[u8]) -> JvmResult<ClassInstanceRef<Image>> {
+        let mut data_array = jvm.instantiate_array("B", data.len() as _).await?;
+        jvm.array_raw_buffer_mut(&mut data_array).await?.write(0, data)?;
+
+        Ok(jvm
+            .new_class(
+                "javax/microedition/lcdui/Image",
+                "(II[BI)V",
+                (width as i32, height as i32, data_array, (width * 4 * scale) as i32),
+            )
+            .await?
+            .into())
+    }
+
+    // `name@<scale>x.<ext>` beside `name.<ext>`: the same picture drawn with `scale`² pixels a pixel. Taken when it
+    // is there, decodes and is a whole number of units each way; `None` otherwise, and the caller loads `name`.
+    async fn create_scaled_image_from_name(
+        jvm: &Jvm,
+        context: &mut WieJvmContext,
+        name: &str,
+        scale: u32,
+    ) -> JvmResult<Option<ClassInstanceRef<Image>>> {
+        let file = name.rfind('/').map_or(0, |slash| slash + 1);
+        let extension = name[file..].rfind('.').map_or(name.len(), |dot| file + dot);
+        let scaled_name = format!("{}@{scale}x{}", &name[..extension], &name[extension..]);
+
+        let Some(data) = JvmSupport::read_resource(jvm, context.system(), &scaled_name).await? else {
+            return Ok(None);
+        };
+        let Ok(image) = decode_image(&data) else {
+            tracing::warn!("{scaled_name} does not decode; drawing {name} magnified");
+            return Ok(None);
+        };
+        if image.width() == 0 || image.height() == 0 || image.width() % scale != 0 || image.height() % scale != 0 {
+            tracing::warn!("{scaled_name} is not a multiple of {scale} pixels each way; drawing {name} magnified");
+            return Ok(None);
+        }
+        let pixels: Vec<u32> = image.colors().into_iter().map(ArgbPixel::from_color).collect();
+
+        Ok(Some(
+            Self::create_scaled_instance(jvm, image.width() / scale, image.height() / scale, scale, cast_slice(&pixels)).await?,
+        ))
     }
 
     async fn create_image_instance(jvm: &Jvm, width: u32, height: u32, data: &[u8], bytes_per_pixel: u32) -> JvmResult<ClassInstanceRef<Image>> {
@@ -425,7 +527,7 @@ impl Image {
     }
 }
 
-struct JavaImageBuffer<T>
+pub(crate) struct JavaImageBuffer<T>
 where
     T: PixelType,
 {
@@ -452,6 +554,15 @@ where
             raw_buffer,
             _phantom: PhantomData,
         })
+    }
+
+    /// The pixels of a scaled image (`Image::create_scaled_instance`): `scale` of them a unit of its size, each way.
+    async fn scaled(jvm: &Jvm, this: &ClassInstanceRef<Image>, scale: u32) -> JvmResult<Self> {
+        let mut buffer = Self::new(jvm, this).await?;
+        buffer.width *= scale as i32;
+        buffer.height *= scale as i32;
+
+        Ok(buffer)
     }
 }
 

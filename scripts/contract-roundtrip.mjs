@@ -240,7 +240,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, SWATCHES, SWATCH_PX, colorFixtureJar, drawFixtureJar, keyBarPixels } from "./make-draw-fixture.mjs";
+import { BASE_RECT_PX, IMG_ERR_BROKEN, IMG_ERR_MISSING, IMG_H, IMG_RECT_PX, IMG_W, RENDER_SCALE_KEY, SWATCHES, SWATCH_PX, colorFixtureJar, drawFixtureJar, keyBarPixels, scaledFixtureJar } from "./make-draw-fixture.mjs";
 import { DRAW_RESIZE_H, DRAW_RESIZE_W, RESIZE_DRAW_FIXTURE, RESIZE_FIXTURE, RESIZE_H, RESIZE_W } from "./make-resize-fixture.mjs";
 import { SOUND_MARK, soundFixtureJar } from "./make-sound-fixture.mjs";
 
@@ -350,6 +350,12 @@ const server = createServer(async (req, res) => {
     res.end(jar);
     return;
   }
+  if (url.pathname === "/fixtures/scaled_j2me.jar") {
+    const jar = scaledFixtureJar(RENDER_SCALE);
+    res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
+    res.end(jar);
+    return;
+  }
   if (url.pathname === "/fixtures/sound_j2me.jar") {
     const jar = soundFixtureJar();
     res.writeHead(200, { "content-type": "application/java-archive", "content-length": jar.length });
@@ -387,8 +393,12 @@ page.setDefaultTimeout(120_000);
 
 // Scenario I's expected key for the bare jar: `jar:` + the file's own MD5, computed HERE — not by the engine.
 const drawJarKey = `jar:${createHash("md5").update(drawFixtureJar()).digest("hex")}`;
+// Scenario C-hd runs the largest scale the contract pins. The fixture writes the key the engine reads, so a
+// contract that names another key is a red here, not a jar that is silently drawn unscaled.
+if (contract.renderScale.manifestKey !== RENDER_SCALE_KEY) throw new Error(`contract renderScale.manifestKey ${contract.renderScale.manifestKey} != fixture ${RENDER_SCALE_KEY}`);
+const RENDER_SCALE = Math.max(...contract.renderScale.values);
 
-const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey, swatches }) => {
+const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys, img, resLine, resize, soundMark, drawJarKey, swatches, renderScale, swatchPx }) => {
   const steps = [];
   // wie_featurephone 은 게스트 stdout 을 console.log 로 낸다(Platform::write_stdout ->
   // web_sys::console::log_1). 원 함수를 그대로 호출하므로 Node 쪽 진단 수집은
@@ -663,6 +673,32 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
       check(`C-rgb: the guest's 0x${s.color.toString(16).padStart(6, "0")} square reaches the canvas as that colour`, runRgb.threw === null && got.join() === want(s).join(), runRgb.threw ?? `rgba(${got.join(",")}) at (${s.x + s.at},${s.y + s.at}), expected rgba(${want(s).join(",")})`);
     }
     rgb.emu.free();
+
+    // ── Scenario C-hd: the render-scale line — the SAME jar plus one manifest line (ASSERTED) ──
+    // The guest is told the contract screen and draws the same squares at the same coordinates; the engine
+    // makes the canvas `renderScale` times that size and each square lands that many times as large. The
+    // shell sizes its display from canvas.width/height, so the size is what it would show. Read at the first
+    // and the last pixel of each square, and one pixel past it — a frame stretched by anything but the scale
+    // puts another colour there.
+    const hd = await bootFixture(mod2, "scaled_j2me.jar");
+    const [hdW, hdH] = [contract.screen.width * renderScale, contract.screen.height * renderScale];
+    const runHd = await tickLoop(hd.emu, hd.canvas, 30_000, (px) => px > 0);
+    check(
+      `C-hd: «${contract.renderScale.manifestKey}: ${renderScale}» makes the canvas ${hdW}x${hdH} (the guest still draws ${contract.screen.width}x${contract.screen.height})`,
+      runHd.threw === null && hd.canvas.width === hdW && hd.canvas.height === hdH,
+      runHd.threw ?? `canvas ${hd.canvas.width}x${hd.canvas.height}`,
+    );
+    const hdAt = (x, y) => [...hd.canvas.getContext("2d").getImageData(x, y, 1, 1).data].join();
+    for (const s of swatches) {
+      const [x0, y0, last] = [s.x * renderScale, s.y * renderScale, swatchPx * renderScale - 1];
+      const got = [hdAt(x0, y0), hdAt(x0 + last, y0 + last), hdAt(x0 + last, y0 + last + 1)];
+      check(
+        `C-hd: the 0x${s.color.toString(16).padStart(6, "0")} square is ${renderScale} times as large, pixel for pixel`,
+        got[0] === want(s).join() && got[1] === want(s).join() && got[2] !== want(s).join(),
+        `first rgba(${got[0]}) · last rgba(${got[1]}) · one below rgba(${got[2]}) · expected rgba(${want(s).join()}) twice, then another`,
+      );
+    }
+    hd.emu.free();
 
     // ── Scenario E: does a key reach a *WIPI* guest, as the right WIPI code? ──
     // KTF adds a hop D never sees (CardCanvas -> WIPIKeyCode::from_midp_raw), so
@@ -1194,7 +1230,7 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     check("scenario aborted by exception", false, (e && e.stack) || String(e));
   }
   return steps;
-}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey, swatches: SWATCHES.map((s) => ({ ...s, at: SWATCH_PX >> 1 })) });
+}, { contract, representativeKeys: REPRESENTATIVE_KEYS, ktfKeys: KTF_KEYS, img: IMG, resLine, resize: RESIZE, soundMark: SOUND_MARK, drawJarKey, swatches: SWATCHES.map((s) => ({ ...s, at: SWATCH_PX >> 1 })), renderScale: RENDER_SCALE, swatchPx: SWATCH_PX });
 
 await browser.close();
 server.close();
