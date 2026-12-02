@@ -14,6 +14,15 @@ fn sequence(mut events: Vec<TimedAudioEvent>, end: u64) -> AudioSequence {
     AudioSequence { duration, events }
 }
 
+/// Where the chunk at `pos` ends: its 8-byte header, then the `len` bytes it declares. `len` is a
+/// u32 straight from the file, so the sum saturates — on wasm32 (usize is 32 bits) a chunk declaring
+/// more than is left wrapped: the MIDI then read as «not MIDI» and was silent, the WAV was a slice
+/// panic (a `data` chunk declaring 0xFFFFFFFF is what a streamed WAV carries). No file wraps a
+/// 64-bit usize, so this is one function for a test to hand `usize::MAX` (docs/report/0619 §5).
+fn chunk_end(pos: usize, len: usize) -> usize {
+    pos.saturating_add(8).saturating_add(len)
+}
+
 fn read_var(data: &[u8], pos: &mut usize) -> Option<u32> {
     let mut value = 0u32;
     for _ in 0..4 {
@@ -44,12 +53,10 @@ pub fn parse_midi(data: &[u8]) -> Option<AudioSequence> {
     let mut tempos: Vec<(u64, u64)> = Vec::new();
     let mut end_tick = 0u64;
 
-    // Lengths are u32s straight from the file: `saturating_add`, or on wasm32 (usize is 32 bits) a
-    // chunk declaring more than is left wraps — a truncated file was then «not MIDI» there and silent.
-    let mut pos = header_len.saturating_add(8);
+    let mut pos = chunk_end(0, header_len);
     while let Some(chunk) = data.get(pos..pos.saturating_add(8)) {
         let len = u32::from_be_bytes(chunk[4..8].try_into().ok()?) as usize;
-        let end = (pos + 8).saturating_add(len);
+        let end = chunk_end(pos, len);
         let body = data.get(pos + 8..end.min(data.len()))?;
         pos = end;
         if &chunk[..4] != b"MTrk" {
@@ -132,9 +139,7 @@ pub fn parse_wav(data: &[u8]) -> Option<AudioSequence> {
     let mut pos = 12usize;
     while let Some(chunk) = data.get(pos..pos.saturating_add(8)) {
         let len = u32::from_le_bytes(chunk[4..8].try_into().ok()?) as usize;
-        // `saturating_add` as in `parse_midi`: here the wrapped end was a slice panic on wasm32, and a
-        // `data` chunk declaring 0xFFFFFFFF is what a streamed WAV carries.
-        let end = (pos + 8).saturating_add(len);
+        let end = chunk_end(pos, len);
         let body = &data[pos + 8..end.min(data.len())];
         match &chunk[..4] {
             b"fmt " if body.len() >= 16 => {
@@ -287,7 +292,7 @@ pub fn parse_tone_sequence(data: &[i8]) -> Option<AudioSequence> {
 mod tests {
     use alloc::vec;
 
-    use super::{parse_midi, parse_tone_sequence, parse_wav, tone};
+    use super::{chunk_end, parse_midi, parse_tone_sequence, parse_wav, tone};
     use crate::{AudioEventData, TimedAudioEvent};
 
     fn midi(time: u64, bytes: &[u8]) -> TimedAudioEvent {
@@ -355,7 +360,8 @@ mod tests {
 
     // The last chunk declares more than the file holds — 0xFFFFFFFF is what a streamed WAV carries:
     // what is there still plays. A 64-bit host never wrapped, so this only pins the result; on
-    // wasm32 the WAV was a slice panic and the MIDI read as «not MIDI» (docs/report/0619 §5).
+    // wasm32 the WAV was a slice panic and the MIDI read as «not MIDI» (docs/report/0619 §5) —
+    // the test after this one is what goes red when the saturation is taken out.
     #[test]
     fn a_chunk_declaring_more_than_the_file_holds_still_plays() {
         let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
@@ -370,6 +376,15 @@ mod tests {
         let mut smf = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk\xff\xff\xff\xff".to_vec();
         smf.extend([0x00, 0x90, 0x3c, 0x40, 0x60, 0x80, 0x3c, 0x00]);
         assert_eq!(parse_midi(&smf).unwrap().events.len(), 2);
+    }
+
+    // The sum that wrapped on wasm32, at the width of whatever host runs this: a plain `pos + 8 + len`
+    // overflows here on 64 bits too. The second line is the first length that does not fit.
+    #[test]
+    fn a_chunk_end_past_the_address_space_saturates() {
+        assert_eq!(chunk_end(12, 3), 23);
+        assert_eq!(chunk_end(0, usize::MAX - 7), usize::MAX);
+        assert_eq!(chunk_end(12, usize::MAX), usize::MAX);
     }
 
     #[test]
