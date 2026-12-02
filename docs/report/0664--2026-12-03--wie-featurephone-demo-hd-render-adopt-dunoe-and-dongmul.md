@@ -149,8 +149,22 @@
 - 동물줄맞춤의 칭찬 문구와 터짐 장면은 눈 감고 누르는 키 목록으로는 캡처에 잡히지 않는다 — §2 의 스크래치 MIDlet 으로만 봤다.
 - 두뇌 서바이벌의 멈춰 둔 판은 버전이 바뀌어 한 번 사라진다(§7).
 
-### 11. 게임 파일명 유입
+### 11. 측정 사이 main 이 움직였다 — RustJava 0.7.1(#683) 위에서 다시 본 것
+
+§4 ~ §7 은 `origin/main` `1c2bf6f0d` 의 엔진으로 쟀다. 그 사이 `f9f853a9f`(RustJava 핀 0.5.1 → 0.7.1 · 자원 이름을 푸는 길이 바뀐 착지)이 들어와 브랜치에 병합했고(충돌 0 · `demo/` 무접촉), 병합한 트리로 검증기를 다시 지어 고친 두 jar 를 돌렸다.
+
+| 실행(병합 트리의 release `wie_validate`) | 결과 | 멈춤 | 키 | 예외 | 가장 긴 틱 ms | 가장 긴 그리기 ms |
+|---|---|---|---|---|---|---|
+| 두 jar `--timeout 1` | PASS · PASS | `deadline` | — | 0 · 0 | — | — |
+| 동물줄맞춤 `playthrough.keys` | PASS | `clean exit` | 136/136 | 0 | 1 | 8 |
+| 두뇌 서바이벌 `keys/hub.keys` | PASS | `clean exit` | 117/117 | 0 | 12 | 4 |
+| 두뇌 서바이벌 `keys/g01-seven-boxes.keys` | PASS | `deadline` | 17/17 | 0 | 13 | 13 |
+
+- 화면은 720×960 이고 세 배 화소 얼굴이 그대로 뜬다(캡처로 확인 — 새 자원 이름 길에서도 `@3x` 짝을 찾는다).
+- 다시 돌리지 않은 것: 나머지 키 목록 22개 · 전/후 짝 · 줄 뺀 jar 대조 · 브라우저 세이브 실측(그 wasm 은 병합 전 트리로 지었다). 게임 jar 는 병합 전후로 같은 바이트다.
+- 게이트(병합 트리): `cargo fmt --all -- --check` 통과 · clippy 4종(네이티브 · wasm · wasm `wie_featurephone` · beta) rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` 1147 passed / 0 failed / 1 ignored.
+- 원자료: 증적 `runs/merged-main/`.
+
+### 12. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs` — 유입 3건(BOUNDED · 6회 / 3쌍) + 판단 필요 0건(SUFFIX-ATTACHED). 여섯 번 모두 같은 이름 하나, 우리가 만든 동물줄맞춤의 디렉터리 · jar 이름(로마자)이다 — 우리 jar 가 코퍼스에 들어 있어 잡힌다. 세 번은 `demo/arcade-common/README.md` 에 main 부터 있던 줄이고(이 브랜치가 그 파일에 더한 줄에는 0회), 세 번은 이 회차 문서의 jar 표와 worklog 의 경로다. 받은 게임의 이름은 0.
-
-<!-- corpus-name-inflow v1 subjects=10 tree=8d36b5e655db060a B=6/3 P=0/0 S=0/0 -->
