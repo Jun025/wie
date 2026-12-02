@@ -152,7 +152,7 @@ futures = { version = "^0.3", default-features = false, features = ["alloc"] }
 # member resolution, slot-laid-out fields; 0.6.1: `Class.getResourceAsStream` resolves the name itself and
 # a class loader no longer matches one with a leading '/'; 0.7.1: the default time zone reads
 # `user.timezone`), and dependabot reads this manifest daily, so a caret would leave one `Cargo.lock`
-# line as the only thing holding it. Moving the pin is a measured round (`docs/report/0584`, `0649`),
+# line as the only thing holding it. Moving the pin is a measured round (`docs/report/0584`, `0651`),
 # not a bump.
 # `classfile` is theirs too but only transitive (via `jvm-bytecode`), so the lock is what holds it.
 jvm = { version = "=0.7.1" }
