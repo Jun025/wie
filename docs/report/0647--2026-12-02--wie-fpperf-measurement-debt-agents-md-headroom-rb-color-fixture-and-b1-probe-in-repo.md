@@ -81,6 +81,10 @@
 
 **남긴 것**: 후속 제안 0 — worklog 없음(§Proposal threshold · 0건이 정상값).
 
+### 6. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 더하거나 고친 7파일 · 모집단 470 stem): **유입 21건(BOUNDED) + 판단 필요 2건(SUFFIX-ATTACHED).** 게임 제목은 0건이다 — 걸린 stem 열 개(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `pace_j2me` · `resize_draw_ktf` · `resize_ktf` · `resource` · `text_j2me`)가 전부 이 저장소에 커밋된 픽스처 파일의 이름이다(`git ls-files` 로 열 개 다 확인). 다른 레인들이 `game_lab/` 아래에 둔 스크래치(저장소 사본의 `test_data/` · 픽스처별 측정 파일)가 모집단에 섞여서 나온 값이고(0626 §11 이 같은 일을 적었다), 그 스크래치는 살아 있는 레인의 것이라 지우지 않았다. 판단 필요 2건은 둘 다 `resource` 다(`resources/` 경로 · `resourceName` 변수 — 종전부터 있던 줄). 표본은 sha12 로만 적었다.
+
 ### §A. worklog coverage — `--first-parent` 의 실측 · 기준선 · «왜 10 · 왜 70» (`AGENTS.md` «Landing paperwork» 에서 옮김 · 원문 그대로)
 
 **`--first-parent` is load-bearing in every one of the script's three counts, and the definition says "first-parent", not
