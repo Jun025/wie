@@ -83,7 +83,7 @@
 
 ### 6. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 더하거나 고친 7파일 · 모집단 470 stem): **유입 21건(BOUNDED) + 판단 필요 2건(SUFFIX-ATTACHED).** 게임 제목은 0건이다 — 걸린 stem 열 개(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `pace_j2me` · `resize_draw_ktf` · `resize_ktf` · `resource` · `text_j2me`)가 전부 이 저장소에 커밋된 픽스처 파일의 이름이다(`git ls-files` 로 열 개 다 확인). 다른 레인들이 `game_lab/` 아래에 둔 스크래치(저장소 사본의 `test_data/` · 픽스처별 측정 파일)가 모집단에 섞여서 나온 값이고(0626 §11 이 같은 일을 적었다), 그 스크래치는 살아 있는 레인의 것이라 지우지 않았다. 판단 필요 2건은 둘 다 `resource` 다(`resources/` 경로 · `resourceName` 변수 — 종전부터 있던 줄). 표본은 sha12 로만 적었다.
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 더하거나 고친 7파일 · 모집단 470 stem): **유입 29건(BOUNDED) + 판단 필요 3건(SUFFIX-ATTACHED).** 게임 제목은 0건이다(29 · 3 가운데 8 · 1 은 stem 을 나열한 이 절 자신이다 — 이 절을 쓰기 전의 값은 21 · 2) — 걸린 stem 열 개(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `pace_j2me` · `resize_draw_ktf` · `resize_ktf` · `resource` · `text_j2me`)가 전부 이 저장소에 커밋된 픽스처 파일의 이름이다(`git ls-files` 로 열 개 다 확인). 다른 레인들이 `game_lab/` 아래에 둔 스크래치(저장소 사본의 `test_data/` · 픽스처별 측정 파일)가 모집단에 섞여서 나온 값이고(0626 §11 이 같은 일을 적었다), 그 스크래치는 살아 있는 레인의 것이라 지우지 않았다. 판단 필요 3건은 셋 다 `resource` 다(`resources/` 경로 · `resourceName` 변수 — 종전부터 있던 줄 — 과 이 문장). 표본은 sha12 로만 적었다.
 
 ### §A. worklog coverage — `--first-parent` 의 실측 · 기준선 · «왜 10 · 왜 70» (`AGENTS.md` «Landing paperwork» 에서 옮김 · 원문 그대로)
 
@@ -133,5 +133,3 @@ round that had to discharge an overdue re-measure (see below) had no rule there 
 touch the file, which is exactly the gap that left `main` red on 2026-09-07. **That half is
 closed**: the enumeration quoted above now names this file itself. The union reason is not, and
 it is why the line stays.
-
-<!-- corpus-name-inflow v1 subjects=7 tree=12f09ffef9f822dc B=82/29 P=0/0 S=5/3 -->
