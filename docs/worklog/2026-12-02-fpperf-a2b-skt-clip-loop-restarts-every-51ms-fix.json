@@ -2,15 +2,18 @@
   "date": "2026-12-02",
   "task": "wie-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix",
   "title": "SKT AudioClip.loop() — 소리 스레드에서는 반복이 끝날 때까지 돌아오지 않는다 · 배경음을 51 ms 마다 처음부터 다시 틀던 판을 고쳤다",
-  "summary": "캠페인 fpperf-2026-12 의 A2 회차(0619)가 올린 결함 제안 2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0 을 채택해 고쳤다. c6cadf75c454 의 소리 스레드는 open → loop → close → sleep(50) 을 되풀이하고 곡을 바꿀 때 게임 스레드가 stop() 을 부른다 — loop() 가 누가 멈출 때까지 돌아오지 않는다는 전제로 쓰였다. loop() 가 곧바로 돌아와서 7,688 ms 짜리 반복 곡을 50 ms 마다 다시 열었다. 0465 가 play() 에 넣은 기다림을 loop() 에도 건다(소리 스레드에서만 · stop/close 는 UserStopException · open 은 정상 반환). 60초 짝 실행에서 그 곡의 시작이 774 → 2회, Play 778 → 6, Stop 777 → 5 다. 티켓의 판과 같은 꼴인 f2ae515201f2 는 30초에 반복 재생 210 → 2번이다. 같은 결함의 다른 얼굴 둘(14a62a8521a0 · 2b6d78567795 — 스레드 자신의 stop() 이 방금 튼 반복 곡을 0 ~ 19 ms 만에 끊었다)이 함께 고쳐졌다. SKT 코퍼스 82판을 정적으로 세면 loop() 지점 77곳이 전부 소리 스레드의 run()(69) 또는 그 도우미(8) 안이고 전부 catch (Exception) 안이다.",
+  "summary": "캠페인 fpperf-2026-12 의 A2 회차(0619)가 올린 결함 제안 2026-12-01-fpperf-a2-sound-parse-and-sequence-build#p0 을 채택해 고쳤다. c6cadf75c454 의 소리 스레드는 open → loop → close → sleep(50) 을 되풀이하고 곡을 바꿀 때 게임 스레드가 stop() 을 부른다 — loop() 가 누가 멈출 때까지 돌아오지 않는다는 전제로 쓰였다. loop() 가 곧바로 돌아와서 7,688 ms 짜리 반복 곡을 50 ms 마다 다시 열었다. 0465 가 play() 에 넣은 기다림을 loop() 에도 건다(소리 스레드에서만 · stop/close 는 UserStopException · open 은 정상 반환). 60초 짝 실행에서 그 곡의 시작이 774 → 2회, Play 778 → 6, Stop 777 → 5 다. 티켓의 판과 같은 꼴인 f2ae515201f2 는 30초에 반복 재생 210 → 2번이다. 같은 결함의 다른 얼굴 둘(14a62a8521a0 · 2b6d78567795 — 스레드 자신의 stop() 이 방금 튼 반복 곡을 0 ~ 19 ms 만에 끊었다)이 함께 고쳐졌다. SKT 코퍼스 82판을 정적으로 세면 loop() 지점 77곳이 전부 소리 스레드의 run()(69) 또는 그 도우미(8) 안이고 전부 catch (Exception) 안이다. 재검 회차(wie-fpperf-a2b-skt-clip-loop-restarts-every-51ms-fix-r2 · 게이트② request-changes 의 필수 수정 1건): 처음 낸 구현은 그 기다림을 sleep(20) 폴링으로 돌려 배경음이 나는 내내 소리 스레드를 깨웠고, 프레임 상한 없는 2b6d78567795 가 30초에 8 ~ 16% 적게 그렸다. 끝이 없는 대기(반복 · 일시정지)를 클립 모니터의 Object.wait() 로 바꾸고 stop/close/open/재생 시작이 notifyAll 한다. 같은 순간 6프로세스 일곱 번에서 후 − 전 = −3.2 ~ +0.1%(평균 −0.7%), 폴링을 되돌린 개악은 −11.5 ~ −15.7% 다. c6cadf75c454 의 7,688 ms 곡 시작은 708 ~ 794 → 3 ~ 4회로 그대로 고쳐져 있다.",
   "changes": [
     "wie-skvm/src/classes/net/wie/wie_audio_clip.rs — loop() 가 소리 스레드에서 wait_until_done 을 탄다 · 그 기다림은 looping 인 동안 끝나지 않는다 · 시험 loop_on_a_sound_thread_blocks_until_another_thread_ends_it",
-    "docs/report/0624 · docs/player-updates/2026-12-02-skt-background-music-no-longer-restarts-or-cuts.json"
+    "같은 파일(재검 회차) — 반복 · 일시정지 대기는 park(클립 모니터의 Object.wait) · 상태를 바꾸는 stop_user/release/start 가 unpark(notifyAll) · 시험 a_stop_made_while_the_sound_thread_waits_to_park_is_not_lost · 일시정지 시험의 resume 경우 · loop 시험이 «게스트 sleep 1회 · yield 한 번 뒤 종료» 를 잠근다",
+    "docs/report/0624(§5 · §6 · §8) · docs/player-updates/2026-12-02-skt-background-music-no-longer-restarts-or-cuts.json"
   ],
   "limits": [
     "close() 가 막힌 loop() 를 예외로 끝낸다(0465 의 play() 와 같다). 9a2cf5ffc9d3 은 깃발을 건드리지 않고 close() 만 부르는 자리에서 곡이 처음부터 다시 시작한다 — 종전에는 닫힌 클립의 곡이 그대로 흘렀다. 실제 기기에서 그 자리가 어떻게 들리는지는 재지 못했다.",
     "KEmulator 의 loop() 는 막지 않는다. 실제 기기에서 잰 것이 아니라 SDK 인터페이스 선언(loop() throws UserStopException)과 코퍼스 82판의 호출 꼴에서 읽은 의미다.",
-    "짝 실행은 표본 4판 60초 + 정적 조사가 가른 꼴의 29판 30초다. 2b6d78567795(프레임 상한 없는 판)는 세 번의 짝 실행 모두 «후» 의 paints 가 5.7 ~ 12.6% 적었고 까닭을 가르지 못했다 — 기다리는 스레드의 20 ms 폴링이거나 배경음이 나는 중의 게임 동작이다."
+    "짝 실행(표본 4판 60초 + 정적 조사가 가른 꼴의 29판 30초)은 처음 낸 구현으로 쟀고 재검 회차에서 다시 재지 않았다(SKT smoke 50판 · 2b6d78567795 · c6cadf75c454 만 다시 쟀다). 처음 낸 구현에서 2b6d78567795(프레임 상한 없는 판)의 paints 가 5.7 ~ 12.6% 적었던 까닭은 기다리는 스레드의 20 ms 폴링이었다 — 검수가 갈랐고 재검 회차가 없앴다: 같은 순간 6프로세스 일곱 번에 후 − 전 = −3.2 ~ +0.1%(«후» 18프로세스 가운데 같은 회차 «전» 의 범위 안 9 · 위 3 · 아래 6 — 한 회차는 둘 다 아래였다), 같은 바이너리 6개의 벌어짐은 5.6 ~ 10.4% 다.",
+    "stop()/close() 가 반복 · 일시정지 대기를 끝내는 데 걸린 시간은 64표본에서 중앙값 2.1 ms · 최대 58.2 ms 이고, 그 거의 전부가 stop() 을 부른 스레드가 양보하기까지의 제 일이다(양보 뒤로는 41표본 가운데 37개가 45 µs 이하 · 나머지 4개는 그 사이에 든 다른 스레드 하나의 한 차례 2.1 ~ 27.8 ms). 계측 줄을 넣은 스크래치 빌드로 쟀다.",
+    "한 번 재생(play())의 남은 시간 대기는 종전대로 20 ms 이하로 끊어 잔다 — 그 대기를 stop()/close() 가 끝내는 데는 양보 뒤 최대 18.5 ms 가 걸렸다(12표본). unpark 는 클립의 모니터를 잡는다 — synchronized (clip) 을 쥔 채 stop()/open() 을 부르는 스레드를 기다리는 게스트가 있으면 막힌다(SKT 82판의 monitorenter 140곳 가운데 AudioClip 형을 잠그는 곳 0)."
   ],
   "proposals": [
     {
@@ -21,6 +24,16 @@
       "tradeoff": "close() 의 의미를 판마다 다르게 둘 수는 없으니, 11판의 스레드가 예외와 정상 반환 뒤에 각각 무엇을 하는지 먼저 갈라야 한다. 71d1d8235bd1 은 예외여야 교착이 풀린다(0465) — 두 요구가 부딪치면 «멈춤» 을 다른 신호(닫힌 클립의 소리를 끊는다)로 풀어야 할 수 있다.",
       "effort": "S — javap 로 11판의 run() 과 close() 호출 함수를 읽고(이 회차의 스크래치 조사 도구로 30분), 갈린 꼴마다 30초 짝 실행 한 번.",
       "target": "wie-skvm/src/classes/net/wie/wie_audio_clip.rs close · wait_until_done",
+      "kind": "product"
+    },
+    {
+      "title": "SKT — 한 번 재생(play())의 남은 시간 대기도 20 ms 폴링에서 모니터의 시한 대기로 옮긴다",
+      "plainSummary": "SKT 게임이 효과음이나 한 번만 트는 음악을 틀면, 그 소리가 끝날 때까지 기다리는 쪽이 1초에 50번씩 깨어나 확인해요. 반복 음악에서는 이 깨어남 때문에 한 게임이 8 ~ 16% 느려졌고 이번에 없앴어요. 한 번만 트는 소리 쪽에는 같은 깨어남이 아직 남아 있어요.",
+      "userBenefit": "한 번만 트는 음악이 나는 동안 화면이 덜 끊기고, 게임이 소리를 멈춘 뒤 다음 소리가 최대 0.02초 빨리 나요.",
+      "why": "재검 회차의 실측: 반복 대기의 sleep(20) 폴링을 되돌리면 2b6d78567795 의 paints 가 30초에 11.5 ~ 15.7% 줄고 repaint → paint 지연 p95 가 1 → 5 ~ 6 ms 가 된다(docs/report/0624 §8-1). play() 의 남은 시간 대기는 0465 부터 같은 sleep(≤ 20) 폴링이고 main 에 있다. 그 대기를 stop()/close() 가 끝내는 데 양보 뒤 최대 18.5 ms(9,546 스텝)가 걸렸다 — 모니터에서 자는 반복 대기는 같은 자리에서 45 µs 이하다(§8-3). play() 지점은 SKT 코퍼스에 94곳이다(0465).",
+      "tradeoff": "Object.wait(ms) 는 시한마다 잠자는 태스크를 하나 띄우고, stop() 으로 일찍 끝난 대기의 그 태스크는 시한까지 남는다(효과음을 빠르게 끊는 판에서 몇 개가 쌓이는지 세어야 한다). play() 대기는 0465 가 71d1d8235bd1 의 교착을 풀려고 넣은 길이라 그 판과 f6fe2adc8cce(쉼 없는 play 루프)를 다시 재야 한다. 한 번 재생이 배경음인 판에서 paints 가 실제로 얼마나 오르는지는 아직 재지 않았다.",
+      "effort": "S — wait_until_done 의 else 갈래 한 줄을 park 의 시한판으로 · 시험 1 · play() 로 음악을 트는 상한 없는 판 하나를 골라 같은 순간 다중 프로세스 짝 실행.",
+      "target": "wie-skvm/src/classes/net/wie/wie_audio_clip.rs wait_until_done",
       "kind": "product"
     }
   ],

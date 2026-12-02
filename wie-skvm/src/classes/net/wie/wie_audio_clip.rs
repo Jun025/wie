@@ -288,8 +288,8 @@ impl WieAudioClip {
     // A wait with no end of its own (looping, paused) sleeps on the clip's monitor until `unpark`,
     // not on a timer. Polling it with sleep(20) woke the sound thread 50 times a second for as long
     // as the music played, and each of those sleeps is one a tick stays alive for
-    // (`System::guest_sleep`): 2b6d78567795, which runs with no frame cap, painted 8-11% fewer
-    // frames in 30 s (docs/report/0624 §6).
+    // (`System::guest_sleep`): 2b6d78567795, which runs with no frame cap, painted 8-16% fewer
+    // frames in 30 s (docs/report/0624 §8).
     async fn park(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
         jvm.monitor_enter(this).await?;
         let waited = async {
@@ -312,7 +312,8 @@ impl WieAudioClip {
 
     /// Wakes the sound thread waiting on this clip, after a change its wait has to look at.
     // ponytail: takes the clip's monitor — a guest thread that held `synchronized (clip)` while it
-    // waited for the thread calling stop()/open() would deadlock here; the corpus has no such site.
+    // waited for the thread calling stop()/open() would deadlock here; none of the SKT corpus's 140
+    // monitor sites locks a clip (docs/report/0624 §8).
     async fn unpark(jvm: &Jvm, this: &ClassInstanceRef<Self>) -> JvmResult<()> {
         let blocking: bool = jvm.get_field(this, "net/wie/WieAudioClip", "blocking", "Z").await?;
         if blocking {
@@ -960,7 +961,7 @@ mod test {
     /// the wait with `UserStopException`; another thread's open() lets loop() return.
     ///
     /// The waiting thread is parked, not polling: it sleeps 0 times while the song loops (a
-    /// sleep(20) poll cost 2b6d78567795 8-11% of its frames), and whatever ends the wait ends it in
+    /// sleep(20) poll cost 2b6d78567795 8-16% of its frames), and whatever ends the wait ends it in
     /// the step it is called in — one yield later run() is over.
     #[test]
     fn loop_on_a_sound_thread_blocks_until_another_thread_ends_it() {
