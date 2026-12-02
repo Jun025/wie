@@ -37,12 +37,22 @@ pub fn install_title_binary_patches(core: &mut ArmCore, data: &[u8], scan_ranges
 }
 
 fn title_entry<'a>(entries: &'a [Entry], data: &[u8]) -> Option<(&'a Entry, bool)> {
-    let hash = md5::compute(data).0;
+    title_entry_by(entries, data, |data| md5::compute(data).0)
+}
+
+/// Only a binary as long as a listed one is hashed: no entry is keyed to any other.
+fn title_entry_by<'a>(entries: &'a [Entry], data: &[u8], hash: impl FnOnce(&[u8]) -> [u8; 16]) -> Option<(&'a Entry, bool)> {
+    if !entries.iter().any(|e| e.hash.is_some() && e.len == Some(data.len())) {
+        return None;
+    }
+    let hash = hash(data);
     entries.iter().find(|e| matches!(e.hash, Some(h) if h == hash)).map(|e| (e, true))
 }
 
 struct Entry {
     hash: Option<[u8; 16]>,
+    /// The length of the binary `hash` is of: there with a hash, absent without one (`parser`).
+    len: Option<usize>,
     name: alloc::string::String,
     hooks: Vec<Hook>,
     hook_patterns: Vec<PatternHook>,
@@ -369,6 +379,7 @@ mod tests {
         fn empty_entry(name: &str, hash: Option<[u8; 16]>) -> Entry {
             Entry {
                 hash,
+                len: hash.map(|_| 0),
                 name: name.into(),
                 hooks: Vec::new(),
                 hook_patterns: Vec::new(),
@@ -401,6 +412,29 @@ mod tests {
             let n = install_entry(&mut core, &entry, &[], true)?;
             assert_eq!(n, 2);
             Ok(())
+        }
+
+        /// A binary is hashed only when it is as long as a hash-keyed entry's. One of another length
+        /// is never read; one of that length and other bytes is hashed, and no entry is its.
+        #[test]
+        fn only_a_binary_as_long_as_a_listed_one_is_hashed() {
+            let listed = [1u8, 2, 3];
+            let mut title = empty_entry("title", Some(md5::compute(listed).0));
+            title.len = Some(listed.len());
+            let entries = [empty_entry("generic", None), title];
+            let hashed = core::cell::Cell::new(0);
+            let hash = |data: &[u8]| {
+                hashed.set(hashed.get() + 1);
+                md5::compute(data).0
+            };
+            let found = |data: &[u8]| title_entry_by(&entries, data, &hash).map(|(entry, specific)| (entry.name.as_str(), specific));
+
+            assert_eq!(found(&listed), Some(("title", true)));
+            assert_eq!(found(&[3, 2, 1]), None);
+            assert_eq!(hashed.get(), 2);
+            assert_eq!(found(&[1, 2, 3, 4]), None);
+            assert_eq!(found(&[]), None);
+            assert_eq!(hashed.get(), 2);
         }
 
         #[test]
