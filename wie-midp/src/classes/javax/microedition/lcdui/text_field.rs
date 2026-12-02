@@ -152,7 +152,7 @@ impl TextField {
 mod tests {
     use alloc::boxed::Box;
 
-    use jvm::runtime::JavaLangString;
+    use jvm::{ClassInstance, runtime::JavaLangString};
     use test_utils::run_jvm_test;
 
     use crate::get_protos;
@@ -198,7 +198,7 @@ mod tests {
                     (None,),
                 )
                 .await?;
-            let text = jvm
+            let text: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&field, "javax/microedition/lcdui/TextField", "getString", "()Ljava/lang/String;", ())
                 .await?;
             assert_eq!(JavaLangString::to_rust_string(&jvm, &text).await?, ""); // null reads back as empty

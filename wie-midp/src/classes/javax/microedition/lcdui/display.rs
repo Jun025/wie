@@ -1,10 +1,11 @@
 use alloc::{
+    boxed::Box,
     string::{String as RustString, ToString},
     vec,
     vec::Vec,
 };
 
-use jvm::{ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
+use jvm::{ClassInstance, ClassInstanceRef, JavaError, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::{Runnable, String as JavaString};
@@ -191,7 +192,7 @@ impl Display {
             ((screen.width() / scale) as i32, (screen.height() / scale) as i32)
         };
 
-        let screen_image = jvm
+        let screen_image: Box<dyn ClassInstance> = jvm
             .invoke_static(
                 "javax/microedition/lcdui/Image",
                 "createImage",
@@ -371,7 +372,7 @@ impl Display {
     ) -> JvmResult<()> {
         tracing::debug!("javax.microedition.lcdui.Display::callSerially({this:?}, {event:?})");
 
-        let event_queue = jvm
+        let event_queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
         let _: () = jvm
@@ -1482,7 +1483,7 @@ impl Display {
             .invoke_virtual(&x, "java/lang/Throwable", "printStackTrace", "(Ljava/io/PrintWriter;)V", (print_writer,))
             .await?;
 
-        let trace = jvm
+        let trace: Box<dyn ClassInstance> = jvm
             .invoke_virtual(&string_writer, "java/io/StringWriter", "toString", "()Ljava/lang/String;", [])
             .await?;
         let trace = JavaLangString::to_rust_string(jvm, &trace).await?;
@@ -1540,7 +1541,7 @@ mod test {
         sync::atomic::{AtomicBool, AtomicU32, Ordering},
     };
 
-    use jvm::{ClassInstanceRef, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
+    use jvm::{ClassInstance, ClassInstanceRef, JavaValue, Jvm, Result as JvmResult, runtime::JavaLangString};
     use jvm_class_proto::{JavaClassProto, JavaFieldProto, JavaMethodProto};
     use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 
@@ -2007,7 +2008,7 @@ mod test {
                 (event_type as i32, key as i32),
             )
             .await?;
-        let queue = jvm
+        let queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
         let _: () = jvm.invoke_virtual(&queue, "net/wie/EventQueue", "dispatchCallbacks", "()V", ()).await?;

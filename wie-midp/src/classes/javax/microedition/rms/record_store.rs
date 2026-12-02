@@ -2,7 +2,7 @@ use alloc::{borrow::ToOwned, boxed::Box, vec, vec::Vec};
 
 use bytemuck::cast_vec;
 
-use jvm::{Array, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaLangString};
+use jvm::{Array, ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::String;
@@ -294,7 +294,7 @@ impl RecordStore {
     }
 
     pub async fn get_database(jvm: &Jvm, context: &mut WieJvmContext, this: &ClassInstanceRef<Self>) -> JvmResult<Box<dyn Database>> {
-        let db_name = jvm
+        let db_name: Box<dyn ClassInstance> = jvm
             .get_field(this, "javax/microedition/rms/RecordStore", "dbName", "Ljava/lang/String;")
             .await?;
         let db_name_str = JavaLangString::to_rust_string(jvm, &db_name).await?;

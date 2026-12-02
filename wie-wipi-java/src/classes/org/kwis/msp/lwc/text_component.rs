@@ -248,7 +248,7 @@ impl TextComponent {
 mod tests {
     use alloc::boxed::Box;
 
-    use jvm::{Array, ClassInstanceRef, JavaChar, runtime::JavaLangString};
+    use jvm::{Array, ClassInstance, ClassInstanceRef, JavaChar, runtime::JavaLangString};
     use test_utils::run_jvm_test;
     use wie_util::Result;
 
@@ -289,7 +289,7 @@ mod tests {
             let _: bool = jvm
                 .invoke_virtual(&sized, "org/kwis/msp/lwc/TextComponent", "keyNotify", "(II)Z", (1, b'4' as i32))
                 .await?;
-            let typed = jvm
+            let typed: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&sized, "org/kwis/msp/lwc/TextComponent", "getString", "()Ljava/lang/String;", ())
                 .await?;
             assert_eq!(
@@ -326,7 +326,7 @@ mod tests {
                     (text,),
                 )
                 .await?;
-            let read = jvm
+            let read: Box<dyn ClassInstance> = jvm
                 .invoke_virtual(&field, "org/kwis/msp/lwc/TextComponent", "getString", "()Ljava/lang/String;", ())
                 .await?;
             assert_eq!(JavaLangString::to_rust_string(&jvm, &read).await?, "ab");
@@ -351,7 +351,7 @@ mod tests {
                     for key in keys.bytes() {
                         let _: bool = jvm.invoke_virtual(&field, FIELD, "keyNotify", "(II)Z", (1, key as i32)).await?;
                     }
-                    let text = jvm.invoke_virtual(&field, FIELD, "getString", "()Ljava/lang/String;", ()).await?;
+                    let text: Box<dyn ClassInstance> = jvm.invoke_virtual(&field, FIELD, "getString", "()Ljava/lang/String;", ()).await?;
                     JavaLangString::to_rust_string(&jvm, &text).await
                 }
             };

@@ -147,19 +147,21 @@ clap = { version = "^4.6", features = ["derive"] }
 dyn-clone = { version = "^1.0", default-features = false }
 encoding_rs = { version = "^0.8", default-features = false, features = ["alloc"] }
 futures = { version = "^0.3", default-features = false, features = ["alloc"] }
-# RustJava — the five crates below are pinned EXACTLY (`=0.5.1`), not upstream's `^0.5.1`. Every step so
-# far changed what a guest sees (0.4.2: `MAX_STACK_DEPTH = 512` → `StackOverflowError`; 0.5.0: cached
-# member resolution, slot-laid-out fields), and dependabot reads this manifest daily, so a caret would
-# leave one `Cargo.lock` line as the only thing holding it. Moving the pin is a measured round
-# (`docs/report/0584`), not a bump.
+# RustJava — the five crates below are pinned EXACTLY (`=0.7.1`), not upstream's `^0.7.0` / `^0.7.1`. Every
+# step so far changed what a guest sees (0.4.2: `MAX_STACK_DEPTH = 512` → `StackOverflowError`; 0.5.0: cached
+# member resolution, slot-laid-out fields; 0.6.1: `Class.getResourceAsStream` resolves the name itself and
+# a class loader no longer matches one with a leading '/'; 0.7.1: the default time zone reads
+# `user.timezone`), and dependabot reads this manifest daily, so a caret would leave one `Cargo.lock`
+# line as the only thing holding it. Moving the pin is a measured round (`docs/report/0584`, `0651`),
+# not a bump.
 # `classfile` is theirs too but only transitive (via `jvm-bytecode`), so the lock is what holds it.
-jvm = { version = "=0.5.1" }
-jvm-bytecode = { version = "=0.5.1" }
-jvm-class-proto = { version = "=0.5.1" }
-jvm-types = { version = "=0.5.1" }
+jvm = { version = "=0.7.1" }
+jvm-bytecode = { version = "=0.7.1" }
+jvm-class-proto = { version = "=0.7.1" }
+jvm-types = { version = "=0.7.1" }
 lazy_static = { version = "^1.5", default-features = false }
 md5 = { version = "^0.8", default-features = false }
-rustjava-runtime = { version = "=0.5.1" }
+rustjava-runtime = { version = "=0.7.1" }
 serde = { version = "^1", default-features = false, features = ["derive", "alloc"] }
 # Use Rustls with ureq to support Android without OpenSSL or JVM certificate-verifier setup.
 sentry = { version = "^0.49", default-features = false, features = [

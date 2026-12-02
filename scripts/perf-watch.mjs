@@ -29,7 +29,9 @@
 //            both sides started together (each side stamps its own launch — nativeOne(), judge()). What that
 //            unit cannot see, and what its `ok` does not mean: docs/report/0588 §4 (report() prints it every round).
 //   browser  paints in 30 s, `audio-probe.mjs` (the shell's own wasm path in headless Chromium, its default
-//            key cycle — docs/report/0495 §⒜). A run that errored or whose guest exited counts for nothing.
+//            key cycle — docs/report/0495 §⒜). The cycle counts from the measuring loop's start, so a B that boots
+//            sooner meets each key later in the game: an alarm here can be a key that met another screen, not a
+//            slower game — `audio-probe.mjs --keys-from-paint` tells them apart (docs/report/0656; report() prints it). A run that errored or whose guest exited counts for nothing.
 //            slower = A/B − 1. A title that does not fill the frame budget is capped by its own sleeps, so
 //            this axis only moves on the budget-saturated samples (3cc7a9b4cb15 · 155972cac664).
 // Judging, per axis × sample, over the paired reps: alarm when the median slowdown ≥ max(5 %, 2 × the
@@ -283,6 +285,7 @@ function report(o) {
   L.push('- ★Java 표본의 `ok` 가 뜻하지 않는 것(`docs/report/0588` §4): `d1234e0ddb75` 의 ok 는 «Java 가 안 느려졌다» 가 아니다 — 타이머 박자에 묶인 판이라 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 값이 안 움직인다 · tick 으로 남긴 `8238f5449347` 은 빈 걸음 값이라 Java 실행 비용을 보지 못한다.');
   L.push(`- ★\`tick-cost\` 꼬리표: tick 표본의 경보 가운데 두 쪽의 «벽시계 초당 paints» 가 같은(±${PACE_SAME}%) 칸 — 게임이 그린 박자는 같고 tick 한 번의 값이 올랐다. 경보는 그대로 센다. «박자가 같다» 까지만 말한다: 박자에 묶인 판은 엔진이 그 박자를 놓칠 만큼 느려지기 전에는 초당 paints 가 안 움직인다(\`docs/report/0588\` §4 ⑵). \`tickcost=n/a\` 는 paints ≤ 1 이라 가를 수 없는 칸이다(tick-cost 로 세지 않는다).`);
   L.push('- ★`835acd535a5f` 는 같은 빌드 짝의 부호가 호스트 부하로 바뀐다(`docs/report/0588` §4 ⑴ · ⑸): 한가하면 게임이 자는 길이(박자)를, 바쁘면 같은 CPU 몫으로 그린 장수를 읽는다 — 1차와 짝 재측이 같은 부하 형상이면 Java 실행 비용이 늘지 않았어도 거짓 퇴행(박자를 읽은 경보)이 설 수 있다. 이 표본의 경보 · ok 는 원자료의 CPU ms(60초 가운데 받은 몫)와 load1 을 같이 읽어라.', '');
+  L.push('- ★browser 의 경보는 «느려짐» 이 아닐 수 있다(`docs/report/0656`): 키는 측정 루프의 시작부터 센다 — B 의 첫 화면이 A 보다 수십 ms 일찍(늦게) 뜨면 같은 키가 게임 시간으로 그만큼 어긋나 다른 장면에 닿고, 그 장면의 장수 차가 paints 로 읽힌다(`976141a9525b` · `bf5b031018aa` 가 RustJava 0.5.1 → 0.7.1 에서 −12%). 경보 난 표본을 `node scripts/audio-probe.mjs --json --keys-from-paint --secs 30 --jobs 2 --wasm <A>/wasm --wasm <B>/wasm <판>` 으로 다시 재어 차가 사라지면 박자가 아니라 키가 닿은 장면이다. 틱을 채우는 판(`3cc7a9b4cb15` · `155972cac664`)은 그 옵션에서 값이 더 흔들린다 — 그 둘에는 쓰지 마라.');
   L.push('| 축 | 표본 | 쌍 | 회별 느려짐 % | 중앙값 | 편차 | 문턱 | 초당 paints A | 초당 paints B | 판정 | 짝 재측 |', '|---|---|---|---|---|---|---|---|---|---|---|');
   const tag = (v) => (v.verdict !== 'alarm' ? '' : v.tickcost === 'yes' ? ' · tick-cost' : v.tickcost === 'n/a' ? ' · tickcost=n/a' : '');
   for (const v of first) {

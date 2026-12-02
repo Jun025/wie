@@ -2,7 +2,7 @@ use alloc::vec;
 
 use alloc::boxed::Box;
 
-use jvm::{ClassInstanceRef, GlobalRef, JavaError, JavaValue, Jvm, Result as JvmResult};
+use jvm::{ClassInstance, ClassInstanceRef, GlobalRef, JavaError, JavaValue, Jvm, Result as JvmResult};
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto, MethodBody};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::{Object, Runnable, String};
@@ -265,7 +265,7 @@ impl Display {
     async fn is_double_buffered(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<bool> {
         tracing::debug!("org.kwis.msp.lcdui.Display::isDoubleBuffered({this:?})");
 
-        let canvas = jvm
+        let canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
 
@@ -276,7 +276,7 @@ impl Display {
     async fn push_card(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>, c: ClassInstanceRef<Card>) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Display::pushCard({this:?}, {c:?})");
 
-        let card_canvas = jvm
+        let card_canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
         let _: () = jvm
@@ -289,7 +289,7 @@ impl Display {
     async fn pop_card(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<ClassInstanceRef<Card>> {
         tracing::debug!("org.kwis.msp.lcdui.Display::popCard({this:?})");
 
-        let card_canvas = jvm
+        let card_canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
         jvm.invoke_virtual(&card_canvas, "net/wie/CardCanvas", "popCard", "()Lorg/kwis/msp/lcdui/Card;", ())
@@ -299,7 +299,7 @@ impl Display {
     async fn remove_card(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>, card: ClassInstanceRef<Card>) -> JvmResult<bool> {
         tracing::debug!("org.kwis.msp.lcdui.Display::removeCard({this:?}, {card:?})");
 
-        let card_canvas = jvm
+        let card_canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
         jvm.invoke_virtual(&card_canvas, "net/wie/CardCanvas", "removeCard", "(Lorg/kwis/msp/lcdui/Card;)Z", (card,))
@@ -309,7 +309,7 @@ impl Display {
     async fn count_card(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Display::countCard({this:?})");
 
-        let card_canvas = jvm
+        let card_canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
         jvm.invoke_virtual(&card_canvas, "net/wie/CardCanvas", "countCard", "()I", ()).await
@@ -318,7 +318,7 @@ impl Display {
     async fn remove_all_cards(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Display::removeAllCards({this:?})");
 
-        let card_canvas = jvm
+        let card_canvas: Box<dyn ClassInstance> = jvm
             .get_field(&this, "org/kwis/msp/lcdui/Display", "cardCanvas", "Lnet/wie/CardCanvas;")
             .await?;
         let _: () = jvm
@@ -618,7 +618,7 @@ mod test {
 mod tests {
     use alloc::{boxed::Box, vec};
 
-    use jvm::{ClassInstanceRef, Jvm, Result as JvmResult};
+    use jvm::{ClassInstance, ClassInstanceRef, Jvm, Result as JvmResult};
     use jvm_class_proto::JavaMethodProto;
     use jvm_types::{ClassAccessFlags, MethodAccessFlags};
 
@@ -646,10 +646,10 @@ mod tests {
     }
 
     async fn queued(jvm: &Jvm) -> JvmResult<i32> {
-        let queue = jvm
+        let queue: Box<dyn ClassInstance> = jvm
             .invoke_static("net/wie/EventQueue", "getEventQueue", "()Lnet/wie/EventQueue;", ())
             .await?;
-        let events = jvm
+        let events: Box<dyn ClassInstance> = jvm
             .get_field(&queue, "net/wie/EventQueue", "callSeriallyEvents", "Ljava/util/Vector;")
             .await?;
         jvm.invoke_virtual(&events, "java/util/Vector", "size", "()I", ()).await
@@ -668,7 +668,7 @@ mod tests {
             |jvm, system| async move {
                 let _midlet = jvm.new_class("net/wie/WIPIMIDlet", "()V", ()).await?;
                 let _jlet = jvm.new_class("TestJlet", "()V", ()).await?;
-                let display = jvm
+                let display: Box<dyn ClassInstance> = jvm
                     .invoke_static("org/kwis/msp/lcdui/Display", "getDefaultDisplay", "()Lorg/kwis/msp/lcdui/Display;", ())
                     .await?;
                 let before = queued(&jvm).await?;

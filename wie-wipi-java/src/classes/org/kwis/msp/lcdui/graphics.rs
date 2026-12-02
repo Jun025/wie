@@ -1,6 +1,6 @@
-use alloc::{vec, vec::Vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 
-use jvm::{Array, ClassInstanceRef, JavaChar, Jvm, Result as JvmResult};
+use jvm::{Array, ClassInstance, ClassInstanceRef, JavaChar, Jvm, Result as JvmResult};
 
 use jvm_class_proto::{JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
@@ -151,7 +151,7 @@ impl Graphics {
     async fn get_font(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<ClassInstanceRef<Font>> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getFont({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -226,7 +226,7 @@ impl Graphics {
     async fn set_color(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, color: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setColor({this:?}, {color})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -241,7 +241,7 @@ impl Graphics {
     async fn set_color_by_rgb(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, r: i32, g: i32, b: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setColor({this:?}, {r}, {g}, {b})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -256,7 +256,7 @@ impl Graphics {
     async fn set_font(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, font: ClassInstanceRef<Font>) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setFont({this:?}, {font:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -284,7 +284,7 @@ impl Graphics {
     async fn set_alpha(jvm: &Jvm, _context: &mut WieJvmContext, mut this: ClassInstanceRef<Self>, alpha: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setAlpha({this:?}, {alpha})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -313,7 +313,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::fillRect({this:?}, {x}, {y}, {width}, {height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -344,7 +344,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::fillRoundRect({this:?}, {x}, {y}, {width}, {height}, {arc_width}, {arc_height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -375,7 +375,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::fillArc({this:?}, {x}, {y}, {width}, {height}, {start_angle}, {arc_angle})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -408,7 +408,7 @@ impl Graphics {
     async fn draw_line(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, x1: i32, y1: i32, x2: i32, y2: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawLine({this:?}, {x1}, {y1}, {x2}, {y2})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -437,7 +437,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawRect({this:?}, {x}, {y}, {width}, {height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -468,7 +468,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawRoundRect({this:?}, {x}, {y}, {width}, {height}, {arc_width}, {arc_height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -499,7 +499,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawArc({this:?}, {x}, {y}, {width}, {height}, {start_angle}, {arc_angle})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -540,7 +540,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawChar({this:?}, {ch:?}, {x}, {y}, {anchor})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -571,7 +571,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawChars({this:?}, {chars:?}, {offset}, {length}, {x}, {y}, {anchor})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -604,7 +604,7 @@ impl Graphics {
             return Err(jvm.exception("java/lang/NullPointerException", "string is null").await);
         }
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -636,7 +636,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::drawSubstring({this:?}, {string:?}, {offset}, {len}, {x}, {y}, {anchor})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -670,7 +670,7 @@ impl Graphics {
             return Err(jvm.exception("java/lang/NullPointerException", "image is null").await);
         }
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -701,7 +701,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setClip({this:?}, {x}, {y}, {width}, {height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -730,7 +730,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::clipRect({this:?}, {x}, {y}, {width}, {height})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -751,7 +751,7 @@ impl Graphics {
     async fn get_color(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getColor({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -810,7 +810,7 @@ impl Graphics {
     async fn get_clip_x(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getClipX({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -825,7 +825,7 @@ impl Graphics {
     async fn get_clip_y(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getClipY({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -840,7 +840,7 @@ impl Graphics {
     async fn get_clip_width(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getClipWidth({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -855,7 +855,7 @@ impl Graphics {
     async fn get_clip_height(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getClipHeight({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -870,7 +870,7 @@ impl Graphics {
     async fn get_translate_x(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getTranslateX({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -885,7 +885,7 @@ impl Graphics {
     async fn get_translate_y(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<i32> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::getTranslateY({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -900,7 +900,7 @@ impl Graphics {
     async fn translate(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, x: i32, y: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::translate({this:?}, {x}, {y})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -915,7 +915,7 @@ impl Graphics {
     async fn set_pixel(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, x: i32, y: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setPixel({this:?}, {x}, {y})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -941,7 +941,7 @@ impl Graphics {
     ) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setRGBPixels({this:?}, {x}, {y}, {width}, {height}, {rgb_pixels:?}, {offset}, {bpl})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -967,7 +967,7 @@ impl Graphics {
     async fn set_gray_scale(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, value: i32) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::SetGrayScale({this:?}, {value})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -982,7 +982,7 @@ impl Graphics {
     async fn set_xor_mode(jvm: &Jvm, _context: &mut WieJvmContext, mut this: ClassInstanceRef<Self>, xor_mode: bool) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::setXORMode({this:?}, {xor_mode})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
@@ -1066,7 +1066,7 @@ impl Graphics {
     async fn reset(jvm: &Jvm, _: &mut WieJvmContext, mut this: ClassInstanceRef<Self>) -> JvmResult<()> {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::reset({this:?})");
 
-        let midp_graphics = jvm
+        let midp_graphics: Box<dyn ClassInstance> = jvm
             .get_field(
                 &this,
                 "org/kwis/msp/lcdui/Graphics",
