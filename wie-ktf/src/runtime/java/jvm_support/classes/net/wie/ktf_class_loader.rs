@@ -1,13 +1,10 @@
-use alloc::{boxed::Box, collections::BTreeSet, string::ToString, sync::Arc, vec};
+use alloc::{boxed::Box, collections::BTreeSet, string::ToString, sync::Arc, vec, vec::Vec};
 
-use bytemuck::cast_slice;
-use jvm::{
-    ClassInstanceRef, Jvm, Result as JvmResult,
-    runtime::{JavaIoInputStream, JavaLangString},
-};
+use jvm::{ClassInstanceRef, Jvm, Result as JvmResult, runtime::JavaLangString};
 use jvm_class_proto::{JavaClassProto, JavaFieldProto, JavaMethodProto};
 use jvm_types::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags};
 use rustjava_runtime::classes::java::lang::{Class, ClassLoader, String};
+use spin::Mutex;
 use wipi_types::ktf::ExeInterfaceFunctions;
 
 use wie_backend::System;
@@ -22,6 +19,10 @@ pub struct ClassLoaderContext {
     pub system: System,
     /// `.class` entries of the jar (`a/B`), which client.bin overrides — see `load_class`.
     pub jar_classes: Arc<BTreeSet<alloc::string::String>>,
+    /// The jar's client.bin, for the constructor to take: `KtfJvmSupport::init` inflated it while it
+    /// listed the jar. Asked for again as a resource it came through Java `read` calls a buffer at a
+    /// time (docs/report/0649).
+    pub client_bin: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 type ClassLoaderProto = JavaClassProto<ClassLoaderContext>;
@@ -107,16 +108,9 @@ impl KtfClassLoader {
 
         // load client.bin
         let name_rust = JavaLangString::to_rust_string(jvm, &binary_name).await?;
-        let data_stream = jvm
-            .invoke_virtual(
-                &this,
-                "net/wie/KtfClassLoader",
-                "getResourceAsStream",
-                "(Ljava/lang/String;)Ljava/io/InputStream;",
-                (binary_name,),
-            )
-            .await?;
-        let data = JavaIoInputStream::read_until_end(jvm, &data_stream).await?;
+        let Some(data) = context.client_bin.lock().take() else {
+            return Err(jvm.exception("net/wie/WieError", "client.bin was not read").await);
+        };
 
         // load binary. A failure here (bad/unsupported client.bin, init returning
         // an error code) must surface as a catchable Java exception rather than a
@@ -127,7 +121,7 @@ impl KtfClassLoader {
             &mut context.system,
             jvm,
             &name_rust,
-            cast_slice(&data),
+            &data,
             ptr_jvm_context as _,
             ptr_current_jvm_thread_context as _,
         )
