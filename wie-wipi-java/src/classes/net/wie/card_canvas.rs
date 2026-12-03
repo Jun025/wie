@@ -133,7 +133,10 @@ impl CardCanvas {
                 // wie private
                 JavaMethodProto::new("handleNotifyEvent", "(III)V", Self::handle_notify_event, MethodAccessFlags::PROTECTED),
             ],
-            fields: vec![JavaFieldProto::new("cards", "Ljava/util/Vector;", FieldAccessFlags::PRIVATE)],
+            fields: vec![
+                JavaFieldProto::new("cards", "Ljava/util/Vector;", FieldAccessFlags::PRIVATE),
+                JavaFieldProto::new("held", "Ljavax/microedition/lcdui/Graphics;", FieldAccessFlags::PRIVATE),
+            ],
             access_flags: ClassAccessFlags::PUBLIC,
         }
     }
@@ -154,7 +157,12 @@ impl CardCanvas {
         Ok(())
     }
 
-    async fn paint(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, mut g: ClassInstanceRef<MidpGraphics>) -> JvmResult<()> {
+    async fn paint(
+        jvm: &Jvm,
+        _context: &mut WieJvmContext,
+        mut this: ClassInstanceRef<Self>,
+        mut g: ClassInstanceRef<MidpGraphics>,
+    ) -> JvmResult<()> {
         tracing::debug!("net.wie.CardCanvas::paint({this:?}, {g:?})");
 
         let screen = MidpGraphics::image(jvm, &mut g).await?;
@@ -166,7 +174,7 @@ impl CardCanvas {
         let clip_width: i32 = jvm.get_field(&g, "javax/microedition/lcdui/Graphics", "clipWidth", "I").await?;
         let clip_height: i32 = jvm.get_field(&g, "javax/microedition/lcdui/Graphics", "clipHeight", "I").await?;
 
-        let graphics = jvm
+        let mut graphics = jvm
             .new_class("org/kwis/msp/lcdui/Graphics", "(Ljavax/microedition/lcdui/Graphics;)V", (g,))
             .await?;
 
@@ -188,6 +196,44 @@ impl CardCanvas {
             let h: i32 = jvm.invoke_virtual(&card, "org/kwis/msp/lcdui/Card", "getHeight", "()I", ()).await?;
             let transparent: bool = jvm.get_field(&card, "org/kwis/msp/lcdui/Card", "transparent", "Z").await?;
             stack.push((card, [x, y, w, h], transparent));
+        }
+
+        // A title may keep the Graphics its paint() was handed and draw with it after paint() returns
+        // — 145f760b2f4a draws every frame that way. `g` is the display's and is back at the top of
+        // the screen by then, so under a shown status strip that picture landed on the strip's rows
+        // and left as many rows empty at the bottom. Such a Graphics is moved onto a context of the
+        // canvas's own, set again at every paint to the origin of the card on top — a card that
+        // moves itself (e538cbb4e687) takes it along. Only once a card sits off the screen's origin
+        // under a shown strip: until then `g` is already where the card is.
+        let strip = AnnunciatorComponent::shown_height(jvm).await?;
+        let mut held: ClassInstanceRef<MidpGraphics> = jvm
+            .get_field(&this, "net/wie/CardCanvas", "held", "Ljavax/microedition/lcdui/Graphics;")
+            .await?;
+        if let Some((_, [x, y, _, _], _)) = stack.last() {
+            if held.is_null() && strip > 0 && (*x, *y) != (0, 0) {
+                held = jvm
+                    .new_class(
+                        "javax/microedition/lcdui/Graphics",
+                        "(Ljavax/microedition/lcdui/Image;)V",
+                        (screen.clone(),),
+                    )
+                    .await?
+                    .into();
+                jvm.put_field(
+                    &mut this,
+                    "net/wie/CardCanvas",
+                    "held",
+                    "Ljavax/microedition/lcdui/Graphics;",
+                    held.clone(),
+                )
+                .await?;
+            }
+            if !held.is_null() {
+                let _: () = jvm.invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "reset", "()V", ()).await?;
+                let _: () = jvm
+                    .invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "translate", "(II)V", (*x, *y))
+                    .await?;
+            }
         }
 
         for (i, (card, [x, y, w, h], _)) in stack.iter().enumerate() {
@@ -226,11 +272,20 @@ impl CardCanvas {
             paint_result?;
             reset_result?;
         }
+        if !held.is_null() {
+            jvm.put_field(
+                &mut graphics,
+                "org/kwis/msp/lcdui/Graphics",
+                "midpGraphics",
+                "Ljavax/microedition/lcdui/Graphics;",
+                held,
+            )
+            .await?;
+        }
 
         // The status strip takes its rows only while no card's own area starts above its bottom: a
         // card made before show() begins at the top of the screen and those rows are its picture
         // (2cbd63e4427a).
-        let strip = AnnunciatorComponent::shown_height(jvm).await?;
         if strip > 0 && stack.iter().all(|(_, [_, y, _, _], _)| *y >= strip) {
             AnnunciatorComponent::paint(jvm, &screen, strip).await?;
         }

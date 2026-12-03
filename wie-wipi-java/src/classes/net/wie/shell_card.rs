@@ -343,6 +343,34 @@ mod test {
         }
     }
 
+    // A Card whose paint() draws nothing and keeps the Graphics it was handed, as 145f760b2f4a's does.
+    struct KeepingCard;
+
+    impl KeepingCard {
+        fn as_proto() -> WieJavaClassProto {
+            WieJavaClassProto {
+                name: "test/KeepingCard",
+                parent_class: Some("org/kwis/msp/lcdui/Card"),
+                interfaces: vec![],
+                methods: vec![
+                    JavaMethodProto::new("<init>", "()V", Self::init, MethodAccessFlags::PUBLIC),
+                    JavaMethodProto::new("paint", "(Lorg/kwis/msp/lcdui/Graphics;)V", Self::paint, MethodAccessFlags::PROTECTED),
+                ],
+                fields: vec![JavaFieldProto::new("kept", "Lorg/kwis/msp/lcdui/Graphics;", FieldAccessFlags::PUBLIC)],
+                access_flags: ClassAccessFlags::PUBLIC,
+            }
+        }
+
+        async fn init(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {
+            jvm.invoke_special(&this, "org/kwis/msp/lcdui/Card", "<init>", "()V", ()).await
+        }
+
+        async fn paint(jvm: &Jvm, _: &mut WieJvmContext, mut this: ClassInstanceRef<Self>, g: ClassInstanceRef<Graphics>) -> JvmResult<()> {
+            jvm.put_field(&mut this, "test/KeepingCard", "kept", "Lorg/kwis/msp/lcdui/Graphics;", g)
+                .await
+        }
+    }
+
     fn test_jlet() -> WieJavaClassProto {
         WieJavaClassProto {
             name: "test/TestJlet",
@@ -705,6 +733,120 @@ mod test {
                         assert_eq!(argb(0, rows)[0], 0, "nothing below the strip");
                     }
                 }
+
+                Ok(())
+            },
+        )
+    }
+
+    /// A title may draw with the Graphics its paint() was handed after paint() has returned. Under a
+    /// shown strip that picture belongs at its card's origin, below the strip: at the top of the
+    /// screen it covered the strip's rows and left as many empty at the bottom (145f760b2f4a and five
+    /// more, docs/report/0667). With no strip shown the kept Graphics draws where it always did.
+    #[test]
+    fn kept_graphics_draws_at_its_cards_origin_under_a_shown_strip() -> Result<()> {
+        let (w, h, rows) = (240, 320, 24);
+        let platform = TestPlatform::new();
+        platform.screen().resize(w as u32, h as u32)?;
+        let fixture: Box<[WieJavaClassProto]> = Vec::from([KeepingCard::as_proto(), test_jlet()]).into_boxed_slice();
+        run_jvm_test_with_system(
+            Box::new([wie_midp::get_protos().into(), get_protos().into(), fixture]),
+            Box::new(platform),
+            move |jvm, _| async move {
+                let canvas = install_display(&jvm, "net/wie/CardCanvas").await?;
+                let image: ClassInstanceRef<MidpImage> = jvm
+                    .invoke_static(
+                        "javax/microedition/lcdui/Image",
+                        "createImage",
+                        "(II)Ljavax/microedition/lcdui/Image;",
+                        (w, h),
+                    )
+                    .await?;
+                let screen_graphics: ClassInstanceRef<MidpGraphics> = jvm
+                    .invoke_virtual(
+                        &image,
+                        "javax/microedition/lcdui/Image",
+                        "getGraphics",
+                        "()Ljavax/microedition/lcdui/Graphics;",
+                        (),
+                    )
+                    .await?;
+                // A card pushed and painted once, moved to row `y` first if asked; then the Graphics its paint() kept.
+                let painted_card = |y: Option<i32>| {
+                    let (jvm, canvas, screen_graphics) = (jvm.clone(), canvas.clone(), screen_graphics.clone());
+                    async move {
+                        let card = jvm.new_class("test/KeepingCard", "()V", ()).await?;
+                        if let Some(y) = y {
+                            let _: () = jvm.invoke_virtual(&card, "org/kwis/msp/lcdui/Card", "move", "(II)V", (0, y)).await?;
+                        }
+                        let _: () = jvm
+                            .invoke_virtual(&canvas, "net/wie/CardCanvas", "pushCard", "(Lorg/kwis/msp/lcdui/Card;)V", (card.clone(),))
+                            .await?;
+                        let _: () = jvm
+                            .invoke_virtual(
+                                &canvas,
+                                "net/wie/CardCanvas",
+                                "paint",
+                                "(Ljavax/microedition/lcdui/Graphics;)V",
+                                (screen_graphics,),
+                            )
+                            .await?;
+                        let kept: ClassInstanceRef<Graphics> =
+                            jvm.get_field(&card, "test/KeepingCard", "kept", "Lorg/kwis/msp/lcdui/Graphics;").await?;
+                        Ok::<_, jvm::JavaError>((card, kept))
+                    }
+                };
+                // One pixel of `color` at the Graphics' own (0, 0), drawn outside paint().
+                let dot = |kept: ClassInstanceRef<Graphics>, color: i32| {
+                    let jvm = jvm.clone();
+                    async move {
+                        let _: () = jvm
+                            .invoke_virtual(&kept, "org/kwis/msp/lcdui/Graphics", "setColor", "(I)V", (color,))
+                            .await?;
+                        jvm.invoke_virtual::<_, ()>(&kept, "org/kwis/msp/lcdui/Graphics", "fillRect", "(IIII)V", (0, 0, 1, 1))
+                            .await
+                    }
+                };
+                let rgb = |x: i32, y: i32| {
+                    let (jvm, image) = (jvm.clone(), image.clone());
+                    async move {
+                        let c = MidpImage::image(&jvm, &image).await?.get_pixel(x, y);
+                        Ok::<_, jvm::JavaError>([c.a, c.r, c.g, c.b])
+                    }
+                };
+
+                // No strip shown: a card off the screen's origin changes nothing, the pixel lands at the top.
+                let (_, kept) = painted_card(Some(rows)).await?;
+                dot(kept, 0xff0000).await?;
+                assert_eq!(rgb(0, 0).await?, [0xff, 0xff, 0, 0], "no strip shown: drawn where it always was");
+                assert_eq!(rgb(0, rows).await?[0], 0);
+                let _: () = jvm.invoke_virtual(&canvas, "net/wie/CardCanvas", "removeAllCards", "()V", ()).await?;
+
+                let strip = jvm.new_class("org/kwis/msp/lwc/AnnunciatorComponent", "(Z)V", (false,)).await?;
+                let _: () = jvm
+                    .invoke_virtual(&strip, "org/kwis/msp/lwc/AnnunciatorComponent", "show", "()V", ())
+                    .await?;
+
+                // Strip shown: the card starts below it, and so does what its kept Graphics draws.
+                let (card, kept) = painted_card(None).await?;
+                dot(kept.clone(), 0x00ff00).await?;
+                assert_eq!(rgb(0, rows).await?, [0xff, 0, 0xff, 0], "drawn at the card's origin, below the strip");
+                assert_eq!(rgb(0, 0).await?, [0xff, 0xff, 0, 0], "not on the strip's rows");
+
+                // The card moves itself back to the top: the Graphics kept from its first paint follows.
+                let _: () = jvm.invoke_virtual(&card, "org/kwis/msp/lcdui/Card", "move", "(II)V", (0, 0)).await?;
+                let _: () = jvm
+                    .invoke_virtual(
+                        &canvas,
+                        "net/wie/CardCanvas",
+                        "paint",
+                        "(Ljavax/microedition/lcdui/Graphics;)V",
+                        (screen_graphics.clone(),),
+                    )
+                    .await?;
+                dot(kept, 0x0000ff).await?;
+                assert_eq!(rgb(0, 0).await?, [0xff, 0, 0, 0xff], "a card that moved itself takes its Graphics along");
+                assert_eq!(rgb(0, rows).await?, [0xff, 0, 0xff, 0]);
 
                 Ok(())
             },
