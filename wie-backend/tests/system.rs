@@ -89,27 +89,32 @@ fn a_poll_counts_from_its_own_step_so_an_idle_tick_ends_after_a_long_one() -> Re
     Ok(())
 }
 
+// A `System` as a `FrameHost`'s emulator.
+struct Host(System);
+
+impl Emulator for Host {
+    fn handle_event(&mut self, event: Event) {
+        self.0.event_queue().push(event)
+    }
+    fn tick_for(&mut self, budget_ms: u64) -> Result<()> {
+        self.0.tick_for(budget_ms)
+    }
+    fn take_pacing(&mut self) -> Pacing {
+        self.0.pacing().take()
+    }
+    fn is_preparing(&self) -> bool {
+        false
+    }
+}
+
 // 200 frames of a game thread that repaints and then waits 50ms for the time, reading the clock in a
 // `Thread.yield` loop, beside an event thread that looks at its queue every millisecond — on a 60Hz
 // host that comes back for a wake `margin` ms ahead (`None`: one that does not). Returns the game
 // thread's yields, the longest a repaint waited for the event thread, and the ms the frames took.
-fn repaint_and_wait_for_the_clock(margin: Option<u64>) -> Result<(u64, u64, u64)> {
-    struct Host(System);
-    impl Emulator for Host {
-        fn handle_event(&mut self, event: Event) {
-            self.0.event_queue().push(event)
-        }
-        fn tick_for(&mut self, budget_ms: u64) -> Result<()> {
-            self.0.tick_for(budget_ms)
-        }
-        fn take_pacing(&mut self) -> Pacing {
-            self.0.pacing().take()
-        }
-        fn is_preparing(&self) -> bool {
-            false
-        }
-    }
-
+// `beside`: another guest thread calls `Thread.yield` twice a frame — once while the game thread is
+// at its frame's work, once right behind that thread's first yield after the repaint — and is idle
+// otherwise.
+fn repaint_and_wait_for_the_clock(margin: Option<u64>, beside: bool) -> Result<(u64, u64, u64)> {
     let (platform, mut host) = FrameHost::new(margin);
     let mut emulator = Host(System::new(platform, "test", "test", DefaultTaskRunner));
     let (requested, longest, yields, took) = (
@@ -118,21 +123,28 @@ fn repaint_and_wait_for_the_clock(margin: Option<u64>) -> Result<(u64, u64, u64)
         Arc::new(AtomicU64::new(0)),
         Arc::new(AtomicU64::new(0)),
     );
+    // Where the game thread is, for the thread beside it: 1 at its frame's work, 2 once it has repainted.
+    let stage = Arc::new(AtomicU64::new(0));
 
     let (game, game_requested, game_yields, game_took) = (emulator.0.clone(), requested.clone(), yields.clone(), took.clone());
+    let game_stage = stage.clone();
     emulator.0.spawn(async move || {
         let now = || game.platform().now().raw();
         let began = now();
         for frame in 0..200 {
+            game_stage.store(1, Ordering::SeqCst);
             // The frame's own work — a few slices of it, each 0.2ms of clock reads, so the repaint
             // comes at no fixed point of the event thread's millisecond — then `Display.repaint`.
             for _ in 0..7 + frame % 5 {
                 game.guest_method_entries().fetch_add(8, Ordering::SeqCst);
-                (0..20).for_each(|_| drop(now()));
+                (0..20).for_each(|_| {
+                    now();
+                });
                 YieldFuture::new().await;
             }
             game_requested.store(now(), Ordering::SeqCst);
             game.request_redraw();
+            game_stage.store(2, Ordering::SeqCst);
             let due = now() + 50;
             loop {
                 // `System.currentTimeMillis` and `Thread.yield`, as `JvmRuntime` runs them.
@@ -162,6 +174,35 @@ fn repaint_and_wait_for_the_clock(margin: Option<u64>) -> Result<(u64, u64, u64)
         Ok(())
     });
 
+    if beside {
+        // Polled after the game thread in every step. Its first yield makes the game thread's first
+        // after the repaint a first in a row, and its second does the same to that thread's second:
+        // neither is the second in a row `guest_yielded` hands a repaint on at.
+        let other = emulator.0.clone();
+        emulator.0.spawn(async move || {
+            let mut yielded = false;
+            for _ in 0..100_000_000 {
+                match stage.load(Ordering::SeqCst) {
+                    1 => {
+                        if !core::mem::replace(&mut yielded, true) {
+                            other.guest_yielded();
+                        }
+                        YieldFuture::new().await;
+                    }
+                    2 => {
+                        stage.store(0, Ordering::SeqCst);
+                        yielded = false;
+                        other.guest_yielded();
+                        YieldFuture::new().await;
+                    }
+                    // Idle: a look every millisecond, which keeps no tick alive.
+                    _ => other.poll(None, None).await,
+                }
+            }
+            Ok(())
+        });
+    }
+
     while took.load(Ordering::SeqCst) == 0 {
         host.frame(&mut emulator)?;
     }
@@ -170,8 +211,8 @@ fn repaint_and_wait_for_the_clock(margin: Option<u64>) -> Result<(u64, u64, u64)
 
 #[test]
 fn a_thread_waiting_for_the_clock_sleeps_only_once_its_repaint_is_with_the_event_thread() -> Result<()> {
-    let (spun, spun_waited, spun_ms) = repaint_and_wait_for_the_clock(None)?;
-    let (slept, slept_waited, slept_ms) = repaint_and_wait_for_the_clock(Some(3))?;
+    let (spun, spun_waited, spun_ms) = repaint_and_wait_for_the_clock(None, false)?;
+    let (slept, slept_waited, slept_ms) = repaint_and_wait_for_the_clock(Some(3), false)?;
     // On the host that wakes it the thread sleeps through its waits (`System::guest_yield_wait`).
     // Not all 200: the first 17 are what the guess is made from, and a wait whose end falls where
     // this host is not ticking — 3ms of its 17 — is woken late, so the one after it is left to
@@ -184,6 +225,87 @@ fn a_thread_waiting_for_the_clock_sleeps_only_once_its_repaint_is_with_the_event
     assert!(slept_waited <= spun_waited, "a repaint waited {spun_waited}ms -> {slept_waited}ms");
     // And the frames take what they took, to the 60Hz grid the waits end on.
     assert!(slept_ms <= spun_ms + 17, "{spun_ms}ms -> {slept_ms}ms");
+    Ok(())
+}
+
+#[test]
+fn a_repaint_another_thread_s_yield_kept_back_is_handed_on_before_the_thread_sleeps() -> Result<()> {
+    let (_, spun_waited, spun_ms) = repaint_and_wait_for_the_clock(None, true)?;
+    let (_, slept_waited, slept_ms) = repaint_and_wait_for_the_clock(Some(3), true)?;
+    // The other thread's yields leave the game thread's second yield after the repaint a first in a
+    // row, so the repaint is still the engine's to hand on at the yield the sleep is settled on
+    // (`guest_yielded` hands it on at a second in a row). Slept there, the thread leaves it to the
+    // end of the host frame's tick and the paint to the next frame — or to its own wake, a frame of
+    // the game's later. It yields once more instead, which hands the repaint on. (3ms: one handed on
+    // as a tick's budget ends waits out the rest of the host's frame, on either host.)
+    assert!(spun_waited <= 3, "{spun_waited}ms");
+    assert!(slept_waited <= spun_waited, "a repaint waited {spun_waited}ms -> {slept_waited}ms");
+    assert!(slept_ms <= spun_ms + 17, "{spun_ms}ms -> {slept_ms}ms");
+    Ok(())
+}
+
+// 30s of a game thread whose frame is host calls made straight from its loop: every turn it reads
+// the clock and yields, and 100ms after its last frame it asks for a repaint — entering none of the
+// game's own methods for it. Every seventh frame, 700ms apart as a key would come, it runs a few.
+// Beside an event thread that takes what is handed on. Returns the frames it asked for and its yields.
+fn frames_asked_for_from_the_loop(margin: Option<u64>) -> Result<(u64, u64)> {
+    let (platform, mut host) = FrameHost::new(margin);
+    let mut emulator = Host(System::new(platform, "test", "test", DefaultTaskRunner));
+    let (frames, yields, done) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
+
+    let (game, game_frames, game_yields, game_done) = (emulator.0.clone(), frames.clone(), yields.clone(), done.clone());
+    emulator.0.spawn(async move || {
+        let began = game.platform().now().raw();
+        let mut next = began + 100;
+        loop {
+            // `System.currentTimeMillis` and `Thread.yield`, as `JvmRuntime` runs them.
+            let read = game.platform().now().raw();
+            game.guest_clock_read(read);
+            if read >= began + 30_000 {
+                break;
+            }
+            if read >= next {
+                // The next frame counts from this one: a frame slept through is a frame lost.
+                next = read + 100;
+                game.request_redraw();
+                if game_frames.fetch_add(1, Ordering::SeqCst) % 7 == 6 {
+                    game.guest_method_entries().fetch_add(8, Ordering::SeqCst);
+                }
+            }
+            game_yields.fetch_add(1, Ordering::SeqCst);
+            game.guest_yielded();
+            game.guest_yield_wait().await;
+        }
+        game_done.store(true, Ordering::SeqCst);
+        Ok(())
+    });
+    let events = emulator.0.clone();
+    emulator.0.spawn(async move || {
+        for _ in 0..10_000_000 {
+            events.event_queue().pop();
+            events.poll(None, None).await;
+        }
+        Ok(())
+    });
+
+    while !done.load(Ordering::SeqCst) {
+        host.frame(&mut emulator)?;
+    }
+    Ok((frames.load(Ordering::SeqCst), yields.load(Ordering::SeqCst)))
+}
+
+#[test]
+fn a_thread_whose_frames_are_host_calls_is_slept_toward_each_frame_not_through_them() -> Result<()> {
+    let (spun_frames, spun) = frames_asked_for_from_the_loop(None)?;
+    let (slept_frames, slept) = frames_asked_for_from_the_loop(Some(3))?;
+    // By the game's method entries alone the thread works once in 700ms, and its frames between are
+    // one wait: slept to the end of it, it asked for 4 frames in 10 from the 17th such wait on
+    // (dae153ad28ba in a browser: 696 frames a minute became 549 to 572). Asking for the screen is
+    // work (`Guess::worked`), so each frame ends a wait of 100ms.
+    assert!(spun_frames >= 290, "{spun_frames}");
+    assert!(slept_frames * 100 >= spun_frames * 99, "frames {spun_frames} -> {slept_frames}");
+    // And toward each frame it does sleep: this is not the thread left spinning.
+    assert!(slept * 2 < spun, "yields {spun} -> {slept}");
     Ok(())
 }
 

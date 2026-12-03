@@ -91,6 +91,9 @@ impl XDisplay {
         let platform = context.system().platform();
         let screen = platform.screen();
         screen.request_redraw().unwrap();
+        // This thread's frame, for a title that draws and refreshes from its own loop: the host's
+        // flag is not the engine's to see, so the thread is told at work here (`Guess::worked`).
+        context.system().guest_asked_for_screen();
 
         Ok(())
     }
@@ -196,11 +199,12 @@ impl XDisplay {
 
 #[cfg(test)]
 mod test {
-    use alloc::{boxed::Box, vec};
+    use alloc::{boxed::Box, sync::Arc, vec};
+    use core::sync::atomic::{AtomicU64, Ordering};
 
     use jvm::{ClassInstanceRef, JavaValue, Result as JvmResult};
     use jvm_types::ClassAccessFlags;
-    use test_utils::{TestPlatform, run_jvm_test, run_jvm_test_with_system};
+    use test_utils::{TestClock, TestPlatform, run_jvm_test, run_jvm_test_with_system};
 
     use wie_jvm_support::WieJavaClassProto;
     use wie_midp::classes::javax::microedition::{
@@ -211,6 +215,60 @@ mod test {
     use crate::classes::com::{skt::m::Graphics2D, xce::lcdui::Toolkit};
 
     use super::XDisplay;
+
+    // 30s of a game thread that paces its frames from its own loop, as dae153ad28ba does: every turn
+    // it reads the clock and yields, and 100ms after its last frame it calls `XDisplay.refresh` —
+    // a host call, none of the game's own methods entered for it. Every seventh frame, 700ms apart
+    // as a key would come, it runs a few. On a host that comes back for a wake `margin` ms ahead
+    // (`None`: one that does not, where no thread is slept). Returns the frames refreshed.
+    fn frames_refreshed_from_the_loop(margin: Option<u64>) -> u64 {
+        let frames = Arc::new(AtomicU64::new(0));
+        let refreshed = frames.clone();
+        let platform = TestPlatform::with_clock(TestClock::stepping_micros(10));
+        let platform = margin.into_iter().fold(platform, TestPlatform::with_wake_margin);
+        run_jvm_test_with_system(
+            Box::new([wie_midp::get_protos().into(), [Graphics2D::as_proto(), XDisplay::as_proto()].into()]),
+            Box::new(platform),
+            |jvm, system| async move {
+                let began = system.platform().now().raw();
+                let mut next = began + 100;
+                loop {
+                    // `System.currentTimeMillis` and `Thread.yield`, as `JvmRuntime` runs them.
+                    let read = system.platform().now().raw();
+                    system.guest_clock_read(read);
+                    if read >= began + 30_000 {
+                        break;
+                    }
+                    if read >= next {
+                        // The next frame counts from this one: a frame slept through is a frame lost.
+                        next = read + 100;
+                        let _: () = jvm
+                            .invoke_static("com/xce/lcdui/XDisplay", "refresh", "(IIII)V", (0, 0, 240, 320))
+                            .await?;
+                        if refreshed.fetch_add(1, Ordering::SeqCst) % 7 == 6 {
+                            system.guest_method_entries().fetch_add(8, Ordering::SeqCst);
+                        }
+                    }
+                    system.guest_yielded();
+                    system.guest_yield_wait().await;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        frames.load(Ordering::SeqCst)
+    }
+
+    // By its method entries alone that thread works once in 700ms and waits between, and it was slept
+    // to where the wait was guessed to end — through the frames (`Guess::worked`; in a browser, 696
+    // frames a minute became 549 to 572, docs/report/0668 §14). A refresh is the thread's frame.
+    #[test]
+    fn a_refresh_from_a_thread_s_own_loop_is_that_thread_at_work() {
+        let spun = frames_refreshed_from_the_loop(None);
+        let slept = frames_refreshed_from_the_loop(Some(3));
+        assert!(spun >= 290, "{spun}");
+        assert!(slept * 100 >= spun * 99, "frames {spun} -> {slept}");
+    }
 
     // fb80e97cbc57 calls exactly this descriptor with null as the second Image and modes 0/1; without
     // it the title stops on the logo with NoSuchMethodError. The source region lands at (tx, ty).

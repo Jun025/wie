@@ -210,6 +210,18 @@ impl System {
     /// returns (`EventQueue::dispatch_event` in wie-midp).
     pub fn request_redraw(&self) {
         self.shared.redraw_pending.store(true, Ordering::Release);
+        self.guest_asked_for_screen();
+    }
+
+    /// The running guest thread asked for the screen: it is at work, not waiting (`Guess::worked`).
+    /// `request_redraw` says so itself. A host call that raises the host's own flag instead
+    /// (`Screen::request_redraw` — SKVM `XDisplay.refresh`) says it here.
+    pub fn guest_asked_for_screen(&self) {
+        let task = self.shared.running.load(Ordering::Relaxed);
+        // As `guest_clock_read`: only a thread that has yielded on a host with a wake is kept.
+        if let Some(guess) = self.shared.guesses.lock().get_mut(&task) {
+            guess.worked();
+        }
     }
 
     /// See [`TaskRunner::others_preempted`].

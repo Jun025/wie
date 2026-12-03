@@ -112,6 +112,15 @@ impl Guest {
         }
     }
 
+    // `Display.repaint` -> `System::request_redraw`, at `now`: the thread that asks is at work.
+    fn request_redraw(&self, now: Instant) {
+        self.requested.store(now.raw(), Ordering::SeqCst);
+        self.redraw_pending.store(true, Ordering::SeqCst);
+        if let Some(guess) = self.guess.lock().as_mut() {
+            guess.worked();
+        }
+    }
+
     fn ran(&self, calls: u64) {
         self.calls.fetch_add(calls, Ordering::SeqCst);
     }
@@ -315,9 +324,7 @@ fn run_guessing(shape: Shape, speed: f64, period_us: u64, margin: Option<u64>, j
                     }
                     if let Shape::YieldPaint(_) | Shape::YieldRepaint(_) | Shape::YieldRepaintPainted(_) = shape {
                         task_guest.painted.store(false, Ordering::SeqCst);
-                        // `Display.repaint` -> `System::request_redraw`.
-                        task_guest.requested.store(task_now().raw(), Ordering::SeqCst);
-                        task_guest.redraw_pending.store(true, Ordering::SeqCst);
+                        task_guest.request_redraw(task_now());
                     }
                     if let Shape::YieldPaint(ms) = shape {
                         while !task_guest.painted.load(Ordering::SeqCst) {

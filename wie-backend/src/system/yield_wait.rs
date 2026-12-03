@@ -22,13 +22,16 @@ const MIN_SLEEP_MS: u64 = 2;
 // work: a main loop that looks at the time inside its update is not a wait (976141a9525b).
 const WAITING_CALLS: u64 = 4;
 
-/// One guest thread's loops. A loop is its yields in a row with none of the game's work between;
-/// it ends on the first clock read after its last yield — the read that let it out.
+/// One guest thread's loops. A loop is its yields in a row with none of the game's work between —
+/// no more than `WAITING_CALLS` of its methods entered, the screen not asked for (`worked`); it ends
+/// on the first clock read after its last yield — the read that let it out.
 #[derive(Default)]
 pub(crate) struct Guess {
     from: usize,
     // The thread's guest method entries at its last yield.
     calls: u64,
+    // It has asked for the screen since (`worked`).
+    worked: bool,
     // Yields in this loop — since the wake, once it has slept.
     yields: u32,
     // The thread read the clock since its last yield; the first such read; and its last read of all.
@@ -60,6 +63,16 @@ impl Guess {
         self.first_read.get_or_insert(now);
     }
 
+    /// The thread asked for the screen: it has been at work, whatever it entered of the game's own
+    /// methods to get there. A thread whose frame is host calls made straight from its loop — it
+    /// draws, it refreshes the screen — enters none, and by entries alone its frames are the turns
+    /// of one long wait that ends only where a key had it run a method or five. Keys 700ms apart,
+    /// and dae153ad28ba was slept 700ms at a time through seven of its frames: 10 frames a second
+    /// became 4 to 7 (docs/report/0668 §14).
+    pub(crate) fn worked(&mut self) {
+        self.worked = true;
+    }
+
     /// The thread's `Thread.yield`, `calls` guest method entries into its life, in an executor step
     /// that began at `step`. `Some(until)`: sleep until then instead, and say when it woke (`woken`).
     /// The time is the thread's own last clock read where that is later — in a loop that waits for
@@ -76,7 +89,7 @@ impl Guess {
     pub(crate) fn yielded(&mut self, step: u64, calls: u64, held: bool) -> Option<u64> {
         let now = step.max(self.last_read);
         // The thread has been at work since its last yield: the loop before is over.
-        if calls.wrapping_sub(self.calls) > WAITING_CALLS {
+        if core::mem::take(&mut self.worked) || calls.wrapping_sub(self.calls) > WAITING_CALLS {
             self.ended();
         }
         self.calls = calls;
