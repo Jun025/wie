@@ -24,6 +24,13 @@ pub use context::{WieJavaClassProto, WieJvmContext};
 pub use jvm_implementation::{JvmImplementation, RustJavaJvmImplementation};
 use runtime::{DefinedClasses, JvmRuntime};
 
+// The JVM must be the vendored `patches/jvm` (a frame's root list drops its repeats), not the registry
+// crate. A `[patch.crates-io]` entry whose version no longer satisfies the workspace's exact `jvm` pin is
+// dropped — with no warning while that directory is a workspace member — and the build stays green on
+// the registry crate. Only the patched crate exports this marker, so that fallback is a compile error
+// here. What to do: patches/jvm/README.md.
+const _: () = jvm::WIE_PATCH;
+
 pub static WIE_RUSTJAR: &str = "wie.rustjar";
 
 /// Separator for `java.class.path`.

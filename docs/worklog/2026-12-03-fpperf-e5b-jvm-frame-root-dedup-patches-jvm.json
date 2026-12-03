@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-fpperf-e5b-jvm-frame-root-dedup-patches-jvm-on-new-pin",
+  "title": "RustJava jvm 을 patches/jvm 으로 들여, 돌고 있는 프레임의 GC 뿌리 목록이 같은 객체를 한 번만 담게 했다 · SKT · J2ME 64판 가운데 32판이 중복으로 자라고 있었다",
+  "summary": "운영자가 채택한 2026-12-02-fpperf-e5-jvm-method-context-one-pointer-root-scan-binary-search#p0 의 구현. 새 핀(jvm 0.7.1)에서 다시 재니 SKT 976141a9525b 는 키 순환 20초에 주 루프 프레임의 뿌리가 804,568줄(서로 다른 객체 57개)까지 자랐고 최대 메모리가 45.9 MiB 였다(키 없음 18.2). 같은 계측으로 SKT 50판 · J2ME 17판을 훑으니 돈 64판 가운데 32판(SKT 26 · J2ME 6)이 같은 꼴이었고, 심한 세 판은 40초에 프로세스 메모리 342 · 267 · 386 MiB · GC 1회 60 ~ 93 ms(최대 467)까지 갔다. crates.io tarball 을 patches/jvm 으로 들이고 덧붙는 자리 일곱을 StackFrame::root 하나로 모아, 목록이 버퍼를 채웠을 때 중복을 버리게 했다(첫 등장 순서 유지 · 뿌리 1건당 identity() 2회 이하). 후: 976141a9525b 268줄 · GC 0.41 → 0.45 ms · 18.5 MiB, 심한 세 판 21 · 24 · 27 MiB, 32판 전부 가장 긴 프레임 10 ~ 220줄. 브라우저(main ↔ 이 브랜치 같은 순간): 976141a9525b 180초 wasm 메모리 170.3 → 10.4 MiB, 심한 두 판 60초 2,570.7 → 10.8 · 1,294.4 → 15.2 MiB · 최장 틱 1,420 → 104 ms. collect_garbage 한 곳에서 압축하는 쪽도 지어 쟀으나 GC 사이에 10만 줄까지 다시 자라(GC 3.7배 · 23.2 MiB) 고르지 않았다.",
+  "report": "docs/report/0667--2026-12-03--wie-fpperf-e5b-jvm-frame-root-dedup-patches-jvm-on-new-pin.md",
+  "changes": [
+    "patches/jvm — crates.io jvm 0.7.1 tarball + StackFrame::root(src/thread.rs · DEDUP_MIN_ROOTS = 64 · 시험 2) · src/jvm.rs 의 덧붙는 자리 일곱이 그것을 부른다 · 표식 WIE_PATCH · README",
+    "Cargo.toml — [patch.crates-io] jvm · members patches/jvm · Cargo.lock 은 jvm 항목의 source · checksum 두 줄만 빠진다",
+    "wie-jvm-support/src/lib.rs — const _: () = jvm::WIE_PATCH(패치가 안 쓰이면 컴파일 오류)",
+    "docs/architecture.md — patches/ 행에 jvm",
+    "docs/player-updates/2026-12-03-skt-j2me-long-play-memory-no-longer-grows.json"
+  ],
+  "limits": [
+    "중복만 없앤다 — 끝나지 않는 프레임이 매번 다른 객체를 붙잡는 꼴(훑은 64판 가운데 J2ME 한 판이 40초에 객체 746개 · 소리 스레드 꼴은 40초에 수십 줄)은 그대로다. 해석기가 실제 피연산자 스택과 지역 변수를 뿌리로 내야 풀리고, 그것은 권고 계약이 금한 재설계다",
+    "E5 가 적은 «GC 1회 3.5 → 83 ms» 는 계측의 패스가 잰 구간에 든 값이었다 — 976141a9525b 의 GC 자체는 0.41 → 2.86 ms 였다. 목록이 천만 줄을 넘는 판에서는 GC 만으로 60 ~ 93 ms 다",
+    "벽시계 값은 load1 16 ~ 90 인 호스트에서 쟀다 — 판정은 줄 수와 같은 바이너리 · 같은 순간의 짝에 두었다",
+    "tarball 의 monitor 단위 시험 4개와 tests/ 는 들이지 않았다(tokio macros · 공개되지 않은 test-utils 가 필요하다)",
+    "핀을 올리면 patches/jvm 을 새 tarball 로 다시 들이고 변경을 다시 얹어야 한다 — 가드가 그날 컴파일 오류로 알린다",
+    "upstream(dlunch/RustJava)에는 내지 않았다 · 이 estate 의 RustJava 포크의 같은 자리는 범위 밖이다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [
+    "2026-12-02-fpperf-e5-jvm-method-context-one-pointer-root-scan-binary-search#p0"
+  ],
+  "declinedProposals": []
+}
