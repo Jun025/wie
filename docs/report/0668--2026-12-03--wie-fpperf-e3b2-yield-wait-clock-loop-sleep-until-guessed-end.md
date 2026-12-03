@@ -411,7 +411,7 @@
 
 - 이 판은 후보가 잴 때마다 현행 이하다: 원 회차 −1.0 · −1.0% · 검수 −0.8 · −0.6 ~ −1.0 · −0.3 ~ 0.0% · 이 회차 −1.2 ~ −0.4%(4벌 · 평균 −0.70%).
 - 자리를 계측 짝으로 봤다(727 → 722장 · `cause-event-log.txt` 뒤쪽): 100 ms 박자 화면에서는 두 빌드가 2초에 20장으로 똑같다. 손실은 **느린 박자(100 ms)에서 빠른 박자(23 ms)로 화면이 바뀌는 자리**(이 60초에 두세 곳)에서만 난다 — 새 화면의 첫 고리를 옛 어림(99 ms)만큼 재워 빠른 프레임 서너 장을 건너뛴다(2초 칸 29 → 27 · 86 → 85 · 37 → 34장). 깨어 보니 고리가 끝나 있으므로 그 어림은 버려지고 16고리 뒤에 새 박자로 다시 선다.
-- 이것은 §12 가 적은 «틀린 어림은 그 프레임을 늦춘다 — 기다림이 처음 보는 값으로 짧아질 때» 그것이고, 장면이 자주 바뀌는 판일수록(측정의 키 순환은 700 ms 마다 메뉴를 넘긴다) 크게 보인다. 깨움이 호스트 타이머를 타서 늦는 몫은 이 판에서 60초에 0.15초(0.26%)였다. 이 회차는 규칙을 더하지 않았다(§12).
+- 이것은 §12 가 적은 «틀린 어림은 그 프레임을 늦춘다 — 기다림이 처음 보는 값으로 짧아질 때» 그것이고, 장면이 자주 바뀌는 판일수록(측정의 키 순환은 700 ms 마다 메뉴를 넘긴다) 크게 보인다. 깨움이 호스트 타이머를 타서 늦는 몫(1 ms 를 넘는 지각의 합)은 이 판에서 60초에 0.16초(0.27%)였다. 이 회차는 규칙을 더하지 않았다(§12).
 
 #### 14-7. 걸리지 않아야 할 판 · 자는 판 — 고침 뒤
 
@@ -461,5 +461,3 @@
 - 러너 블록: `draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` PASS rc=0 · `keydraw_ktf.zip` · `keydraw_lgt.zip` `--inject --expect-last-frame` PASS rc=0 · `text_j2me.jar --timeout 5` PASS rc=0.
 - `wie_web.js` 는 현행 빌드와 바이트 동일 · `docs/contracts/featurephone-engine-contract.json` · `wie_featurephone/src/lib.rs` · `wie-backend/src/executor.rs` · `wie-j2me/tests/test_pacing.rs` · `docs/player-data/compat.json` 은 `origin/main` 과 diff 0.
 - 이 절이 더한 제품 줄은 세 파일이다: `yield_wait.rs` · `system.rs` · `wie-skvm/src/classes/com/xce/lcdui/x_display.rs`(한 줄 + 주석).
-
-<!-- corpus-name-inflow v1 subjects=10 tree=b86e284846250106 B=3/3 P=0/0 S=0/0 -->
