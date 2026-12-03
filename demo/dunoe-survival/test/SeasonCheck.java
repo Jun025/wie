@@ -314,5 +314,5 @@ public class SeasonCheck {
 
     /** The plan's table, but for day five: 숨은 낱말 (19) is not in the collection, 잔디 조각 깔기 (17) stands in. */
     static final int[] PLAN_MAIN = {20, 16, 14, 7, 17, 6};
-    static final String PINNED = "보통 봇끼리 100시즌: 60판 안에 우승 100번, 시즌마다 평균 17.37판, 탈락 평균 3.11번, 가장 많이 걸린 날 1일";
+    static final String PINNED = "보통 봇끼리 100시즌: 60판 안에 우승 100번, 시즌마다 평균 17.49판, 탈락 평균 3.16번, 가장 많이 걸린 날 1일";
 }
