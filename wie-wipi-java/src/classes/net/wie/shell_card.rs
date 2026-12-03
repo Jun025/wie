@@ -753,7 +753,7 @@ mod test {
     /// A title may draw with the Graphics its paint() was handed after paint() has returned. Under a
     /// shown strip that picture belongs at its card's origin, below the strip: at the top of the
     /// screen it covered the strip's rows and left as many empty at the bottom (145f760b2f4a and five
-    /// more, docs/report/0668). With no strip shown the kept Graphics draws where it always did.
+    /// more, docs/report/0671). With no strip shown the kept Graphics draws where it always did.
     #[test]
     fn kept_graphics_draws_at_its_cards_origin_under_a_shown_strip() -> Result<()> {
         let (w, h, rows) = (240, 320, 24);
