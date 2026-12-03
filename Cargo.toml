@@ -216,7 +216,7 @@ test-utils = { path = "test-utils" }
 [patch.crates-io]
 arm32_cpu = { path = "patches/arm32_cpu" }
 # A running frame's GC root list keeps each object once — in a method that never returns (a game's
-# main loop) it otherwise grows for as long as the game runs (docs/report/0664 §1). Same fallback
+# main loop) it otherwise grows for as long as the game runs (docs/report/0667 §1). Same fallback
 # hazard as above, and the `jvm` pin above is exact (`=0.7.1`), so moving the pin is when it fires:
 # wie-jvm-support names `jvm::WIE_PATCH`. When to drop: patches/jvm/README.md.
 jvm = { path = "patches/jvm" }

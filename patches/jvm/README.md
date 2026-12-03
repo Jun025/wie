@@ -15,7 +15,8 @@ list only when the frame returns. Seven places push — `instantiate_class`, `in
 and none looked at what was already there. In a method that never returns (a game's main loop) the
 list grew for as long as the game ran: 804,568 entries for 57 objects after 20 seconds of one SKT
 title, 45.9 MiB peak against 18.2 idle, and every collection walks the whole list
-(`docs/report/0664` §1). 23 of the 64 SKT and J2ME titles that ran grew this way (§2).
+(`docs/report/0667` §1). 32 of the 64 SKT and J2ME titles that ran grew this way, the worst three
+to 267–386 MiB in 40 seconds (§2).
 
 All seven now call `StackFrame::root` (`src/thread.rs`). When the list has filled its buffer and
 holds at least 64 entries, `root` drops the repeats before the buffer would grow: the first entry of
