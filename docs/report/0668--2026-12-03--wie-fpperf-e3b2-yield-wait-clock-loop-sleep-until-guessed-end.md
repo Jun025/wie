@@ -461,3 +461,5 @@
 - 러너 블록: `draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` PASS rc=0 · `keydraw_ktf.zip` · `keydraw_lgt.zip` `--inject --expect-last-frame` PASS rc=0 · `text_j2me.jar --timeout 5` PASS rc=0.
 - `wie_web.js` 는 현행 빌드와 바이트 동일 · `docs/contracts/featurephone-engine-contract.json` · `wie_featurephone/src/lib.rs` · `wie-backend/src/executor.rs` · `wie-j2me/tests/test_pacing.rs` · `docs/player-data/compat.json` 은 `origin/main` 과 diff 0.
 - 이 절이 더한 제품 줄은 세 파일이다: `yield_wait.rs` · `system.rs` · `wie-skvm/src/classes/com/xce/lcdui/x_display.rs`(한 줄 + 주석).
+
+<!-- corpus-name-inflow v1 subjects=10 tree=80aa0c3b676ef909 B=3/3 P=0/0 S=0/0 -->
