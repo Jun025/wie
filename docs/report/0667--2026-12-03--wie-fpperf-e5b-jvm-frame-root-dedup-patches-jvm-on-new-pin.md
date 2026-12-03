@@ -120,4 +120,4 @@ smoke 묶음의 SKT 50판과 OSS J2ME 17판을 ⓪ 로 40초씩 같은 키 순�
 - 연번: 0664 로 쓰다가 #695 가 같은 번호를 먼저 올려 0667 로 옮겼다(코드 커밋 `43567c2b3` 의 `Cargo.toml` 주석과 README 가 0664 를 가리켰고, 문서 커밋에서 0667 로 고쳤다).
 - 게임 파일명 유입: 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 34파일.
 
-
+<!-- corpus-name-inflow v1 subjects=34 tree=f392bf76f61eb96e B=0/0 P=0/0 S=0/0 -->
