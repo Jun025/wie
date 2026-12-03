@@ -568,7 +568,12 @@ final class MatchGame extends Arcade {
 
     private static void ring(Graphics g, int x, int y, int s, int color, int thick) {
         g.setColor(color);
-        for (int t = 0; t < thick; t++) g.drawRoundRect(x + t, y + t, s - 1 - 2 * t, s - 1 - 2 * t, 12, 12);
+        for (int t = 0; t < thick; t++) {
+            // Outlines one inside the other only touch all the way round if the corner shrinks with them. With one
+            // corner for all, a pixel of the cell shows between them at each corner; at a render scale that reads.
+            int arc = SHARP ? 12 - 2 * t : 12;
+            g.drawRoundRect(x + t, y + t, s - 1 - 2 * t, s - 1 - 2 * t, arc, arc);
+        }
     }
 
     void paintEmblem(Graphics g, int cx, int cy) {
@@ -602,7 +607,7 @@ final class MatchGame extends Arcade {
             g.setColor(TILES[i % TILES.length]);
             g.fillRoundRect(x, y, tile, tile, 14, 14);
             g.setColor(TEXT);
-            bold(g, n.substring(i, i + 1), x + tile / 2, y + (tile - lineH) / 2, Graphics.TOP | Graphics.HCENTER);
+            large(g, n.substring(i, i + 1), x + tile / 2, y + (tile - lineH) / 2, Graphics.TOP | Graphics.HCENTER);
         }
         g.setColor(SUB);
         g.drawString(tagline(), w / 2, mid + tile + 6, Graphics.TOP | Graphics.HCENTER);
@@ -734,6 +739,10 @@ final class MatchGame extends Arcade {
     /** A small down-pointing triangle under (x, y). */
     private static void arrow(Graphics g, int x, int y) {
         g.setColor(ACCENT);
+        if (SHARP) { // as Arcade.play: one triangle, its sides cut on the host's pixels
+            g.fillTriangle(x - 7, y, x + 7, y, x, y + 7);
+            return;
+        }
         for (int r = 0; r < 7; r++) g.drawLine(x - 7 + r, y + r, x + 7 - r, y + r);
     }
 }

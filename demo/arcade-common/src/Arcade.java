@@ -101,6 +101,8 @@ abstract class Arcade extends Canvas implements Runnable {
     int chargeMs, chargeFrame = -99, chargeX, chargeY;
     /** The longest chain of the round, for the end card. */
     int bestChain;
+    /** This round's loop turns, and its slowest turn and slowest paint in milliseconds, for the line gameOver prints. */
+    private int ticks, worstTurn, worstPaint;
 
     Arcade() {
         setFullScreenMode(true);
@@ -172,26 +174,71 @@ abstract class Arcade extends Canvas implements Runnable {
         toastUntil = System.currentTimeMillis() + 1200;
     }
 
-    /** The host font has one size, so emphasis is weight: the string drawn twice, 1px apart. */
+    /**
+     * Whether the host draws this MIDlet at a render scale (the manifest's Otterpebble-Render-Scale, wie-j2me).
+     * Only then does its Font honour weight and size; without it — an older engine, or the line left out —
+     * every font is the one host font and SHARP is false, so each helper below draws as it always did.
+     * The test the engine documents: a large font taller than the default one. (Null under the build's stubs.)
+     */
+    static final Font PLAIN = Font.getDefaultFont();
+    static final Font HEAVY = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM);
+    static final Font LARGE = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_LARGE);
+    static final Font LARGE_HEAVY = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
+    static final boolean SHARP = HEAVY != null && LARGE != null && LARGE_HEAVY != null && LARGE.getHeight() != PLAIN.getHeight();
+
+    /**
+     * Emphasis is weight. At a render scale that is the host's bold font; elsewhere the host font has one
+     * weight, so the string is drawn twice, 1px apart (at a render scale that 1px is several pixels and
+     * would split every stroke in two).
+     */
     static void bold(Graphics g, String s, int x, int y, int anchor) {
+        if (SHARP) {
+            g.setFont(HEAVY);
+            g.drawString(s, x, y, anchor);
+            g.setFont(PLAIN);
+            return;
+        }
         g.drawString(s, x, y, anchor);
         g.drawString(s, x + 1, y, anchor);
     }
 
     /**
-     * The host font has one size, so big text is its pixels drawn {@code k} times as large: {@code fill}
+     * A name or a headline: at a render scale the host's large bold font, lifted so that it is centred on
+     * the line {@code bold} would have used (anchor TOP at y), so a caller swaps one for the other without
+     * moving anything — it needs {@code LARGE_PAD} clear pixels above and below. Elsewhere the same as bold.
+     */
+    static void large(Graphics g, String s, int x, int y, int anchor) {
+        if (!SHARP) {
+            bold(g, s, x, y, anchor);
+            return;
+        }
+        g.setFont(LARGE_HEAVY);
+        g.drawString(s, x, y - LARGE_PAD, anchor);
+        g.setFont(PLAIN);
+    }
+
+    /** How far {@code large} text reaches past the default line, above and below (0 where there is one size). */
+    static final int LARGE_PAD = SHARP ? (LARGE.getHeight() - PLAIN.getHeight()) / 2 : 0;
+
+    /**
+     * The host has no font this big, so big text is a font's pixels drawn {@code k} times as large: {@code fill}
      * glyphs inside a rim one source pixel wide, clear around, so it reads on any backdrop. Null if the
      * host cannot (the caller then draws the plain string).
+     * At a render scale the pixels read are the large font's: that font is drawn at exactly one square of
+     * the host font's own 16-unit grid a pixel read here (Image.getRGB answers in the game's pixels), so
+     * what is magnified is the font's design, every edge straight — where the default font, read the same
+     * way, would be a blur of partly covered pixels cut at half.
      */
     static Image big(String s, int k, int fill, int rim) {
         try {
-            Font f = Font.getDefaultFont();
+            Font f = SHARP ? LARGE : PLAIN;
             int w = f.stringWidth(s) + 2, h = f.getHeight() + 2, n = w * h;
             Image plain = Image.createImage(w, h);
             Graphics g = plain.getGraphics();
             g.setColor(WHITE);
             g.fillRect(0, 0, w, h);
             g.setColor(0);
+            g.setFont(f);
             g.drawString(s, 1, 1, Graphics.TOP | Graphics.LEFT);
             int[] ink = new int[n], px = new int[n], out = new int[n * k * k];
             plain.getRGB(ink, 0, w, 0, 0, w, h);
@@ -224,6 +271,10 @@ abstract class Arcade extends Canvas implements Runnable {
 
     /** A small triangle pointing right, its left edge at x, centred on y. */
     static void play(Graphics g, int x, int y, int r) {
+        if (SHARP) { // one triangle over the same three corners, so its slanted sides are cut on the host's pixels, not in 1px steps
+            g.fillTriangle(x, y - r, x, y + r, x + r, y);
+            return;
+        }
         for (int i = 0; i <= r; i++) g.drawLine(x + i, y - r + i, x + i, y + r - i);
     }
 
@@ -233,6 +284,9 @@ abstract class Arcade extends Canvas implements Runnable {
         end();
         overAt = System.currentTimeMillis();
         overFrame = frame;
+        // One line for the emulator log (wie_validate --guest-stdout), as the collection's hub prints for its games.
+        if (display != null)
+            System.out.println("arcade over level " + playLevel + " ticks " + ticks + " worst-turn-ms " + worstTurn + " worst-paint-ms " + worstPaint);
         newBest = score > best[playLevel];
         if (newBest) best[playLevel] = score;
         resume = null;
@@ -242,7 +296,7 @@ abstract class Arcade extends Canvas implements Runnable {
     }
 
     private void start() {
-        score = bestChain = 0;
+        score = bestChain = ticks = worstTurn = worstPaint = 0;
         chargeFrame = frame - 99;
         playLevel = level;
         roundMs = leftMs = newGame(level);
@@ -357,6 +411,8 @@ abstract class Arcade extends Canvas implements Runnable {
                     playMs += (int) (now - lastTick);
                     lastTick = now;
                     tick();
+                    ticks++;
+                    worstTurn = Math.max(worstTurn, (int) (System.currentTimeMillis() - now));
                     if (leftMs <= 0) {
                         leftMs = 0;
                         gameOver();
@@ -531,7 +587,9 @@ abstract class Arcade extends Canvas implements Runnable {
         String left, right;
         synchronized (this) {
             int st = state == ASK ? askBack : state;
+            long t0 = System.currentTimeMillis();
             paintScreen(g, st, w, h - bar);
+            if (state == PLAY) worstPaint = Math.max(worstPaint, (int) (System.currentTimeMillis() - t0));
             if (state == ASK) {
                 if (ask == ASK_EXIT) ask(g, w, h - bar, "나가시겠어요?", null);
                 else if (ask == ASK_HOME) ask(g, w, h - bar, "처음 화면으로 갈까요?", "이 판은 이어하기로 남아요");
@@ -722,7 +780,7 @@ abstract class Arcade extends Canvas implements Runnable {
         int cx = w / 2;
         paintEmblem(g, cx, 34);
         g.setColor(TEXT);
-        bold(g, name(), cx, 64, Graphics.TOP | Graphics.HCENTER);
+        large(g, name(), cx, 64, Graphics.TOP | Graphics.HCENTER);
         String[] labels = new String[items.length];
         for (int i = 0; i < items.length; i++) labels[i] = MAIN[items[i]];
         list(g, w, 70 + lineH, labels, items, state == MENU || state == ASK ? menu : -1);
