@@ -97,7 +97,7 @@ demo/<게임>/build.sh      # → demo/<게임>/out/<게임>.jar (+ sha256)
 ```
 
 조리법은 `build-game.sh` 하나다(JDK 11~19 · `--release 7` · preverify 없음 · `stubs/` 로 엔진에 없는 API 는 컴파일
-단계에서 실패 · `art/*.java` 가 PNG 를 그림 · `jar --date` 고정 → 같은 JDK 면 같은 바이트). 이유는 그 파일 머리주석에 있다.
+단계에서 실패 · `art/*.java` 가 PNG 를 그림 · `data/*.java` 가 옆의 글 파일을 게임이 읽을 표로 굳힘(있을 때만 — 두뇌 서바이벌의 숨은 낱말) · `jar --date` 고정 → 같은 JDK 면 같은 바이트). 이유는 그 파일 머리주석에 있다.
 게임 디렉터리에 `test/*.java` 가 있으면 jar 를 만든 뒤 빌드 JDK 에서 스텁 위에 돌리고, 빨강이면 빌드가 실패한다(jar 에는 안 들어감).
 jar 는 커밋하지 않는다(`*.jar` git-ignore · leak audit 이 추적 jar 를 거부).
 
