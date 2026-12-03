@@ -9,7 +9,7 @@ mod jvm_implementation;
 pub mod native;
 mod runtime;
 
-use alloc::{borrow::ToOwned, boxed::Box, format, sync::Arc};
+use alloc::{borrow::ToOwned, boxed::Box, format, sync::Arc, vec::Vec};
 
 use jvm::{
     ClassInstance, JavaError, JavaValue, Jvm, Result as JvmResult,
@@ -78,6 +78,8 @@ impl JvmSupport {
         // 44 of an SKT boot's 151 asks, 10 to 16% of its CPU to the first paint (docs/report/0627).
         // Since 0.6.0 an ask is a lookup by name, and the second one is still nothing to pay for.
         let class_path = if let Some(x) = jar_name {
+            // The jar host code reads resources out of directly (`System::jar_resource`).
+            system.set_class_path_jar(x);
             format!("{WIE_RUSTJAR}{PATH_SEPARATOR}{x}")
         } else {
             WIE_RUSTJAR.into()
@@ -124,22 +126,39 @@ impl JvmSupport {
     /// so a name means the same bytes for as long as the instance lives. A name that is not found is
     /// asked again every time.
     ///
+    /// The first read of a name does not go through the loader either (`jar_resource`).
+    ///
     /// ponytail: no cap — it holds what the title has asked for by name, at most the jar unpacked.
     pub async fn read_resource(jvm: &Jvm, system: &System, name: &str) -> JvmResult<Option<Arc<[u8]>>> {
         if let Some(data) = system.resources().get(name) {
             return Ok(Some(data.clone()));
         }
 
-        let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
-        // A platform API names a resource from the jar root with or without a leading '/'; a class
-        // loader's names carry none, and at this pin one that does never matches.
-        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, name.trim_start_matches('/')).await? else {
+        let Some(data) = Self::jar_resource(jvm, system, name).await? else {
             return Ok(None);
         };
-        let data: Arc<[u8]> = JavaIoInputStream::read_until_end(jvm, &stream).await?.into();
+        let data: Arc<[u8]> = data.into();
         system.resources().insert(name.to_owned(), data.clone());
 
         Ok(Some(data))
+    }
+
+    /// The entry of the class path's jar a platform API means by `name` — from the jar root, with or
+    /// without a leading '/' (a class loader's names carry none, and at this pin one that does never
+    /// matches). Read from the jar itself; the system class loader is asked only where
+    /// `System::jar_resource` cannot say what it would.
+    pub async fn jar_resource(jvm: &Jvm, system: &System, name: &str) -> JvmResult<Option<Vec<u8>>> {
+        let name = name.trim_start_matches('/');
+        if let Some(data) = system.jar_resource(name).await {
+            return Ok(data);
+        }
+
+        let class_loader = JavaLangClassLoader::get_system_class_loader(jvm).await?;
+        let Some(stream) = JavaLangClassLoader::get_resource_as_stream(jvm, &class_loader, name).await? else {
+            return Ok(None);
+        };
+
+        Ok(Some(JavaIoInputStream::read_until_end(jvm, &stream).await?))
     }
 
     /// Ends a launch that ran on the startup thread `Jvm::new` attached: an error becomes a
@@ -303,6 +322,85 @@ mod tests {
             for game in &mut games {
                 game.tick()?;
             }
+        }
+
+        Ok(())
+    }
+
+    /// A jar entry read directly is the system class loader's `getResourceAsStream` read to the end, name
+    /// by name — names a URL would have to escape and names it finds nothing under included — and
+    /// `read_resource` gets it without the loader.
+    #[test]
+    fn a_jar_entry_read_directly_is_what_the_class_loader_reads() -> Result<()> {
+        use alloc::vec::Vec;
+
+        use jvm::runtime::{JavaIoInputStream, JavaLangClassLoader};
+        use test_utils::TestPlatform;
+        use wie_backend::{DefaultTaskRunner, System};
+
+        use crate::{JvmSupport, RustJavaJvmImplementation, hardening::reader_read_tests::stored_zip};
+
+        let done = alloc::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let jar = stored_zip(&[
+            ("a.png", b"image"),
+            ("dir/b c#%!?.bin", b"odd name"),
+            ("dir/", b""),
+            ("empty", b""),
+            ("\u{d55c}\u{ae00}.txt", b"hangul"),
+            ("/led.png", b"led"),
+        ]);
+        system.filesystem().add_virtual("t.jar", jar);
+
+        let (finished, game) = (done.clone(), system.clone());
+        system.spawn(async move || {
+            let jvm = JvmSupport::new_jvm(&game, Some("t.jar"), Box::new([]), &[], RustJavaJvmImplementation).await?;
+
+            // The JVM's class path does not hold this jar, so its loader finds nothing in it.
+            game.filesystem().add_virtual("other.jar", stored_zip(&[("only-here.png", b"other")]));
+            game.set_class_path_jar("other.jar");
+            let read = JvmSupport::read_resource(&jvm, &game, "/only-here.png").await.unwrap();
+            assert_eq!(read.as_deref(), Some(&b"other"[..]), "read_resource asked the class loader");
+            game.set_class_path_jar("t.jar");
+
+            let loader = JavaLangClassLoader::get_system_class_loader(&jvm).await.unwrap();
+            for name in [
+                "a.png",
+                "dir/b c#%!?.bin",
+                "dir/",
+                "dir",
+                "empty",
+                "\u{d55c}\u{ae00}.txt",
+                "none.png",
+                "A.PNG",
+                "/a.png",
+                "/led.png",
+                "led.png",
+                "",
+                "./a.png",
+                "dir/../a.png",
+                "a.png/",
+                "a.png#x",
+                "a.png?x",
+                "a%2Epng",
+                "dir\\b c#%!?.bin",
+                "t.jar!/a.png",
+            ] {
+                let stream = JavaLangClassLoader::get_resource_as_stream(&jvm, &loader, name).await.unwrap();
+                let read: Option<Vec<u8>> = match stream {
+                    Some(stream) => Some(JavaIoInputStream::read_until_end(&jvm, &stream).await.unwrap()),
+                    None => None,
+                };
+                let direct = game.jar_resource(name).await.expect("the shipped jar answers");
+                assert_eq!(direct, read, "{name:?}");
+                assert_eq!(game.jar_resource_size(name).await, Some(read.map(|data| data.len())), "{name:?}");
+            }
+
+            finished.store(true, core::sync::atomic::Ordering::Relaxed);
+            Ok::<_, wie_util::WieError>(())
+        });
+        while !done.load(core::sync::atomic::Ordering::Relaxed) {
+            system.tick()?;
         }
 
         Ok(())

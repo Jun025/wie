@@ -501,6 +501,7 @@ mod tests {
     fn entry_with_static(name: &str, hooks: Vec<Hook>) -> Entry {
         Entry {
             hash: Some([0u8; 16]),
+            len: Some(0),
             name: name.into(),
             hooks,
             hook_patterns: vec![],
@@ -1133,6 +1134,7 @@ mod tests {
 
         let entry = Entry {
             hash: None,
+            len: None,
             name: "scan-single".into(),
             hooks: vec![],
             hook_patterns: vec![PatternHook {
@@ -1191,6 +1193,7 @@ mod tests {
 
         let entry = Entry {
             hash: None,
+            len: None,
             name: "dup".into(),
             hooks: vec![],
             hook_patterns: vec![

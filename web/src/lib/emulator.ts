@@ -27,6 +27,15 @@ function ensureInit(): Promise<unknown> {
   return initPromise;
 }
 
+// Fetch + instantiate the engine, or reject if it cannot be had right now. For a
+// caller that must tell «the engine did not arrive» apart from «this file is not
+// a game» BEFORE it validates: once this has resolved, `validateGame` no longer
+// has that way to throw. A rejection is not sticky (see `ensureInit`), so calling
+// again retries the fetch.
+export async function loadEngine(): Promise<void> {
+  await ensureInit();
+}
+
 export interface LoadableGame {
   hash: string;
   name: string;

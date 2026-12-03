@@ -12,6 +12,11 @@
  * board-size expressions: /f<kind>_30h.png (happy, eyes closed in arcs — a face about to pop)
  * and /f<kind>_30a.png (alert, wide eyes with a glint — the picked face and the hint).
  * Every face is drawn in a 100x100 box, then scaled. Same JDK -> same bytes.
+ * Each also goes out as /<name>@3x.png — the same drawing with three pixels a pixel (90 and 168 px),
+ * which the engine takes in place of /<name>.png when it draws this MIDlet at the render scale the
+ * manifest asks for (Otterpebble-Render-Scale: 3; the 3 here must be that number). The game's code
+ * and coordinates do not know: it loads /<name>.png and is told 30 or 56. An engine without the
+ * render scale never opens the @3x files.
  *
  * Style (kept away from existing mascot sets on purpose): flat muted pastels from the
  * otterpebble palette, small dot eyes with no eye-whites, no blush, no mouth expression
@@ -43,18 +48,25 @@ public class Faces {
         for (int size : new int[] {30, 56}) {
             for (expr = 0; expr < (size == 30 ? 3 : 1); expr++) {
                 for (int k = 0; k < 6; k++) {
-                    BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-                    Graphics2D g = img.createGraphics();
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-                    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                    g.scale(size / 100.0, size / 100.0);
-                    face(g, k);
-                    g.dispose();
-                    ImageIO.write(img, "png", new File(args[0], "f" + k + "_" + size + suffix[expr] + ".png"));
+                    String name = "f" + k + "_" + size + suffix[expr];
+                    write(args[0], name + ".png", k, size);
+                    write(args[0], name + "@3x.png", k, size * 3);
                 }
             }
         }
+    }
+
+    /** Face {@code k} in the current expression, {@code px} pixels square. */
+    static void write(String dir, String name, int k, int px) throws Exception {
+        BufferedImage img = new BufferedImage(px, px, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.scale(px / 100.0, px / 100.0);
+        face(g, k);
+        g.dispose();
+        ImageIO.write(img, "png", new File(dir, name));
     }
 
     static Shape oval(double cx, double cy, double w, double h) {

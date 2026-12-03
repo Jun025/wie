@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as lib from "../lib/library";
-import { validateGame, type LoadableGame } from "../lib/emulator";
+import { loadEngine, validateGame, type LoadableGame } from "../lib/emulator";
 import { files as filesApi, type ServerFile, type FilesUsage, type User } from "../lib/api";
 import { migrateLocalToServer, fmtBytes, type FileUploadEvent } from "../lib/serverLibrary";
 import { extOf, isBlockedUploadExt, UPLOAD_BATCH_MAX_FILES, UPLOAD_PER_FILE_MAX_BYTES, fmtBytes1 } from "../lib/limits";
@@ -74,13 +74,17 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
   // as a loadable game: if it boots, mark it runnable (실행 허용); otherwise keep it
   // as a stored-only file (보관만, 실행 불가). Returns the stored record's hash +
   // runnable flag, or null on a storage error.
+  // ★Only call this with the engine already loaded (`addFiles` awaits `loadEngine`
+  // first): the catch below cannot tell «not a game» from «the engine did not
+  // arrive», and it used to file the second as the first — a real game stored as
+  // 보관 전용 with no run button, for good.
   const tryStore = useCallback(
     async (name: string, kind: string, bytes: ArrayBuffer, jadBytes?: ArrayBuffer): Promise<{ hash: string; runnable: boolean } | null> => {
       let runnable = false;
       try {
         runnable = !(await validateGame(name, bytes));
       } catch {
-        runnable = false; // unparseable as a game → store-only
+        runnable = false; // could not be booted as a game → store-only
       }
       const hash = await lib.sha256Hex(bytes);
       await lib.putGame({ hash, name, kind, bytes, jadBytes, size: bytes.byteLength + (jadBytes?.byteLength ?? 0), addedAt: Date.now(), runnable });
@@ -149,6 +153,17 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
         setRejected(rejections[0]);
         toast(rejections.length === 1 ? `${rejections[0].name}: ${rejections[0].reason}` : `${rejections.length}개 파일을 차단했습니다 (실행 파일·용량 초과)`, "err");
         if (files.length === 0) return;
+      }
+
+      // Whether a file is a game is the ENGINE's verdict. If the engine cannot be
+      // fetched right now, store nothing and say so once for the whole add — the
+      // files are not judged, so they are not filed as «not a game». Adding them
+      // again retries the fetch. (No file name in the notice: no-leak baseline.)
+      try {
+        await loadEngine();
+      } catch {
+        toast("게임 엔진을 불러오지 못해 파일을 추가하지 못했습니다 — 네트워크 연결을 확인한 뒤 다시 추가해 주세요", "err");
+        return;
       }
 
       let firstRunnable: string | null = null;
@@ -545,7 +560,17 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
             if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
           }}
         >
-          <input ref={inputRef} type="file" multiple className="hidden" data-testid="file-input" onChange={(e) => e.target.files && void addFiles(e.target.files)} />
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            data-testid="file-input"
+            onChange={(e) => {
+              if (e.target.files?.length) void addFiles(e.target.files);
+              e.target.value = ""; // or picking the same file again (the retry after a failed add) fires no `change`
+            }}
+          />
           <span className="font-medium text-fg-dim">보관만 (실행하지 않고 목록에 추가)</span>
           <span className="ml-1 text-[11px] text-fg-dim">· 여러 개 끌어다 놓거나 클릭{user ? " · 서버 보관함에 자동 업로드" : " · 미로그인은 이 기기에만 저장"}</span>
         </label>

@@ -637,7 +637,7 @@ final class Hub extends Canvas implements Runnable {
             paintTitle(g, w, h);
         } else if (st == MENU) {
             g.setColor(TEXT);
-            Arcade.bold(g, NAME, w / 2, 12, TC);
+            Arcade.large(g, NAME, w / 2, 12, TC);
             String[] labels = new String[items.length];
             for (int i = 0; i < items.length; i++) labels[i] = MAIN[items[i]];
             list(g, w, 22 + lineH, labels, items, state == MENU || state == ASK ? menu : -1);
@@ -703,7 +703,7 @@ final class Hub extends Canvas implements Runnable {
             games[i].icon(g, x + 24, y + 24);
         }
         g.setColor(TEXT);
-        Arcade.bold(g, NAME, cx, cy + 70, TC);
+        Arcade.large(g, NAME, cx, cy + 70, TC);
         g.setColor(SUB);
         g.drawString("머리로 겨루는 게임 모음", cx, cy + 76 + lineH, TC);
         if ((frame / 3) % 2 == 0) {
