@@ -83,6 +83,10 @@ final class Hub extends Canvas implements Runnable {
     Game game;
     long seed;
     int ticks;
+    /** When the loop turn in progress began (Game.between). */
+    volatile long turnAt;
+    /** When the next tick of a game that is painted between ticks is due (linger). */
+    private long due;
     private ByteArrayOutputStream log = new ByteArrayOutputStream();
     /** Keys that arrived during a bot job, as code << 8 | act. */
     private final int[] pend = new int[8];
@@ -211,6 +215,7 @@ final class Hub extends Canvas implements Runnable {
 
     /** Stops the round, keeps it for 이어하기, and opens the pause menu. */
     private void pause() {
+        if (game.live()) deliver(0, Game.RELEASE); // a key let go while the menu is up would never be heard
         byte[] keys = log.toByteArray();
         byte[] r = new byte[18 + keys.length];
         r[0] = (byte) game.id();
@@ -362,7 +367,7 @@ final class Hub extends Canvas implements Runnable {
 
     public void run() {
         while (running) {
-            long t0 = System.currentTimeMillis();
+            long t0 = turnAt = System.currentTimeMillis();
             synchronized (this) {
                 if (state == PLAY) turn();
                 else if (state == LOADING) replay();
@@ -372,11 +377,29 @@ final class Hub extends Canvas implements Runnable {
             repaint();
             int spent = (int) (System.currentTimeMillis() - t0);
             try {
-                Thread.sleep(state == LOADING ? 10 : state == PLAY ? Math.max(20, 100 - spent) : 200);
+                int rest = state == LOADING ? 10 : state == PLAY ? Math.max(20, 100 - spent) : 200;
+                if (state == PLAY && motion == 0 && game.live()) linger(rest);
+                else Thread.sleep(rest);
             } catch (InterruptedException e) {
                 return;
             }
         }
+    }
+
+    /**
+     * The wait until the next loop turn, for a game that shows something turning (Game.live): it is painted up to twice more
+     * on the way. What a painting costs cannot be read off here (the engine paints while this thread sleeps, and the sleep
+     * comes back late), so the tick is held to its time instead: it is due 100 ms after the last one was due, not after it
+     * came, and no painting is asked for with less than 25 ms left. A slow host gets fewer pictures, not a slow clock.
+     */
+    private void linger(int rest) throws InterruptedException {
+        long now = System.currentTimeMillis();
+        due = Math.max(now + 20, Math.min(now + rest, due + 100));
+        for (int i = 3; i > 1; i--) {
+            Thread.sleep(Math.max(1, (due - System.currentTimeMillis()) / i));
+            if (due - System.currentTimeMillis() >= 25) repaint();
+        }
+        Thread.sleep(Math.max(1, due - System.currentTimeMillis()));
     }
 
     private String[] helpPages(int t) {
@@ -384,6 +407,10 @@ final class Hub extends Canvas implements Runnable {
         String[] titles = new String[h.length];
         for (int i = 0; i < h.length; i++) titles[i] = h[i][0];
         return titles;
+    }
+
+    protected synchronized void keyReleased(int key) {
+        if (state == PLAY && game.live()) deliver(0, Game.RELEASE);
     }
 
     protected synchronized void keyPressed(int key) {

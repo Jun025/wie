@@ -11,5 +11,6 @@ public abstract class Canvas extends Displayable {
     public int getGameAction(int keyCode) { return 0; }
     public int getKeyCode(int gameAction) { return 0; }
     protected void keyPressed(int keyCode) {}
+    protected void keyReleased(int keyCode) {}
     public void setFullScreenMode(boolean mode) {}
 }
