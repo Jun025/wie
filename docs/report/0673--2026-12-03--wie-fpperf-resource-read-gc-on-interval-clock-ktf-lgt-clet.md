@@ -364,3 +364,5 @@
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(커밋 뒤 · `origin/main...HEAD` 의 6파일): **유입 2건(BOUNDED 3회 / 2쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍)** · PREFIX-EMBEDDED 0. 세 번 모두 이 회차가 고친 두 파일(`wie-ktf` · `wie-lgt` 의 `wipi_c/context.rs`)에 `origin/main` 부터 있던 주석이다(KTF 35행 · LGT 33행 · 464행 — 도구는 고친 파일의 본문 전체를 본다). 이 회차가 새로 들인 이름은 0 이다: KTF 의 그 한 줄은 시제만 고쳐 이름이 그대로 실렸고, LGT 의 두 줄은 손대지 않았다. 있던 주석의 이름을 지우는 것은 이 티켓의 범위 밖이라 두었다. 이 문서 · worklog · 새 파일(`gc_clock.rs`)의 판은 전부 sha12 다.
+
+<!-- corpus-name-inflow v1 subjects=6 tree=c24693555155c8d6 B=3/2 P=0/0 S=0/0 -->
