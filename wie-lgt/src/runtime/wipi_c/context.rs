@@ -1,18 +1,11 @@
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    format,
-    string::{String, ToString},
-    vec,
-    vec::Vec,
-};
+use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 
 use jvm::{ClassInstance, Jvm, runtime::JavaLangString};
 use wipi_types::wipic::{WIPICIndirectPtr, WIPICWord};
 
 use wie_backend::{AsyncCallable, Event, Instant, System};
 use wie_core_arm::{Allocator, ArmCore};
-use wie_jvm_support::JvmSupport;
+use wie_jvm_support::{JvmSupport, gc_clock};
 use wie_util::{ByteRead, ByteWrite, Result, WieError, read_generic, write_generic};
 use wie_wipi_c::{WIPICContext, WIPICMethodBody};
 
@@ -43,44 +36,6 @@ fn free_indirect(core: &mut ArmCore, memory: WIPICIndirectPtr) -> Result<()> {
     Allocator::free(core, base_address, size + size_of::<WIPICWord>() as WIPICWord)
 }
 
-// A Clet title's frames never reach MIDP `Display`'s paint, which is where garbage is collected: it
-// draws through `MC_grpFlushLcd` from its own `MC_knlSetTimer` callback. 4fdbd64c9fbd's collections
-// stopped once its title card gave way to the timer loop and every Java object made after that
-// stayed: the 16-byte heap bucket kept about 50,750 of every 65,536 allocations until its 524,288
-// slots were full, and the 600-second run ended in an `unwrap` panic on the next allocation.
-// So a timer callback collects too, on the same schedule as `Display` (wie-midp `GC_INTERVAL_MS`,
-// `GC_COST_SHARE`): at most once a second, and never more than a twentieth of the time between.
-const GC_INTERVAL_MS: u64 = 1000;
-const GC_COST_SHARE: u64 = 20;
-
-/// When an emulator's last timer collection ran and what it cost. Keyed by `ArmCore::id`, not held
-/// by the context: a context is built afresh for every SVC (`handle_wipic_svc`), so a per-context
-/// clock was always new and collected on every timer tick — measured 754 collections in 110 s on
-/// 236c7da689f6 where the schedule allows ~110.
-/// ponytail: an entry outlives its core; a later core with the same id finds a stale `last` and
-/// waits at most one interval longer for its first collection.
-#[derive(Clone, Copy, Default)]
-struct GcClock {
-    last: u64,
-    cost: u64,
-}
-
-static GC_CLOCKS: spin::Mutex<BTreeMap<usize, GcClock>> = spin::Mutex::new(BTreeMap::new());
-
-impl GcClock {
-    fn due(&self, now: u64) -> bool {
-        now.saturating_sub(self.last) >= GC_INTERVAL_MS.max(self.cost * GC_COST_SHARE)
-    }
-
-    fn of(id: usize) -> Self {
-        GC_CLOCKS.lock().get(&id).copied().unwrap_or_default()
-    }
-
-    fn record(id: usize, last: u64, cost: u64) {
-        GC_CLOCKS.lock().insert(id, GcClock { last, cost });
-    }
-}
-
 // mostly same as ktf's one, can we merge those?
 #[derive(Clone)]
 pub struct LgtWIPICContext {
@@ -98,27 +53,13 @@ impl LgtWIPICContext {
         }
     }
 
-    async fn collect_garbage(&self) -> Result<()> {
-        self.jvm.collect_garbage().map_err(|error| WieError::FatalError(error.to_string()))?;
-
-        Ok(())
-    }
-
     pub fn new(core: ArmCore, system: System, jvm: Jvm) -> Self {
         Self { core, system, jvm }
     }
 
-    async fn collect_garbage_if_due(&mut self) -> Result<()> {
-        let (id, now) = (self.core.id(), self.system.platform().now().raw());
-        if !GcClock::of(id).due(now) {
-            return Ok(());
-        }
-        self.collect_garbage().await?;
-        let cost = self.system.platform().now().raw().saturating_sub(now);
-        GcClock::record(id, now, cost);
-        self.system.pacing().collected_garbage(cost);
-
-        Ok(())
+    // A timer callback and a resource read are where a Clet's garbage goes: see `gc_clock`.
+    fn collect_garbage_if_due(&self) -> Result<()> {
+        gc_clock::collect_garbage_if_due(&self.jvm, &self.system, self.core.id())
     }
 }
 
@@ -205,7 +146,7 @@ impl WIPICContext for LgtWIPICContext {
         if in_jar.is_some() {
             return Ok(in_jar);
         }
-        self.collect_garbage().await?;
+        self.collect_garbage_if_due()?;
 
         Ok(self.system.filesystem().size(name).await)
     }
@@ -222,7 +163,7 @@ impl WIPICContext for LgtWIPICContext {
         let read = self.system.filesystem().read(name, 0, size, &mut data).await.unwrap_or(0);
         data.truncate(read);
 
-        self.collect_garbage().await?;
+        self.collect_garbage_if_due()?;
 
         Ok(data)
     }
@@ -235,7 +176,7 @@ impl WIPICContext for LgtWIPICContext {
 
             async move {
                 callback.call(&mut context, Box::new([])).await?;
-                context.collect_garbage_if_due().await
+                context.collect_garbage_if_due()
             }
         }))
     }
@@ -262,31 +203,11 @@ mod tests {
 
     use super::{alloc_indirect, free_indirect};
 
-    /// The timer path's collection schedule: once a second, stretched while a collection is costly,
-    /// and one clock per emulator however many contexts ask. A per-context clock collected on every
-    /// tick (236c7da689f6: 754 collections in 110 s); without `due` a Clet never collects at all
-    /// (4fdbd64c9fbd filled its heap).
-    #[test]
-    fn timer_collection_waits_a_second_and_for_its_cost() {
-        use super::GcClock;
-
-        let id = usize::MAX - 1;
-        GcClock::record(id, 10_000, 0);
-        assert!(!GcClock::of(id).due(10_999));
-        assert!(GcClock::of(id).due(11_000));
-        GcClock::record(id, 10_000, 100);
-        assert!(!GcClock::of(id).due(11_999));
-        GcClock::record(usize::MAX - 2, 11_500, 0);
-        assert!(!GcClock::of(usize::MAX - 2).due(12_000));
-        assert!(GcClock::of(id).due(12_000));
-        assert!(GcClock::of(usize::MAX - 2).due(12_500), "another emulator has its own clock");
-    }
-
     /// A timer callback collects: the `collect_garbage_if_due` call in `set_timer`'s event is what
     /// keeps a Clet's heap from filling, and nothing else in `cargo test --all` reaches it — no LGT
     /// fixture arms a timer. Without that call 0266ca417880 died of heap exhaustion at 404.7 s
     /// (docs/report/0490 §1·§5) while every test stayed green. This locks the call site only; the
-    /// schedule is `timer_collection_waits_a_second_and_for_its_cost`.
+    /// schedule is `gc_clock`'s `collection_waits_a_second_and_for_its_cost`.
     #[test]
     fn a_timer_callback_collects_garbage() -> Result<()> {
         use alloc::{boxed::Box, sync::Arc, vec::Vec};
@@ -297,7 +218,9 @@ mod tests {
         use wie_util::WieError;
         use wie_wipi_c::{MethodBody, WIPICContext, WIPICResult};
 
-        use super::{GcClock, LgtWIPICContext};
+        use wie_jvm_support::gc_clock::GcClock;
+
+        use super::LgtWIPICContext;
         use crate::runtime::java::init_jvm;
 
         struct Noop;
@@ -326,8 +249,9 @@ mod tests {
             let Some(Event::Timer { callback, .. }) = system_task.event_queue().pop() else {
                 panic!("set_timer pushed no timer event");
             };
+            // an earlier core at this address may have left its clock behind
+            GcClock::record(id, 0, 0);
             let before = system_task.platform().now().raw();
-            assert!(GcClock::of(id).last < before);
             callback().await?;
             assert!(GcClock::of(id).last > before, "the timer callback did not collect");
 
@@ -384,6 +308,77 @@ mod tests {
             system_task.set_class_path_jar("broken.jar");
             assert_eq!(context.get_resource_size("res.bin").await?, Some(10));
             assert!(context.read_resource("res.bin").await.is_err());
+
+            done_task.store(true, Ordering::Relaxed);
+            Ok(())
+        });
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
+    }
+
+    /// A name the jar does not hold is a place to collect, not a collection — `MC_knlGetResourceID`
+    /// asking for it, or `MC_knlGetResource` reading it from the files: both ask the emulator's clock
+    /// (`gc_clock`), as the timer callback does. Each used to collect every time (docs/report/0664 §7-2:
+    /// 7% of 3cc7a9b4cb15's browser boot); a Clet that arms no timer still has these two places.
+    #[test]
+    fn a_resource_outside_the_jar_collects_when_the_clock_says_so() -> Result<()> {
+        use alloc::{boxed::Box, sync::Arc};
+        use core::sync::atomic::{AtomicBool, Ordering};
+
+        use jvm::runtime::JavaLangString;
+        use test_utils::{TestClock, TestPlatform};
+        use wie_backend::{DefaultTaskRunner, System};
+        use wie_jvm_support::gc_clock::GcClock;
+        use wie_wipi_c::WIPICContext;
+
+        use super::LgtWIPICContext;
+        use crate::runtime::java::init_jvm;
+
+        // stepping, as `a_timer_callback_collects_garbage`: a tenth of a millisecond a read, so the
+        // intervals below are the hands' and a collection costs no whole millisecond
+        let clock = TestClock::stepping_micros(100);
+        clock.set(50_000);
+        let hands = clock.clone();
+        let mut system = System::new(Box::new(TestPlatform::with_clock(clock)), "", "", DefaultTaskRunner);
+        let (done, system_task) = (Arc::new(AtomicBool::new(false)), system.clone());
+        let done_task = done.clone();
+
+        system.spawn(async move || {
+            let (jvm, core, _) = init_jvm(&system_task).await?;
+            system_task.filesystem().add_virtual("loose.bin", b"loose".to_vec());
+            GcClock::record(core.id(), 0, 0);
+            let context = LgtWIPICContext::new(core, system_task.clone(), jvm.clone());
+            let garbage = async || {
+                let frame = jvm.push_native_frame(&[]);
+                let _ = JavaLangString::from_rust_string(&jvm, "garbage").await.unwrap();
+                drop(frame);
+            };
+
+            garbage().await;
+            assert_eq!(context.get_resource_size("none.bin").await?, None);
+            assert_eq!(jvm.collect_garbage().unwrap(), 0, "a lookup that finds the clock due collects");
+
+            hands.advance(900);
+            garbage().await;
+            assert_eq!(context.get_resource_size("none.bin").await?, None);
+            assert_eq!(context.read_resource("loose.bin").await?, b"loose");
+            assert!(
+                jvm.collect_garbage().unwrap() > 0,
+                "nothing collects within a second of the last collection"
+            );
+
+            hands.advance(1000);
+            garbage().await;
+            assert_eq!(context.read_resource("loose.bin").await?, b"loose");
+            assert_eq!(jvm.collect_garbage().unwrap(), 0, "a read from the files a second after it collects");
+
+            hands.advance(1000);
+            garbage().await;
+            assert_eq!(context.get_resource_size("none.bin").await?, None);
+            assert_eq!(jvm.collect_garbage().unwrap(), 0, "and so does a lookup, another second on");
 
             done_task.store(true, Ordering::Relaxed);
             Ok(())
