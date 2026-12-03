@@ -209,3 +209,4 @@ main `f9f853a9f` 의 release `wie_validate` · 해석기(`WIE_AOT=off`) · 0641 
 - 에뮬레이터 실행: 0641 §6 명령 57판 × 3회(main · 실험 빌드 · 첫 구현 — long 임대 1건씩 · 10 ~ 11분) · 인스턴스 기록 10판 · 원 기록 5판 · 41판 × 2(둘째 · 최종 구현) + main 23판 · census probe 두 팔(`bash scripts/census-drive.sh … --only probe` — base 103판 임대 3건 · 후 212판 임대 10건 · 동시 3 · `WIE_AOT=off`). 전부 `build-slot` 임대 안에서 돌았고 `nohup` 0 · 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f` 로 pid 만 확인).
 - 게임 파일 바이트 수정 0(읽기만 — census 대상은 `game_lab/` 과 repo 밖 `/tmp` 에 sha12 이름의 심링크로 묶었다). 판별(sha12) 분기 0 · `compat.json` 변경 0 · `wie-lgt` 변경 0.
 - 실험 빌드(첫째 규칙을 넣어 본 것)의 코드는 커밋하지 않았다 — 이 브랜치의 엔진 변경은 `card_canvas.rs` 하나다.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 바꾼 5파일): 유입 1건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1건은 `shell_card.rs` 에 main 부터 있던 주석 한 줄이고 이 회차가 더한 줄이 아니다. 판은 전부 sha12 로만 적었다.
