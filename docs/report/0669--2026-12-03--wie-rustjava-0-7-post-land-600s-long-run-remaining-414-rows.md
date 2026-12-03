@@ -148,3 +148,5 @@ import-rows: 1 rows read · 1 changed (2f5246006bd8=limited) -> docs/player-data
 - J2ME 는 코퍼스에 판이 없다.
 - 새 레시피 4건(`game_lab/recipes-long/` 의 `97506b6246e2` · `9aa31965cd10` · `d3e3b16cefd0` · `e9b262f8f297`)은 git 밖이다. 게임 파일은 건드리지 않았다.
 - 게임 파일명 유입: BOUNDED 1,066회 / 330쌍 · 판단 필요 56회 / 17쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일. 전부 `docs/player-data/compat.json` 한 파일의 것이다(지원 현황은 제목을 싣는 파일이고 도구는 고친 파일을 통째로 읽는다 — 이 회차가 고친 것은 한 행의 세 칸이며 제목 칸은 건드리지 않았다). 이 기록 · worklog · 「업데이트 소식」 세 파일만 넣어 돌리면 BOUNDED 0 · SUFFIX-ATTACHED 0 이다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=ae8ee3a98ed27be9 B=1066/330 P=0/0 S=56/17 -->
