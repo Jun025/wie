@@ -7,10 +7,7 @@ use alloc::{
     vec::Vec,
 };
 
-use jvm::{
-    ClassInstance, Jvm,
-    runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
-};
+use jvm::{ClassInstance, Jvm, runtime::JavaLangString};
 use wipi_types::wipic::{WIPICIndirectPtr, WIPICWord};
 
 use wie_backend::{AsyncCallable, Event, Instant, System};
@@ -93,14 +90,10 @@ pub struct LgtWIPICContext {
 }
 
 impl LgtWIPICContext {
-    // A Java exception on these paths (fe76e641bb3d: an allocation failure) is an error, not a panic.
-    async fn resource_stream(&self, name: &str) -> Result<Option<Box<dyn jvm::ClassInstance>>> {
-        let stream = match JavaLangClassLoader::get_system_class_loader(&self.jvm).await {
-            Ok(class_loader) => JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name.trim_start_matches('/')).await,
-            Err(error) => Err(error),
-        };
-        match stream {
-            Ok(stream) => Ok(stream),
+    // A Java exception on this path (fe76e641bb3d: an allocation failure) is an error, not a panic.
+    async fn jar_resource(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        match JvmSupport::jar_resource(&self.jvm, &self.system, name).await {
+            Ok(data) => Ok(data),
             Err(error) => Err(JvmSupport::to_wie_err(&self.jvm, error).await),
         }
     }
@@ -203,11 +196,14 @@ impl WIPICContext for LgtWIPICContext {
     }
 
     async fn get_resource_size(&self, name: &str) -> Result<Option<usize>> {
-        if let Some(stream) = self.resource_stream(name).await? {
-            return match self.jvm.invoke_virtual(&stream, "java/io/InputStream", "available", "()I", ()).await {
-                Ok(available) => Ok(Some(i32::max(available, 0) as usize)),
-                Err(error) => Err(JvmSupport::to_wie_err(&self.jvm, error).await),
-            };
+        // The jar's directory says how long an entry is: nothing is opened to ask. A Clet asks by
+        // `MC_knlGetResourceID` and then reads by `MC_knlGetResource`, which opened every resource twice.
+        let in_jar = match self.system.jar_resource_size(name.trim_start_matches('/')).await {
+            Some(size) => size,
+            None => self.jar_resource(name).await?.map(|data| data.len()),
+        };
+        if in_jar.is_some() {
+            return Ok(in_jar);
         }
         self.collect_garbage().await?;
 
@@ -215,11 +211,8 @@ impl WIPICContext for LgtWIPICContext {
     }
 
     async fn read_resource(&self, name: &str) -> Result<Vec<u8>> {
-        if let Some(stream) = self.resource_stream(name).await? {
-            return match JavaIoInputStream::read_until_end(&self.jvm, &stream).await {
-                Ok(data) => Ok(data),
-                Err(error) => Err(JvmSupport::to_wie_err(&self.jvm, error).await),
-            };
+        if let Some(data) = self.jar_resource(name).await? {
+            return Ok(data);
         }
 
         let Some(size) = self.system.filesystem().size(name).await else {
@@ -342,6 +335,59 @@ mod tests {
             Ok(())
         });
 
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
+    }
+
+    /// `MC_knlGetResourceID` and `MC_knlGetResource` read the class path's jar themselves. The JVM here
+    /// has no jar on its class path, so its loader finds nothing: an answer can only be the direct one.
+    /// A name the jar does not hold is still looked for among the files.
+    #[test]
+    fn a_resource_is_read_from_the_jar_without_the_class_loader() -> Result<()> {
+        use alloc::{boxed::Box, sync::Arc};
+        use core::sync::atomic::{AtomicBool, Ordering};
+
+        use test_utils::{TestPlatform, stored_zip};
+        use wie_backend::{DefaultTaskRunner, System};
+        use wie_wipi_c::WIPICContext;
+
+        use super::LgtWIPICContext;
+        use crate::runtime::java::init_jvm;
+
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let (done, system_task) = (Arc::new(AtomicBool::new(false)), system.clone());
+        let done_task = done.clone();
+
+        system.spawn(async move || {
+            let (jvm, core, _) = init_jvm(&system_task).await?;
+            system_task.filesystem().add_virtual("t.jar", stored_zip(&[("res.bin", b"in the jar")]));
+            system_task.filesystem().add_virtual("loose.bin", b"loose".to_vec());
+            system_task.set_class_path_jar("t.jar");
+            let context = LgtWIPICContext::new(core, system_task.clone(), jvm);
+
+            for name in ["res.bin", "/res.bin"] {
+                assert_eq!(context.get_resource_size(name).await?, Some(10), "{name}");
+                assert_eq!(context.read_resource(name).await?, b"in the jar", "{name}");
+            }
+            assert_eq!(context.get_resource_size("loose.bin").await?, Some(5));
+            assert_eq!(context.read_resource("loose.bin").await?, b"loose");
+            assert_eq!(context.get_resource_size("none.bin").await?, None);
+
+            // The length is the directory's — nothing is inflated to say it: this entry's data does not read.
+            let mut broken = stored_zip(&[("res.bin", b"in the jar")]);
+            let data = broken.windows(10).position(|bytes| bytes == b"in the jar").unwrap();
+            broken[data] ^= 1;
+            system_task.filesystem().add_virtual("broken.jar", broken);
+            system_task.set_class_path_jar("broken.jar");
+            assert_eq!(context.get_resource_size("res.bin").await?, Some(10));
+            assert!(context.read_resource("res.bin").await.is_err());
+
+            done_task.store(true, Ordering::Relaxed);
+            Ok(())
+        });
         while !done.load(Ordering::Relaxed) {
             system.tick()?;
         }

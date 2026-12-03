@@ -7,6 +7,7 @@ mod jvm;
 mod ledger;
 mod native_executor;
 mod platform;
+mod zip;
 
 pub use self::{
     filesystem::MemoryFilesystem,
@@ -15,4 +16,5 @@ pub use self::{
     ledger::{LEDGER, assert_ledger_lists, hex, ledger_keys},
     native_executor::TestNativeExecutor,
     platform::{TestClock, TestPlatform, TestPlatformEvent, TestScreen, guest_line_complete},
+    zip::stored_zip,
 };

@@ -9,10 +9,7 @@ use alloc::{
 
 use spin::Mutex;
 
-use jvm::{
-    ClassInstance, Jvm,
-    runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
-};
+use jvm::{ClassInstance, Jvm, runtime::JavaLangString};
 use wipi_types::wipic::{WIPICIndirectPtr, WIPICWord};
 
 use wie_backend::{AsyncCallable, Event, Instant, System};
@@ -41,6 +38,9 @@ pub struct KtfWIPICContext {
 /// collections, inside one SVC where ARM preemption cannot split it
 /// (docs/report/ for wie-ktf-hero4-290ms-frame-after-key-input). Resources are read-only archive
 /// entries, so each is read — and collected after — once. Missing names are not cached.
+///
+/// The read itself no longer goes through the JVM (`JvmSupport::jar_resource`), and the collection
+/// after it stays: a Clet title paints through no MIDP `Display`, so nothing else collects for it.
 pub type ResourceCache = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
 
 impl KtfWIPICContext {
@@ -65,26 +65,12 @@ impl KtfWIPICContext {
             return Ok(Some(data.clone()));
         }
 
-        let class_loader = JavaLangClassLoader::get_system_class_loader(&self.jvm)
-            .await
-            .map_err(|err| WieError::FatalError(alloc::format!("Failed to get class loader for resource {name:?}: {err:?}")))?;
-        let stream = match JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name.trim_start_matches('/')).await {
-            Ok(stream) => stream,
+        let data = match JvmSupport::jar_resource(&self.jvm, &self.system, name).await {
+            Ok(data) => data,
             Err(err) => {
-                tracing::error!("Java exception while opening resource: name={name:?}, error={err:?}");
+                tracing::error!("Java exception while reading resource: name={name:?}, error={err:?}");
                 return Err(JvmSupport::to_wie_err(&self.jvm, err).await);
             }
-        };
-
-        let data = match stream {
-            Some(stream) => match JavaIoInputStream::read_until_end(&self.jvm, &stream).await {
-                Ok(data) => Some(data),
-                Err(err) => {
-                    tracing::error!("Java exception while reading resource: name={name:?}, error={err:?}");
-                    return Err(JvmSupport::to_wie_err(&self.jvm, err).await);
-                }
-            },
-            None => None,
         };
         self.jvm.collect_garbage().map_err(|error| WieError::FatalError(error.to_string()))?;
 
@@ -303,6 +289,27 @@ pub(super) mod test {
     #[test]
     fn free_of_null_is_a_no_op() -> Result<()> {
         run(|mut context| Box::pin(async move { context.free(WIPICIndirectPtr(0)) }))
+    }
+
+    // `MC_knlGetResourceID` and `MC_knlGetResource` read the class path's jar themselves. The JVM here has
+    // no jar on its class path, so its loader finds nothing: an answer can only be the direct one.
+    #[test]
+    fn a_resource_is_read_from_the_jar_without_the_class_loader() -> Result<()> {
+        run(|mut context| {
+            Box::pin(async move {
+                let jar = test_utils::stored_zip(&[("res.bin", b"in the jar")]);
+                context.system().filesystem().add_virtual("t.jar", jar);
+                context.system().set_class_path_jar("t.jar");
+
+                for name in ["res.bin", "/res.bin"] {
+                    assert_eq!(context.get_resource_size(name).await?, Some(10), "{name}");
+                    assert_eq!(context.read_resource(name).await?, b"in the jar", "{name}");
+                }
+                assert_eq!(context.get_resource_size("none.bin").await?, None);
+
+                Ok(())
+            })
+        })
     }
 
     // Interface4 slot 0 is the header's record-database open, not the unnamed-table stub.

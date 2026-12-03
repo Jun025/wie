@@ -76,6 +76,17 @@ impl FilesystemOverlay {
         self.virtual_files.lock().get(&normalized).cloned()
     }
 
+    /// `read` over the bytes `path` shipped with, while they are what `read` gives too: `None` when
+    /// nothing shipped under that name or a file stored since has it (`read` returns that one).
+    pub async fn shipped<T>(&self, path: &str, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
+        let normalized = normalize_guest_path(path)?;
+        if self.platform.filesystem().exists(&self.pid, &normalized).await {
+            return None;
+        }
+
+        self.virtual_files.lock().get(&normalized).map(|data| read(data))
+    }
+
     pub fn is_valid_path(&self, path: &str) -> bool {
         normalize_guest_path(path).is_some()
     }
