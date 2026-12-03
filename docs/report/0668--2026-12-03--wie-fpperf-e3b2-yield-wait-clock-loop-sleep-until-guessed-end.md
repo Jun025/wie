@@ -248,3 +248,5 @@
 ### 13. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 9파일 · 모집단 stem 458개): 유입 3건(BOUNDED · 3회 / 3쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 셋 다 이 브랜치가 고친 두 파일(`wie-backend/src/system.rs` 2 · `wie-backend/src/tick_occupancy.rs` 1)에 **main 에 이미 있던 주석**이다(`origin/main` 의 그 파일들에서 2회 · 1회 — 이 브랜치가 더한 줄(`git diff origin/main` 의 `+` 줄)에는 0회). 이 브랜치가 더한 줄에 게임 제목은 0회이고, 판은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=9 tree=2935b85359669785 B=3/3 P=0/0 S=0/0 -->
