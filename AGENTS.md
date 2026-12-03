@@ -482,6 +482,11 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   poll at three store sizes (no game file), and with `--game <file>` (local only — game bytes) whether `saves_generation()`
   ever misses a change on a real title: `MISSED` must be 0 (`docs/report/0620`).
 
+- **`scripts/verify-engine-load-failure.mjs` — local tool, zero callers, no game file; what the library does when the
+  engine cannot be fetched as a file is added.** It aborts every `*.wasm` (`page.route`) and holds: nothing stored, one
+  notice, the same file runs on a retry without a reload, a real non-game file is still stored. It injects a fault —
+  never wire it into `web.yml`'s post-deploy step (`docs/report/0666`).
+
 ### Documented-command liveness — one weekly scheduled job, decided 2026-09-10
 
 `.github/workflows/doc-liveness.yml` (weekly schedule + `workflow_dispatch` + a `pull_request`
