@@ -202,44 +202,47 @@ impl CardCanvas {
         // — 145f760b2f4a draws every frame that way. `g` is the display's and is back at the top of
         // the screen by then, so under a shown status strip that picture landed on the strip's rows
         // and left as many rows empty at the bottom. Such a Graphics is moved onto a context of the
-        // canvas's own, set again at every paint to the origin and the area of the card on top — a
-        // card that moves itself (e538cbb4e687) takes it along, and what a title draws past its
-        // card's top stays off the strip's rows, as the repaint clip kept it while it drew through
-        // `g` (4d6f8e78cf92 draws inside paint() with the Graphics it kept from its first one). Only
-        // once a card sits off the screen's origin under a shown strip: until then `g` is already
-        // where the card is.
+        // canvas's own, set again at every paint to the origin of the card on top — a card that
+        // moves itself (e538cbb4e687) takes it along. Everything else stays as it was through `g`:
+        // while the cards paint it carries the repaint clip (4d6f8e78cf92 draws inside paint() with
+        // the Graphics kept from its first one, and that clip is what keeps its background off the
+        // strip's rows), afterwards none (6eb93824daf8 moves the origin back to the top of the
+        // screen itself and draws there). Only once a card sits off the screen's origin under a
+        // shown strip: until then `g` is already where the card is.
         let strip = AnnunciatorComponent::shown_height(jvm).await?;
         let mut held: ClassInstanceRef<MidpGraphics> = jvm
             .get_field(&this, "net/wie/CardCanvas", "held", "Ljavax/microedition/lcdui/Graphics;")
             .await?;
-        if let Some((_, [x, y, w, h], _)) = stack.last() {
-            if held.is_null() && strip > 0 && (*x, *y) != (0, 0) {
-                held = jvm
-                    .new_class(
-                        "javax/microedition/lcdui/Graphics",
-                        "(Ljavax/microedition/lcdui/Image;)V",
-                        (screen.clone(),),
-                    )
-                    .await?
-                    .into();
-                jvm.put_field(
-                    &mut this,
-                    "net/wie/CardCanvas",
-                    "held",
-                    "Ljavax/microedition/lcdui/Graphics;",
-                    held.clone(),
+        let top = stack.last().map(|(_, [x, y, _, _], _)| (*x, *y)).unwrap_or((0, 0));
+        if held.is_null() && strip > 0 && top != (0, 0) {
+            held = jvm
+                .new_class(
+                    "javax/microedition/lcdui/Graphics",
+                    "(Ljavax/microedition/lcdui/Image;)V",
+                    (screen.clone(),),
+                )
+                .await?
+                .into();
+            jvm.put_field(
+                &mut this,
+                "net/wie/CardCanvas",
+                "held",
+                "Ljavax/microedition/lcdui/Graphics;",
+                held.clone(),
+            )
+            .await?;
+        }
+        if !held.is_null() {
+            Self::aim(jvm, &held, top).await?;
+            let _: () = jvm
+                .invoke_virtual(
+                    &held,
+                    "javax/microedition/lcdui/Graphics",
+                    "clipRect",
+                    "(IIII)V",
+                    (clip_x - top.0, clip_y - top.1, clip_width, clip_height),
                 )
                 .await?;
-            }
-            if !held.is_null() {
-                let _: () = jvm.invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "reset", "()V", ()).await?;
-                let _: () = jvm
-                    .invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "translate", "(II)V", (*x, *y))
-                    .await?;
-                let _: () = jvm
-                    .invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "clipRect", "(IIII)V", (0, 0, *w, *h))
-                    .await?;
-            }
         }
 
         for (i, (card, [x, y, w, h], _)) in stack.iter().enumerate() {
@@ -279,6 +282,7 @@ impl CardCanvas {
             reset_result?;
         }
         if !held.is_null() {
+            Self::aim(jvm, &held, top).await?;
             jvm.put_field(
                 &mut graphics,
                 "org/kwis/msp/lcdui/Graphics",
@@ -297,6 +301,13 @@ impl CardCanvas {
         }
 
         Ok(())
+    }
+
+    // Resets `held` and puts its origin at `origin`.
+    async fn aim(jvm: &Jvm, held: &ClassInstanceRef<MidpGraphics>, origin: (i32, i32)) -> JvmResult<()> {
+        let _: () = jvm.invoke_virtual(held, "javax/microedition/lcdui/Graphics", "reset", "()V", ()).await?;
+        jvm.invoke_virtual(held, "javax/microedition/lcdui/Graphics", "translate", "(II)V", origin)
+            .await
     }
 
     async fn key_pressed(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>, key_code: i32) -> JvmResult<()> {

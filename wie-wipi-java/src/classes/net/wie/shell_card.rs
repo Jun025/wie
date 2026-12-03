@@ -343,7 +343,9 @@ mod test {
         }
     }
 
-    // A Card whose paint() draws nothing and keeps the Graphics it was handed, as 145f760b2f4a's does.
+    // A Card whose paint() keeps the Graphics it was handed, as 145f760b2f4a's does — and, from the
+    // second paint on, first draws one yellow pixel just above its top with the one it kept before,
+    // as 4d6f8e78cf92 draws its background.
     struct KeepingCard;
 
     impl KeepingCard {
@@ -366,6 +368,15 @@ mod test {
         }
 
         async fn paint(jvm: &Jvm, _: &mut WieJvmContext, mut this: ClassInstanceRef<Self>, g: ClassInstanceRef<Graphics>) -> JvmResult<()> {
+            let before: ClassInstanceRef<Graphics> = jvm.get_field(&this, "test/KeepingCard", "kept", "Lorg/kwis/msp/lcdui/Graphics;").await?;
+            if !before.is_null() {
+                let _: () = jvm
+                    .invoke_virtual(&before, "org/kwis/msp/lcdui/Graphics", "setColor", "(I)V", (0xffff00,))
+                    .await?;
+                let _: () = jvm
+                    .invoke_virtual(&before, "org/kwis/msp/lcdui/Graphics", "fillRect", "(IIII)V", (0, -1, 1, 1))
+                    .await?;
+            }
             jvm.put_field(&mut this, "test/KeepingCard", "kept", "Lorg/kwis/msp/lcdui/Graphics;", g)
                 .await
         }
@@ -833,11 +844,42 @@ mod test {
                 assert_eq!(rgb(0, rows).await?, [0xff, 0, 0xff, 0], "drawn at the card's origin, below the strip");
                 assert_eq!(rgb(0, 0).await?, [0xff, 0xff, 0, 0], "not on the strip's rows");
 
-                // What it draws above its card's top is clipped away: the strip's rows are not the card's.
+                // Painted again with the card's area as the repaint clip, as Card.repaint() asks for it: the
+                // pixel the card draws above its top with the Graphics it kept stays off the strip's rows.
+                let _: () = jvm
+                    .invoke_virtual(
+                        &screen_graphics,
+                        "javax/microedition/lcdui/Graphics",
+                        "setClip",
+                        "(IIII)V",
+                        (0, rows, w, h - rows),
+                    )
+                    .await?;
+                let _: () = jvm
+                    .invoke_virtual(
+                        &canvas,
+                        "net/wie/CardCanvas",
+                        "paint",
+                        "(Ljavax/microedition/lcdui/Graphics;)V",
+                        (screen_graphics.clone(),),
+                    )
+                    .await?;
+                assert_eq!(
+                    rgb(0, rows - 1).await?,
+                    [0xff, 0x30, 0x30, 0x30],
+                    "inside paint(): the repaint clip holds"
+                );
+                // Outside paint() nothing clips it, as before: a title may draw above its card's top there.
+                let _: () = jvm
+                    .invoke_virtual(&kept, "org/kwis/msp/lcdui/Graphics", "setColor", "(I)V", (0x00ff00,))
+                    .await?;
                 let _: () = jvm
                     .invoke_virtual(&kept, "org/kwis/msp/lcdui/Graphics", "fillRect", "(IIII)V", (0, -1, 1, 1))
                     .await?;
-                assert_eq!(rgb(0, rows - 1).await?, [0xff, 0x30, 0x30, 0x30], "the strip, not the title's pixel");
+                assert_eq!(rgb(0, rows - 1).await?, [0xff, 0, 0xff, 0], "outside paint(): no clip");
+                let _: () = jvm
+                    .invoke_virtual(&screen_graphics, "javax/microedition/lcdui/Graphics", "reset", "()V", ())
+                    .await?;
 
                 // The card moves itself back to the top: the Graphics kept from its first paint follows.
                 let _: () = jvm.invoke_virtual(&card, "org/kwis/msp/lcdui/Card", "move", "(II)V", (0, 0)).await?;
