@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds one demo game: <game-dir>/out/<jar>.jar from arcade-common/src + <game-dir>/src,
-# plus the images <game-dir>/art/*.java draws at build time. No WTK, no preverify.
+# plus the images <game-dir>/art/*.java draws at build time and the tables <game-dir>/data/*.java
+# packs. No WTK, no preverify.
 #
 # Why no preverify: CLDC's preverifier only adds StackMap attributes that a KVM needs.
 # wie's JVM (RustJava) interprets bytecode without a verifier pass, so the plain javac
@@ -36,6 +37,11 @@ mkdir -p "$out/stubs" "$out/classes"
   $(find "$common/src" "$game/src" -name '*.java' | sort)
 for art in $(find "$game/art" -name '*.java' 2>/dev/null | sort); do
   "$bin/java" -Djava.awt.headless=true "$art" "$out/classes"
+done
+# The data step is the same idea for tables: <game-dir>/data/*.java (a main each, on the build JDK) reads
+# the texts beside it and writes what the game loads into the class directory. A game without data/ has none.
+for gen in $(find "$game/data" -name '*.java' 2>/dev/null | sort); do
+  "$bin/java" "$gen" "$game/data" "$out/classes"
 done
 cp "$game/LICENSE" "$out/classes/LICENSE.txt"
 "$bin/jar" --create --file "$out/$name.jar" --manifest "$game/MANIFEST.MF" \

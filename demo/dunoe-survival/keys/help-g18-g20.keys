@@ -1,9 +1,11 @@
 # wie_validate --keys: 게임 방법, the collection's page on 생존 모드 and every page of the games of the fifth round.
 # Main menu -> 게임 방법 (the fifth line) -> the collection's own topic, its three pages (the third is 생존 모드)
 # -> down the topics to 짝 잇기 (the DOWN count is the game's place on the list) -> each page (a game has six
-# at most; a press past the last page does nothing) -> CLR back to the topics -> the next game.
+# at most; a press past the last page does nothing) -> CLR back to the topics -> the next game
+# (숨은 낱말, then 둘 중 하나).
 WAIT:3 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1
 NUM5:1 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 WAIT:1

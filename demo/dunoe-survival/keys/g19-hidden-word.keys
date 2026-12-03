@@ -1,0 +1,23 @@
+# wie_validate --keys: 숨은 낱말, 맞히기, from the list to the result card. 보통.
+# The first line goes from the logo to the round: the game is the last but one on the list, so two UPs from
+# the top of the list land on it however many games come before it; 5 on the level card is 보통, and 5 on the
+# game's first screen is 맞히기 (the card the cursor starts on).
+# First hint: 7 3 keys the search (ㅅㅇㅈ, ㄹㅁㅂ), DOWN moves in what is left, 5 names that word. It is almost
+# surely wrong, so the next hint is sat out (4 s). After that only keys that name nothing: 0 * # change the
+# search, DOWN moves the cursor. The animals take each question (보통: at the fifth or sixth hint as a rule),
+# and a hint nobody answers passes after 12 s, so the round ends by itself: 3 questions, 8 hints at most,
+# 15 s a hint with its opening = 6 min 20 s at the very most. None of these keys acts on the result card
+# (no 5, no soft key), so they may run past the end; a DOWN every 6 s also makes a screenshot every 6 s.
+WAIT:3 NUM5:1 NUM5:1 UP:0.6 UP:0.6 NUM5:1 NUM5:2
+WAIT:1 NUM5:1.5
+NUM7:1 NUM3:1 DOWN:1 NUM5:3
+NUM0:2 STAR:2 HASH:2
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
