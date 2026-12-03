@@ -85,8 +85,9 @@ final class Hub extends Canvas implements Runnable {
     int ticks;
     /** When the loop turn in progress began (Game.between). */
     volatile long turnAt;
-    /** When the next tick of a game that is painted between ticks is due (linger). */
+    /** When the next tick of a game that is painted between ticks is due, and how long the last painting of the screen took (linger). */
     private long due;
+    private volatile int paintMs;
     private ByteArrayOutputStream log = new ByteArrayOutputStream();
     /** Keys that arrived during a bot job, as code << 8 | act. */
     private final int[] pend = new int[8];
@@ -388,16 +389,19 @@ final class Hub extends Canvas implements Runnable {
 
     /**
      * The wait until the next loop turn, for a game that shows something turning (Game.live): it is painted up to twice more
-     * on the way. What a painting costs cannot be read off here (the engine paints while this thread sleeps, and the sleep
-     * comes back late), so the tick is held to its time instead: it is due 100 ms after the last one was due, not after it
-     * came, and no painting is asked for with less than 25 ms left. A slow host gets fewer pictures, not a slow clock.
+     * on the way. Two things keep that from costing the round its time. The tick is due 100 ms after the last one was due, not
+     * after it came (the engine paints while this thread sleeps, and a sleep comes back late). And a painting is only asked
+     * for while one as long as the last (paintMs) would be done before the tick, with 25 ms left at the least: one still
+     * being drawn when the tick comes is drawn in between the tick's own steps, and the tick takes that much longer (seen:
+     * 150 ms, while the engine was first running a new screen's code and a painting took 100 ms and more).
+     * So a slow host gets fewer pictures, not a slow clock.
      */
     private void linger(int rest) throws InterruptedException {
         long now = System.currentTimeMillis();
         due = Math.max(now + 20, Math.min(now + rest, due + 100));
         for (int i = 3; i > 1; i--) {
             Thread.sleep(Math.max(1, (due - System.currentTimeMillis()) / i));
-            if (due - System.currentTimeMillis() >= 25) repaint();
+            if (due - System.currentTimeMillis() >= Math.max(25, paintMs + 10)) repaint();
         }
         Thread.sleep(Math.max(1, due - System.currentTimeMillis()));
     }
@@ -592,6 +596,7 @@ final class Hub extends Canvas implements Runnable {
 
     // ---- painting ----
     protected void paint(Graphics g) {
+        long began = System.currentTimeMillis();
         int w = getWidth(), h = getHeight(), bar = lineH + 10;
         g.setColor(SURFACE);
         g.fillRect(0, 0, w, h);
@@ -623,6 +628,7 @@ final class Hub extends Canvas implements Runnable {
             g.setColor(WHITE);
             g.drawString(toast, w / 2, h - bar - lineH - 17, TC);
         }
+        paintMs = (int) (System.currentTimeMillis() - began);
     }
 
     private String[] softLabels() {
