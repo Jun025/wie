@@ -3,6 +3,7 @@
   "kind": "improvement",
   "titles": [
     "08aa799c11b0d97d4f3b03fc1c2ce7fb28136009227ae6442e0d5ca105fe6ede",
+    "232122cdfb92bfce20f454fbd41c20ef20721d93fdbd289f95415caa5c4878e1",
     "2f84b8cc870d574091fde110288751931400105d7fdf0045cc6165731e90aaaf",
     "31c90441f639a24db739306b2f7de6e02238f25f2b7bf2546458cdb08695c4fe",
     "7089dec0e8df587940953cd05213bc13c73e2be149ae270d483acb20d58f2fef",
@@ -12,6 +13,6 @@
     "d1234e0ddb75fe4251471a57c72da5f2f2b99ad306c2b4b6277c67e247e10845",
     "dae153ad28ba421d24b6e4af6a55f68b607a1f9d6384e8abbaddc0332bbbf18f"
   ],
-  "summary_ko": "다음 장면까지 시계를 보며 기다리는 게임이 기다리는 동안 브라우저를 쉬게 해요. 화면과 빠르기는 그대로이고, 게임이 브라우저를 붙잡는 시간이 줄어요.",
+  "summary_ko": "다음 장면까지 시계를 보며 기다리는 게임이 기다리는 동안 브라우저를 쉬게 해요. 게임이 브라우저를 붙잡는 시간이 줄고, 1분에 그리는 화면 수는 전과 1% 안팎으로 같아요.",
   "pr": "https://github.com/Jun025/wie/pull/698"
 }
