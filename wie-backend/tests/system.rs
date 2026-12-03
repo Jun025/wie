@@ -3,8 +3,8 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
-use test_utils::{TestClock, TestPlatform};
-use wie_backend::{DefaultTaskRunner, System};
+use test_utils::{FrameHost, TestClock, TestPlatform};
+use wie_backend::{DefaultTaskRunner, Emulator, Event, Pacing, System, YieldFuture};
 use wie_util::Result;
 
 #[test]
@@ -86,6 +86,104 @@ fn a_poll_counts_from_its_own_step_so_an_idle_tick_ends_after_a_long_one() -> Re
         assert_eq!(clock.peek(), ends_at, "where the tick ended: {case}");
         assert_eq!(system.pacing().wake().map(|x| x.raw()), host_wake, "the wake left to the host: {case}");
     }
+    Ok(())
+}
+
+// 200 frames of a game thread that repaints and then waits 50ms for the time, reading the clock in a
+// `Thread.yield` loop, beside an event thread that looks at its queue every millisecond — on a 60Hz
+// host that comes back for a wake `margin` ms ahead (`None`: one that does not). Returns the game
+// thread's yields, the longest a repaint waited for the event thread, and the ms the frames took.
+fn repaint_and_wait_for_the_clock(margin: Option<u64>) -> Result<(u64, u64, u64)> {
+    struct Host(System);
+    impl Emulator for Host {
+        fn handle_event(&mut self, event: Event) {
+            self.0.event_queue().push(event)
+        }
+        fn tick_for(&mut self, budget_ms: u64) -> Result<()> {
+            self.0.tick_for(budget_ms)
+        }
+        fn take_pacing(&mut self) -> Pacing {
+            self.0.pacing().take()
+        }
+        fn is_preparing(&self) -> bool {
+            false
+        }
+    }
+
+    let (platform, mut host) = FrameHost::new(margin);
+    let mut emulator = Host(System::new(platform, "test", "test", DefaultTaskRunner));
+    let (requested, longest, yields, took) = (
+        Arc::new(AtomicU64::new(0)),
+        Arc::new(AtomicU64::new(0)),
+        Arc::new(AtomicU64::new(0)),
+        Arc::new(AtomicU64::new(0)),
+    );
+
+    let (game, game_requested, game_yields, game_took) = (emulator.0.clone(), requested.clone(), yields.clone(), took.clone());
+    emulator.0.spawn(async move || {
+        let now = || game.platform().now().raw();
+        let began = now();
+        for frame in 0..200 {
+            // The frame's own work — a few slices of it, each 0.2ms of clock reads, so the repaint
+            // comes at no fixed point of the event thread's millisecond — then `Display.repaint`.
+            for _ in 0..7 + frame % 5 {
+                game.guest_method_entries().fetch_add(8, Ordering::SeqCst);
+                (0..20).for_each(|_| drop(now()));
+                YieldFuture::new().await;
+            }
+            game_requested.store(now(), Ordering::SeqCst);
+            game.request_redraw();
+            let due = now() + 50;
+            loop {
+                // `System.currentTimeMillis` and `Thread.yield`, as `JvmRuntime` runs them.
+                let read = now();
+                game.guest_clock_read(read);
+                if read >= due {
+                    break;
+                }
+                game_yields.fetch_add(1, Ordering::SeqCst);
+                game.guest_yielded();
+                game.guest_yield_wait().await;
+            }
+        }
+        game_took.store(now() - began, Ordering::SeqCst);
+        Ok(())
+    });
+    let (events, event_requested, event_longest) = (emulator.0.clone(), requested.clone(), longest.clone());
+    emulator.0.spawn(async move || {
+        for _ in 0..10_000_000 {
+            let event = events.event_queue().pop();
+            if let Some(Event::Redraw) = event {
+                let waited = events.platform().now().raw() - event_requested.load(Ordering::SeqCst);
+                event_longest.fetch_max(waited, Ordering::SeqCst);
+            }
+            events.poll(None, None).await;
+        }
+        Ok(())
+    });
+
+    while took.load(Ordering::SeqCst) == 0 {
+        host.frame(&mut emulator)?;
+    }
+    Ok((yields.load(Ordering::SeqCst), longest.load(Ordering::SeqCst), took.load(Ordering::SeqCst)))
+}
+
+#[test]
+fn a_thread_waiting_for_the_clock_sleeps_only_once_its_repaint_is_with_the_event_thread() -> Result<()> {
+    let (spun, spun_waited, spun_ms) = repaint_and_wait_for_the_clock(None)?;
+    let (slept, slept_waited, slept_ms) = repaint_and_wait_for_the_clock(Some(3))?;
+    // On the host that wakes it the thread sleeps through its waits (`System::guest_yield_wait`).
+    // Not all 200: the first 17 are what the guess is made from, and a wait whose end falls where
+    // this host is not ticking — 3ms of its 17 — is woken late, so the one after it is left to
+    // spin and show where it ends (`Guess`).
+    assert!(slept * 3 < spun * 2, "yields {spun} -> {slept}");
+    // The repaint its yields hand on reaches the event thread as soon as it did — that thread's
+    // next look at its queue, a millisecond off — not on the host's next frame, 17ms on: the
+    // thread goes on yielding until the queue is empty, and sleeps then.
+    assert!(spun_waited <= 2, "{spun_waited}ms");
+    assert!(slept_waited <= spun_waited, "a repaint waited {spun_waited}ms -> {slept_waited}ms");
+    // And the frames take what they took, to the 60Hz grid the waits end on.
+    assert!(slept_ms <= spun_ms + 17, "{spun_ms}ms -> {slept_ms}ms");
     Ok(())
 }
 
