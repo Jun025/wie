@@ -202,14 +202,17 @@ impl CardCanvas {
         // — 145f760b2f4a draws every frame that way. `g` is the display's and is back at the top of
         // the screen by then, so under a shown status strip that picture landed on the strip's rows
         // and left as many rows empty at the bottom. Such a Graphics is moved onto a context of the
-        // canvas's own, set again at every paint to the origin of the card on top — a card that
-        // moves itself (e538cbb4e687) takes it along. Only once a card sits off the screen's origin
-        // under a shown strip: until then `g` is already where the card is.
+        // canvas's own, set again at every paint to the origin and the area of the card on top — a
+        // card that moves itself (e538cbb4e687) takes it along, and what a title draws past its
+        // card's top stays off the strip's rows, as the repaint clip kept it while it drew through
+        // `g` (4d6f8e78cf92 draws inside paint() with the Graphics it kept from its first one). Only
+        // once a card sits off the screen's origin under a shown strip: until then `g` is already
+        // where the card is.
         let strip = AnnunciatorComponent::shown_height(jvm).await?;
         let mut held: ClassInstanceRef<MidpGraphics> = jvm
             .get_field(&this, "net/wie/CardCanvas", "held", "Ljavax/microedition/lcdui/Graphics;")
             .await?;
-        if let Some((_, [x, y, _, _], _)) = stack.last() {
+        if let Some((_, [x, y, w, h], _)) = stack.last() {
             if held.is_null() && strip > 0 && (*x, *y) != (0, 0) {
                 held = jvm
                     .new_class(
@@ -232,6 +235,9 @@ impl CardCanvas {
                 let _: () = jvm.invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "reset", "()V", ()).await?;
                 let _: () = jvm
                     .invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "translate", "(II)V", (*x, *y))
+                    .await?;
+                let _: () = jvm
+                    .invoke_virtual(&held, "javax/microedition/lcdui/Graphics", "clipRect", "(IIII)V", (0, 0, *w, *h))
                     .await?;
             }
         }

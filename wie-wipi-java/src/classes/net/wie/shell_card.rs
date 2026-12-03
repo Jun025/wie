@@ -742,7 +742,7 @@ mod test {
     /// A title may draw with the Graphics its paint() was handed after paint() has returned. Under a
     /// shown strip that picture belongs at its card's origin, below the strip: at the top of the
     /// screen it covered the strip's rows and left as many empty at the bottom (145f760b2f4a and five
-    /// more, docs/report/0667). With no strip shown the kept Graphics draws where it always did.
+    /// more, docs/report/0668). With no strip shown the kept Graphics draws where it always did.
     #[test]
     fn kept_graphics_draws_at_its_cards_origin_under_a_shown_strip() -> Result<()> {
         let (w, h, rows) = (240, 320, 24);
@@ -832,6 +832,12 @@ mod test {
                 dot(kept.clone(), 0x00ff00).await?;
                 assert_eq!(rgb(0, rows).await?, [0xff, 0, 0xff, 0], "drawn at the card's origin, below the strip");
                 assert_eq!(rgb(0, 0).await?, [0xff, 0xff, 0, 0], "not on the strip's rows");
+
+                // What it draws above its card's top is clipped away: the strip's rows are not the card's.
+                let _: () = jvm
+                    .invoke_virtual(&kept, "org/kwis/msp/lcdui/Graphics", "fillRect", "(IIII)V", (0, -1, 1, 1))
+                    .await?;
+                assert_eq!(rgb(0, rows - 1).await?, [0xff, 0x30, 0x30, 0x30], "the strip, not the title's pixel");
 
                 // The card moves itself back to the top: the Graphics kept from its first paint follows.
                 let _: () = jvm.invoke_virtual(&card, "org/kwis/msp/lcdui/Card", "move", "(II)V", (0, 0)).await?;
