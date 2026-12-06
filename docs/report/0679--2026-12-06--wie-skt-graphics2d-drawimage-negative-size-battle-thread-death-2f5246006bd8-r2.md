@@ -113,3 +113,4 @@ compat-revert: OK — 브랜치가 main 을 받은 적이 없다 · 착지 기�
 - `invertRect` 에도 같은 내력의 검사가 있다. 그것을 부르는 판을 본 적이 없어 그대로 두었다.
 - 이 행의 `progress` 축(stuck)은 다시 재지 않았다. `status` 밖의 축이다.
 - 게임 파일 · 코퍼스는 고치지 않았다. 재는 동안 census 에 넘긴 것은 코퍼스 파일을 가리키는 심링크 하나다.
+- 게임 파일명 유입: BOUNDED 1,066회 / 330쌍 · 판단 필요 56회 / 17쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 5파일. 전부 `docs/player-data/compat.json` 한 파일의 것이다(지원 현황은 제목을 싣는 파일이고 도구는 고친 파일을 통째로 읽는다 — 이 회차가 고친 것은 한 행의 세 칸이며 제목 칸은 건드리지 않았다). 나머지 네 파일만 넣어 돌리면 BOUNDED 0 · SUFFIX-ATTACHED 0 이다.
