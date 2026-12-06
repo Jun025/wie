@@ -415,6 +415,13 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   the wall clock, so read a mismatch like a smoke_gate FAIL — `--recheck --retry N` — before believing it. One
   `build-slot run --long` lease per `run --budget 900` call; rows carry sha12 only (`docs/report/0662`).
 
+- **`scripts/report-repro.mjs` — local only (same reason); how a player's problem report is checked and replayed here.**
+  `filecheck <bundle dir>` says whether this Mac holds the reported file (`exact` by sha256; `sibling` by the same jar, or the
+  same name · vendor · version) and whether it can be run at all — lock and network wall are the census's own functions, called,
+  never copied. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`, the browser's own
+  reading of `WIESAV01`) and leaves frames · the result line · `repro.json` in the bundle, outside git, as is its index
+  (`game_lab/report-repro/`). No file is repacked, renamed or unlocked, and `body.txt` is never read. Fields and rc: its header (`docs/report/0674`).
+
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
   scripts/corpus-name-inflow.mjs` (defaults to this branch's changes against `origin/main`; pass

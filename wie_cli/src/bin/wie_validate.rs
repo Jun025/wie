@@ -75,6 +75,18 @@
 //! the guest again mid-run with its database kept, so `db.resumed_reads` can say whether a save
 //! made in play comes back. With neither given the schedule and the JSON line are unchanged.
 //!
+//! ── `--import-saves` / `--export-saves`: a player's progress, in and out ─────
+//! `--import-saves FILE` puts a `WIESAV01` blob — what the browser host's `export_saves()` hands the
+//! shell — into the stores before the first boot, so a run starts where that player stood;
+//! `--export-saves FILE` writes the same blob when the run ends. Both read the format through the
+//! browser host's own module (`wie_featurephone/src/saves.rs`, compiled here by path), and with
+//! either given the save files live in that host's filesystem (`filesystem.rs`, same way) over one
+//! store for every boot, as its page keeps them. A file that is not a whole blob ends the run
+//! UNMEASURED before anything boots — a claim about the file handed in, never about the title.
+//! The JSON gains `saves`; with neither flag the line and the stores are unchanged.
+//! A bare `.jar` takes its app id from its FILE NAME (`build_emulator`), so a blob made under
+//! another name is imported and never read: `saves.imported_reads` is how to tell.
+//!
 //! ── Two content axes, same predicate, different scope ────────────────────────
 //! `content`            — `has_content` ORed over EVERY painted frame ("did the game
 //!                         ever draw something?"). This is what PASS/FAIL uses.
@@ -173,6 +185,19 @@ use wie_skt::SktEmulator;
 use wie_util::Result as WieResult;
 
 use test_utils::MemoryFilesystem;
+
+// The browser host's save blob and save filesystem, compiled by path: `wie_featurephone` is an empty
+// library off wasm32 (AGENTS.md Constraint 7), and these three files have no browser in them
+// (`wie_featurephone/tests/save_store.rs` holds that). `dead_code`: this binary does not read the
+// stores' write counts.
+#[allow(dead_code)]
+#[path = "../../../wie_featurephone/src/filesystem.rs"]
+mod filesystem;
+#[path = "../../../wie_featurephone/src/saves.rs"]
+mod saves;
+#[allow(dead_code)]
+#[path = "../../../wie_featurephone/src/store.rs"]
+mod store;
 
 // ── headless screen (captures last frame, counts paints) ─────────────────────
 
@@ -533,16 +558,24 @@ struct DbStats {
     reads: u64,
     resumed_reads: u64,
     written: std::collections::HashMap<(DbKey, RecordId), (u32, bool)>,
+    /// `--import-saves`: the records that came in with the blob and the guest has not rewritten, and
+    /// how many times it read one — «did the title look at the player's save at all».
+    imported: std::collections::HashSet<(DbKey, RecordId)>,
+    imported_reads: u64,
 }
 
 impl DbStats {
     fn on_write(&mut self, key: &DbKey, id: RecordId) {
         self.writes += 1;
+        self.imported.remove(&(key.clone(), id));
         self.written.insert((key.clone(), id), (self.boot, self.playing));
     }
 
     fn on_read(&mut self, key: &DbKey, id: RecordId) {
         self.reads += 1;
+        if self.imported.contains(&(key.clone(), id)) {
+            self.imported_reads += 1;
+        }
         if self
             .written
             .get(&(key.clone(), id))
@@ -560,6 +593,26 @@ impl DbStats {
             self.resumed_reads,
             self.boot + 1
         )
+    }
+}
+
+impl MemDbRepository {
+    /// `--import-saves`: the blob's record stores replace this one's, as `import_saves` does in the browser.
+    fn import(&self, records: saves::Records) {
+        let mut stats = self.stats.lock().unwrap();
+        for (key, recs) in &records {
+            stats.imported.extend(recs.keys().map(|id| (key.clone(), *id)));
+        }
+        *self.store.lock().unwrap() = records.into_iter().map(|(key, recs)| (key, recs.into_iter().collect())).collect();
+    }
+
+    /// `--export-saves`: what `export_saves` reads in the browser.
+    fn export(&self) -> saves::Records {
+        let store = self.store.lock().unwrap();
+        store
+            .iter()
+            .map(|(key, recs)| (key.clone(), recs.iter().map(|(id, data)| (*id, data.clone())).collect()))
+            .collect()
     }
 }
 
@@ -650,7 +703,7 @@ impl Database for MemDatabase {
 
 struct HeadlessPlatform {
     screen: Arc<HeadlessScreen>,
-    fs: MemoryFilesystem,
+    fs: Box<dyn Filesystem>,
     db: MemDbRepository,
     stdout: Arc<Mutex<Vec<u8>>>,
     exited: Arc<AtomicBool>,
@@ -690,7 +743,7 @@ impl Platform for HeadlessPlatform {
     }
 
     fn filesystem(&self) -> &dyn Filesystem {
-        &self.fs
+        self.fs.as_ref()
     }
 
     fn audio_sink(&self) -> Box<dyn AudioSink> {
@@ -862,6 +915,17 @@ struct Args {
     /// OFF by default; with it absent the line is unchanged.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     frame_hashes: Option<u32>,
+    /// Put a `WIESAV01` blob (the browser host's `export_saves()`, or `--export-saves`) into the
+    /// stores before the first boot. A file that is not a whole blob ends the run UNMEASURED (rc 2)
+    /// with nothing booted. Adds `saves` to the JSON: what came in, and `imported_reads` — how many
+    /// times the guest read a record of it. OFF by default; with it absent the line is unchanged.
+    #[arg(long, value_name = "FILE")]
+    import_saves: Option<PathBuf>,
+    /// Write the stores as a `WIESAV01` blob here when the run ends, whatever ended it. Adds
+    /// `saves.exported_bytes` to the JSON. OFF by default. See the header for what either flag
+    /// changes about where save files live.
+    #[arg(long, value_name = "FILE")]
+    export_saves: Option<PathBuf>,
 }
 
 fn positive_or_zero_secs(s: &str) -> Result<f64, String> {
@@ -1271,6 +1335,10 @@ fn main() {
         Some(db) => format!("{},\"db\":{db}}}", &json[..json.len() - 1]),
         None => json,
     };
+    let json = match &result.saves {
+        Some(saves) => format!("{},\"saves\":{saves}}}", &json[..json.len() - 1]),
+        None => json,
+    };
     let json = match hook_shadow {
         true => format!("{},\"hook_shadow\":{}}}", &json[..json.len() - 1], wie_core_arm::hook_shadow::report()),
         false => json,
@@ -1410,6 +1478,9 @@ struct Outcome {
     /// `--relaunch`/`--restart-at` only: ARM cores alive at the end — 1 (the running guest) when
     /// every earlier boot's emulator was freed, more when one leaked; 0 for J2ME/SKT, which have none.
     live_cores: Option<u32>,
+    /// `--import-saves`/`--export-saves` only: `{"imported":{"dbs","records","files"},"imported_reads","exported_bytes"}`,
+    /// each key present for the flag that asked for it.
+    saves: Option<String>,
 }
 
 impl Outcome {
@@ -1438,13 +1509,40 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
     let exited = Arc::new(AtomicBool::new(false));
     // One store for every boot of this run: `--relaunch` keeps it, which is the whole point.
     let db = MemDbRepository::default();
+    // `--import-saves`/`--export-saves`: one save-file store for every boot too, behind the browser
+    // host's own filesystem. Without them each boot gets an empty `MemoryFilesystem`, as before.
+    let kept_fs: Option<filesystem::FsStore> = (args.import_saves.is_some() || args.export_saves.is_some()).then(Default::default);
+    let mut saves_json: Vec<String> = Vec::new();
+    if let Some(path) = &args.import_saves {
+        let blob = fs::read(path).map_err(|e| format!("read error: {e}"));
+        let parsed = blob.and_then(|blob| saves::parse(&blob).ok_or_else(|| "not a whole WIESAV01 blob".to_string()));
+        let (records, files) = match parsed {
+            Ok(v) => v,
+            Err(e) => {
+                let mut outcome = fail("unknown", format!("--import-saves: {e} — nothing was booted"), 0, 0, false);
+                outcome.unmeasured = true;
+                return outcome;
+            }
+        };
+        saves_json.push(format!(
+            "\"imported\":{{\"dbs\":{},\"records\":{},\"files\":{}}}",
+            records.len(),
+            records.values().map(|recs| recs.len()).sum::<usize>(),
+            files.len()
+        ));
+        db.import(records);
+        *kept_fs.as_ref().expect("made for --import-saves just above").write() = files;
+    }
     let clock = Arc::new(SpeedClock::new());
     clock.set_speed(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0, args.speed);
 
     let make_platform = || -> Box<dyn Platform> {
         Box::new(HeadlessPlatform {
             screen: screen.clone(),
-            fs: MemoryFilesystem::new(),
+            fs: match &kept_fs {
+                Some(store) => Box::new(filesystem::WebFilesystem::new(store.clone())),
+                None => Box::new(MemoryFilesystem::new()),
+            },
             db: db.clone(),
             stdout: stdout.clone(),
             exited: exited.clone(),
@@ -1729,6 +1827,17 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
     outcome.stall_escapes = args.stall_secs.map(|_| escapes);
     outcome.db = (args.relaunch > 0 || args.restart_at.is_some()).then(|| db.stats.lock().unwrap().json());
     outcome.live_cores = (args.relaunch > 0 || args.restart_at.is_some()).then(wie_core_arm::live_cores);
+    if args.import_saves.is_some() {
+        saves_json.push(format!("\"imported_reads\":{}", db.stats.lock().unwrap().imported_reads));
+    }
+    if let (Some(path), Some(files)) = (&args.export_saves, &kept_fs) {
+        let blob = saves::encode(&db.export(), &files.read());
+        match fs::write(path, &blob) {
+            Ok(()) => saves_json.push(format!("\"exported_bytes\":{}", blob.len())),
+            Err(e) => eprintln!("--export-saves write failed: {e}"),
+        }
+    }
+    outcome.saves = (!saves_json.is_empty()).then(|| format!("{{{}}}", saves_json.join(",")));
     judge(&mut outcome, args.inject, args.expect_last_frame, stop, inputs);
     outcome
 }
@@ -2317,6 +2426,7 @@ fn pass(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         stall_escapes: None,
         restarted: None,
         live_cores: None,
+        saves: None,
     }
 }
 
@@ -2347,6 +2457,7 @@ fn fail(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         stall_escapes: None,
         restarted: None,
         live_cores: None,
+        saves: None,
     }
 }
 
@@ -2539,6 +2650,100 @@ mod tests {
         );
         assert_eq!(r.restarted, Some(true));
         assert!(r.db.as_deref().is_some_and(|d| d.ends_with(r#""boots":2}"#)), "{:?}", r.db);
+    }
+
+    /// `--import-saves` then `--export-saves` on a guest that writes nothing gives the blob back: the
+    /// records reach the database the guest opens and the files the filesystem it reads, through the
+    /// browser host's own reading of the format. Dropping either half of the import empties that half
+    /// of the exported blob.
+    #[test]
+    fn a_save_blob_goes_in_before_boot_and_comes_out_the_same() {
+        use clap::Parser;
+        use std::sync::{Arc, Mutex};
+
+        let key = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let records: super::saves::Records = [
+            (key("app", "save"), [(1, b"one".to_vec()), (7, vec![])].into()),
+            (key("app", "empty"), [].into()),
+        ]
+        .into();
+        let files: super::saves::Files = [(key("app", "dir/slot0.dat"), vec![0, 1, 2])].into();
+        let dir = std::env::temp_dir();
+        let (given, taken) = (
+            dir.join(format!("wie-validate-saves-in-{}", std::process::id())),
+            dir.join(format!("wie-validate-saves-out-{}", std::process::id())),
+        );
+        std::fs::write(&given, super::saves::encode(&records, &files)).unwrap();
+
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_data/helloworld_lgt.zip");
+        let args = [
+            "wie_validate",
+            "--import-saves",
+            given.to_str().unwrap(),
+            "--export-saves",
+            taken.to_str().unwrap(),
+            file,
+        ];
+        let r = super::run(&super::Args::try_parse_from(args).unwrap(), Arc::new(Mutex::new(Vec::new())));
+        let blob = std::fs::read(&taken).unwrap();
+        let _ = (std::fs::remove_file(&given), std::fs::remove_file(&taken));
+
+        assert_eq!((r.verdict(), r.stop), ("PASS", "clean exit"));
+        // The store with no record never made it into the blob: `encode` leaves it out, as the browser does.
+        let kept: super::saves::Records = records.into_iter().filter(|(_, recs)| !recs.is_empty()).collect();
+        assert_eq!(super::saves::parse(&blob), Some((kept, files)));
+        assert_eq!(
+            r.saves.as_deref(),
+            Some(
+                format!(
+                    r#"{{"imported":{{"dbs":1,"records":2,"files":1}},"imported_reads":0,"exported_bytes":{}}}"#,
+                    blob.len()
+                )
+                .as_str()
+            )
+        );
+    }
+
+    /// A file that is not a whole blob is UNMEASURED — rc 2, nothing booted — and never a panic or
+    /// a verdict about the title: a wrong magic, a blob cut short, and a file that is not there.
+    #[test]
+    fn a_broken_save_blob_is_unmeasured_and_boots_nothing() {
+        use clap::Parser;
+        use std::sync::{Arc, Mutex};
+
+        let whole = super::saves::encode(
+            &[(("app".to_string(), "save".to_string()), [(1, b"one".to_vec())].into())].into(),
+            &Default::default(),
+        );
+        let mut wrong_magic = whole.clone();
+        wrong_magic[7] = b'2';
+        let cut_short = &whole[..whole.len() - 2];
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_data/helloworld_lgt.zip");
+        let path = std::env::temp_dir().join(format!("wie-validate-saves-bad-{}", std::process::id()));
+        for (what, bytes) in [("wrong magic", Some(&wrong_magic[..])), ("cut short", Some(cut_short)), ("missing", None)] {
+            match bytes {
+                Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+                None => std::fs::remove_file(&path).unwrap(),
+            }
+            let args = ["wie_validate", "--import-saves", path.to_str().unwrap(), file];
+            let r = super::run(&super::Args::try_parse_from(args).unwrap(), Arc::new(Mutex::new(Vec::new())));
+            assert_eq!((r.verdict(), r.exit_code(), r.ticks), ("UNMEASURED", 2, 0), "{what}: {}", r.reason);
+            assert!(r.reason.starts_with("--import-saves: "), "{what}: {}", r.reason);
+        }
+    }
+
+    /// `imported_reads` counts reads of a record that came in with the blob, until the guest rewrites it.
+    #[test]
+    fn imported_reads_count_the_blob_s_records_until_they_are_rewritten() {
+        let k = ("app".to_string(), "save".to_string());
+        let db = super::MemDbRepository::default();
+        db.import([(k.clone(), [(1, b"one".to_vec())].into())].into());
+        let mut st = db.stats.lock().unwrap();
+        st.on_read(&k, 1);
+        st.on_read(&k, 2); // not in the blob
+        st.on_write(&k, 1);
+        st.on_read(&k, 1); // the guest's own bytes now
+        assert_eq!((st.imported_reads, st.reads), (1, 3));
     }
 
     /// `--relaunch N` boots the file again after each clean guest exit and reports the count.
@@ -2850,7 +3055,7 @@ mod tests {
         let screen = Arc::new(HeadlessScreen::new());
         let platform = HeadlessPlatform {
             screen,
-            fs: MemoryFilesystem::new(),
+            fs: Box::new(MemoryFilesystem::new()),
             db: Default::default(),
             stdout: Arc::new(Mutex::new(Vec::new())),
             exited: Arc::new(AtomicBool::new(false)),
