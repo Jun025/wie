@@ -192,4 +192,4 @@ ok       봇 100판이 빌드마다 같다: 보통 하나와 보통 셋 100판: 
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 13파일) — 유입 1건(BOUNDED · 1회 / 1쌍) + 판단 필요 0건(SUFFIX-ATTACHED). 그 한 번은 우리가 만든 동물줄맞춤의 디렉터리 이름(로마자)이다 — §5 에서 그 게임의 빌드 스크립트 경로를 적은 자리이고, 우리 jar 가 코퍼스에 들어 있어 잡힌다(0665 와 같은 이름). 받은 게임의 이름은 0.
 
-<!-- corpus-name-inflow v1 subjects=13 tree=71b99749ea768c90 B=1/1 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=13 tree=c2da8c0af33caea7 B=1/1 P=0/0 S=0/0 -->
