@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-03",
+  "kind": "improvement",
+  "titles": [
+    "145f760b2f4a4ea54692d07fd791259fa58c923290069c2f3f40d13fcc532cd3",
+    "4df05a4dc45278ebb1ee06cf919df073122650a1d7e12b820a7099b39838bbb6",
+    "61ba00511b84482b0c85962ff0f4fe3d2a877fd6b3e4be8d2786bf6572451f35",
+    "aa4542c94ce41362da10be965935bacac245eea0fd222aab060bc3ae183302e1",
+    "c654601e389f5444fadbbec558675e2da54093bedb6eb5080b268c2e5121d6ed",
+    "d448aee681574bffb97907e5ed5cdcf6676825e49711633ebe8ee675a76c4cb9",
+    "ea35907b22a4b36d841bf355a8c0f8a8b125ad11c2c6dbfd9364bb39a9b052d3"
+  ],
+  "summary_ko": "그림이 화면 맨 위부터 놓여서 아래쪽이 검은 줄로 비던 게임에서, 그림이 표시줄 아래로 내려가 화면을 채워요. 맨 위에는 안테나와 배터리 모양의 표시줄이 보여요.",
+  "pr": "https://github.com/Jun025/wie/pull/701"
+}
