@@ -3,6 +3,7 @@ extern crate alloc;
 
 mod class_patches;
 mod context;
+pub mod gc_clock;
 pub mod guest_roots;
 mod hardening;
 mod jvm_implementation;
