@@ -415,6 +415,13 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   the wall clock, so read a mismatch like a smoke_gate FAIL — `--recheck --retry N` — before believing it. One
   `build-slot run --long` lease per `run --budget 900` call; rows carry sha12 only (`docs/report/0662`).
 
+- **`scripts/report-repro.mjs` — local only (same reason); how a player's problem report is checked and replayed here.**
+  `filecheck <bundle dir>` says whether this Mac holds the reported file (`exact` by sha256; `sibling` by the same jar, or the
+  same name · vendor · version) and whether it can be run at all — lock and network wall are the census's own functions, called,
+  never copied. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`, the browser's own
+  reading of `WIESAV01`) and leaves frames · the result line · `repro.json` in the bundle, outside git, as is its index
+  (`game_lab/report-repro/`). No file is repacked, renamed or unlocked, and `body.txt` is never read. Fields and rc: its header (`docs/report/0674`).
+
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
   scripts/corpus-name-inflow.mjs` (defaults to this branch's changes against `origin/main`; pass
@@ -481,6 +488,11 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
 - **`scripts/save-export-probe.mjs` — local tool, zero callers.** Main-thread CPU of `export_saves()` and of the shell's save
   poll at three store sizes (no game file), and with `--game <file>` (local only — game bytes) whether `saves_generation()`
   ever misses a change on a real title: `MISSED` must be 0 (`docs/report/0620`).
+
+- **`scripts/verify-engine-load-failure.mjs` — local tool, zero callers, no game file; what the library does when the
+  engine cannot be fetched as a file is added.** It aborts every `*.wasm` (`page.route`) and holds: nothing stored, one
+  notice, the same file runs on a retry without a reload, a real non-game file is still stored. It injects a fault —
+  never wire it into `web.yml`'s post-deploy step (`docs/report/0666`).
 
 ### Documented-command liveness — one weekly scheduled job, decided 2026-09-10
 

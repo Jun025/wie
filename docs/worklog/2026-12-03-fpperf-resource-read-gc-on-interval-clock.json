@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-fpperf-resource-read-gc-on-interval-clock-ktf-lgt-clet",
+  "title": "KTF · LGT Clet — 자원을 읽을 때마다 하던 수거를 «때가 됐을 때만» 으로, KTF 타이머 콜백도 같은 시계로",
+  "summary": "캠페인 fpperf-2026-12 · 0664(p2b)의 후속 제안(#p0)을 적정성 검토의 «줄여서» 계약대로 했다. 먼저 쟀다 — 지금 main(b8f76a12c)에서 자원 읽기 뒤의 수거가 브라우저 부팅의 18.0% · 12.3% · 6.1%(KTF Clet 두 표본 · LGT Clet 한 표본), 나머지 네 표본은 0. 5% 를 넘으므로 고쳤다: LGT 의 간격 시계(GcClock · 1초 · 수거 값의 20배)를 wie-jvm-support::gc_clock 으로 값 그대로 옮기고, KTF resource · LGT get_resource_size(없는 이름) · read_resource(파일시스템)의 무조건 수거를 «시계가 찼으면» 으로 바꾸고, KTF set_timer 콜백에도 같은 판정을 뒀다. 브라우저 «전/후»(짝 10개) −16.2% · −9.7% · −5.8%, 네이티브(짝 15개) −33.3% · −12.4% · −5.2%, 수거가 없던 네 표본은 변화 없음. Clet 129판 전부를 60초 × 전/후로 돌려 힙 고갈 0 · 게스트 힙 최고점의 후/전 중앙값 1.000, 고른 판을 600초로 돌려 힙 고갈 0. 게스트가 부르는 Class.getResourceAsStream 은 재기만 했다 — 줄일 수 있는 상한이 브라우저 여덟 표본 전부 5% 미만(최대 4.3%).",
+  "report": "docs/report/0673--2026-12-03--wie-fpperf-resource-read-gc-on-interval-clock-ktf-lgt-clet.md",
+  "changes": [
+    "wie-jvm-support/src/gc_clock.rs(신규) · lib.rs — GcClock · GC_INTERVAL_MS · GC_COST_SHARE 를 LGT 에서 값 그대로 옮기고 collect_garbage_if_due(jvm, system, id) 를 둔다 + 일정 시험 1(옮김)",
+    "wie-ktf/src/runtime/wipi_c/context.rs — resource 의 무조건 수거 → collect_garbage_if_due · set_timer 콜백 끝에 같은 판정 + 시험 1",
+    "wie-lgt/src/runtime/wipi_c/context.rs — get_resource_size(jar 에 없는 이름) · read_resource(파일시스템) 의 무조건 수거 → 같은 판정 · 타이머 콜백은 옮긴 함수를 부른다 + 시험 1"
+  ],
+  "verification": [
+    "게이트 4종 rc=0 — cargo test --all 1160 통과 · 실패 0 · 무시 1",
+    "변이 10개 전부 RED(읽기가 매번 수거 · 수거하지 않음 · 타이머가 수거하지 않음 · 시계가 언제나 «때»)",
+    "러너 픽스처 6 + WIE_AOT=off 3 전부 PASS · 스모크 294 PASS 퇴행 0 · perf-watch 15칸 퇴행 0"
+  ],
+  "limits": [
+    "600초 재생은 전수(129판)가 아니다 — 동시 3 으로 «후» 한 바퀴가 7.2시간이라 예산 밖이다. 129판 전부는 60초 × 전/후로, 600초는 고른 판만 쟀다(회차 기록 §5)",
+    "부팅에서 수거가 한 번 남는다(시계의 첫 판정이 «때» 다) — 브라우저 부팅의 0.9 ~ 4.8%",
+    "값은 바쁜 호스트에서 쟀다(부팅 짝 load1 55 ~ 138) — 판정은 짝 비와 단계 값에 두었다. LGT 표본 3cc7a9b4cb15 의 −5.8% 는 경계선이다",
+    "수거가 미뤄지는 만큼 힙을 더 든다 — 60초에서 가장 많이 오른 판이 +2.0 MiB(256 MiB 힙)",
+    "게스트 호출의 줄일 수 있는 몫은 재기만 했다 — 네이티브 세 표본이 상한으로 5% 를 넘는다(6.2% · 5.2% · 9.3%). 캠페인 문서 §8 의 재료이고 여기에 제안으로 올리지 않는다(이 티켓의 계약)"
+  ],
+  "proposals": [],
+  "adoptedProposals": ["2026-12-03-fpperf-p2b-host-direct-jar-resource-read-and-md5-length-gate#p0"],
+  "declinedProposals": []
+}

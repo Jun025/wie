@@ -200,6 +200,7 @@ mod tests {
     fn empty_entry(name: &str) -> Entry {
         Entry {
             hash: Some([0u8; 16]),
+            len: Some(0),
             name: name.into(),
             hooks: Vec::new(),
             hook_patterns: Vec::new(),

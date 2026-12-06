@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-fpperf-p2b-host-direct-jar-resource-read-and-md5-length-gate",
+  "title": "LGT · KTF 부팅 — 호스트 코드가 jar 자원을 클래스 적재기 없이 바로 읽고, 표에 없는 판은 적재 때 MD5 를 뜨지 않는다",
+  "summary": "캠페인 fpperf-2026-12 · 0636(P2)의 후속 제안 둘(#p0 · #p1)을 적정성 검토의 «줄여서» 계약대로 한 PR 에 묶었다. 둘 다 «먼저 재고 5% 를 넘을 때만 고친다» 였고 둘 다 넘었다. A — 호스트 코드(LGT · KTF 의 MC_knlGetResourceID · MC_knlGetResource, 전 통신사의 Image.createImage(이름))가 jar 한 항목을 얻으려고 시스템 클래스 적재기에 묻던 것을 jar 에서 바로 푼다(System::jar_resource · 목록은 인스턴스당 한 번). 새 핀(RustJava 0.7.1) 밑에서 그 호스트 읽기는 네이티브 부팅 CPU 의 27.5 ~ 33.2%(LGT 세 표본) · 48.7 ~ 53.0%(KTF 두 표본)였다. 네이티브 여섯 표본 −26.2 ~ −58.3%(다섯 · 짝 15개 · 호스트 읽기가 없는 한 판은 −3.4% 로 폭 안) · LGT 지원 78판 전부 중앙값 −20.7%(60판이 −5% 이상) · 브라우저 아홉 표본 중 일곱 −6.7 ~ −36.3%. 게스트가 보는 Class.getResourceAsStream · getResource · hardening 가드는 그대로다. B — 소유자 파일 표 넷 · KTF 의 두 표 · binary_patches.toml 의 hash 항목 둘에 그 파일의 길이를 행의 칸으로 두고, 길이가 어느 행과도 다른 jar · 본체 바이너리는 해시하지 않는다. 그 두 MD5 는 브라우저 부팅의 2.2 ~ 8.8% 였고 «전/후» 는 아홉 표본 중 넷이 −5.2 ~ −11.8%(나머지 −1.1 ~ −4.5%). 표의 키 · 행 · 장부 TSV · 잠금 시험 · compat.json · contentKey 는 그대로다.",
+  "report": "docs/report/0664--2026-12-03--wie-fpperf-p2b-host-direct-jar-resource-read-and-md5-length-gate.md",
+  "changes": [
+    "wie-backend/src/system.rs · system/file_system.rs — System::jar_resource · jar_resource_size(클래스 경로의 jar 에서 항목을 바로 읽는다 · 답할 수 없으면 «적재기에 묻는다») · FilesystemOverlay::shipped + 시험 1(wie-backend/tests/test_jar_resource.rs)",
+    "wie-jvm-support/src/lib.rs — JvmSupport::jar_resource(호스트의 공통 길 · 적재기는 «묻는다» 일 때만) · read_resource 가 처음 읽는 길로 쓴다 · new_jvm 이 jar 이름을 System 에 적는다 + 시험 1",
+    "wie-lgt/src/runtime/wipi_c/context.rs — get_resource_size 는 목록의 길이를 답한다(풀지 않는다) · read_resource 는 한 번 푼다 + 시험 1",
+    "wie-ktf/src/runtime/wipi_c/context.rs — resource 의 읽기만 바뀐다(읽은 뒤의 수거 · 보관은 그대로) + 시험 1",
+    "wie-backend/src/owner_files.rs · wie-ktf/src/emulator.rs · wie-lgt/src/emulator.rs — 표의 행에 JarLen 칸 · listed_jar_md5(길이가 표에 있을 때만 해시) + 시험 2",
+    "wie-core-arm/data/binary_patches.toml · src/binary_patches.rs · binary_patches/parser.rs — hash 항목에 len · title_entry 가 길이로 먼저 거른다 · hash 와 len 은 같이 있어야 파싱된다 + 시험 3",
+    "test-utils/src/zip.rs — stored_zip(시험용 zip)을 wie-jvm-support 의 시험 모듈에서 옮겼다"
+  ],
+  "limits": [
+    "값은 굶은 호스트에서 쟀다(네이티브 load1 106 ~ 175 · 브라우저 21 ~ 101) — 판정은 짝 비와 단계 값에 두었다. 78판 전수는 판당 짝 3개라 판 하나의 값은 폭으로 읽는다",
+    "B 는 5% 언저리다 — 브라우저 아홉 표본 중 넷만 5% 를 넘고(가장 뚜렷한 것은 155972cac664 −11.8%) 나머지 다섯은 −1.1 ~ −4.5% 다",
+    "표의 행에 적은 길이는 CI 가 검증할 수 없다(원본이 repo 밖) — 길이가 틀리면 그 판의 조정이 조용히 빠진다. 이 PR 의 값은 장부의 꾸러미 전부를 «전/후» 엔진으로 부팅해 조정 설치 로그가 같은 것으로 확인했다(회차 기록 §6). 새 행을 더할 때도 그 꾸러미를 한 번 올려 로그를 봐야 한다",
+    "호스트가 자원을 읽어도 시스템 클래스 적재기와 클래스 경로의 JarFile 이 만들어지지 않는다(게스트가 직접 부를 때 만들어진다) · LGT MC_knlGetResourceID 는 항목을 풀지 않고 목록의 길이를 답한다(데이터가 깨진 항목의 오류가 MC_knlGetResource 로 옮겨 간다 — 코퍼스 225,025 항목에 0건)",
+    "SKT 의 호스트 자리 둘(wie-skvm XFile · Toolkit)과 SKT 적재의 jar MD5 는 계약대로 고치지 않았고 재지도 않았다",
+    "wasm 아티팩트가 계측 빌드 기준 11,673 B(+0.09%) 는다"
+  ],
+  "proposals": [
+    {
+      "title": "자원 길에 남은 JVM 일을 한 설계로 — 게스트가 부르는 getResourceAsStream 과 «읽을 때마다의 수거»",
+      "kind": "product",
+      "plainSummary": "게임이 그림 · 소리 파일을 달라고 할 때 엔진이 하던 헛일 가운데 엔진 쪽 코드가 부르는 것은 이번에 없앴다. 두 가지가 남았다. 하나는 게임의 Java 코드가 직접 파일을 여는 경우로, 여전히 파일의 주소(URL)를 두 번 만들어 연다. 다른 하나는 파일을 읽을 때마다 메모리 청소를 한 번씩 하는 것인데, 그 청소는 «읽으면서 생긴 쓰레기» 를 치우려던 것이고 이제는 읽어도 쓰레기가 생기지 않는다. 둘을 따로 고치지 말고 «자원을 읽는 길은 JVM 일을 하지 않는다 · 청소는 정해진 간격으로만 한다» 는 한 설계로 정리하자는 제안이다.",
+      "userBenefit": "KTF 의 C 로 짠 게임(Clet)과 LGT 의 Java 로 짠 게임, 그리고 자원을 전부 Java 로 여는 SKT · J2ME 게임의 첫 화면과 로딩 화면이 더 빨리 뜬다 — 이번 PR 뒤에도 브라우저 부팅에서 «읽을 때마다의 수거» 가 KTF 두 표본의 11.4% · 17.5%, LGT 한 표본의 7.2% 이고, 게스트가 부르는 getResourceAsStream 이 LGT 한 표본의 5.6% 다.",
+      "why": "이 회차가 쟀다(회차 기록 0664 §7). ⑴ 수거: KTF resource 는 보관에 없는 이름을 읽을 때마다 collect_garbage 를 하고 LGT get_resource_size 는 jar 에 없는 이름마다 한다. 호스트가 jar 를 바로 읽게 된 뒤 그 수거가 치울 «읽기의 쓰레기» 는 없다 — A 뒤 브라우저 155972cac664 30.2 ms(17.5%) · 5028b8a5d19f 19.2 ms(11.4%) · 3cc7a9b4cb15 24.2 ms(7.2%). ⑵ 게스트 호출: Class.getResourceAsStream 이 5d0ba9495592 브라우저 부팅의 5.6%(17.8 ms) · 735a579d82ac 4.5%, 네이티브 LGT 78판 가운데 9판에서 5% 이상(최대 15.0%). SKT · J2ME 판은 자원을 전부 이 길로 읽는데 그 몫은 재지 않았다. 0618 → 0636 → 0639 → 이 회차가 같은 길을 네 번 손봤으므로 남은 것을 한 번에 닫는 설계로 올린다.",
+      "tradeoff": "수거의 «시점» 을 바꾸면 장시간 재생의 힙 사용이 달라진다 — Clet 판은 MIDP Display 의 페인트를 지나지 않아 KTF 에서는 이 수거가 그 판의 유일한 수거 자리다(LGT 는 타이머 콜백의 초당 1회 수거가 따로 있다). 600초 재생 전수로 힙 고갈이 없음을 보여야 한다. 게스트 쪽은 hardening 에 본문 교체가 하나 늘고(핀이 오르면 다시 맞출 자리 +1), 클래스 경로의 순서 · 부모 위임 · getResource(URL 을 돌려주는 쪽)와 답이 같다는 것을 코퍼스로 보여야 한다 — 이 회차의 동등성 도구(game_lab/fpperf-p2b)를 그대로 쓸 수 있다.",
+      "effort": "M — 먼저 SKT · J2ME 표본에서 게스트 호출의 몫을 재고(5% 미만이면 그 절반은 닫는다) · KTF 의 수거를 LGT 와 같은 간격 시계로 옮기고 · hardening 본문 1개 + 코퍼스 동등성 + 600초 전수",
+      "target": "wie — wie-ktf/src/runtime/wipi_c/context.rs (resource 의 collect_garbage) · wie-lgt/src/runtime/wipi_c/context.rs (없는 이름의 수거) · wie-jvm-support/src/hardening.rs (ClassLoader.getResourceAsStream)"
+    }
+  ],
+  "adoptedProposals": [
+    "2026-12-02-fpperf-p2-lgt-boot-zip-directory-once-binary-mod-direct#p0",
+    "2026-12-02-fpperf-p2-lgt-boot-zip-directory-once-binary-mod-direct#p1"
+  ],
+  "declinedProposals": []
+}

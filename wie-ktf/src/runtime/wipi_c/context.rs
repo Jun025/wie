@@ -1,23 +1,13 @@
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    string::{String, ToString},
-    sync::Arc,
-    vec,
-    vec::Vec,
-};
+use alloc::{boxed::Box, collections::BTreeMap, string::String, sync::Arc, vec, vec::Vec};
 
 use spin::Mutex;
 
-use jvm::{
-    ClassInstance, Jvm,
-    runtime::{JavaIoInputStream, JavaLangClassLoader, JavaLangString},
-};
+use jvm::{ClassInstance, Jvm, runtime::JavaLangString};
 use wipi_types::wipic::{WIPICIndirectPtr, WIPICWord};
 
 use wie_backend::{AsyncCallable, Event, Instant, System};
 use wie_core_arm::{Allocator, ArmCore};
-use wie_jvm_support::JvmSupport;
+use wie_jvm_support::{JvmSupport, gc_clock};
 use wie_util::{ByteRead, ByteWrite, Result, WieError, read_generic, write_generic};
 use wie_wipi_c::{WIPICContext, WIPICMethodBody};
 
@@ -34,13 +24,17 @@ pub struct KtfWIPICContext {
 
 /// Resource bytes by name, shared by every context of one WIPI-C runtime.
 ///
-/// Reading a resource through the JVM leaves its stream and byte array as guest-heap garbage,
-/// so each read ends in a full `collect_garbage` — about 5.4ms natively on 영웅서기4 (KTF), and
+/// Reading a resource through the JVM left its stream and byte array as guest-heap garbage,
+/// so each read ended in a full `collect_garbage` — about 5.4ms natively on 영웅서기4 (KTF), and
 /// titles call `MC_knlGetResourceID` + `MC_knlGetResource` for the same name back to back and
 /// again on every screen change. Uncached, a menu transition spent 58-65% of its frame in those
 /// collections, inside one SVC where ARM preemption cannot split it
 /// (docs/report/ for wie-ktf-hero4-290ms-frame-after-key-input). Resources are read-only archive
-/// entries, so each is read — and collected after — once. Missing names are not cached.
+/// entries, so each is read once. Missing names are not cached.
+///
+/// The read itself no longer goes through the JVM (`JvmSupport::jar_resource`), so it leaves nothing
+/// to collect. A read is still a place to collect — a Clet title paints through no MIDP `Display` —
+/// but only when the emulator's clock says so (`gc_clock`), like its timer callbacks.
 pub type ResourceCache = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
 
 impl KtfWIPICContext {
@@ -60,33 +54,24 @@ impl KtfWIPICContext {
         self
     }
 
+    // A timer callback and a resource read are where a Clet's garbage goes: see `gc_clock`.
+    fn collect_garbage_if_due(&self) -> Result<()> {
+        gc_clock::collect_garbage_if_due(&self.jvm, &self.system, self.core.id())
+    }
+
     async fn resource(&self, name: &str) -> Result<Option<Vec<u8>>> {
         if let Some(data) = self.resources.lock().get(name) {
             return Ok(Some(data.clone()));
         }
 
-        let class_loader = JavaLangClassLoader::get_system_class_loader(&self.jvm)
-            .await
-            .map_err(|err| WieError::FatalError(alloc::format!("Failed to get class loader for resource {name:?}: {err:?}")))?;
-        let stream = match JavaLangClassLoader::get_resource_as_stream(&self.jvm, &class_loader, name.trim_start_matches('/')).await {
-            Ok(stream) => stream,
+        let data = match JvmSupport::jar_resource(&self.jvm, &self.system, name).await {
+            Ok(data) => data,
             Err(err) => {
-                tracing::error!("Java exception while opening resource: name={name:?}, error={err:?}");
+                tracing::error!("Java exception while reading resource: name={name:?}, error={err:?}");
                 return Err(JvmSupport::to_wie_err(&self.jvm, err).await);
             }
         };
-
-        let data = match stream {
-            Some(stream) => match JavaIoInputStream::read_until_end(&self.jvm, &stream).await {
-                Ok(data) => Some(data),
-                Err(err) => {
-                    tracing::error!("Java exception while reading resource: name={name:?}, error={err:?}");
-                    return Err(JvmSupport::to_wie_err(&self.jvm, err).await);
-                }
-            },
-            None => None,
-        };
-        self.jvm.collect_garbage().map_err(|error| WieError::FatalError(error.to_string()))?;
+        self.collect_garbage_if_due()?;
 
         if let Some(data) = &data {
             self.resources.lock().insert(name.into(), data.clone());
@@ -206,7 +191,7 @@ impl WIPICContext for KtfWIPICContext {
 
             async move {
                 callback.call(&mut context, Box::new([])).await?;
-                Ok(())
+                context.collect_garbage_if_due()
             }
         }))
     }
@@ -303,6 +288,27 @@ pub(super) mod test {
     #[test]
     fn free_of_null_is_a_no_op() -> Result<()> {
         run(|mut context| Box::pin(async move { context.free(WIPICIndirectPtr(0)) }))
+    }
+
+    // `MC_knlGetResourceID` and `MC_knlGetResource` read the class path's jar themselves. The JVM here has
+    // no jar on its class path, so its loader finds nothing: an answer can only be the direct one.
+    #[test]
+    fn a_resource_is_read_from_the_jar_without_the_class_loader() -> Result<()> {
+        run(|mut context| {
+            Box::pin(async move {
+                let jar = test_utils::stored_zip(&[("res.bin", b"in the jar")]);
+                context.system().filesystem().add_virtual("t.jar", jar);
+                context.system().set_class_path_jar("t.jar");
+
+                for name in ["res.bin", "/res.bin"] {
+                    assert_eq!(context.get_resource_size(name).await?, Some(10), "{name}");
+                    assert_eq!(context.read_resource(name).await?, b"in the jar", "{name}");
+                }
+                assert_eq!(context.get_resource_size("none.bin").await?, None);
+
+                Ok(())
+            })
+        })
     }
 
     // Interface4 slot 0 is the header's record-database open, not the unnamed-table stub.
@@ -463,6 +469,80 @@ mod tests {
         assert!(ran.load(Ordering::Relaxed), "the spawned callback ran");
         assert!(held.load(Ordering::Relaxed));
         Ok(())
+    }
+
+    /// A Clet's garbage goes at a resource read or a timer callback, when the emulator's clock says so
+    /// (`gc_clock`): this locks both call sites. The read used to collect every time (7 ~ 17% of a
+    /// browser boot, docs/report/0664 §7-2) and the timer callback never did — a Clet that reads nothing
+    /// new and paints from its timer would keep every Java object it makes.
+    #[test]
+    fn a_resource_read_and_a_timer_callback_collect_when_the_clock_says_so() -> Result<()> {
+        use alloc::vec::Vec;
+
+        use jvm::runtime::JavaLangString;
+        use test_utils::{TestClock, stored_zip};
+        use wie_backend::Event;
+        use wie_jvm_support::gc_clock::GcClock;
+        use wie_util::WieError;
+        use wie_wipi_c::{MethodBody, WIPICResult};
+
+        struct Noop;
+
+        #[async_trait::async_trait]
+        impl MethodBody<WieError> for Noop {
+            async fn call(&self, _: &mut dyn WIPICContext, _: Box<[u32]>) -> Result<WIPICResult> {
+                Ok(WIPICResult { results: Vec::new() })
+            }
+        }
+
+        let clock = TestClock::new();
+        clock.set(50_000);
+        let hands = clock.clone();
+        super::test::run_on(TestPlatform::with_clock(clock), "", move |mut context| {
+            Box::pin(async move {
+                let names = ["a.bin", "b.bin", "c.bin"].map(|name| (name, &b"in the jar"[..]));
+                context.system().filesystem().add_virtual("t.jar", stored_zip(&names));
+                context.system().set_class_path_jar("t.jar");
+                let jvm = context.jvm.clone();
+                // an earlier core at this address may have left its clock behind
+                GcClock::record(context.core.id(), 0, 0);
+                let garbage = async || {
+                    let frame = jvm.push_native_frame(&[]);
+                    let _ = JavaLangString::from_rust_string(&jvm, "garbage").await.unwrap();
+                    drop(frame);
+                };
+                let timer = async |context: &mut KtfWIPICContext| {
+                    let now = context.system().platform().now();
+                    context.set_timer(now, u64::MAX, Box::new(Noop));
+                    let Some(Event::Timer { callback, .. }) = context.system().event_queue().pop() else {
+                        panic!("set_timer pushed no timer event");
+                    };
+                    callback().await
+                };
+
+                garbage().await;
+                context.read_resource("a.bin").await?;
+                assert_eq!(jvm.collect_garbage().unwrap(), 0, "a read that finds the clock due collects");
+
+                hands.advance(999);
+                garbage().await;
+                context.read_resource("b.bin").await?;
+                timer(&mut context).await?;
+                assert!(jvm.collect_garbage().unwrap() > 0, "nothing collects 999ms after the last collection");
+
+                hands.advance(1);
+                garbage().await;
+                timer(&mut context).await?;
+                assert_eq!(jvm.collect_garbage().unwrap(), 0, "a timer callback 1000ms after it collects");
+
+                hands.advance(1000);
+                garbage().await;
+                context.read_resource("c.bin").await?;
+                assert_eq!(jvm.collect_garbage().unwrap(), 0, "and so does a read, another 1000ms on");
+
+                Ok(())
+            })
+        })
     }
 
     #[test]

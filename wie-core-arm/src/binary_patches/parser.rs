@@ -25,6 +25,7 @@ struct RawDoc {
 #[serde(deny_unknown_fields)]
 struct RawEntry {
     hash: Option<String>,
+    len: Option<usize>,
     name: String,
     #[serde(default)]
     hook: Vec<RawHook>,
@@ -71,6 +72,10 @@ impl RawEntry {
     fn into_entry(self) -> Entry {
         let name = self.name;
         let hash = self.hash.as_deref().map(|s| parse_hash(s, &name));
+        // A binary of another length is never hashed (`title_entry`), so a hash without its length would never match.
+        if hash.is_some() != self.len.is_some() {
+            panic!("entry {name}: `hash` and `len` (the length of the binary the hash is of) come together");
+        }
         let mut hooks = Vec::new();
         let mut hook_patterns = Vec::new();
         for raw in self.hook {
@@ -101,6 +106,7 @@ impl RawEntry {
         }
         Entry {
             hash,
+            len: self.len,
             name,
             hooks,
             hook_patterns,
@@ -420,6 +426,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "pc-patch"
 
             [[entry.patch]]
@@ -502,6 +509,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100
@@ -531,6 +539,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100
@@ -546,11 +555,36 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100
             bytes = "11 22"
             expect = "33"
+            "#,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "`hash` and `len`")]
+    fn hash_without_len_panics() {
+        parse_doc(
+            r#"
+            [[entry]]
+            name = "t"
+            hash = "00000000000000000000000000000000"
+            "#,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "`hash` and `len`")]
+    fn len_without_hash_panics() {
+        parse_doc(
+            r#"
+            [[entry]]
+            name = "t"
+            len = 4
             "#,
         );
     }
@@ -622,6 +656,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100
@@ -638,6 +673,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100
@@ -681,6 +717,7 @@ mod tests {
             r#"
             [[entry]]
             hash = "00000000000000000000000000000000"
+            len = 0
             name = "x"
             [[entry.patch]]
             pc = 0x100

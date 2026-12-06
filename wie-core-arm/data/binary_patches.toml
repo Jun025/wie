@@ -15,7 +15,10 @@
 #
 # Each `[[entry]]` is either:
 #   - hash-keyed: `hash` is the MD5 of the main guest binary (KTF
-#     `client.bin`, LGT `binary.mod`, etc.). Matched and installed on boot.
+#     `client.bin`, LGT `binary.mod`, etc.) and `len` its length in bytes
+#     (`md5 -q` · `stat -f %z`). Matched and installed on boot — and only a
+#     binary of a listed `len` is hashed, so a wrong `len` never matches:
+#     load the title once and read the "Applied N patches" log line.
 #   - pattern-only (hash omitted): generic patterns that apply to any binary
 #     matching the bytes. KTF installs the generic entry, then a hash-keyed
 #     one on top of it; LGT installs hash-keyed entries only.
@@ -134,6 +137,7 @@ pattern = "30 b5 03 23 03 40 04 1c 00 2b"
 [[entry]]
 name = "LGT 01f05f8231f4 owner check"
 hash = "8629d3e8d1ca0e9e6add209c24349544"
+len = 1456084
 
 # Save loader 0x69ccc: `if (owner_check) { if (memcmp(save+12, PHONENUMBER, 12)) error -1001 }`.
 # `beq` past the compare → `b`. The save's own checksum (0x69dc2) still runs.
@@ -156,6 +160,7 @@ expect = "09 d0"
 [[entry]]
 name = "KTF 974e0df9ab1e / f770b15f8876 install licence"
 hash = "a09d998a851b7806126b52b22b3eff89"
+len = 608192
 
 # 0x12af8c: `if ((MC_knlGetAccessLevel() & 0xbc) == 0xbc)` read PHONENUMBER, else error 1001.
 # The kernel call (slot 13, unimplemented) → `movs r0, #0xbc; nop` — the only value 0457 can

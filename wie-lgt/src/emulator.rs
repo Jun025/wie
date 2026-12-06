@@ -14,7 +14,7 @@ use jvm::JavaError;
 
 use wie_backend::{
     Emulator, Event, Options, Pacing, Platform, System, TaskRunner, ZipIndex,
-    owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, jar_md5, turn_owner_sound_on},
+    owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, listed_jar_md5, turn_owner_sound_on},
     zip_entry,
 };
 use wie_core_arm::{Allocator, ArmCore};
@@ -44,8 +44,12 @@ impl TaskRunner for LgtTaskRunner {
     }
 }
 
-/// Everything `from_archive` leaves unmounted or rewrites of the previous owner's files, for this jar.
-fn prepare_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16]) {
+/// Everything `from_archive` leaves unmounted or rewrites of the previous owner's files, for the jar
+/// it runs. Only a jar as long as a listed one is hashed: the lists have no row for any other.
+fn prepare_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_filename: &str) {
+    let Some(jar_md5) = files.get(jar_filename).and_then(|jar| listed_jar_md5(jar, [])) else {
+        return;
+    };
     drop_orphan_entries(files, jar_md5, ORPHAN_ENTRIES);
     turn_owner_sound_on(files, jar_md5);
 }
@@ -64,10 +68,10 @@ impl LgtEmulator {
 
         tracing::info!("Loading app {}, pid {}, mclass {}", app_info.aid, app_info.pid, app_info.mclass);
 
-        let (jar_filename, jar_md5) = Self::archive_jar_entry(&files)
-            .map(|(filename, jar)| (filename.clone(), jar_md5(jar)))
+        let jar_filename = Self::archive_jar_entry(&files)
+            .map(|(filename, _)| filename.clone())
             .ok_or_else(|| WieError::FatalError("Missing LGT application JAR containing binary.mod".into()))?;
-        prepare_owner_files(&mut files, jar_md5);
+        prepare_owner_files(&mut files, &jar_filename);
 
         Self::load(platform, &jar_filename, app_info, files, options)
     }
@@ -281,12 +285,14 @@ mod tests {
         use wie_backend::owner_files::WIRING_PROBE_JAR;
 
         let mut files = BTreeMap::from([
+            ("probe.jar".into(), WIRING_PROBE_JAR.to_vec()),
             ("P/probe.sav".into(), vec![0]),
             ("P/probe.opt".into(), vec![0]),
             ("P/probe.xor".into(), vec![0]),
             ("P/probe.flag".into(), vec![0]),
         ]);
-        super::prepare_owner_files(&mut files, super::jar_md5(WIRING_PROBE_JAR));
+        super::prepare_owner_files(&mut files, "probe.jar");
+        files.remove("probe.jar");
         assert_eq!(files, BTreeMap::from([("P/probe.opt".into(), vec![1]), ("P/probe.xor".into(), vec![1])]));
     }
 

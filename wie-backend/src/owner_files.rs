@@ -9,18 +9,26 @@
 
 use alloc::{borrow::ToOwned, collections::BTreeMap, format, string::String, vec::Vec};
 
+/// The length in bytes of the jar a row is keyed by, beside its MD5 in every row (`stat -f %z <jar>`
+/// beside `md5 -q <jar>`). A loader hashes only a jar as long as a listed one (`listed_jar_md5`), so
+/// a row whose length is not its jar's never applies. The jars are game bytes and no test here can
+/// hold one: a new row is checked by loading its package and reading the log line its list writes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct JarLen(pub usize);
+
 /// The original owner's settings, shipped in the archive, that start the title with its sound off.
 /// Measured per title, and dropped so the title starts as a fresh install does: removing only these
 /// files brings the sound back in the 30 s probes (0 plays → 1–10), and on the titles whose settings
 /// screen was opened, turning the sound up there does the same — the game honours them, nothing in
 /// the engine is silent (docs/report/0417, 0537). Deliberately a list: other shipped settings and
 /// saves load as they always have.
-pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
+pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], JarLen, &[&str])] = &[
     // Not a title: `WIRING_PROBE_JAR`, so each carrier's tests can see its `from_archive` route here.
     (
         [
             0x26, 0x7b, 0x1e, 0x2a, 0x93, 0xff, 0x10, 0x59, 0x16, 0x5a, 0xc6, 0xe0, 0xd5, 0xc2, 0x3e, 0x4a,
         ],
+        JarLen(WIRING_PROBE_JAR.len()),
         &["probe.sav"],
     ),
     // KTF
@@ -29,6 +37,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x26, 0xc9, 0x60, 0x35, 0x44, 0x6a, 0x98, 0x31, 0xcd, 0x3f, 0x53, 0xf7, 0x98, 0x48, 0x74, 0x30,
         ],
+        JarLen(738178),
         &["sp.dat.db", "sp.dat.idx"],
     ),
     // 3185174d2121: 7 bytes.
@@ -36,6 +45,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0xe9, 0x18, 0x85, 0xfb, 0x2c, 0x0f, 0xec, 0x9e, 0xa9, 0x7a, 0x0d, 0x29, 0xc1, 0x5e, 0xd7, 0x2f,
         ],
+        JarLen(527159),
         &["setup.dat"],
     ),
     // 5e53e490c6f1: 12 bytes; its settings screen shows the sound level at 0.
@@ -43,6 +53,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x1a, 0x21, 0x23, 0xeb, 0x97, 0xe2, 0x51, 0xdb, 0xcb, 0x4b, 0x49, 0x0c, 0xee, 0x86, 0x30, 0xea,
         ],
+        JarLen(762073),
         &["opt.txt"],
     ),
     // 6a885f89343c: a 6-byte DB; the title's other three DBs are not it.
@@ -50,6 +61,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x52, 0xfd, 0x30, 0xf7, 0x1d, 0x56, 0x67, 0x96, 0x2a, 0xa0, 0xab, 0x99, 0xf4, 0x70, 0x68, 0xb0,
         ],
+        JarLen(788107),
         &["sky4.db", "sky4.idx"],
     ),
     // bfa8ec352451: one record: the owner's name, scores and option flags.
@@ -57,6 +69,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0xcf, 0xa9, 0xe1, 0x86, 0x07, 0xf6, 0xdc, 0x07, 0xc6, 0x54, 0x82, 0x06, 0xbd, 0x25, 0xc2, 0xdf,
         ],
+        JarLen(759366),
         &["kill.db", "kill.idx"],
     ),
     // de00506611a5: four records.
@@ -64,6 +77,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x05, 0x55, 0x29, 0x80, 0x3d, 0x08, 0xea, 0x81, 0x6b, 0xa2, 0x12, 0x2a, 0x7f, 0x8d, 0xa6, 0x87,
         ],
+        JarLen(787340),
         &["haga2.db", "haga2.idx"],
     ),
     // 7218e8720f8c: 8 bytes among the data files; the title writes 8 bytes back when it is absent.
@@ -71,6 +85,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x93, 0x82, 0xc5, 0x4f, 0x44, 0xd6, 0xdc, 0xea, 0x90, 0xa9, 0x09, 0x51, 0x6c, 0x94, 0x2a, 0xc6,
         ],
+        JarLen(802657),
         &["12_0.ida"],
     ),
     // 8bfd08fe4370 and 704839f1a6c8 (two packages, this one jar): 18 bytes; the title writes 18 bytes back when it is absent.
@@ -78,6 +93,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x01, 0xe6, 0x86, 0xc6, 0xfb, 0x5a, 0x46, 0xde, 0x39, 0xb3, 0x7e, 0xa4, 0x18, 0x51, 0x9e, 0x3b,
         ],
+        JarLen(800612),
         &["kjik.mcf"],
     ),
     // 34ab350dc98a: 3 bytes; the second is the sound level and the owner's is 0 (set to 3, it plays).
@@ -85,6 +101,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x1c, 0x40, 0xaa, 0x0b, 0x3c, 0x04, 0xa7, 0x60, 0x95, 0xaa, 0x68, 0x6c, 0x28, 0xcf, 0xd0, 0x46,
         ],
+        JarLen(792487),
         &["BG0"],
     ),
     // c7f543c73b91: four ints; the first is the sound level and the owner's is 0 (set to 3, it plays).
@@ -92,6 +109,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x75, 0x09, 0x2c, 0xa0, 0x24, 0xa3, 0x54, 0x66, 0x08, 0xca, 0x10, 0x47, 0xbd, 0x9d, 0x30, 0x06,
         ],
+        JarLen(811005),
         &["option.dat"],
     ),
     // db8ef04a6504: a 6-byte DB; the owner's first byte is 0, the title writes 3 there when it is absent.
@@ -99,6 +117,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x64, 0x87, 0x7e, 0x4b, 0x6d, 0x24, 0x50, 0x2a, 0xb8, 0xdb, 0x3e, 0xb0, 0x5b, 0x6f, 0x48, 0xb2,
         ],
+        JarLen(1546224),
         &["config"],
     ),
     // e085e193211d: 8 bytes; the first is the sound level and the owner's is 0 (set to 5, it plays).
@@ -106,6 +125,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x08, 0xa2, 0xe4, 0x6b, 0xe3, 0x74, 0x81, 0x68, 0xcc, 0x0b, 0x00, 0x21, 0x5e, 0x57, 0x87, 0x90,
         ],
+        JarLen(759714),
         &["ga/cf.ga"],
     ),
     // 36b82cb67723: the profile and its backup copy — the owner's name, and a first int that is the
@@ -114,6 +134,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x47, 0xe3, 0x24, 0xc4, 0x31, 0x55, 0x49, 0xd8, 0x04, 0x7a, 0x5b, 0xfc, 0xbb, 0xf1, 0xac, 0x19,
         ],
+        JarLen(386254),
         &["peng0.txt", "pengB0.txt"],
     ),
     // b907b0faf483: 6 bytes; the second is «sound on» and the owner's is 0 (set to 1, it plays).
@@ -121,6 +142,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x0f, 0x42, 0xb6, 0xec, 0x06, 0x92, 0xfd, 0x29, 0x31, 0x20, 0x7c, 0xb4, 0x75, 0x19, 0x81, 0xc3,
         ],
+        JarLen(723289),
         &["config.sav"],
     ),
     // 5a59f62d1f1a: 4 bytes, shipped twice (bare and under `P/`); the first is the sound level and the
@@ -129,6 +151,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x84, 0x05, 0x24, 0x81, 0xea, 0x39, 0x45, 0x7b, 0xa8, 0xf8, 0xd7, 0xfb, 0x06, 0x25, 0x2e, 0x57,
         ],
+        JarLen(357970),
         &["config.dat"],
     ),
     // SKT
@@ -137,6 +160,7 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x2f, 0x75, 0x01, 0x25, 0x56, 0xc0, 0x15, 0x3f, 0x69, 0x8c, 0xc1, 0x6d, 0x17, 0x0d, 0x9e, 0xb5,
         ],
+        JarLen(255298),
         &["pnjrestop"],
     ),
     // 7089dec0e8df: 4 bytes of options only; the first is «sound on» and the owner's is 0 (the title takes 1 when it is absent).
@@ -144,20 +168,25 @@ pub const OWNER_SOUND_OFF_SETTINGS: &[([u8; 16], &[&str])] = &[
         [
             0x0f, 0x32, 0x7d, 0x60, 0x84, 0x97, 0x76, 0xae, 0x89, 0x15, 0x02, 0x2a, 0x0f, 0xcb, 0xb5, 0x66,
         ],
+        JarLen(560131),
         &["slot3.sav"],
     ),
 ];
 
+/// (jar MD5, jar length, file, offset, bytes).
+pub type BytesRow = ([u8; 16], JarLen, &'static str, usize, &'static [u8]);
+
 /// The same owner's «sound off», for titles that cannot lose the file holding it: without it one
 /// title exits at start and another freezes (docs/report/0440, 0517), and some hold the owner's
 /// progress in the same file (docs/report/0537). Only the measured bytes are rewritten to the value
-/// that plays — (jar MD5, file, offset, bytes); the rest of the file loads as shipped.
-pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
+/// that plays; the rest of the file loads as shipped.
+pub const OWNER_SOUND_OFF_BYTES: &[BytesRow] = &[
     // Not a title: `WIRING_PROBE_JAR`, as above.
     (
         [
             0x26, 0x7b, 0x1e, 0x2a, 0x93, 0xff, 0x10, 0x59, 0x16, 0x5a, 0xc6, 0xe0, 0xd5, 0xc2, 0x3e, 0x4a,
         ],
+        JarLen(WIRING_PROBE_JAR.len()),
         "probe.opt",
         0,
         &[1],
@@ -168,6 +197,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0x09, 0xbf, 0x6d, 0x6d, 0x5b, 0xf4, 0x8f, 0xe6, 0x59, 0xee, 0xb1, 0x56, 0x3c, 0xed, 0x5a, 0xb9,
         ],
+        JarLen(744078),
         "op_save.db",
         0,
         &[3],
@@ -177,6 +207,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0x8f, 0xc4, 0xf1, 0x4b, 0x20, 0xe4, 0xcd, 0xd0, 0x26, 0x39, 0xfd, 0x32, 0x26, 0xd2, 0xaa, 0xac,
         ],
+        JarLen(263838),
         "personal_data",
         4,
         &[0, 0, 0, 0],
@@ -187,6 +218,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0xbd, 0xb4, 0x09, 0x74, 0x14, 0x18, 0x6a, 0x1c, 0x19, 0xd5, 0x9c, 0x85, 0x3d, 0xee, 0xf6, 0x42,
         ],
+        JarLen(196182),
         "Rms",
         30,
         &[0],
@@ -196,6 +228,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0x02, 0x08, 0x5b, 0x4b, 0x1d, 0xda, 0x8d, 0x39, 0x41, 0xa5, 0x4d, 0x23, 0x1d, 0x77, 0xd4, 0xe3,
         ],
+        JarLen(249552),
         "data.sav",
         569,
         &[1],
@@ -205,6 +238,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0x16, 0x0e, 0x14, 0x7e, 0x50, 0x9a, 0x4f, 0x90, 0x3a, 0x15, 0xbe, 0x71, 0x08, 0x69, 0x93, 0xe1,
         ],
+        JarLen(878311),
         "sc.txt",
         64,
         b"1",
@@ -214,6 +248,7 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0x12, 0x29, 0xf4, 0x11, 0xee, 0xfd, 0x06, 0x43, 0x82, 0xd9, 0x0a, 0x6d, 0x90, 0x4f, 0x7c, 0x09,
         ],
+        JarLen(400674),
         "option",
         0,
         &[1],
@@ -223,14 +258,15 @@ pub const OWNER_SOUND_OFF_BYTES: &[([u8; 16], &str, usize, &[u8])] = &[
         [
             0xa8, 0xa6, 0x13, 0xb3, 0xaf, 0x6c, 0xad, 0xa5, 0x7e, 0xab, 0x78, 0x52, 0xbf, 0x24, 0xf4, 0x73,
         ],
+        JarLen(437732),
         "ds2.opt",
         0,
         &[1],
     ),
 ];
 
-/// (jar MD5, file, MD5 of the shipped file, (offset, XOR) pairs).
-pub type XorRow = ([u8; 16], &'static str, [u8; 16], &'static [(usize, u8)]);
+/// (jar MD5, jar length, file, MD5 of the shipped file, (offset, XOR) pairs).
+pub type XorRow = ([u8; 16], JarLen, &'static str, [u8; 16], &'static [(usize, u8)]);
 
 /// The same owner's «sound off», inside a save the title encrypts and checksums, so the bytes above
 /// cannot be written as plain values. The cipher is an XOR stream and the checksum XOR-linear, so a
@@ -243,6 +279,7 @@ pub const OWNER_SOUND_OFF_XOR: &[XorRow] = &[
         [
             0x26, 0x7b, 0x1e, 0x2a, 0x93, 0xff, 0x10, 0x59, 0x16, 0x5a, 0xc6, 0xe0, 0xd5, 0xc2, 0x3e, 0x4a,
         ],
+        JarLen(WIRING_PROBE_JAR.len()),
         "probe.xor",
         [
             0x93, 0xb8, 0x85, 0xad, 0xfe, 0x0d, 0xa0, 0x89, 0xcd, 0xf6, 0x34, 0x90, 0x4f, 0xd5, 0x9f, 0x71,
@@ -257,6 +294,7 @@ pub const OWNER_SOUND_OFF_XOR: &[XorRow] = &[
         [
             0xc5, 0x1c, 0x41, 0x1f, 0xd8, 0x16, 0xef, 0x80, 0x83, 0x19, 0x52, 0x25, 0xff, 0x06, 0x7c, 0xa8,
         ],
+        JarLen(1795032),
         "game_o.sav",
         [
             0x4d, 0xc2, 0xae, 0x9d, 0x81, 0xfe, 0x96, 0xee, 0x0d, 0xf2, 0x8c, 0x8e, 0x53, 0x0d, 0x16, 0xac,
@@ -274,6 +312,7 @@ pub const OWNER_SOUND_OFF_XOR: &[XorRow] = &[
 /// `from_archive`; KTF has no row and does not call it.
 pub struct OrphanEntry {
     pub jar_md5: [u8; 16],
+    pub jar_len: JarLen,
     pub drop: &'static str,
     pub unless_present: &'static [&'static str],
 }
@@ -284,6 +323,7 @@ pub const ORPHAN_ENTRIES: &[OrphanEntry] = &[
         jar_md5: [
             0x26, 0x7b, 0x1e, 0x2a, 0x93, 0xff, 0x10, 0x59, 0x16, 0x5a, 0xc6, 0xe0, 0xd5, 0xc2, 0x3e, 0x4a,
         ],
+        jar_len: JarLen(WIRING_PROBE_JAR.len()),
         drop: "probe.flag",
         unless_present: &["probe.data"],
     },
@@ -295,6 +335,7 @@ pub const ORPHAN_ENTRIES: &[OrphanEntry] = &[
         jar_md5: [
             0x06, 0xde, 0x2f, 0x8c, 0x4c, 0xf6, 0x32, 0xe0, 0x78, 0x4f, 0x95, 0x03, 0xb5, 0xb4, 0x20, 0x23,
         ],
+        jar_len: JarLen(1567025),
         drop: "mastercom.sav",
         unless_present: &["master.sav"],
     },
@@ -307,6 +348,7 @@ pub const ORPHAN_ENTRIES: &[OrphanEntry] = &[
         jar_md5: [
             0x69, 0x97, 0x00, 0xed, 0xc3, 0x1e, 0xec, 0xe1, 0xc7, 0xd5, 0xe7, 0xb6, 0x4c, 0x3c, 0xc9, 0x2c,
         ],
+        jar_len: JarLen(462827),
         drop: "option.dat",
         unless_present: &["norysavedata.0", "norysavedata.1"],
     },
@@ -325,6 +367,25 @@ pub fn jar_md5(jar: &[u8]) -> [u8; 16] {
     md5::compute(jar).0
 }
 
+/// That MD5, taken only for a jar a row could name: one as long as a listed jar. Any other — nearly
+/// every title — is not hashed, and no list has a row for it. `carrier_lens` are the lengths in a
+/// carrier's own lists; the four lists here always count. Hashing every jar and every main binary
+/// (`wie-core-arm`'s title table, gated the same way) was 2 to 9% of the time nine LGT and KTF
+/// titles took to their first frame in a browser (docs/report/0664).
+pub fn listed_jar_md5(jar: &[u8], carrier_lens: impl IntoIterator<Item = JarLen>) -> Option<[u8; 16]> {
+    listed_jar_md5_by(jar, carrier_lens, jar_md5)
+}
+
+fn listed_jar_md5_by(jar: &[u8], carrier_lens: impl IntoIterator<Item = JarLen>, hash: impl FnOnce(&[u8]) -> [u8; 16]) -> Option<[u8; 16]> {
+    let settings = OWNER_SOUND_OFF_SETTINGS.iter().map(|row| row.1);
+    let bytes = OWNER_SOUND_OFF_BYTES.iter().map(|row| row.1);
+    let xor = OWNER_SOUND_OFF_XOR.iter().map(|row| row.1);
+    let orphans = ORPHAN_ENTRIES.iter().map(|row| row.jar_len);
+    let mut lens = settings.chain(bytes).chain(xor).chain(orphans).chain(carrier_lens);
+
+    lens.any(|len| len == JarLen(jar.len())).then(|| hash(jar))
+}
+
 /// Start the title with the sound on where the owner left it off: the three sound lists above, for this jar.
 pub fn turn_owner_sound_on(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16]) {
     drop_owner_files(files, jar_md5, OWNER_SOUND_OFF_SETTINGS);
@@ -334,8 +395,8 @@ pub fn turn_owner_sound_on(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 
 
 /// Remove the files `table` names for this jar, bare and under either private directory spelling
 /// (KTF mounts all three at the same path; SKT ships them bare).
-pub fn drop_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[([u8; 16], &[&str])]) {
-    for (_, names) in table.iter().filter(|(md5, _)| *md5 == jar_md5) {
+pub fn drop_owner_files(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[([u8; 16], JarLen, &[&str])]) {
+    for (_, _, names) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
         for name in *names {
             for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
                 if files.remove(&key).is_some() {
@@ -368,8 +429,8 @@ pub fn drop_orphan_entries(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 
 }
 
 /// Rewrite the bytes `table` names for this jar, wherever `drop_owner_files` would look.
-pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[([u8; 16], &str, usize, &[u8])]) {
-    for (_, name, offset, value) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
+pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[BytesRow]) {
+    for (_, _, name, offset, value) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
         for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
             if let Some(bytes) = files.get_mut(&key).and_then(|data| data.get_mut(*offset..offset + value.len())) {
                 bytes.copy_from_slice(value);
@@ -381,7 +442,7 @@ pub fn rewrite_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 
 
 /// XOR the bytes `table` names for this jar into the file, only while it is the file shipped.
 pub fn xor_owner_bytes(files: &mut BTreeMap<String, Vec<u8>>, jar_md5: [u8; 16], table: &[XorRow]) {
-    for (_, name, shipped, edits) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
+    for (_, _, name, shipped, edits) in table.iter().filter(|(md5, ..)| *md5 == jar_md5) {
         for key in [(*name).to_owned(), format!("P/{name}"), format!("p/{name}")] {
             let Some(data) = files.get_mut(&key).filter(|data| md5::compute(&data[..]).0 == *shipped) else {
                 continue;
@@ -401,8 +462,8 @@ mod tests {
     use alloc::{collections::BTreeMap, string::ToString, vec, vec::Vec};
 
     use super::{
-        ORPHAN_ENTRIES, OWNER_SOUND_OFF_BYTES, OWNER_SOUND_OFF_SETTINGS, OWNER_SOUND_OFF_XOR, OrphanEntry, WIRING_PROBE_JAR, drop_orphan_entries,
-        drop_owner_files, rewrite_owner_bytes, turn_owner_sound_on, xor_owner_bytes,
+        JarLen, ORPHAN_ENTRIES, OWNER_SOUND_OFF_BYTES, OWNER_SOUND_OFF_SETTINGS, OWNER_SOUND_OFF_XOR, OrphanEntry, WIRING_PROBE_JAR,
+        drop_orphan_entries, drop_owner_files, listed_jar_md5_by, rewrite_owner_bytes, turn_owner_sound_on, xor_owner_bytes,
     };
 
     fn md5(hex: &str) -> [u8; 16] {
@@ -410,20 +471,20 @@ mod tests {
     }
 
     fn names(hex: &str) -> Option<&'static [&'static str]> {
-        OWNER_SOUND_OFF_SETTINGS.iter().find(|(m, _)| *m == md5(hex)).map(|(_, n)| *n)
+        OWNER_SOUND_OFF_SETTINGS.iter().find(|(m, ..)| *m == md5(hex)).map(|(_, _, n)| *n)
     }
 
     fn row(hex: &str) -> Option<(&'static str, usize, &'static [u8])> {
         OWNER_SOUND_OFF_BYTES
             .iter()
             .find(|(m, ..)| *m == md5(hex))
-            .map(|(_, n, o, v)| (*n, *o, *v))
+            .map(|(_, _, n, o, v)| (*n, *o, *v))
     }
 
     #[test]
     fn owner_files_dropped_for_listed_jar_only() {
         let archive = |names: &[&str]| names.iter().map(|name| (name.to_string(), vec![1])).collect::<BTreeMap<_, _>>();
-        let table: &[([u8; 16], &[&str])] = &[(md5::compute(b"listed").0, &["res/save.sav", "res/savem.sav"])];
+        let table: &[([u8; 16], JarLen, &[&str])] = &[(md5::compute(b"listed").0, JarLen(6), &["res/save.sav", "res/savem.sav"])];
 
         let mut files = archive(&["A.jar", "__adf__", "P/res/save.sav", "res/savem.sav", "P/res/other.sav"]);
         drop_owner_files(&mut files, super::jar_md5(b"listed"), table);
@@ -442,7 +503,7 @@ mod tests {
 
     #[test]
     fn owner_bytes_rewritten_for_listed_jar_only() {
-        let table: &[([u8; 16], &str, usize, &[u8])] = &[(md5::compute(b"listed").0, "s.db", 1, &[9, 9])];
+        let table: &[super::BytesRow] = &[(md5::compute(b"listed").0, JarLen(6), "s.db", 1, &[9, 9])];
         let archive = || {
             [("P/s.db".to_string(), vec![1, 2, 3, 4]), ("t.db".to_string(), vec![1, 2, 3, 4])]
                 .into_iter()
@@ -467,7 +528,13 @@ mod tests {
     #[test]
     fn owner_bytes_xored_only_while_the_file_is_the_shipped_one() {
         let shipped = vec![1, 2, 3, 4];
-        let table: &[super::XorRow] = &[(md5::compute(b"listed").0, "s.sav", md5::compute(&shipped).0, &[(1, 0x0f), (3, 0x01)])];
+        let table: &[super::XorRow] = &[(
+            md5::compute(b"listed").0,
+            JarLen(6),
+            "s.sav",
+            md5::compute(&shipped).0,
+            &[(1, 0x0f), (3, 0x01)],
+        )];
         let archive = |data: &[u8]| [("P/s.sav".to_string(), data.to_vec())].into_iter().collect::<BTreeMap<_, _>>();
 
         let mut files = archive(&shipped);
@@ -490,6 +557,7 @@ mod tests {
     fn orphan_table(jar: &[u8]) -> [OrphanEntry; 1] {
         [OrphanEntry {
             jar_md5: md5::compute(jar).0,
+            jar_len: JarLen(jar.len()),
             drop: "flag.sav",
             unless_present: &["slot.0", "slot.1"],
         }]
@@ -569,7 +637,7 @@ mod tests {
         // LGT
         let xor = OWNER_SOUND_OFF_XOR.iter().find(|(m, ..)| *m == md5("c51c411fd816ef8083195225ff067ca8")); // 01f05f8231f4
         assert_eq!(
-            xor.map(|(_, n, f, e)| (*n, *f, *e)),
+            xor.map(|(_, _, n, f, e)| (*n, *f, *e)),
             Some(("game_o.sav", md5("4dc2ae9d81fe96ee0df28c8e530d16ac"), &[(0x42, 0x02), (0xad5, 0x18)][..]))
         );
     }
@@ -599,6 +667,36 @@ mod tests {
         test_utils::assert_ledger_lists("orphan-entries", titles(ORPHAN_ENTRIES.iter().map(|x| x.jar_md5).collect()));
     }
 
+    /// A jar is hashed only when it is as long as a listed one. One of another length is never read;
+    /// one of a listed length and other bytes is hashed, and no list has a row for it.
+    #[test]
+    fn only_a_jar_as_long_as_a_listed_one_is_hashed() {
+        let hashed = core::cell::Cell::new(0);
+        let hash = |jar: &[u8]| {
+            hashed.set(hashed.get() + 1);
+            super::jar_md5(jar)
+        };
+
+        assert_eq!(
+            listed_jar_md5_by(WIRING_PROBE_JAR, [], &hash),
+            Some(md5("267b1e2a93ff1059165ac6e0d5c23e4a"))
+        );
+        let other = vec![b'x'; WIRING_PROBE_JAR.len()];
+        let other_md5 = listed_jar_md5_by(&other, [], &hash).unwrap();
+        assert_eq!(hashed.get(), 2);
+        let shipped = archive(&["probe.sav", "probe.opt", "probe.xor", "probe.flag"]);
+        let mut files = shipped.clone();
+        turn_owner_sound_on(&mut files, other_md5);
+        drop_orphan_entries(&mut files, other_md5, ORPHAN_ENTRIES);
+        assert_eq!(files, shipped);
+
+        assert_eq!(listed_jar_md5_by(&other[1..], [], &hash), None);
+        assert_eq!(hashed.get(), 2);
+        // A carrier's own lists count as these do.
+        assert!(listed_jar_md5_by(&other[1..], [JarLen(other.len() - 1)], &hash).is_some());
+        assert_eq!(hashed.get(), 3);
+    }
+
     #[test]
     fn wiring_probe_rows_are_keyed_to_the_probe_jar() {
         assert_eq!(md5::compute(WIRING_PROBE_JAR).0, md5("267b1e2a93ff1059165ac6e0d5c23e4a"));
@@ -606,7 +704,7 @@ mod tests {
         assert_eq!(row("267b1e2a93ff1059165ac6e0d5c23e4a"), Some(("probe.opt", 0, &[1][..])));
         let xor = OWNER_SOUND_OFF_XOR.iter().find(|(m, ..)| *m == md5("267b1e2a93ff1059165ac6e0d5c23e4a"));
         assert_eq!(
-            xor.map(|(_, n, f, e)| (*n, *f, *e)),
+            xor.map(|(_, _, n, f, e)| (*n, *f, *e)),
             Some(("probe.xor", md5::compute([0]).0, &[(0, 0x01)][..]))
         );
         let orphan = ORPHAN_ENTRIES.iter().find(|e| e.jar_md5 == md5("267b1e2a93ff1059165ac6e0d5c23e4a"));

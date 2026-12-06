@@ -1,0 +1,23 @@
+{
+  "schema": "wie-worklog/1",
+  "date": "2026-12-03",
+  "task": "wie-fpperf-c1f-ktf-annunciator-early-card-and-held-graphics-below-strip",
+  "title": "KTF 표시줄 — paint() 뒤에 쥐고 그리는 Graphics 가 카드의 원점을 지닌다 · 먼저 만든 카드를 내리는 규칙은 재고 넣지 않았다",
+  "summary": "채택 2026-12-03-fpperf-c1e-ktf-annunciator-top-strip-static-paint#p0 의 회차(적정성 검토 shrink — 두 규칙은 먼저 재고 조건부로). 둘째 규칙만 넣었다: CardCanvas 가 카드에 넘긴 Graphics 를 paint() 뒤에 캔버스 자신의 컨텍스트로 바꿔 달고, 그 컨텍스트를 paint 마다 맨 위 카드의 원점으로 다시 맞춘다(표시줄이 보이고 카드가 화면 원점을 벗어났을 때만 · shownHeight 0 이면 변화 0 · paint() 안에서는 전과 같은 다시 그릴 영역 clip · 밖에서는 전과 같이 clip 없음). 쥐고 그리는 9판 가운데 5판과 57판 밖 2판에서 표시줄 전체가 보이고 아래 빈 줄이 0 이 됐다. 3판 + LGT 1판은 그림이 내려가되 게임이 위로 넘겨 그리는 조각이 띠의 줄에 놓이고, 1판(원점을 스스로 되돌리는 판)은 전과 같다. 첫째 규칙(show() 전에 만든 카드를 띠 아래로)은 넣지 않았다: main 빌드로 41판을 재면 띠만큼 내릴 때 4행 이상이 화면 밖으로 나가는 판이 29(한 색 바탕 14 · 글자 · 테두리 · 게임 화면 15)이고, 실제로 넣어 본 실험 빌드에서 39판이 같은 그림을 그대로 내려 그렸다 — 줄어든 높이에 맞춰 다시 그린 판 0 · 판을 가리지 않고 가를 조건 없음. 212판 census(첫 구현): boot · render · input 나빠진 판 0 · center_nonuniform_pct 0 인 판 0. census 가 위 띠 10판의 표시줄이 가리는 회귀를 찾아 구현을 두 번 고쳤고, 최종 구현은 달라진 판 전부와 대상 41판으로만 다시 쟀다.",
+  "report": "docs/report/0671--2026-12-03--wie-fpperf-c1f-ktf-annunciator-early-card-and-held-graphics-below-strip.md",
+  "changes": [
+    "wie-wipi-java/src/classes/net/wie/card_canvas.rs — held 필드(화면 이미지에 대한 캔버스 자신의 그리기 컨텍스트) · paint 마다 맨 위 카드의 원점으로 맞추고 카드를 그리는 동안만 다시 그릴 영역 clip · paint 가 만든 Graphics 래퍼의 대상을 그것으로 바꿔 단다",
+    "wie-wipi-java/src/classes/net/wie/shell_card.rs — 단위 시험 kept_graphics_draws_at_its_cards_origin_under_a_shown_strip(다섯 단언 · 규칙을 빼는 다섯 변이가 각각 red)",
+    "docs/player-updates/2026-12-03-picture-sits-below-the-status-strip.json — 표시줄 전체가 보이고 그림이 그 아래 온전히 놓이게 된 7판"
+  ],
+  "limits": [
+    "첫째 규칙은 들어가지 않았다 — 카드 먼저 41판(깨끗이 맞을 12판 포함)은 아래 빈 띠 · 표시줄 없음 그대로다",
+    "최종 구현으로 212판 전수를 다시 돌리지 못했다 — 전수 census 는 첫 구현의 것이고(후 팔 4시간 39분 · load1 중앙값 161) 최종 구현은 41판만 다시 쟀다",
+    "쥐고 그리는 9판 가운데 3판(과 LGT 1판)은 게임이 카드 위쪽으로 넘겨 그리는 조각이 띠의 줄에 놓여 표시줄이 일부만 보이거나 안 보인다 — 표시줄을 매 프레임 맨 위에 칠하는 전환은 권고 계약이 뺐다",
+    "한 판은 전에 보이던 지형 18행(글자 · 버튼 · 테두리 없음)이 화면 밖으로 나간다 — 그 판의 화면은 카드 높이에 맞춰 짜여 있다",
+    "쥔 Graphics 의 원점이 실기에서 어디인지 적은 문서는 없다 — 근거는 코퍼스 프레임이다",
+    "30초 · 고정 27키의 헤드리스 프레임이다 · 웹 셸에서 직접 보지 않았다 · longplay · progress 축은 다시 재지 않았다"
+  ],
+  "adoptedProposals": ["2026-12-03-fpperf-c1e-ktf-annunciator-top-strip-static-paint#p0"],
+  "proposals": []
+}

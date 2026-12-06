@@ -58,11 +58,11 @@
 //           by `--as P2`). Outside `status`. See progress() below.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const EXCLUDED = ['_dup', '_nongame', 'vendor_sdk'];
 const PROBE_KEYS_AT = 8; // pacing window opens after boot
@@ -82,12 +82,12 @@ const firstRestart = (t) => (RESTART_FIRST[t.sha.slice(0, 12)] ? ['--restart-at'
 // sized for a boot, and a fast title burns it before the key schedule is done: on 12 of 17 input `none`
 // titles the 30 s probe A stopped at `max-ticks` after 2–17 of 27 keys, and 7 of them read `ok` once it
 // was lifted (docs/report/0453). So no run here keeps the backstop.
-const NO_TICK_CAP = ['--max-ticks', '100000000000'];
-const LONG_KEYS = 'OK:1 UP:0.5 UP:0.5 OK:1 DOWN:0.5 RIGHT:0.5 NUM5:1 LEFT:0.5 NUM5:1 OK:1 NUM2:0.5 NUM8:0.5 NUM4:0.5 NUM6:0.5 OK:1';
+export const NO_TICK_CAP = ['--max-ticks', '100000000000'];
+export const LONG_KEYS = 'OK:1 UP:0.5 UP:0.5 OK:1 DOWN:0.5 RIGHT:0.5 NUM5:1 LEFT:0.5 NUM5:1 OK:1 NUM2:0.5 NUM8:0.5 NUM4:0.5 NUM6:0.5 OK:1';
 // The progress policy (~30 s a cycle): confirm through notices and menus (OK/5, one left soft key,
 // one NUM1 for «1. 예» notices), then play — directions tapped and held, fire repeatedly. Never CLR
 // or the right soft key (back/quit on most titles); a title the left soft key quits is relaunched.
-const PROGRESS_KEYS = 'OK:1 NUM5:1 OK:1 NUM1:1 OK:1 LSOFT:1.5 OK:1 NUM5:1 UP:0.5 DOWN:0.5 DOWN:0.5 OK:1 RIGHT:0.5:1.5 LEFT:0.5:1.5 NUM6:0.5:1 NUM4:0.5:1 NUM2:0.5 NUM8:0.5 NUM5:0.4 NUM5:0.4 NUM5:0.4 UP:0.5:1 NUM5:0.4 DOWN:0.5:1 NUM5:0.4 OK:1';
+export const PROGRESS_KEYS = 'OK:1 NUM5:1 OK:1 NUM1:1 OK:1 LSOFT:1.5 OK:1 NUM5:1 UP:0.5 DOWN:0.5 DOWN:0.5 OK:1 RIGHT:0.5:1.5 LEFT:0.5:1.5 NUM6:0.5:1 NUM4:0.5:1 NUM2:0.5 NUM8:0.5 NUM5:0.4 NUM5:0.4 NUM5:0.4 UP:0.5:1 NUM5:0.4 DOWN:0.5:1 NUM5:0.4 OK:1';
 const PROGRESS_SHOT = 10; // seconds between timed shots
 // Policy v2 (2026-10-02): the v1 cycle as-is, plus — only once the screen has stopped bringing
 // anything new for PROGRESS_STALL s — one escape, rotating through these. They are the keys v1 never
@@ -101,7 +101,11 @@ const PROGRESS_ESCAPES = ['CLR:2', 'RSOFT:2', 'DOWN:0.5 OK:2', 'CLR:1 CLR:2', 'D
 // progress curve is judged on the window before the restart only, so v1 and v2 compare.
 const PROGRESS_RESUME = 120;
 
-const [cmd, ...rest] = process.argv.slice(2);
+// Imported, this file runs no command: `scripts/report-repro.mjs` takes the probes and the lock and
+// network-wall rules below as they are (the `export`s), and nothing here then reads the command
+// line, takes the host lock or writes a file.
+const MAIN = !!process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+const [cmd, ...rest] = MAIN ? process.argv.slice(2) : [];
 // Default half the cores but at most 3, never more than all of them: each job is a CPU-bound
 // wie_validate, so past ncpu the extra ones only add context switches (2026-09-29: --jobs 32 on 10
 // cores -> load1 450, sys 80%+, idle 0%) and starve the wall-clock probes into UNMEASURED. The 3 is
@@ -179,11 +183,11 @@ for (let i = 0; i < rest.length; i++) {
 opt.secs = Number(opt.secs);
 opt.long = Number(opt.long);
 opt.progress = Number(opt.progress ?? 1800);
-if (cmd !== 'selftest' && (!opt.out || !['run', 'report'].includes(cmd))) {
+if (MAIN && cmd !== 'selftest' && (!opt.out || !['run', 'report'].includes(cmd))) {
   console.error('usage: playability-census.mjs run|report --out <dir> … | selftest  (see the header)');
   process.exit(2);
 }
-const out = cmd === 'selftest' ? null : resolve(opt.out);
+const out = cmd === 'selftest' || !MAIN ? null : resolve(opt.out);
 if (out) mkdirSync(out, { recursive: true });
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
@@ -209,11 +213,11 @@ function population(dirs) {
   return { titles: [...seen].map(([sha, path]) => ({ sha, path })).sort((a, b) => a.sha.localeCompare(b.sha)), files, excluded };
 }
 
-function validate(args, killAfterSecs, stderrPath) {
+export function validate(args, killAfterSecs, stderrPath, bin = opt.bin) {
   return new Promise((done) => {
     // WIE_AOT=off: compat.json is a claim about the engine the product ships, and that is the interpreter
     // (wie_featurephone: `aot: None`). wie_validate's own default is native AOT (docs/report/0613).
-    const child = spawn(opt.bin, args, { env: { ...process.env, RUST_LOG: 'warn', RUST_MIN_STACK: '4194304', WIE_AOT: 'off' } });
+    const child = spawn(bin, args, { env: { ...process.env, RUST_LOG: 'warn', RUST_MIN_STACK: '4194304', WIE_AOT: 'off' } });
     let stdout = '';
     const tail = [];
     let warns = 0;
@@ -255,7 +259,7 @@ function validate(args, killAfterSecs, stderrPath) {
   });
 }
 
-const shotHashes = (dir) =>
+export const shotHashes = (dir) =>
   existsSync(dir)
     ? readdirSync(dir)
         .filter((f) => f.endsWith('.png'))
@@ -263,8 +267,8 @@ const shotHashes = (dir) =>
         .map((f) => sha256(readFileSync(join(dir, f))))
     : [];
 
-async function probe(t) {
-  const d = join(out, t.sha);
+// `d` and `bin` are for a caller that is not a census run: the same two runs, somewhere else.
+export async function probe(t, d = join(out, t.sha), bin = opt.bin) {
   mkdirSync(d, { recursive: true });
   for (const [name, extra] of [
     ['A', ['--pacing', String(PROBE_KEYS_AT)]],
@@ -274,7 +278,7 @@ async function probe(t) {
     if (existsSync(f)) continue;
     mkdirSync(join(d, name), { recursive: true });
     const args = ['--inject', '--keep-timeout', '--timeout', String(opt.secs), ...NO_TICK_CAP, '--shotdir', join(d, name), ...RELAUNCH, ...firstRestart(t), ...extra, t.path];
-    const r = await validate(args, opt.secs + 120, join(d, `${name}.stderr`));
+    const r = await validate(args, opt.secs + 120, join(d, `${name}.stderr`), bin);
     // A probe the host starved is not a measurement: it is left unrecorded, so the next `run` retries
     // it, instead of reading as `boot: fail`. Measured 2026-09-28: next to two Interactive-priority
     // browsers, 296 of 429 probes ended at the deadline having ticked < 100 times with 0 paints; the
@@ -412,7 +416,7 @@ function progressCurve(r) {
 }
 // 16×16 mean luminance of an 8-bit RGBA, non-interlaced PNG — what wie_validate's --shotdir writes
 // (`png::ColorType::Rgba`, `BitDepth::Eight`). Anything else throws rather than guessing.
-function fingerprint(png, G = 16) {
+export function fingerprint(png, G = 16) {
   const w = png.readUInt32BE(16);
   const h = png.readUInt32BE(20);
   if (png[24] !== 8 || png[25] !== 6 || png[28] !== 0) throw new Error('fingerprint: not an 8-bit RGBA non-interlaced PNG');
@@ -583,7 +587,7 @@ const soundVerdict = (boot, runs) => {
   return au.some((a) => a.plays - (a.empty_plays ?? 0) > 0) ? 'ok' : 'silent';
 };
 
-function maxRun(hs) {
+export function maxRun(hs) {
   let best = 0;
   let run = 0;
   for (let i = 0; i < hs.length; i++) {
@@ -683,7 +687,7 @@ const LOCK_KO = {
   phone: '구매한 휴대폰에서만 켜지도록 잠긴 파일이라 여기서는 실행할 수 없어요.',
 };
 // Central directory only; tolerates bytes prepended to the archive (some SKT jars carry 32).
-function zipEntries(buf) {
+export function zipEntries(buf) {
   const e = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
   if (e < 0) return [];
   const shift = e - buf.readUInt32LE(e + 12) - buf.readUInt32LE(e + 16);
@@ -702,8 +706,8 @@ function zipEntries(buf) {
   }
   return out;
 }
-const PHONE_CHECK = ['MIDlet-Key', 'SERVICE_ID=', 'MIDlet-Jar-URL'];
-function lockOf(path) {
+export const PHONE_CHECK = ['MIDlet-Key', 'SERVICE_ID=', 'MIDlet-Jar-URL'];
+export function lockOf(path) {
   const buf = readFileSync(path);
   const jars = /\.jar$/i.test(path) ? [buf] : zipEntries(buf).filter((x) => /\.jar$/i.test(x.name)).map((x) => x.data());
   if (jars.some((j) => j.toString('latin1', 0, 4) === 'odcf')) return 'drm';
@@ -712,7 +716,7 @@ function lockOf(path) {
 }
 // The run half of `phone`: the title ended itself — a run either quit or never painted.
 const quitOnItsOwn = (runs) => runs.every((r) => r && (r.stop === 'clean exit' || !r.paints)) && runs.some((r) => r.stop === 'clean exit');
-const lockVerdict = (lock, runs) => (lock === 'drm' || (lock === 'phone' && quitOnItsOwn(runs)) ? lock : null);
+export const lockVerdict = (lock, runs) => (lock === 'drm' || (lock === 'phone' && quitOnItsOwn(runs)) ? lock : null);
 
 // ── titles that cannot go on without the original carrier's server ─────────────────────────────
 // Operator policy 2026-10-02: the server is gone and its data is not ours to make up, so the census
@@ -739,9 +743,9 @@ const NET_KO = '게임을 시작하려면 옛 통신사 서버에서 데이터�
 const NET_CONNECT = /MC_netConnect|MC_netSocketConnect|MC_netHttpConnect|Network::connect\(/g;
 const tailConnects = (text) => (text.match(NET_CONNECT) ?? []).length;
 const stubConnects = (A) => (A.stub_hits?.first ?? []).filter((x) => /MC_net(Socket|Http)?Connect$|Network::connect$/.test(x.name)).reduce((n, x) => n + x.count, 0);
-const netConnects = (A, stderrPath) =>
+export const netConnects = (A, stderrPath) =>
   A.net_connects ?? Math.max(stubConnects(A), existsSync(stderrPath) ? tailConnects(readFileSync(stderrPath, 'latin1')) : 0);
-const netWall = (connects) => connects >= 200;
+export const netWall = (connects) => connects >= 200;
 // A server wall the count cannot see: the title asks once per answer, fails, and loops on the same question
 // (2 connects in probe A). Named one at a time from the frames and the stderr — docs/report/0445.
 // caf9d76ffd13, b9bfcaf42722 and 0093012b8c36 left this table when the engine began answering for
@@ -750,7 +754,7 @@ const netWall = (connects) => connects >= 200;
 // server, only its ranking does (docs/report/0548).
 // 974e0df9ab1e and f770b15f8876 (the KTF install-licence check of 0457) left it when the operator lifted
 // that check for those two (binary_patches.toml · docs/report/0547).
-const HAND_WALL = {
+export const HAND_WALL = {
   // 640428a9cf9e stays (docs/report/0543): its server sent 28 files (27 pictures + data.jar) that its
   // package does not carry, so no fake_server reply can stand in for them.
   '640428a9cf9e': '처음 실행할 때 게임사 서버에서 그림과 게임 데이터를 받아 와야 하는데, 그 서버가 지금은 없고 이 파일에는 그 데이터가 들어 있지 않아 여기서는 진행할 수 없어요. 같은 게임의 큰화면 판은 데이터가 함께 들어 있어서 할 수 있어요.',
@@ -922,6 +926,39 @@ const displayTitle = (p) =>
     .replace(/\s*[[(（][^\])）]*[\])）]\s*$/, '')
     .trim();
 
+// A stored (uncompressed) zip with no CRCs: enough for `zipEntries`, not for the engine's reader. Selftests only.
+export function storedZip(files) {
+  const loc = [];
+  const cen = [];
+  let off = 0;
+  for (const [name, body] of Object.entries(files)) {
+    const n = Buffer.from(name, 'latin1');
+    const data = Buffer.from(body, 'latin1');
+    const l = Buffer.alloc(30);
+    l.writeUInt32LE(0x04034b50, 0);
+    l.writeUInt32LE(data.length, 18);
+    l.writeUInt32LE(data.length, 22);
+    l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt32LE(data.length, 20);
+    c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(n.length, 28);
+    c.writeUInt32LE(off, 42);
+    loc.push(l, n, data);
+    cen.push(c, n);
+    off += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(cen);
+  const e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0);
+  e.writeUInt16LE(Object.keys(files).length, 8);
+  e.writeUInt16LE(Object.keys(files).length, 10);
+  e.writeUInt32LE(cd.length, 12);
+  e.writeUInt32LE(off, 16);
+  return Buffer.concat([...loc, cd, e]);
+}
+
 if (cmd === 'selftest') {
   // One browser run whose ratio is 1 - added/period: 10 frames/s over 10 s, one 100 ms sleep per frame.
   const run = (p, extra = {}) => ({ loopHz: 10, win: 10, err: null, ...extra, pacing: { sleeps: 100, sleep_ms_p95: 100, sleep_late_sum: 0, timers: 0, timer_late_sum: 0, paints: 100, yields: 100, redraw_sum: 0, gc_ms: 0, ...p } });
@@ -991,37 +1028,6 @@ if (cmd === 'selftest') {
   }
   // Locked files, on synthetic archives (stored entries; CRC is not read).
   {
-    const storedZip = (files) => {
-      const loc = [];
-      const cen = [];
-      let off = 0;
-      for (const [name, body] of Object.entries(files)) {
-        const n = Buffer.from(name, 'latin1');
-        const data = Buffer.from(body, 'latin1');
-        const l = Buffer.alloc(30);
-        l.writeUInt32LE(0x04034b50, 0);
-        l.writeUInt32LE(data.length, 18);
-        l.writeUInt32LE(data.length, 22);
-        l.writeUInt16LE(n.length, 26);
-        const c = Buffer.alloc(46);
-        c.writeUInt32LE(0x02014b50, 0);
-        c.writeUInt32LE(data.length, 20);
-        c.writeUInt32LE(data.length, 24);
-        c.writeUInt16LE(n.length, 28);
-        c.writeUInt32LE(off, 42);
-        loc.push(l, n, data);
-        cen.push(c, n);
-        off += 30 + n.length + data.length;
-      }
-      const cd = Buffer.concat(cen);
-      const e = Buffer.alloc(22);
-      e.writeUInt32LE(0x06054b50, 0);
-      e.writeUInt16LE(Object.keys(files).length, 8);
-      e.writeUInt16LE(Object.keys(files).length, 10);
-      e.writeUInt32LE(cd.length, 12);
-      e.writeUInt32LE(off, 16);
-      return Buffer.concat([...loc, cd, e]);
-    };
     const tmp = join('/tmp', `wie-census-lock-${process.pid}`);
     mkdirSync(tmp, { recursive: true });
     const title = (name, jar, pad = 0) => {
@@ -1204,7 +1210,7 @@ if (cmd === 'run') {
     console.error(`--budget ${opt.budget}s spent — more titles remain; run again (exit 3)`);
     process.exit(3);
   }
-} else {
+} else if (MAIN) {
   const pop = read(join(out, 'population.json'));
   const prs = opt.prs ? read(resolve(opt.prs)) : [];
   const extra = opt.changes ? read(resolve(opt.changes)) : {};

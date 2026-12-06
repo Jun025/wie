@@ -2,9 +2,14 @@ mod audio;
 mod audio_formats;
 mod event_queue;
 mod file_system;
+pub(crate) mod yield_wait;
 
-use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc};
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, sync::Arc, vec::Vec};
+use core::{
+    future::{Future, poll_fn},
+    pin::{Pin, pin},
+    sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+};
 
 use spin::{Mutex, MutexGuard, RwLock, RwLockWriteGuard};
 
@@ -21,9 +26,14 @@ use crate::{
     task::{SleepFuture, YieldFuture},
     task_runner::TaskRunner,
     time::Instant,
+    zip_index::ZipDirectory,
 };
 
-use self::{audio::Audio, event_queue::EventQueue};
+use self::{
+    audio::Audio,
+    event_queue::EventQueue,
+    yield_wait::{GUESS_FROM, Guess},
+};
 
 pub use self::{
     audio_formats::{parse_tone_sequence, tone},
@@ -57,6 +67,55 @@ struct Shared {
     screen_compositor: Mutex<Option<ScreenCompositor>>,
     fake_net: Mutex<FakeNet>,
     resources: Mutex<BTreeMap<String, Arc<[u8]>>>,
+    // (the jar the class path names, its directory once an entry has been asked for)
+    class_path_jar: Mutex<(Option<String>, Option<Arc<ZipDirectory>>)>,
+    // Guest method entries so far, every thread's together (`guest_method_entries`).
+    guest_calls: Arc<AtomicU64>,
+    // The task being polled, 0 for none, and what `guest_calls` is short of that task's own entries
+    // by (`GuestThread`).
+    running: AtomicU64,
+    calls_base: AtomicU64,
+    // By task: the threads that have yielded on a host that comes back for a wake (`guest_yield_wait`).
+    guesses: Mutex<BTreeMap<u64, Guess>>,
+}
+
+type Spawned = Pin<Box<dyn Future<Output = Result<()>> + Send>>;
+
+// A spawned task around each of its polls, so that what a guest thread did between two of its own
+// yields is told from what the others did meanwhile: which task runs, and how many guest methods
+// that one has entered. Counted here per poll rather than per entry — an entry costs one add.
+struct GuestThread {
+    shared: Arc<Shared>,
+    id: u64,
+    calls: u64,
+}
+
+impl GuestThread {
+    fn resumed(&self) {
+        let entered = self.shared.guest_calls.load(Ordering::Relaxed);
+        self.shared.calls_base.store(self.calls.wrapping_sub(entered), Ordering::Relaxed);
+        self.shared.running.store(self.id, Ordering::Relaxed);
+    }
+
+    fn suspended(&mut self) {
+        self.calls = self.shared.running_calls();
+        self.shared.running.store(0, Ordering::Relaxed);
+    }
+}
+
+impl Drop for GuestThread {
+    fn drop(&mut self) {
+        self.shared.guesses.lock().remove(&self.id);
+    }
+}
+
+impl Shared {
+    // Guest method entries of the running task.
+    fn running_calls(&self) -> u64 {
+        self.guest_calls
+            .load(Ordering::Relaxed)
+            .wrapping_add(self.calls_base.load(Ordering::Relaxed))
+    }
 }
 
 // A sleep this short is a poll, not a pace: one KTF title re-arms MC_knlSetTimer(1) every frame to
@@ -97,6 +156,11 @@ impl System {
                 screen_compositor: Mutex::new(None),
                 fake_net: Mutex::new(FakeNet::new(aid)),
                 resources: Mutex::default(),
+                class_path_jar: Mutex::default(),
+                guest_calls: Arc::default(),
+                running: AtomicU64::new(0),
+                calls_base: AtomicU64::new(0),
+                guesses: Mutex::default(),
             }),
         }
     }
@@ -146,6 +210,18 @@ impl System {
     /// returns (`EventQueue::dispatch_event` in wie-midp).
     pub fn request_redraw(&self) {
         self.shared.redraw_pending.store(true, Ordering::Release);
+        self.guest_asked_for_screen();
+    }
+
+    /// The running guest thread asked for the screen: it is at work, not waiting (`Guess::worked`).
+    /// `request_redraw` says so itself. A host call that raises the host's own flag instead
+    /// (`Screen::request_redraw` — SKVM `XDisplay.refresh`) says it here.
+    pub fn guest_asked_for_screen(&self) {
+        let task = self.shared.running.load(Ordering::Relaxed);
+        // As `guest_clock_read`: only a thread that has yielded on a host with a wake is kept.
+        if let Some(guess) = self.shared.guesses.lock().get_mut(&task) {
+            guess.worked();
+        }
     }
 
     /// See [`TaskRunner::others_preempted`].
@@ -169,6 +245,52 @@ impl System {
         if spinning {
             self.flush_redraw();
         }
+    }
+
+    /// The rest of a guest's `Thread.yield`, after `guest_yielded`: the executor's yield — or, on a
+    /// host that comes back for a wake, a sleep until just short of where the loop this thread is
+    /// waiting for a time in is guessed to end (`Guess`). That sleep is a paced one like the guest's
+    /// own, so the tick ends on it and the host has its frame back; the yields it stands for were
+    /// the tick's whole budget.
+    pub async fn guest_yield_wait(&self) {
+        let Some((task, until)) = self.guessed_end() else {
+            return self.yield_now().await;
+        };
+        SleepFuture::new(Instant::from_epoch_millis(until), &self.executor).await;
+        let now = self.shared.platform.now().raw();
+        if let Some(guess) = self.shared.guesses.lock().get_mut(&task) {
+            guess.woken(now);
+        }
+    }
+
+    fn guessed_end(&self) -> Option<(u64, u64)> {
+        // Any other host waits for the sleep inside the tick: nothing handed back, and a guess to be wrong.
+        self.shared.platform.wake_margin_ms()?;
+        let task = self.shared.running.load(Ordering::Relaxed);
+        let (step, calls) = (self.executor.step_started().raw(), self.shared.running_calls());
+        // What the tick is alive to give the event thread goes first — the repaint this thread's
+        // yields hand on (`guest_yielded`), a key from the host. The event thread looks at its queue
+        // every millisecond of a tick, and a tick this thread sleeps out of ends before it does:
+        // the paint was the next host frame's, one frame later on the screen every time, and a
+        // title that waits for its paint lost its frames to it (`request_redraw`).
+        let held = self.redraw_requested() || !self.shared.event_queue.read().is_empty();
+        let mut guesses = self.shared.guesses.lock();
+        let guess = guesses.entry(task).or_insert_with(|| Guess::new(GUESS_FROM));
+        Some((task, guess.yielded(step, calls, held)?))
+    }
+
+    /// A guest read the clock, as `now`: a turn of a loop that waits for a time does (`Guess`).
+    pub fn guest_clock_read(&self, now: u64) {
+        let task = self.shared.running.load(Ordering::Relaxed);
+        // Only a thread that has yielded on a host with a wake is kept: none anywhere else.
+        if let Some(guess) = self.shared.guesses.lock().get_mut(&task) {
+            guess.clock_read(now);
+        }
+    }
+
+    /// Where a JVM counts each guest method it enters: what tells a thread at work from one waiting.
+    pub fn guest_method_entries(&self) -> Arc<AtomicU64> {
+        self.shared.guest_calls.clone()
     }
 
     pub fn guest_slept(&self) {
@@ -207,8 +329,27 @@ impl System {
     where
         C: AsyncCallable<Result<()>> + 'static + Send,
     {
+        self.spawn_task(Box::new(move || Box::pin(callable.call())));
+    }
+
+    // `spawn` for every callable at once: the task around the caller's future is one function here,
+    // not a copy of it per caller.
+    fn spawn_task(&self, start: Box<dyn FnOnce() -> Spawned + Send>) {
         let runner_clone = self.shared.task_runner.clone();
-        self.executor.spawn(async move || runner_clone.run(Box::pin(callable.call())).await);
+        let (executor, shared) = (self.executor.clone(), self.shared.clone());
+        self.executor.spawn(async move || {
+            let id = executor.current_task_id();
+            drop(executor);
+            let mut thread = GuestThread { shared, id, calls: 0 };
+            let mut task = pin!(runner_clone.run(start()));
+            poll_fn(|context| {
+                thread.resumed();
+                let poll = task.as_mut().poll(context);
+                thread.suspended();
+                poll
+            })
+            .await
+        });
     }
 
     pub fn sleep(&self, timeout: u64) -> SleepFuture {
@@ -313,6 +454,64 @@ impl System {
     /// It lives here because a `System` is the one thing every method of one game shares and no other game does.
     pub fn resources(&self) -> MutexGuard<'_, BTreeMap<String, Arc<[u8]>>> {
         self.shared.resources.lock()
+    }
+
+    /// Names the jar this instance's class path holds (`JvmSupport::new_jvm`): the one `jar_resource` reads.
+    pub fn set_class_path_jar(&self, name: &str) {
+        *self.shared.class_path_jar.lock() = (Some(name.to_owned()), None);
+    }
+
+    /// The entry `name` of the class path's jar, as the system class loader's `getResourceAsStream`
+    /// gives it read to the end; `Some(None)` where the loader finds none. Here that is one inflate.
+    /// The loader builds a `URL` and a `JarURLConnection` in the interpreter to find the entry and
+    /// again to open it, and its bytes then cross Java `read` calls: host code asking it for a jar
+    /// entry was 28 to 33% of the CPU three LGT titles spent to their first frame and about half of
+    /// two KTF titles' (docs/report/0664).
+    ///
+    /// `None` is «ask the loader»: no jar was named, a file stored since has the jar's name, the jar
+    /// is not a zip, or the entry's data does not read — the loader answers those as it always has.
+    pub async fn jar_resource(&self, name: &str) -> Option<Option<Vec<u8>>> {
+        self.class_path_jar(name, |directory, read_at| match directory.read(name, read_at) {
+            Some(data) => data.map(Some),
+            None => Some(None),
+        })
+        .await
+    }
+
+    /// How long `jar_resource(name)` is, from the jar's directory: nothing is inflated to say it.
+    pub async fn jar_resource_size(&self, name: &str) -> Option<Option<usize>> {
+        self.class_path_jar(name, |directory, read_at| Some(directory.size(name, read_at).map(|size| size as usize)))
+            .await
+    }
+
+    async fn class_path_jar<T>(
+        &self,
+        name: &str,
+        answer: impl FnOnce(&ZipDirectory, &dyn Fn(usize, &mut [u8]) -> bool) -> Option<Option<T>>,
+    ) -> Option<Option<T>> {
+        let jar_name = self.shared.class_path_jar.lock().0.clone()?;
+        // A class loader's names carry no leading '/': the loader finds none under one that does.
+        if name.starts_with('/') {
+            return Some(None);
+        }
+        self.filesystem()
+            .shipped(&jar_name, |jar| {
+                let read_at = |offset: usize, out: &mut [u8]| {
+                    let bytes = offset.checked_add(out.len()).and_then(|end| jar.get(offset..end));
+                    bytes.map(|bytes| out.copy_from_slice(bytes)).is_some()
+                };
+                // The shipped files are mounted before the title starts and not again, so the directory
+                // read at the first entry is this jar's for good; the length is a check on that, not the reason.
+                let mut kept = self.shared.class_path_jar.lock();
+                let directory = match &kept.1 {
+                    Some(directory) if directory.archive_len() == jar.len() as u64 => directory.clone(),
+                    _ => kept.1.insert(Arc::new(ZipDirectory::new(jar.len() as u64, &read_at)?)).clone(),
+                };
+                drop(kept);
+
+                answer(&directory, &read_at)
+            })
+            .await?
     }
 
     pub fn audio(&self) -> RwLockWriteGuard<'_, Audio> {

@@ -25,6 +25,7 @@ final class Games {
             new SecretTicker(),
             new TurfTiles(),
             new LinkPairs(),
+            new HiddenWord(),
             new EitherOr(),
         };
     }

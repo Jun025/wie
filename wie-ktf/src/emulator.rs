@@ -8,7 +8,7 @@ use jvm::{ClassInstance, Result as JvmResult, runtime::JavaLangString};
 
 use wie_backend::{
     Emulator, Event, Options, Pacing, Platform, System, TaskRunner,
-    owner_files::{drop_owner_files, jar_md5, turn_owner_sound_on},
+    owner_files::{JarLen, drop_owner_files, listed_jar_md5, turn_owner_sound_on},
 };
 use wie_core_arm::{Allocator, ArmCore};
 use wie_jvm_support::JvmSupport;
@@ -53,7 +53,7 @@ fn archive_jar_entry<'a>(aid: &str, files: &'a BTreeMap<String, Vec<u8>>) -> (St
 /// Deliberately a list, never a rule — most KTF archives ship saves that load fine, and dropping
 /// every `P/` save would change their start state. A dropped title boots as a fresh install does:
 /// with no save, and writes its own.
-const DEVICE_BOUND_SAVES: &[([u8; 16], &[&str])] = &[
+const DEVICE_BOUND_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
     // AID 0103451A (archive sha256 59263295de74…). `res/save.sav` +0x214 holds 0x01d14250, a heap
     // pointer of the handset that wrote it: the game reads 192 bytes into a struct, then
     // `stream_read`s 920 bytes to the struct's +0x30 — that stale pointer (docs/report/0398).
@@ -62,6 +62,7 @@ const DEVICE_BOUND_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x69, 0x7c, 0xcf, 0x63, 0x8d, 0xf0, 0x4b, 0x98, 0x27, 0xdb, 0x67, 0x75, 0x34, 0x27, 0xd5, 0x8e,
         ],
+        JarLen(568416),
         &["res/save.sav", "res/savem.sav"],
     ),
 ];
@@ -72,12 +73,13 @@ const DEVICE_BOUND_SAVES: &[([u8; 16], &[&str])] = &[
 /// install does (the menu's default moves to «new», or «continue» says there is no save, and the new
 /// game runs). Deliberately a list (docs/report/0419): an archive mixes progress with settings, game
 /// data and download-complete flags, and dropping those stops titles that 0416 made playable.
-const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
+const OWNER_PROGRESS_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
     // 3185174d2121: the owner's hospital: «continue» opens it with nine stats at Lv9.
     (
         [
             0xe9, 0x18, 0x85, 0xfb, 0x2c, 0x0f, 0xec, 0x9e, 0xa9, 0x7a, 0x0d, 0x29, 0xc1, 0x5e, 0xd7, 0x2f,
         ],
+        JarLen(527159),
         &["hospital1.dat", "hospital2.dat"],
     ),
     // 3b82763edba8: «continue» opens the owner's house with 39,395,782 in hand; dropped, it says there is no save.
@@ -85,6 +87,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x8c, 0x80, 0x40, 0x67, 0x86, 0x37, 0xea, 0xf3, 0x20, 0xe4, 0x43, 0x27, 0x0e, 0xc9, 0xc1, 0xc0,
         ],
+        JarLen(1468410),
         &["real.db", "real.idx"],
     ),
     // 4bcd17980c05: «continue» opens the owner's run in the desert with 300 in hand.
@@ -92,6 +95,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x59, 0xca, 0xba, 0xbf, 0x2c, 0x20, 0xd6, 0x91, 0x43, 0x56, 0xd7, 0x92, 0xa4, 0x78, 0x28, 0x3f,
         ],
+        JarLen(501440),
         &["LdmDataFile.dat"],
     ),
     // 4df05a4dc452: «continue» opens the owner's game with 10 coins; the config and doll files stay.
@@ -99,6 +103,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0xd1, 0xdb, 0x89, 0x33, 0x26, 0x24, 0xee, 0xf4, 0x67, 0xec, 0xd8, 0xb6, 0x6a, 0xee, 0xcd, 0xdb,
         ],
+        JarLen(394118),
         &["GameScore.txt"],
     ),
     // 5e53e490c6f1: «continue» opens the owner's year 196 with 15 players and 500M (its settings are in `wie_backend::owner_files::OWNER_SOUND_OFF_SETTINGS`).
@@ -106,6 +111,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x1a, 0x21, 0x23, 0xeb, 0x97, 0xe2, 0x51, 0xdb, 0xcb, 0x4b, 0x49, 0x0c, 0xee, 0x86, 0x30, 0xea,
         ],
+        JarLen(762073),
         &["save0.txt"],
     ),
     // 6a885f89343c: the owner's two save slots and the slot index (scores 1720 and 1980).
@@ -113,6 +119,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x52, 0xfd, 0x30, 0xf7, 0x1d, 0x56, 0x67, 0x96, 0x2a, 0xa0, 0xab, 0x99, 0xf4, 0x70, 0x68, 0xb0,
         ],
+        JarLen(788107),
         &["sky0.db", "sky0.idx", "sky2.db", "sky2.idx", "sky3.db", "sky3.idx"],
     ),
     // 6b51d12b4be6: «continue» opens the owner's story mode; dropped, it says there is no save.
@@ -120,6 +127,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0xaf, 0x3f, 0x39, 0xb6, 0x04, 0x56, 0x5b, 0x81, 0x16, 0x06, 0x5a, 0xf5, 0x7c, 0xf5, 0x58, 0x11,
         ],
+        JarLen(719490),
         &["hotong.dat"],
     ),
     // b1ec149b354c: «continue» opens the owner's 26 May accounts; the pizza, taste and topping tables are game data and stay.
@@ -127,6 +135,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x36, 0xaf, 0x8b, 0x87, 0xd8, 0x07, 0x46, 0x46, 0xbe, 0xfb, 0x64, 0x58, 0xce, 0x0f, 0x15, 0xff,
         ],
+        JarLen(488517),
         &["gGameData.db", "gGameData.idx"],
     ),
     // e09aca27c132: «continue» opens the owner's season map with 8.88M; the fortune table stays.
@@ -134,6 +143,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x3f, 0x5c, 0x5e, 0x5a, 0x45, 0x21, 0x87, 0x05, 0x95, 0xc9, 0xbb, 0xfc, 0xa7, 0x82, 0xe8, 0x06,
         ],
+        JarLen(674531),
         &["jsydata.db", "jsydata.idx"],
     ),
     // eb1614abed70: «continue» opens the owner's FILE 1 in the village; the 1-byte `certify`/`mix` flags stay.
@@ -141,6 +151,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x6a, 0x67, 0xa9, 0x86, 0xb4, 0x61, 0x1e, 0x52, 0x65, 0xe3, 0xd1, 0x7d, 0x05, 0x01, 0xa6, 0xcd,
         ],
+        JarLen(506462),
         &["save0", "save0_crc"],
     ),
     // edd11ce9b8d7: «continue» opens the owner's scenario with the beginner course passed.
@@ -148,6 +159,7 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], &[&str])] = &[
         [
             0x3d, 0xfd, 0xc1, 0x4f, 0x9b, 0xbc, 0xda, 0x85, 0xed, 0xfd, 0x06, 0x39, 0xe7, 0x2c, 0x8b, 0x40,
         ],
+        JarLen(438766),
         &["io.dat"],
     ),
 ];
@@ -200,6 +212,12 @@ impl TaskRunner for KtfTaskRunner {
     }
 }
 
+/// The MD5 the lists above and `wie-backend`'s are keyed by, for a jar one of them could name. Only a
+/// jar as long as a listed one is hashed: the lists have no row for any other.
+fn listed_md5(jar: &[u8]) -> Option<[u8; 16]> {
+    listed_jar_md5(jar, DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1))
+}
+
 pub struct KtfEmulator {
     core: ArmCore,
     system: System,
@@ -220,7 +238,7 @@ impl KtfEmulator {
         }
 
         let (jar_filename, jar) = archive_jar_entry(&adf.aid, &files);
-        if let Some(jar_md5) = jar.map(|jar| jar_md5(jar)) {
+        if let Some(jar_md5) = jar.and_then(|jar| listed_md5(jar)) {
             drop_owner_files(&mut files, jar_md5, DEVICE_BOUND_SAVES);
             drop_owner_files(&mut files, jar_md5, OWNER_PROGRESS_SAVES);
             turn_owner_sound_on(&mut files, jar_md5);
@@ -419,6 +437,16 @@ mod tests {
     fn the_ledger_lists_exactly_these_tables() {
         test_utils::assert_ledger_lists("device-bound-saves", DEVICE_BOUND_SAVES.iter().map(|x| test_utils::hex(x.0)));
         test_utils::assert_ledger_lists("owner-progress-saves", OWNER_PROGRESS_SAVES.iter().map(|x| test_utils::hex(x.0)));
+    }
+
+    /// A jar as long as any row's here is hashed, so the row can name it: leave these two lists out of
+    /// `listed_md5` and their titles load with the owner's saves, every other test green.
+    #[test]
+    fn a_jar_as_long_as_a_row_here_is_hashed() {
+        for (_, len, _) in DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES) {
+            assert!(super::listed_md5(&alloc::vec![0; len.0]).is_some(), "{len:?}");
+        }
+        assert_eq!(super::listed_md5(&[0; 7]), None);
     }
 
     #[test]
