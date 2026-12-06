@@ -8836,19 +8836,17 @@
    "platform": "SKT",
    "model": null,
    "title": "삼국쟁패 패왕전기",
-   "status": "limited",
+   "status": "playable",
    "axes": {
     "boot": "ok",
     "render": "ok",
     "input": "ok",
-    "longplay": "no",
+    "longplay": "ok",
     "sound": "ok",
     "speed": "ok",
     "progress": "stuck"
    },
-   "knownIssues_ko": [
-    "플레이 도중에 게임이 멈추거나 꺼질 수 있어요."
-   ],
+   "knownIssues_ko": [],
    "playTips_ko": [
     "«새로하기»에서 이름 화면은 숫자 5 키와 위 방향키로 넘기고, 그 뒤로는 방향키 없이 확인 키만 누르면 임무를 받아 전투 지도로 들어가요."
    ],
