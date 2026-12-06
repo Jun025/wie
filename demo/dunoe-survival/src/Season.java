@@ -22,9 +22,11 @@ final class Season {
     static final int DAYS = 7, BYTES = 8;
     /**
      * Game ids by day: the main match and the jail match of days one to six, then the final's three games in turn.
-     * Day five's main match is 잔디 조각 깔기 (17): the plan has 숨은 낱말 (19) there, which is not in the collection.
+     * The order is ours (../README.md, 생존 모드): being knocked out gets likelier day by day, a day's two games
+     * are of different kinds and so are the main matches of neighbouring days. The record keeps the day and the
+     * stage, never a game, so a season saved under an earlier calendar goes on with this one's game of that day.
      */
-    static final int[] MAIN = {20, 16, 14, 7, 17, 6}, JAIL = {2, 5, 8, 10, 15, 1}, FINAL = {9, 18, 12};
+    static final int[] MAIN = {5, 7, 2, 16, 6, 20}, JAIL = {8, 18, 19, 15, 9, 10}, FINAL = {1, 12, 11};
     /** How many are still in on the morning of each day. */
     static final int[] LEFT = {16, 14, 12, 10, 8, 4, 2};
     /** What result() answers. */
