@@ -6,16 +6,18 @@
   "report": "docs/report/0676--2026-12-06--wie-featurephone-issue-report-repro-kit-attached-game-file-check.md",
   "changes": [
     "scripts/report-repro.mjs: attachedGame · zipDirectory · reviewArchive · match attached · reason · run 이 붙어 온 파일로 돈다 · selftest 24건 추가",
-    "AGENTS.md: «No game bytes, ever» 에 신고가 가져온 파일의 자리 한 문장 · report-repro 항 갱신(줄 수 그대로)"
+    "AGENTS.md: «No game bytes, ever» 에 신고가 가져온 파일의 자리 한 문장 · report-repro 항 갱신(줄 수 그대로)",
+    "(-fix · docs/report/0678) scripts/report-repro.mjs: run 이 붙어 온 파일을 매번 다시 검토한다(묶음 안 filecheck.json 의 판정을 믿지 않음) · zipDirectory 가 엔진이 버릴 끝 기록(EOCD)을 broken-archive 로 거절 · identify 시간 상한 · selftest 3건 추가"
   ],
   "verification": [
     "node scripts/report-repro.mjs selftest 47/47(종전 23 + 새 24)",
     "실제 바이너리로 합성 묶음 6개: attached ok(run rc 0) · exact · sha-mismatch · broken-archive · expands-too-large · path-escape(뒤 넷은 rc 3)",
     "개악 2종(정적 검토 건너뛰기 · sha256 대조 빼기)과 추가 2종이 RED",
-    "코퍼스 465 파일 + 오픈소스 17 jar 에 검토를 돌려 거절 0"
+    "코퍼스 465 파일 + 오픈소스 17 jar 에 검토를 돌려 거절 0",
+    "(-fix) selftest 50/50 · 수정을 되돌린 사본 둘 49/50 · 48/50 · 코퍼스 465 + 오픈소스 117 파일 검토 결과 전후 동일(거절 0) · 실제 wie_identify 로 끝 기록 다섯 꼴의 디렉터리 선택 확인"
   ],
   "limits": [
-    "검토의 zip 읽기와 엔진의 zip 읽기는 다른 코드다 — 엔진 쪽 읽기에 상한을 넣는 것은 대상 밖",
+    "검토의 zip 읽기와 엔진의 zip 읽기는 다른 코드다 — 끝 기록(EOCD) 선택은 맞췄고(0678), 엔진 쪽 읽기의 메모리 상한(.rs)은 대상 밖",
     "맨 jar 가 암호 컨테이너면 locked 가 아니라 broken-archive 로 읽힌다",
     "selftest 는 CI 에 걸지 않았다"
   ],

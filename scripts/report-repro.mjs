@@ -27,6 +27,8 @@
 //       the match is `attached`: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
 //       repro.json. rc 0 = ran · 3 = not run, the verdict says why · 2 = could not measure.
+//       An attached file is reviewed again on every run: a filecheck.json found in the bundle does
+//       not vouch for it.
 //   node scripts/report-repro.mjs selftest      no game file; needs the wie_identify binary
 //   every command: [--corpus game_lab] [--bin target/release/wie_validate]
 //                  [--identify-bin target/release/wie_identify] [--no-fetch]
@@ -41,7 +43,8 @@
 //             contentKey is in the index (the same jar in another wrapping), or its MIDlet name +
 //             vendor + version are · none.
 //   file_review   only for `attached`, and before anything of the engine reads the file:
-//             `archive` ok / broken (every entry unpacks to the size and CRC its directory states) ·
+//             `archive` ok / broken (every entry unpacks to the size and CRC its directory states,
+//             and that directory is the one the engine's reader takes — see `zipDirectory`) ·
 //             `entries` and `expanded_bytes` against the limits below (`MAX_*`) · `platform`, the
 //             loader `wie_identify` says takes it · `is_game`. `bytes` is the file's own size.
 //   reason    why a verdict is `nongame`, the first check that failed, in this order:
@@ -157,7 +160,7 @@ function identOf(buf) {
 function identify(bin, paths) {
   const out = [];
   for (let i = 0; i < paths.length; i += 100) {
-    const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26 }).trimEnd().split('\n');
+    const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000 }).trimEnd().split('\n');
     if (lines.length !== Math.min(100, paths.length - i)) throw new Error(`wie_identify printed ${lines.length} lines for ${Math.min(100, paths.length - i)} files`);
     out.push(...lines.map((l) => l.split('\t').map((v) => (v === '-' ? null : v))));
   }
@@ -238,17 +241,26 @@ function attachedGame(dir) {
 // The central directory, strictly: every entry it counts is there and points at a local header
 // inside the file. Bytes before the archive are allowed, as in the census's reader (some SKT jars carry 32).
 // ponytail: no zip64 — a package of at most 16 MB has no use for it, so it reads as broken.
+//
+// The directory read here has to be the one the engine reads. Its reader (the `zip` crate, 9.8.1:
+// `find_central_directory_end` and `get_metadata`) starts at the last end record too, but drops one
+// that names another disk, counts its entries per disk differently, has a comment running past the file,
+// or whose directory does not begin where its size says — and then takes an EARLIER end record, whose
+// directory this review never saw. So the last record must be one that reader keeps, with its
+// directory ending where the record begins (from there it does not fall back: it reads these
+// entries or fails). Anything else is `broken-archive`; nothing is skipped to an earlier record.
 function zipDirectory(buf) {
   const need = (ok) => {
     if (!ok) throw new Refused('broken-archive');
   };
   const e = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
   need(e >= 0 && e + 22 <= buf.length);
-  const n = buf.readUInt16LE(e + 10);
-  const shift = e - buf.readUInt32LE(e + 12) - buf.readUInt32LE(e + 16);
-  need(shift >= 0 && n !== 0xffff);
+  const [disk, cdDisk, onDisk, n, offset, comment] = [buf.readUInt16LE(e + 4), buf.readUInt16LE(e + 6), buf.readUInt16LE(e + 8), buf.readUInt16LE(e + 10), buf.readUInt32LE(e + 16), buf.readUInt16LE(e + 20)];
+  need(disk === 0 && cdDisk === 0 && onDisk === n && e + 22 + comment <= buf.length);
+  const shift = e - buf.readUInt32LE(e + 12) - offset;
+  need(shift >= 0 && n !== 0xffff && (n === 0 || offset < e));
   const out = [];
-  for (let p = buf.readUInt32LE(e + 16) + shift, i = 0; i < n; i++) {
+  for (let p = offset + shift, i = 0; i < n; i++) {
     need(p + 46 <= e && buf.readUInt32LE(p) === 0x02014b50);
     const [method, crc, csize, usize, nl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28)];
     const lo = buf.readUInt32LE(p + 42) + shift;
@@ -500,11 +512,16 @@ async function run(dir, o) {
   let fc = read(join(dir, 'filecheck.json'));
   // A filecheck already in the bundle stands while the file it matched is still that file; a verdict
   // that matched nothing is asked again, since the corpus may have gained the file.
-  // The same for an attached file: it stands while the file in game/ is still the reported one.
+  // The same for an attached file: it stands while the file in game/ is still the reported one —
+  // and passes the review again, here, every time. A filecheck.json lying in a bundle is the
+  // player's input like the rest of it: what it says of the review is not taken, and a file the
+  // review refuses is judged afresh (which stops at that review, and writes what it found).
   const att = attachedGame(dir);
   const stands =
     fc?.report_id === bundle.report_id &&
-    (fc.match === 'attached' ? att?.sha256 === bundle.game_sha256 : !(att && fc.match === 'sibling') && rows.some((r) => r.path === fc.corpus_ref && r.sha256 === fc.corpus_sha256));
+    (fc.match === 'attached'
+      ? att?.sha256 === bundle.game_sha256 && !!att.ext && !reviewArchive(att.buf).reason
+      : !(att && fc.match === 'sibling') && rows.some((r) => r.path === fc.corpus_ref && r.sha256 === fc.corpus_sha256));
   if (!stands) fc = await filecheck(dir, o);
   if (!['ok', 'sibling-ok'].includes(fc.verdict)) return { ran: false, fc };
   needBin(o.bin, 'wie_validate');
@@ -785,13 +802,27 @@ esac
 
     const patch = (buf, at, to) => Buffer.concat([buf.subarray(0, at), to, buf.subarray(at + to.length)]);
     const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
+    const bomb = zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) });
+    // Two directories in one file. The last end record lists the package's own entries; the record
+    // before it lists those and one more, past the limit. `at` · `v` set one field of the last
+    // record: with it naming disk 1 (or any of the others below) the engine's reader passes it over
+    // and unpacks the earlier directory — the one a review that reads the last record never sees.
+    const own = Object.fromEntries(zipEntries(fresh).map((e) => [e.name, e.data()]));
+    const [hidden, seen] = [zipOf({ ...own, 'big.bin': Buffer.alloc(MAX_EXPANDED + 1) }), zipOf(own)];
+    const twoDirs = (at, v) => {
+      const b = Buffer.concat([hidden, seen.subarray(seen.readUInt32LE(seen.length - 6))]); // + the last directory and its end record
+      b.writeUInt32LE(hidden.length, b.length - 6);
+      b.writeUInt16LE(v, b.length - 22 + at);
+      return b;
+    };
     const refusals = [
       ['a file whose sha256 is not the reported one', attach('sha', fresh, { game_sha256: other }), 'sha-mismatch', undefined],
       ['an archive cut short', attach('cut-short', fresh.subarray(0, fresh.length - 64)), 'broken-archive', 'broken'],
       ['an archive with a damaged entry', attach('damaged', zipOf({ 'a.class': 'x'.repeat(64), 'b.txt': 'y' }, 0).fill(0x7a, 40, 48)), 'broken-archive', 'broken'],
       // 1 MiB of zeros behind a directory that says 16 bytes: unpacking stops at 16.
       ['an entry that unpacks past the size it states', attach('understated', patch(zeros, zeros.lastIndexOf(Buffer.from('PK\x01\x02', 'latin1')) + 24, Buffer.from([16, 0, 0, 0]))), 'broken-archive', 'broken'],
-      ['a small file that unpacks past the limit', attach('bomb', zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) })), 'expands-too-large', 'ok'],
+      ['a small file that unpacks past the limit', attach('bomb', bomb), 'expands-too-large', 'ok'],
+      ['a file whose last end record the engine would pass over for an earlier one', attach('two-directories', twoDirs(4, 1)), 'broken-archive', 'broken'],
       ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED) }) }, 0)), 'expands-too-large', 'ok'],
       ['more entries than the limit', attach('entries', zipOf(Object.fromEntries(Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => [`${i}`, ''])), 0)), 'too-many-entries', 'ok'],
       ['an entry named out of the archive', attach('dotdot', zipOf({ 'ok.class': 'x', 'a/../../b.class': 'x' })), 'path-escape', 'ok'],
@@ -809,7 +840,16 @@ esac
       const ok = res.ran === false && fc.verdict === 'nongame' && fc.reason === reason && fc.file_review?.archive === archive && !existsSync(join(d, 'repro')) && handed() === null;
       cases.push([`${what} is nongame (${reason}), and neither probed nor run`, ok]);
     }
+    // A verdict already lying in the bundle, as a player could send one, beside a file the review refuses.
+    const forged = attach('forged', bomb);
+    writeFileSync(join(forged, 'filecheck.json'), JSON.stringify({ v: 1, report_id: 'forged', match: 'attached', verdict: 'ok' }));
+    rmSync(join(tmp, 'handed'), { force: true });
+    const notRun = await run(forged, opts);
+    const count = Object.keys(own).length;
     cases.push(
+      ['a verdict found in the bundle does not stand in for the review: the file is reviewed again, and not run', notRun.ran === false && notRun.fc.reason === 'expands-too-large' && read(join(forged, 'filecheck.json')).verdict === 'nongame' && !existsSync(join(forged, 'repro')) && handed() === null],
+      // The same file with a last record the engine keeps is read alike by both, and is whole.
+      ['the hidden directory is the one past the limit, and the last record is refused for each field the engine drops it on', reviewArchive(hidden).reason === 'expands-too-large' && reviewArchive(twoDirs(4, 0)).reason === null && reviewArchive(twoDirs(4, 0)).entries === reviewArchive(seen).entries && [[4, 1], [6, 1], [8, count + 1], [20, 1]].every(([at, v]) => reviewArchive(twoDirs(at, v)).reason === 'broken-archive')],
       ['the bomb is a small file', statSync(join(tmp, 'bundles/bomb/game', readdirSync(join(tmp, 'bundles/bomb/game'))[0])).size < 1 << 20 && read(join(tmp, 'bundles/bomb/filecheck.json')).file_review.expanded_bytes > MAX_EXPANDED],
       ['two files in game/ are no attachment to run', (writeFileSync(join(freshDir, 'game', 'second.zip'), fresh), (await run(freshDir, opts)).fc.reason === 'not-one-file')],
       ['nothing the reports brought reached the corpus or its index, and no name reached a shell', lab() === labBefore && refreshIndex(opts).rows.length === 7 && !existsSync('pwned') && !existsSync(join(tmp, 'pwned'))],
