@@ -86,3 +86,5 @@
 ### 7. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`: 「유입 0건(BOUNDED)」 + 「판단 필요 0건(SUFFIX-ATTACHED)」.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=4b2d5b52a2ae9f16 B=0/0 P=1/1 S=0/0 -->
