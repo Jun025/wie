@@ -135,3 +135,5 @@ main `cdb15aef0` 의 release `wie_validate`(sha256 앞 12자 `462d808de2d2`) · 
 - 예외 표는 형으로만 셌다. 넓은 `catch (Exception)` 이 위 호출 자리를 감싸는지는 메서드 한 겹(호출이 있는 메서드)까지만 봤다.
 - 게임 파일 · 코퍼스는 고치지 않았다. 재는 동안 넘긴 것은 코퍼스 파일을 가리키는 심링크 둘이고, 클래스는 코퍼스 밖 스크래치에 풀었다.
 - 게임 파일명 유입: BOUNDED 0회 / 0쌍 · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 4파일.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=9ab539f2435ea2ad B=0/0 P=0/0 S=0/0 -->
