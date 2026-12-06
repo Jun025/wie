@@ -350,6 +350,78 @@ mod test {
         .unwrap();
     }
 
+    // drawImageEx is Graphics2D.drawImage, so what that does with a title's empty area — a negative
+    // size — is what this does: no exception, nothing drawn.
+    #[test]
+    fn draw_image_ex_with_a_negative_size_draws_nothing() {
+        run_jvm_test(
+            Box::new([wie_midp::get_protos().into(), [Graphics2D::as_proto(), XDisplay::as_proto()].into()]),
+            |jvm| async move {
+                let mut filled = vec![];
+                for color in [0x123456, 0xffffff] {
+                    let image: ClassInstanceRef<Image> = jvm
+                        .invoke_static(
+                            "javax/microedition/lcdui/Image",
+                            "createImage",
+                            "(II)Ljavax/microedition/lcdui/Image;",
+                            (2, 1),
+                        )
+                        .await?;
+                    let graphics: ClassInstanceRef<Graphics> = jvm
+                        .invoke_virtual(
+                            &image,
+                            "javax/microedition/lcdui/Image",
+                            "getGraphics",
+                            "()Ljavax/microedition/lcdui/Graphics;",
+                            (),
+                        )
+                        .await?;
+                    let _: () = jvm
+                        .invoke_virtual(&graphics, "javax/microedition/lcdui/Graphics", "setColor", "(I)V", (color,))
+                        .await?;
+                    let _: () = jvm
+                        .invoke_virtual(&graphics, "javax/microedition/lcdui/Graphics", "fillRect", "(IIII)V", (0, 0, 2, 1))
+                        .await?;
+                    filled.push((image, graphics));
+                }
+                let (source, _) = filled.pop().unwrap();
+                let (target, graphics) = filled.pop().unwrap();
+
+                for mode in 0..4 {
+                    for (sw, sh) in [(-1, 1), (1, -1), (-2, -1)] {
+                        let _: () = jvm
+                            .invoke_static(
+                                "com/xce/lcdui/XDisplay",
+                                "drawImageEx",
+                                "(Ljavax/microedition/lcdui/Graphics;Ljavax/microedition/lcdui/Image;IILjavax/microedition/lcdui/Image;IIIII)V",
+                                vec![
+                                    graphics.clone().into(),
+                                    JavaValue::Object(None),
+                                    1.into(),
+                                    0.into(),
+                                    source.clone().into(),
+                                    1.into(),
+                                    0.into(),
+                                    sw.into(),
+                                    sh.into(),
+                                    mode.into(),
+                                ],
+                            )
+                            .await?;
+                    }
+                }
+                let target_image = Image::image(&jvm, &target).await?;
+                for x in 0..2 {
+                    let c = target_image.get_pixel(x, 0);
+                    assert_eq!((c.r, c.g, c.b), (0x12, 0x34, 0x56));
+                }
+
+                Ok(())
+            },
+        )
+        .unwrap();
+    }
+
     // 6e93f26fa2f5 resolves exactly this descriptor while loading a game; without it the load ends
     // in NoSuchMethodError and the title never reaches play.
     #[test]
