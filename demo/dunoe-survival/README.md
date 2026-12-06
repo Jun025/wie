@@ -134,7 +134,7 @@ cargo run -q --release -p wie_cli --bin wie_validate -- --inject --guest-stdout 
   --keys demo/dunoe-survival/keys/<목록>.keys --shotdir <dir> demo/dunoe-survival/out/dunoe-survival.jar
 ```
 
-- `keys/run.sh <outdir> [목록…]` — 키 목록들을 한꺼번에 돌린다(셋씩 나란히 · 셋마다 `build-slot --long` 임대 하나). 목록마다 `<outdir>/<이름>.json` · 캡처 폴더.
+- `keys/run.sh <outdir> [목록…]` — 키 목록들을 한꺼번에 돌린다(셋씩 나란히 · 여섯마다 `build-slot --long` 임대 하나). 목록마다 `<outdir>/<이름>.json` · 캡처 폴더.
 - `keys/hub.keys` — 메뉴 전부 · 도움말 전 쪽 · 설정 · 갈래 화면 · 목록(탭 · 별표 · 인원 거르기 · 최근) · 일시정지 · 목록으로 · 이어하기 · 나가기. `stop "clean exit"`.
 - 게임 키 목록의 첫 줄은 갈래 화면의 숫자키로 그 게임의 갈래를 열고 목록에서 위아래로 그 게임까지 간다(목록마다 그 줄 위에 적혀 있다). 한 갈래에 게임이 늘어 그 줄 수가 바뀌면 고친다.
 - `keys/g01~g08-*.keys` — 게임마다 목록에서 결과 카드까지. 판이 무작위라 눈 감고 누른다: 「내 차례에만 듣는 키」를 판이 끝날 수 없는 시간까지만 누르고,
