@@ -1,0 +1,20 @@
+{
+ "date": "2026-12-06",
+ "task": "wie-skt-graphics2d-drawimage-negative-size-battle-thread-death-2f5246006bd8-r2",
+ "title": "SKT Graphics2D.drawImage — 크기가 0 이하면 예외 대신 그리지 않고 돌아간다 · 전투 장면에서 게임 스레드가 죽던 SKT 한 행을 «할 수 있어요» 로 되올린다",
+ "summary": "2f5246006bd8 이 전투 장면에서 죽던 까닭을 쟀다. 게임이 제 클립 계산의 «빈 영역» 을 음수 크기로 넘기는 자리가 둘이고(지도 배경 되그리기 · 글자의 XOR 바탕 띠), wie 의 com.skt.m.Graphics2D.drawImage 가 거기에 IllegalArgumentException 을 던졌다. 그 검사는 단말 근거가 아니라 upstream 의 호환 표면 일괄 커밋이 넣은 것이고, wie 의 이웃 그리기 API 는 이미 음수 크기에서 조용히 돌아간다. 0 이하 크기를 그리지 않고 돌아가게 고쳤고, 수정본의 600초 census 로 그 행을 되올렸다.",
+ "report": "docs/report/0679--2026-12-06--wie-skt-graphics2d-drawimage-negative-size-battle-thread-death-2f5246006bd8-r2.md",
+ "changes": [
+  "wie-skvm/src/classes/com/skt/m/graphics_2d.rs — drawImage: sw <= 0 || sh <= 0 이면 그리지 않고 돌아간다(null · mode 검사는 그대로 · invertRect 무변경) + 단위 시험 1건",
+  "docs/player-data/compat.json — 2f5246006bd8 한 행(status limited → playable · longplay no → ok · 안내 한 줄 삭제) · import-rows",
+  "docs/player-updates/2026-12-06-one-skt-game-battle-no-longer-stops.json"
+ ],
+ "limits": [
+  "실기 · 단말 문서는 없다 — «실기는 음수 크기를 조용히 넘겼다» 는 이 게임의 바이트코드에서 나온 추론이다",
+  "전투에 머문 수정본 600초는 한 번이다(census 의 레시피 실행) · 덧붙인 두 번은 키가 메뉴로 들어가 전투에 머물지 않았다",
+  "progress 축(stuck)은 다시 재지 않았다"
+ ],
+ "proposals": [],
+ "adoptedProposals": ["2026-12-03-rustjava-0-7-post-land-600s-long-run-steps-1-3#p0"],
+ "declinedProposals": []
+}

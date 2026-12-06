@@ -199,13 +199,10 @@ impl Graphics2D {
             return Err(jvm.exception("java/lang/IllegalArgumentException", "invalid draw mode").await);
         }
 
-        if sw < 0 || sh < 0 {
-            return Err(jvm
-                .exception("java/lang/IllegalArgumentException", "width and height must not be negative")
-                .await);
-        }
-
-        if sw == 0 || sh == 0 {
+        // A negative size is an empty area, not an error: titles clip for themselves and hand over what is left,
+        // `right - left`, when nothing is (2f5246006bd8 — its dirty-rectangle flush on a frame that dirtied nothing,
+        // and its text routine for text outside the clip). Throwing here killed that title's game thread.
+        if sw <= 0 || sh <= 0 {
             return Ok(());
         }
 
@@ -692,6 +689,47 @@ mod test {
                         ((c.r as i32) << 16) | ((c.g as i32) << 8) | c.b as i32
                     };
                     assert_eq!((rgb(0), rgb(1), rgb(2)), (expected, expected, 0x333333), "{mode_name}");
+                }
+
+                Ok(())
+            },
+        )
+        .unwrap();
+    }
+
+    // A title's own clipping passes an empty area as a negative size (2f5246006bd8, both of its call sites).
+    #[test]
+    fn graphics_2d_draw_image_with_a_negative_size_draws_nothing() {
+        run_jvm_test(
+            Box::new([wie_midp::get_protos().into(), [Graphics2D::as_proto()].into()]),
+            |jvm| async move {
+                let (source, _) = image_with_pixels(&jvm, &[0xffffff, 0xffffff]).await?;
+                let (target, graphics) = image_with_pixels(&jvm, &[0x123456, 0x123456]).await?;
+                let graphics_2d: ClassInstanceRef<Graphics2D> = jvm
+                    .invoke_static(
+                        "com/skt/m/Graphics2D",
+                        "getGraphics2D",
+                        "(Ljavax/microedition/lcdui/Graphics;)Lcom/skt/m/Graphics2D;",
+                        (graphics,),
+                    )
+                    .await?;
+                for mode in 0..4 {
+                    for (sw, sh) in [(-1, 1), (1, -1), (-2, -1)] {
+                        let _: () = jvm
+                            .invoke_virtual(
+                                &graphics_2d,
+                                "com/skt/m/Graphics2D",
+                                "drawImage",
+                                "(IILjavax/microedition/lcdui/Image;IIIII)V",
+                                (1, 0, source.clone(), 1, 0, sw, sh, mode),
+                            )
+                            .await?;
+                    }
+                }
+                let target_image = Image::image(&jvm, &target).await?;
+                for x in 0..2 {
+                    let c = target_image.get_pixel(x, 0);
+                    assert_eq!((c.r, c.g, c.b), (0x12, 0x34, 0x56));
                 }
 
                 Ok(())
