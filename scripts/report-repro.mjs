@@ -9,6 +9,10 @@
 // `~/orchestrator/planning/featurephone-issue-report-autopilot-v1.md` §4.4–4.6). A title is named by
 // its sha256 in everything it prints; `corpus_ref` (a path under game_lab/) stays in the bundle.
 // A bundle is a player's input: `bundle.json` is read as data, and `body.txt` is never opened here.
+// So is the game file a report may bring (`<bundle dir>/game/`, one file): it is read where it lies
+// and nowhere else — not copied, unpacked to disk, repacked or renamed, and never added to the corpus
+// or its index. It leaves this machine with nobody, and goes when the bundle is deleted. What is
+// written about it is its sha256's first 12 and what the review found.
 //
 // ── Usage ────────────────────────────────────────────────────────────────────
 //   node scripts/report-repro.mjs index
@@ -19,7 +23,8 @@
 //       writes <bundle dir>/filecheck.json and prints its verdict. rc 0 = written · 2 = could not measure.
 //   node scripts/report-repro.mjs run <bundle dir> [--keys <file|list>] [--max-ticks N] [--secs 90]
 //        [--shot-every 5] [--boot-secs S] [--restart-at S]
-//       only when the verdict is ok / sibling-ok: writes <bundle dir>/repro/ — shots/ (a frame every
+//       only when the verdict is ok / sibling-ok — on the corpus file, or on the attached one when
+//       the match is `attached`: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
 //       repro.json. rc 0 = ran · 3 = not run, the verdict says why · 2 = could not measure.
 //   node scripts/report-repro.mjs selftest      no game file; needs the wie_identify binary
@@ -31,16 +36,29 @@
 // time, the interpreter (`WIE_AOT=off` — the engine the player's browser ran), one to three minutes.
 //
 // ── filecheck: what each field is ────────────────────────────────────────────
-//   match     exact = the reported sha256 is in the index · sibling = its contentKey is (the same jar
-//             in another wrapping), or its MIDlet name + vendor + version are · none.
+//   match     exact = the reported sha256 is in the index · attached = it is not, and the report
+//             brought the file (the player's own bytes go ahead of a sibling's) · sibling = its
+//             contentKey is in the index (the same jar in another wrapping), or its MIDlet name +
+//             vendor + version are · none.
+//   file_review   only for `attached`, and before anything of the engine reads the file:
+//             `archive` ok / broken (every entry unpacks to the size and CRC its directory states) ·
+//             `entries` and `expanded_bytes` against the limits below (`MAX_*`) · `platform`, the
+//             loader `wie_identify` says takes it · `is_game`. `bytes` is the file's own size.
+//   reason    why a verdict is `nongame`, the first check that failed, in this order:
+//             not-one-file (game/ holds more than a file, or a link) · too-large · sha-mismatch (the
+//             file's sha256, taken here, is not `game_sha256` — said even if the corpus holds the
+//             reported file) · not-an-archive (not .zip / .jar) · broken-archive · too-many-entries ·
+//             expands-too-large · path-escape (an entry named `../…`, absolute, or with a drive) ·
+//             not-a-game (no loader takes it; a bare jar, which `identify` always calls J2ME, also
+//             has to hold a class). A file with a reason is not probed and not run.
 //   lock · netwall   the census's own rules, called as they are (`lockOf` / `lockVerdict` /
 //             `netWall` in playability-census.mjs) on the census's own pair of 30 s probes, run here.
 //             A probe the host starved is no measurement: rc 2, run again.
 //   compat    the row of docs/player-data/compat.json for the reported sha256, else the matched file's.
 //   pin_delta the bundle's engine pin against origin/main: same · report-older (an ancestor) · unknown.
-//   verdict   unknown-file (no match) · locked · nongame (no loader takes the matched file, or it sits
-//             in _nongame/) · ok (exact) · sibling-ok.
-//   `match_by` and `corpus_sha256` are additions to §4.5's shape.
+//   verdict   unknown-file (no match) · locked · nongame (a reason above; for a corpus file: no
+//             loader takes it, or it sits in _nongame/) · ok (exact · attached) · sibling-ok.
+//   `match_by`, `corpus_sha256`, `reason` and `file_review.bytes` are additions to §4.5's shape.
 //
 // ── run: what it presses, and what it counts ─────────────────────────────────
 // Keys: --keys, else the first recipe whose name carries the matched file's sha12 (docs/keys, then
@@ -61,10 +79,11 @@
 // run on the census's 16×16 luminance grid; 8 cells apart is the census's «another screen».
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import {
   fingerprint,
@@ -184,6 +203,108 @@ function needBin(path, what) {
   if (!existsSync(path)) throw new Unmeasured(`${what} is not built at ${path} — cargo build --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify`);
 }
 
+// ── the file a report brought: found, and reviewed without running it ────────
+// Three limits; a file past one is refused before the engine's reader — which inflates every entry
+// into memory, unbounded (`wie_backend::extract_zip`) — is handed it.
+//   MAX_FILE_BYTES  the server's own cap on an upload (otterpebble `vault/worker.ts` MAX_FILE_BYTES).
+//   MAX_ENTRIES · MAX_EXPANDED  entries and bytes once unpacked, the jar inside a package unpacked
+//                   too (its bytes count twice: as the entry and as what it holds — the engine holds
+//                   both). Measured over the corpus's 465 files (docs/report/0676): at most 5,505
+//                   entries, 13.9 MB unpacked, 6.0× the file's own size. 16 MB at that 6.0× is 96 MB,
+//                   so 128 MiB turns away no file the server takes that unpacks like a real package;
+//                   16,384 entries is 3× the most seen.
+export const MAX_FILE_BYTES = 16 << 20;
+export const MAX_ENTRIES = 16384;
+export const MAX_EXPANDED = 128 << 20;
+
+/** A check the file did not pass; the message is the reason code filecheck.json carries. */
+class Refused extends Error {}
+
+// The one file under <bundle>/game/, or null when the report brought none. Its name is the player's
+// (and the server's): only the extension is taken from it, and only if it is one the engine loads.
+function attachedGame(dir) {
+  const game = join(dir, 'game');
+  if (!lstatSync(game, { throwIfNoEntry: false })?.isDirectory()) return null;
+  const all = readdirSync(game, { withFileTypes: true }).filter((e) => !e.name.startsWith('.'));
+  if (!all.length) return null;
+  if (all.length !== 1 || !all[0].isFile()) return { reason: 'not-one-file' }; // a link is not a file
+  const path = join(game, all[0].name);
+  const bytes = statSync(path).size;
+  if (bytes > MAX_FILE_BYTES) return { reason: 'too-large' };
+  const buf = readFileSync(path);
+  return { path, buf, bytes, sha256: sha256(buf), ext: /\.(zip|jar)$/i.exec(all[0].name)?.[0].toLowerCase() ?? null };
+}
+
+// The central directory, strictly: every entry it counts is there and points at a local header
+// inside the file. Bytes before the archive are allowed, as in the census's reader (some SKT jars carry 32).
+// ponytail: no zip64 — a package of at most 16 MB has no use for it, so it reads as broken.
+function zipDirectory(buf) {
+  const need = (ok) => {
+    if (!ok) throw new Refused('broken-archive');
+  };
+  const e = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  need(e >= 0 && e + 22 <= buf.length);
+  const n = buf.readUInt16LE(e + 10);
+  const shift = e - buf.readUInt32LE(e + 12) - buf.readUInt32LE(e + 16);
+  need(shift >= 0 && n !== 0xffff);
+  const out = [];
+  for (let p = buf.readUInt32LE(e + 16) + shift, i = 0; i < n; i++) {
+    need(p + 46 <= e && buf.readUInt32LE(p) === 0x02014b50);
+    const [method, crc, csize, usize, nl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28)];
+    const lo = buf.readUInt32LE(p + 42) + shift;
+    need(lo + 30 <= buf.length && buf.readUInt32LE(lo) === 0x04034b50);
+    const s = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
+    need(s + csize <= buf.length);
+    out.push({ name: buf.toString('latin1', p + 46, p + 46 + nl), method, crc, usize, body: buf.subarray(s, s + csize) });
+    p += 46 + nl + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return out;
+}
+
+const escapes = (name) => {
+  const n = name.replaceAll('\\', '/');
+  return n.startsWith('/') || /^[a-z]:/i.test(n) || n.includes('\0') || n.split('/').includes('..');
+};
+
+/**
+ * §4.5 `file_review`, the half that needs no engine: is the archive whole (every entry unpacks to
+ * the size and CRC its directory states), within the limits, and free of names that leave it.
+ * Nothing is written anywhere — entries are unpacked in memory, never more than MAX_EXPANDED in all,
+ * and never past the size an entry states for itself (a header that understates is `broken-archive`).
+ */
+export function reviewArchive(buf) {
+  const r = { archive: 'ok', expanded_bytes: 0, entries: 0, classes: 0, reason: null };
+  const walk = (b, inner) => {
+    // An OMA DRM container where the jar should be is not a zip, and is the lock check's to name.
+    if (inner && b.toString('latin1', 0, 4) === 'odcf') return;
+    const entries = zipDirectory(b);
+    r.entries += entries.length;
+    if (r.entries > MAX_ENTRIES) throw new Refused('too-many-entries');
+    if (entries.some((e) => escapes(e.name))) throw new Refused('path-escape');
+    for (const e of entries) {
+      r.expanded_bytes += e.usize;
+      if (r.expanded_bytes > MAX_EXPANDED) throw new Refused('expands-too-large');
+      let data = null;
+      try {
+        if (e.method === 0) data = e.body;
+        else if (e.method === 8) data = inflateRawSync(e.body, { maxOutputLength: Math.max(1, e.usize) });
+      } catch {}
+      if (!data || data.length !== e.usize || crc32(data) !== e.crc) throw new Refused('broken-archive');
+      if (/\.class$/i.test(e.name)) r.classes++;
+      // ponytail: one level, the level the loaders and `lockOf` open; a jar inside that jar is bytes.
+      if (!inner && /\.jar$/i.test(e.name)) walk(data, true);
+    }
+  };
+  try {
+    walk(buf, false);
+  } catch (x) {
+    if (!(x instanceof Refused)) throw x;
+    r.reason = x.message;
+    if (r.reason === 'broken-archive') r.archive = 'broken';
+  }
+  return r;
+}
+
 // ── filecheck ────────────────────────────────────────────────────────────────
 function readBundle(dir) {
   const b = read(join(dir, 'bundle.json'));
@@ -242,35 +363,79 @@ function pinDelta(pin, fetch) {
   }
 }
 
+// The census's lock and network-wall rules for one file.
+async function lockAndWall(path, sha, bin) {
+  const found = lockOf(path);
+  // An encrypted container is decided by its bytes; everything else needs the two runs.
+  const { runs, connects } = found === 'drm' ? { runs: [], connects: 0 } : await censusProbes(path, sha, bin);
+  return { lock: lockVerdict(found, runs), netwall: netWall(connects) || sha.slice(0, 12) in HAND_WALL };
+}
+
+// The attached file under the only name this tool gives it — `<sha12>.<zip|jar>`, a link in a scratch
+// directory that is gone when `fn` returns. The engine's binaries are handed that path, never the
+// player's file name; the file is read through the link and not copied.
+async function linked(att, fn) {
+  const d = mkdtempSync(join(tmpdir(), 'wie-report-repro-file-'));
+  try {
+    const link = join(d, att.sha256.slice(0, 12) + att.ext);
+    symlinkSync(realpathSync(att.path), link);
+    return await fn(link);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+
 async function filecheck(dir, o) {
   const bundle = readBundle(dir);
   const { rows } = refreshIndex(o);
-  const { match, match_by, row } = matchOf(bundle, rows);
+  const att = attachedGame(dir);
+  let { match, match_by, row } = matchOf(bundle, rows);
+  let wall = { lock: null, netwall: false };
+  let review = null;
+  // A file that came with the report is the reported file or it is nothing: its sha256 is taken
+  // again here, whatever the server and the copy on the way said.
+  let reason = att && (att.reason ?? (att.sha256 !== bundle.game_sha256 ? 'sha-mismatch' : null));
+  if (reason) [match, match_by, row] = ['none', null, null];
+  else if (att && match !== 'exact') {
+    // Not a file we hold: the player's own bytes are run, ahead of a sibling's. Reviewed first, and
+    // the engine reads it (to name its platform, then for the two probes) only once that passed.
+    [match, match_by, row] = ['attached', 'sha256', null];
+    const { classes, reason: refused, ...seen } = att.ext ? reviewArchive(att.buf) : { reason: 'not-an-archive' };
+    review = { bytes: att.bytes, archive: null, expanded_bytes: null, entries: null, ...seen, platform: null, is_game: false };
+    reason = refused;
+    if (!reason) {
+      needBin(o.identifyBin, 'wie_identify');
+      await linked(att, async (link) => {
+        review.platform = identify(o.identifyBin, [link])[0][1];
+        // The corpus's `_nongame` line — no loader takes it. `identify` calls every bare jar J2ME,
+        // so that one has to hold a class as well.
+        review.is_game = !!review.platform && (review.platform !== 'J2ME' || classes > 0);
+        if (review.is_game) wall = await lockAndWall(link, att.sha256, o.bin);
+        else reason = 'not-a-game';
+      });
+    }
+  } else if (row) {
+    wall = await lockAndWall(join(o.corpus, row.path), row.sha256, o.bin);
+    if (!row.platform || row.path.startsWith('_nongame')) reason = 'not-a-game';
+  }
   const compatRows = new Map(read(COMPAT).entries.map((e) => [e.sha256, e]));
   const c = compatRows.get(bundle.game_sha256) ?? (row && compatRows.get(row.sha256)) ?? null;
-  let lock = null;
-  let netwall = false;
-  if (row) {
-    const path = join(o.corpus, row.path);
-    const found = lockOf(path);
-    // An encrypted container is decided by its bytes; everything else needs the two runs.
-    const { runs, connects } = found === 'drm' ? { runs: [], connects: 0 } : await censusProbes(path, row.sha256, o.bin);
-    lock = lockVerdict(found, runs);
-    netwall = netWall(connects) || row.sha256.slice(0, 12) in HAND_WALL;
-  }
-  const nongame = row && (!row.platform || row.path.startsWith('_nongame'));
+  const { lock, netwall } = wall;
+  const verdict = match === 'none' && !reason ? 'unknown-file' : lock ? 'locked' : reason ? 'nongame' : match === 'sibling' ? 'sibling-ok' : 'ok';
   const fc = {
     v: 1,
     report_id: bundle.report_id,
     match,
     match_by,
+    file_review: review,
     corpus_ref: row?.path ?? null,
     corpus_sha256: row?.sha256 ?? null,
     lock: lock ?? 'none',
     netwall,
     compat: c && { status: c.status, known_issues: c.knownIssues_ko?.length ?? 0 },
     pin_delta: pinDelta(bundle.engine_pin, o.fetch),
-    verdict: !row ? 'unknown-file' : lock ? 'locked' : nongame ? 'nongame' : match === 'exact' ? 'ok' : 'sibling-ok',
+    verdict,
+    reason: verdict === 'nongame' ? reason : null,
   };
   writeFileSync(join(dir, 'filecheck.json'), JSON.stringify(fc, null, 1) + '\n');
   return fc;
@@ -335,12 +500,19 @@ async function run(dir, o) {
   let fc = read(join(dir, 'filecheck.json'));
   // A filecheck already in the bundle stands while the file it matched is still that file; a verdict
   // that matched nothing is asked again, since the corpus may have gained the file.
-  const stands = fc?.report_id === bundle.report_id && rows.some((r) => r.path === fc.corpus_ref && r.sha256 === fc.corpus_sha256);
+  // The same for an attached file: it stands while the file in game/ is still the reported one.
+  const att = attachedGame(dir);
+  const stands =
+    fc?.report_id === bundle.report_id &&
+    (fc.match === 'attached' ? att?.sha256 === bundle.game_sha256 : !(att && fc.match === 'sibling') && rows.some((r) => r.path === fc.corpus_ref && r.sha256 === fc.corpus_sha256));
   if (!stands) fc = await filecheck(dir, o);
   if (!['ok', 'sibling-ok'].includes(fc.verdict)) return { ran: false, fc };
   needBin(o.bin, 'wie_validate');
+  const attached = fc.match === 'attached';
+  if (attached && att?.sha256 !== bundle.game_sha256) throw new Unmeasured('the attached file changed while it was being checked — run again');
 
-  const sha12 = fc.corpus_sha256.slice(0, 12);
+  const sha12 = (attached ? att.sha256 : fc.corpus_sha256).slice(0, 12);
+  const ext = attached ? att.ext : extname(fc.corpus_ref).toLowerCase();
   const category = CATEGORIES.includes(bundle.category) ? bundle.category : 'other';
   const out = join(dir, 'repro');
   const shots = join(out, 'shots');
@@ -366,13 +538,14 @@ async function run(dir, o) {
   // «저장이 안 돼요»: turn it off and on two thirds in, so a save made in play has a boot to come back in.
   // Not under --keys, whose path a reboot would cut — there the lane says when (--restart-at).
   const restartAt = Number(o.restartAt ?? (category === 'save' && chosen.source !== 'arg' ? Math.round((secs * 2) / 3) : 0));
-  // The run reads the corpus file through a link named by its sha: frames, the result line and the
-  // error text then carry that name, not the title's. The file itself is not touched.
+  // The run reads the file — the corpus's, or the one the report brought, where it lies in the bundle —
+  // through a link named by its sha: frames, the result line and the error text then carry that
+  // name, not the title's. The file itself is not touched, and nothing of it is copied anywhere.
   const scratch = mkdtempSync(join(tmpdir(), 'wie-report-repro-run-'));
   let r;
   try {
-    const link = join(scratch, sha12 + extname(fc.corpus_ref).toLowerCase());
-    symlinkSync(realpathSync(join(o.corpus, fc.corpus_ref)), link);
+    const link = join(scratch, sha12 + ext);
+    symlinkSync(realpathSync(attached ? att.path : join(o.corpus, fc.corpus_ref)), link);
     const args = [
       '--inject',
       '--keys',
@@ -397,7 +570,7 @@ async function run(dir, o) {
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-  r.file = `${sha12}${extname(fc.corpus_ref).toLowerCase()}`;
+  r.file = sha12 + ext;
   writeFileSync(join(out, 'validate.json'), JSON.stringify(r, null, 1) + '\n');
 
   const theirs = typeof bundle.files?.screenshot === 'string' ? resolve(dir, bundle.files.screenshot) : null;
@@ -426,9 +599,45 @@ async function run(dir, o) {
   return { ran: true, fc, repro, out };
 }
 
+// A real zip — CRCs, deflate unless told otherwise — which `storedZip` is not: the review and the
+// engine's reader both take it. Selftest only.
+function zipOf(files, method = 8) {
+  const parts = [];
+  const cen = [];
+  let off = 0;
+  for (const [name, body] of Object.entries(files)) {
+    const n = Buffer.from(name, 'latin1');
+    const raw = Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1');
+    const data = method ? deflateRawSync(raw) : raw;
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(method, 10);
+    c.writeUInt32LE(crc32(raw), 16);
+    c.writeUInt32LE(data.length, 20);
+    c.writeUInt32LE(raw.length, 24);
+    c.writeUInt16LE(n.length, 28);
+    c.writeUInt32LE(off, 42);
+    const l = Buffer.alloc(30);
+    l.writeUInt32LE(0x04034b50, 0);
+    c.copy(l, 8, 10, 30); // method · time · date · crc · both sizes · name length: the same 20 bytes
+    parts.push(l, n, data);
+    cen.push(c, n);
+    off += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(cen);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(cen.length / 2, 8);
+  end.writeUInt16LE(cen.length / 2, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
 // ── selftest: made-up bundles against a made-up corpus ──────────────────
 // The corpus is committed fixtures and zips built here; wie_validate is a shell script that says
 // what a run of each would have said, so the lock rules are fed runs without a locked game on disk.
+// It also notes the name and the sha256 of the file it was handed, for the attached-file cases.
 async function selftest(o) {
   needBin(o.identifyBin, 'wie_identify');
   const tmp = mkdtempSync(join(tmpdir(), 'wie-report-repro-selftest-'));
@@ -453,13 +662,14 @@ async function selftest(o) {
       bin,
       `#!/bin/sh
 for a; do f=$a; done
+{ basename "$f"; shasum -a 256 < "$f" | cut -c1-64; } > "${join(tmp, 'handed')}"
 while [ $# -gt 1 ]; do
   case "$1" in --shotdir) shots=$2;; --screenshot) last=$2;; --export-saves) blob=$2;; esac
   shift
 done
 case "$f" in
   *phone-quits*) echo '{"result":"PASS","stop":"clean exit","paints":7}';;
-  *wall*) i=0; while [ $i -lt 250 ]; do echo 'WARN stub MC_netConnect(0x1, 0xa)' >&2; i=$((i+1)); done
+  *wall*|*WALLSHA12*) i=0; while [ $i -lt 250 ]; do echo 'WARN stub MC_netConnect(0x1, 0xa)' >&2; i=$((i+1)); done
      echo '{"result":"PASS","stop":"deadline","paints":5}';;
   *) [ -n "$last" ] && cp "${join(tmp, 'frame.png')}" "$last" && cp "$last" "$shots/x__t005.0.png" && cp "$last" "$shots/x__t010.0.png" && printf WIESAV01 > "$blob"
      echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1}}';;
@@ -533,6 +743,77 @@ esac
       threw = e;
     }
     cases.push(['a bundle of another version is not judged', threw instanceof Unmeasured]);
+
+    // ── a report that brought its file ──
+    // The corpus must come out of all of this as it went in: every path and size, and the index.
+    const lab = () => JSON.stringify(readdirSync(corpus, { recursive: true }).sort().map((f) => [f, statSync(join(corpus, f)).size]));
+    const labBefore = lab();
+    const handed = () => (existsSync(join(tmp, 'handed')) ? readFileSync(join(tmp, 'handed'), 'utf8').trim().split('\n') : null);
+    // A name no shell should meet, in capitals: the tool is to use neither the name nor its case.
+    const attach = (id, bytes, more = {}, name = 'a b;$(touch pwned)`id`.ZIP') => {
+      const d = bundle(id, { game_sha256: sha256(bytes), ...more });
+      mkdirSync(join(d, 'game'), { mode: 0o700 });
+      writeFileSync(join(d, 'game', name), bytes);
+      return d;
+    };
+    const fresh = readFileSync(join(ROOT, 'test_data/keydraw_ktf.zip')); // a real package the made-up corpus does not hold
+    const freshDir = attach('attached', fresh);
+    const got = await filecheck(freshDir, opts);
+    const rv = got.file_review;
+    cases.push(['a file the report brought and we do not hold is reviewed, named by the engine, and ok to run', got.match === 'attached' && got.verdict === 'ok' && got.reason === null && got.corpus_ref === null && rv?.archive === 'ok' && rv.entries > 0 && rv.expanded_bytes > 0 && rv.bytes === fresh.length && rv.platform === 'KTF' && rv.is_game === true]);
+    rmSync(join(tmp, 'handed'), { force: true });
+    const ranFresh = await run(freshDir, { ...opts, secs: 20 });
+    const link = `${sha256(fresh).slice(0, 12)}.zip`;
+    cases.push(
+      ['it is run, and the four outputs are there', ranFresh.ran && ['shots', 'last.png', 'validate.json', 'repro.json'].every((f) => existsSync(join(ranFresh.out, f))) && ranFresh.repro.run.match === 'attached'],
+      ['the engine is handed that file, under the name the tool made for it', handed()?.[0] === link && handed()[1] === sha256(fresh) && read(join(ranFresh.out, 'validate.json')).file === link],
+      ['the attached file is only read: same bytes, still alone in game/', readdirSync(join(freshDir, 'game')).length === 1 && sha256(readFileSync(join(freshDir, 'game', readdirSync(join(freshDir, 'game'))[0]))) === sha256(fresh)],
+    );
+    const held = await filecheck(attach('attached-exact', fixture), opts);
+    cases.push(['a file the report brought and we hold is exact: the corpus file is the one run', held.match === 'exact' && held.verdict === 'ok' && held.corpus_ref === 'working/a.zip' && held.file_review === null]);
+
+    const asksToo = readFileSync(join(ROOT, 'test_data/keydraw_lgt.zip'));
+    writeFileSync(bin, readFileSync(bin, 'utf8').replace('WALLSHA12', sha256(asksToo).slice(0, 12)));
+    const walled = await filecheck(attach('attached-wall', asksToo), opts);
+    // helloworld_ktf with an encrypted container where its jar was: the engine still names it KTF.
+    const sealed = zipOf(Object.fromEntries(zipEntries(fixture).map((e) => [e.name, /\.jar$/i.test(e.name) ? 'odcf\0\x02odrm' : e.data()])));
+    const locked = await filecheck(attach('attached-drm', sealed), opts);
+    cases.push(
+      ['the network wall is asked of an attached file too', walled.match === 'attached' && walled.netwall === true && walled.verdict === 'ok'],
+      ['the lock is asked of an attached file too', locked.match === 'attached' && locked.lock === 'drm' && locked.verdict === 'locked' && locked.file_review?.is_game === true],
+    );
+
+    const patch = (buf, at, to) => Buffer.concat([buf.subarray(0, at), to, buf.subarray(at + to.length)]);
+    const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
+    const refusals = [
+      ['a file whose sha256 is not the reported one', attach('sha', fresh, { game_sha256: other }), 'sha-mismatch', undefined],
+      ['an archive cut short', attach('cut-short', fresh.subarray(0, fresh.length - 64)), 'broken-archive', 'broken'],
+      ['an archive with a damaged entry', attach('damaged', zipOf({ 'a.class': 'x'.repeat(64), 'b.txt': 'y' }, 0).fill(0x7a, 40, 48)), 'broken-archive', 'broken'],
+      // 1 MiB of zeros behind a directory that says 16 bytes: unpacking stops at 16.
+      ['an entry that unpacks past the size it states', attach('understated', patch(zeros, zeros.lastIndexOf(Buffer.from('PK\x01\x02', 'latin1')) + 24, Buffer.from([16, 0, 0, 0]))), 'broken-archive', 'broken'],
+      ['a small file that unpacks past the limit', attach('bomb', zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) })), 'expands-too-large', 'ok'],
+      ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED) }) }, 0)), 'expands-too-large', 'ok'],
+      ['more entries than the limit', attach('entries', zipOf(Object.fromEntries(Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => [`${i}`, ''])), 0)), 'too-many-entries', 'ok'],
+      ['an entry named out of the archive', attach('dotdot', zipOf({ 'ok.class': 'x', 'a/../../b.class': 'x' })), 'path-escape', 'ok'],
+      ['an entry named out of the archive, the other slash', attach('backslash', zipOf({ '..\\b.class': 'x' })), 'path-escape', 'ok'],
+      ['an entry with an absolute name', attach('absolute', zipOf({ '/tmp/b.class': 'x' })), 'path-escape', 'ok'],
+      ['a whole archive no loader takes', attach('note', zipOf({ 'readme.txt': 'hello' })), 'not-a-game', 'ok'],
+      ['a jar with no class in it', attach('classless', zipOf({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: x\r\n' }), {}, 'x.jar'), 'not-a-game', 'ok'],
+      ['a file of a kind the engine does not load', attach('descriptor', Buffer.from('MIDlet-Name: x\r\n'), {}, 'x.jad'), 'not-an-archive', null],
+      ['a file past the upload cap', attach('huge', Buffer.alloc(MAX_FILE_BYTES + 1)), 'too-large', undefined],
+    ];
+    for (const [what, d, reason, archive] of refusals) {
+      rmSync(join(tmp, 'handed'), { force: true });
+      const res = await run(d, opts).catch((e) => ({ threw: e })); // no filecheck.json yet: `run` asks for it, and must stop there
+      const fc = read(join(d, 'filecheck.json')) ?? {};
+      const ok = res.ran === false && fc.verdict === 'nongame' && fc.reason === reason && fc.file_review?.archive === archive && !existsSync(join(d, 'repro')) && handed() === null;
+      cases.push([`${what} is nongame (${reason}), and neither probed nor run`, ok]);
+    }
+    cases.push(
+      ['the bomb is a small file', statSync(join(tmp, 'bundles/bomb/game', readdirSync(join(tmp, 'bundles/bomb/game'))[0])).size < 1 << 20 && read(join(tmp, 'bundles/bomb/filecheck.json')).file_review.expanded_bytes > MAX_EXPANDED],
+      ['two files in game/ are no attachment to run', (writeFileSync(join(freshDir, 'game', 'second.zip'), fresh), (await run(freshDir, opts)).fc.reason === 'not-one-file')],
+      ['nothing the reports brought reached the corpus or its index, and no name reached a shell', lab() === labBefore && refreshIndex(opts).rows.length === 7 && !existsSync('pwned') && !existsSync(join(tmp, 'pwned'))],
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -561,11 +842,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       console.log(`report-repro index: ${rows.length} files · ${computed} read again · ${new Set(rows.map((r) => r.sha256)).size} unique · ${rows.filter((r) => r.contentKey).length} keyed · ${rows.filter((r) => r.name).length} named -> game_lab/report-repro/index.json`);
     } else if (cmd === 'filecheck' && dir) {
       const fc = await filecheck(dir, o);
-      console.log(`report-repro filecheck: ${fc.verdict} (match ${fc.match}${fc.match_by ? ` by ${fc.match_by}` : ''} · file ${fc.corpus_sha256?.slice(0, 12) ?? '-'} · lock ${fc.lock} · netwall ${fc.netwall} · compat ${fc.compat?.status ?? '-'} · pin ${fc.pin_delta})`);
+      const rv = fc.file_review;
+      const reviewed = rv ? ` · review ${rv.archive ?? '-'} · ${rv.entries ?? '-'} entries · ${rv.bytes} -> ${rv.expanded_bytes ?? '-'} B · ${rv.platform ?? '-'}` : '';
+      console.log(`report-repro filecheck: ${fc.verdict}${fc.reason ? ` [${fc.reason}]` : ''} (match ${fc.match}${fc.match_by ? ` by ${fc.match_by}` : ''} · file ${fc.corpus_sha256?.slice(0, 12) ?? '-'}${reviewed} · lock ${fc.lock} · netwall ${fc.netwall} · compat ${fc.compat?.status ?? '-'} · pin ${fc.pin_delta})`);
     } else if (cmd === 'run' && dir) {
       const res = await run(dir, o);
       if (!res.ran) {
-        console.log(`report-repro run: not run — filecheck verdict ${res.fc.verdict}`);
+        console.log(`report-repro run: not run — filecheck verdict ${res.fc.verdict}${res.fc.reason ? ` [${res.fc.reason}]` : ''}`);
         process.exit(3);
       }
       const { run: r, recipe, evidence, measured } = res.repro;

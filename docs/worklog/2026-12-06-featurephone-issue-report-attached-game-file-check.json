@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-06",
+  "task": "wie-featurephone-issue-report-repro-kit-attached-game-file-check",
+  "title": "신고에 붙어 온 게임 파일의 sha256 대조 · 정적 검토 · 그 파일로 도는 재현 실행 — scripts/report-repro.mjs",
+  "summary": "report-repro.mjs 의 filecheck 가 묶음의 game/ 파일을 본다. sha256 을 다시 대조하고, 코퍼스에 없으면 엔진이 읽기 전에 정적 검토(온전한 묶음 · 항목 수 · 풀린 크기 · 경로 탈출 · 엔진의 플랫폼 판별 · 게임 여부)를 해 file_review 와 reason 으로 내며, 통과한 파일만 run 이 묶음 안 그 자리에서 읽어 돌린다.",
+  "report": "docs/report/0676--2026-12-06--wie-featurephone-issue-report-repro-kit-attached-game-file-check.md",
+  "changes": [
+    "scripts/report-repro.mjs: attachedGame · zipDirectory · reviewArchive · match attached · reason · run 이 붙어 온 파일로 돈다 · selftest 24건 추가",
+    "AGENTS.md: «No game bytes, ever» 에 신고가 가져온 파일의 자리 한 문장 · report-repro 항 갱신(줄 수 그대로)"
+  ],
+  "verification": [
+    "node scripts/report-repro.mjs selftest 47/47(종전 23 + 새 24)",
+    "실제 바이너리로 합성 묶음 6개: attached ok(run rc 0) · exact · sha-mismatch · broken-archive · expands-too-large · path-escape(뒤 넷은 rc 3)",
+    "개악 2종(정적 검토 건너뛰기 · sha256 대조 빼기)과 추가 2종이 RED",
+    "코퍼스 465 파일 + 오픈소스 17 jar 에 검토를 돌려 거절 0"
+  ],
+  "limits": [
+    "검토의 zip 읽기와 엔진의 zip 읽기는 다른 코드다 — 엔진 쪽 읽기에 상한을 넣는 것은 대상 밖",
+    "맨 jar 가 암호 컨테이너면 locked 가 아니라 broken-archive 로 읽힌다",
+    "selftest 는 CI 에 걸지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

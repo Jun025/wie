@@ -34,7 +34,7 @@ the file that enforces it; causes no file enforces are in the ledger.
 
 Quoted in full on purpose — no gate catches these, and a table row would delete the working part.
 
-- **No game bytes, ever.** Game binaries/saves must never enter the repo, the build output, or any log (`.gitignore` blocklist + `scripts/audit-no-leak.sh`). Server-side, the file vault is per-owner isolated with no cross-user identity path — `npm run audit` encodes those checks.
+- **No game bytes, ever.** Game binaries/saves must never enter the repo, the build output, or any log (`.gitignore` blocklist + `scripts/audit-no-leak.sh`). Server-side, the file vault is per-owner isolated with no cross-user identity path — `npm run audit` encodes those checks. A game file a player's problem report brought lives only in `~/.local/share/fp-report/<id>/game/` and is deleted with that bundle: never the corpus (`game_lab/`), its index, the repo, CI, a log, or anyone else (`scripts/report-repro.mjs`).
 - **Secrets are referenced, never embedded or printed.** `.dev.vars*` is git-ignored (`.dev.vars.example` is the committed template); CI reads tokens from `secrets.*` and gates steps on presence flags rather than echoing values.
 - **An external contract is referenced, never copied.** Point at the canon (path + section) and let the `-merge` ticket's `merge_strategy:` frontmatter bind; nothing here can check that, because CI never sees `~/orchestrator`.
 - **Never rewrite published history**: no `git push --force`, no rebasing a branch that has been pushed. Before a risky change (bulk deletion, migration/schema edit, deploy wiring), commit a checkpoint first, so recovering the previous state never needs a force-push.
@@ -416,11 +416,11 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   `build-slot run --long` lease per `run --budget 900` call; rows carry sha12 only (`docs/report/0662`).
 
 - **`scripts/report-repro.mjs` — local only (same reason); how a player's problem report is checked and replayed here.**
-  `filecheck <bundle dir>` says whether this Mac holds the reported file (`exact` by sha256; `sibling` by the same jar, or the
-  same name · vendor · version) and whether it can be run at all — lock and network wall are the census's own functions, called,
-  never copied. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`, the browser's own
-  reading of `WIESAV01`) and leaves frames · the result line · `repro.json` in the bundle, outside git, as is its index
-  (`game_lab/report-repro/`). No file is repacked, renamed or unlocked, and `body.txt` is never read. Fields and rc: its header (`docs/report/0674`).
+  `filecheck <bundle dir>` says whether this Mac holds the reported file (`exact` by sha256; `sibling` by the same jar, or the same
+  name · vendor · version) and whether it can be run at all — lock and network wall are the census's own functions, called, never copied.
+  A file the report brought (`attached`) is held to its sha256 and reviewed unrun (whole archive · entry and unpacked-size limits · no entry
+  named out of it · a loader takes it), else `nongame` + `reason`. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`)
+  and leaves frames · the result line · `repro.json` in the bundle, outside git. Nothing is repacked, renamed or unlocked; `body.txt` is never read. Fields · limits · rc: its header (`docs/report/0674`, `0676`).
 
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
