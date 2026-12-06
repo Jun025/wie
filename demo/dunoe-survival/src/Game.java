@@ -36,9 +36,17 @@ abstract class Game {
     static final int UP = Canvas.UP, DOWN = Canvas.DOWN, LEFT = Canvas.LEFT, RIGHT = Canvas.RIGHT, FIRE = Canvas.FIRE, SOFT = 100, RELEASE = 101;
     /** Seat 0 is the person; seats 1.. are these, in order. The last seven only sit at 둘 중 하나's table of sixteen. */
     static final String[] ANIMALS = {"곰", "토끼", "고양이", "여우", "펭귄", "개구리", "부엉이", "다람쥐", "판다", "사슴", "호랑이", "늑대", "오리", "악어", "너구리"};
-    static final int[] FUR = {0xB98A5E, 0xDDD6EE, 0x8B9BB9, 0xE89A52, 0x3E4A66, 0x8BC98B, 0xA58E76, 0xC9825B, 0xD9D9D9, 0xC89B6A, 0xF0A030, 0x7F8794,
-        0xF2D24B, 0x5FA06A, 0x7A6A5A};
-    static final int GOOD = 0x2E9E66, BAD = 0xE8685A, WARN = 0xF2B84B;
+    /** The colours are Ui's (../DESIGN.md); these three keep their short names because every game says them. */
+    static final int GOOD = Ui.GOOD, BAD = Ui.BAD, WARN = Ui.WARN;
+    /**
+     * The kinds the list files games under, in the order of the keypad (1 ~ 9, then 0): that order is on the keys and
+     * in what the list keeps, so a kind is never renumbered. KINDS is how each reads on screen.
+     */
+    static final int CALC = 1, MEMORY = 2, MIND = 3, BET = 4, AUCTION = 5, SPACE = 6, DEDUCE = 7, ROLE = 8, SENSE = 9, PACT = 10;
+    static final String[] KINDS = {"계산", "기억", "심리", "베팅", "경매", "공간", "추리", "정체", "눈치", "연합"};
+    /** The bundles games came in, from 1. On screen a bundle is only ever its number in words. */
+    static final int BUNDLE1 = 1;
+    static final String[] BUNDLES = {"첫째 묶음"};
     static final int TL = Graphics.TOP | Graphics.LEFT, TC = Graphics.TOP | Graphics.HCENTER, TR = Graphics.TOP | Graphics.RIGHT;
 
     /** Null under ../test: then nothing sounds and nothing moves. */
@@ -56,6 +64,33 @@ abstract class Game {
     // ---- what a game supplies ----
     /** The code in the plan's table (G01 = 1): what its record is kept under, so never reuse one. */
     abstract int id();
+
+    /**
+     * Where the list files the game, in one line: {@code tags(kind, also, bundle)}: its kind, one more kind it is
+     * also found under (0 = none), and the bundle it came in. The kind gives the game its colour ({@link #tint()}).
+     */
+    abstract int tags();
+
+    static int tags(int kind, int also, int bundle) {
+        return kind | also << 4 | bundle << 8;
+    }
+
+    final int kind() {
+        return tags() & 15;
+    }
+
+    final int also() {
+        return tags() >> 4 & 15;
+    }
+
+    final int bundle() {
+        return tags() >> 8;
+    }
+
+    /** The game's colour: its kind's. */
+    final int tint() {
+        return Ui.KIND[kind() - 1];
+    }
 
     abstract String name();
 
@@ -199,19 +234,20 @@ abstract class Game {
     }
 
     // ---- drawing, shared ----
-    /** A seat's face in a disc of radius r: the person is a plain dark disc, an animal has its fur and one of eight ear shapes. */
+    /** A seat's face in a disc of radius r: the person is a plain disc of the lit colour, an animal has its fur and one of eight ear shapes. */
     static void face(Graphics g, int seat, int cx, int cy, int r) {
         if (seat == 0) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.INK);
             g.fillRect(cx - r / 2, cy - 1, 2, 2);
             g.fillRect(cx + r / 2 - 1, cy - 1, 2, 2);
             g.drawLine(cx - 2, cy + r / 2, cx + 2, cy + r / 2);
+            g.setColor(Ui.TEXT); // what comes after a face is text
             return;
         }
         int fur = (seat - 1) % ANIMALS.length, k = fur % 8, e = r / 2 + 1;
-        g.setColor(FUR[fur]);
+        g.setColor(Ui.FUR[fur]);
         if (k == 0 || k == 7) { // round ears
             g.fillArc(cx - r, cy - r - 1, e + 2, e + 2, 0, 360);
             g.fillArc(cx + r - e - 1, cy - r - 1, e + 2, e + 2, 0, 360);
@@ -229,14 +265,15 @@ abstract class Game {
         }
         g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
         if (k == 3 || k == 4 || k == 6) { // a pale lower face
-            g.setColor(0xF7F3EA);
+            g.setColor(Ui.PAPER);
             g.fillArc(cx - r / 2 - 1, cy - 1, r + 3, r, 0, 360);
         }
-        g.setColor(fur == 4 ? Arcade.WHITE : Arcade.TEXT);
+        g.setColor(fur == 4 ? Ui.PAPER : Ui.INK);
         g.fillRect(cx - r / 2, cy - 2, 2, 2);
         g.fillRect(cx + r / 2 - 1, cy - 2, 2, 2);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.INK);
         g.fillRect(cx - 1, cy + 1, 2, 2);
+        g.setColor(Ui.TEXT);
     }
 
     /** A hollow rectangle {@code t} pixels thick. */

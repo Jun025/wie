@@ -63,7 +63,7 @@ final class EitherOr extends Game {
     static final String[] KIND = {"함께 모으기", "적은 쪽", "많은 쪽", "모험"};
     static final int ASK_T = 150, SHUT_T = 10, OPEN_T = 35, CARD_T = 25, OUT_T = 35, RANK_T = 50;
     static final int P_ASK = 0, P_BOTS = 1, P_SHUT = 2, P_OPEN = 3, P_MINI_IN = 4, P_MINI = 5, P_MINI_OUT = 6, P_RANK = 7, P_END = 8;
-    static final int[] SIDE = {0x3182F6, 0xF2994B}, SIDE_PALE = {0xD6E6FD, 0xFCE6D2}, ZONE = {0xD9F2E4, 0xFBEFC8, 0xF9D5D0};
+    static final int[] SIDE = {Ui.KIND[0], Ui.KIND[4]}, SIDE_PALE = {Ui.KIND_BG[0], Ui.KIND_BG[4]}, ZONE = {Ui.GOOD_BG, Ui.WARN_BG, Ui.BAD_BG};
 
     /** The collection's games played small inside this one, and the one being played (or just played). */
     final BlockCount blocks = new BlockCount();
@@ -90,6 +90,10 @@ final class EitherOr extends Game {
         return 20;
     }
 
+    int tags() {
+        return tags(SENSE, 0, BUNDLE1);
+    }
+
     String name() {
         return "둘 중 하나";
     }
@@ -103,7 +107,7 @@ final class EitherOr extends Game {
             g.setColor(SIDE[i]);
             g.fillRoundRect(cx - 10 + i * 11, cy - 8 + i * 3, 9, 13, 4, 4);
         }
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.INK);
         g.fillRect(cx - 7, cy - 3, 3, 3);
         g.fillRect(cx + 4, cy, 3, 3);
     }
@@ -419,62 +423,62 @@ final class EitherOr extends Game {
     /** A gain, its right end at x: green with a plus, grey nought, or red behind a drawn bar (no dash in the text). */
     private void gain(Graphics g, int v, int x, int y) {
         String s = v > 0 ? "+" + v : "" + Math.abs(v);
-        g.setColor(v > 0 ? GOOD : v < 0 ? BAD : Arcade.SUB);
+        g.setColor(v > 0 ? GOOD : v < 0 ? BAD : Ui.SUB);
         if (v < 0) g.fillRect(x - Font.getDefaultFont().stringWidth(s) - 6, y + lineH / 2, 4, 2);
         g.drawString(s, x, y, TR);
     }
 
     /** The table's standings in two columns of eight, each row tinted by where that place leads. */
     private void paintBoard(Graphics g, int top, int w, int bottom) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, phase >= P_RANK ? "마지막 순위" : "지금 순위", w / 2, top + 2, TC);
         int rh = lineH + 6, y0 = top + lineH + 8;
         for (int s = 0; s < P; s++) {
             int p = place(s) - 1, x = 4 + p / 8 * 118, y = y0 + p % 8 * rh;
             g.setColor(ZONE[zone(p + 1)]);
             g.fillRoundRect(x, y, 114, rh - 2, 8, 8);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("" + (p + 1), x + 4, y + 2, TL);
             face(g, s, x + 30, y + rh / 2 - 1, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == 0) Arcade.bold(g, seat(s), x + 42, y + 2, TL);
             else g.drawString(seat(s), x + 42, y + 2, TL);
             g.drawString("" + total[s], x + 110, y + 2, TR);
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("초록 안전, 노랑 감옥, 빨강 탈락", w / 2, y0 + 8 * rh + 2, TC);
-        if (phase < P_RANK) status(g, "# 닫기", w, bottom, Arcade.SUB);
+        if (phase < P_RANK) status(g, "# 닫기", w, bottom, Ui.SUB);
     }
 
     /** Before a small game: its name and who plays it with the person. After: what each of the group got. */
     private void paintMini(Graphics g, int top, int w, int bottom) {
         Game m = small();
         int n = m.seats(), y = top + 8;
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("미니게임 " + (minis + 1) + "/4", w / 2, y, TC);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, m.name(), w / 2, y + lineH + 4, TC);
         y += 2 * lineH + 16;
         if (phase == P_MINI_IN) {
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("같은 조", w / 2, y, TC);
             for (int s = 0; s < n; s++) face(g, s, w / 2 - n * 11 + 11 + s * 22, y + lineH + 14, 8);
             y += lineH + 34;
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(m == blocks || m == sums ? "먼저 맞히면 6점, 나머지 2점" : n == 4 ? "족보 순서로 6, 4, 2, 0점이에요" : "점수 순서로 6점부터 0점까지예요", w / 2, y, TC);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("다른 조는 따로 겨뤄요", w / 2, y + lineH + 4, TC);
             return;
         }
         for (int s = 0; s < n; s++) {
             int x = n == 4 ? 60 : 14 + s / 4 * 112, ry = y + (n == 4 ? s : s % 4) * (lineH + 8);
             face(g, s, x + 8, ry + lineH / 2, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == 0) Arcade.bold(g, seat(s), x + 22, ry, TL);
             else g.drawString(seat(s), x + 22, ry, TL);
             gain(g, gained[s], x + (n == 4 ? 120 : 100), ry);
         }
-        status(g, "다른 조의 점수도 더했어요", w, bottom, Arcade.SUB);
+        status(g, "다른 조의 점수도 더했어요", w, bottom, Ui.SUB);
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
@@ -492,30 +496,30 @@ final class EitherOr extends Game {
         }
         int c = choice, y = top + 2, row = lineH + 3, mine = shown(0);
         boolean open = phase == P_OPEN;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, TEXT[c][0], 8, y, TL);
-        g.setColor(Arcade.ACCENT);
+        g.setColor(Ui.ACCENT);
         g.drawString(KIND[RULE[c][0]], w - 8, y, TR);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString(TEXT[c][1], 8, y + row, TL);
         String[] l = lines(c);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         for (int i = 0; i < l.length; i++) g.drawString(l[i], 8, y + (i + 2) * row + 4, TL);
         // the two things: the cursor's has a dark edge, the one handed in is filled
         int oy = y + 5 * row + 12, oh = 2 * lineH + 12;
         for (int side = 0; side < 2; side++) {
             int x = 6 + side * 116;
             if (phase == P_ASK && cur == side || phase != P_ASK && mine == side) {
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 g.fillRoundRect(x - 2, oy - 2, 116, oh + 4, 14, 14);
             }
-            g.setColor(open || mine == side ? SIDE_PALE[side] : Arcade.WHITE);
+            g.setColor(open || mine == side ? SIDE_PALE[side] : Ui.CARD);
             g.fillRoundRect(x, oy, 112, oh, 12, 12);
             g.setColor(SIDE[side]);
             g.fillRoundRect(x + 5, oy + 5, 6, oh - 10, 4, 4);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, TEXT[c][2 + side], x + 16, oy + 4, TL);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             if (open) g.drawString((side == 0 ? left : right) + "명", x + 16, oy + lineH + 7, TL);
             else g.drawString(side == 0 ? "4" : "6", x + 16, oy + lineH + 7, TL);
             if (open) gain(g, gain(c, side, left, right), x + 106, oy + lineH + 7);
@@ -526,12 +530,12 @@ final class EitherOr extends Game {
             int x = 15 + s % 8 * 30, ry = gy + s / 8 * rh, v = shown(s);
             face(g, s, x, ry + 8, 7);
             if (v >= 0) g.setColor(SIDE[v]);
-            else g.setColor(pick[s] >= 0 ? Arcade.SUB : 0xD8DCE2);
+            else g.setColor(pick[s] >= 0 ? Ui.SUB : Ui.LINE);
             g.fillRoundRect(x - 10, ry + 18, 20, 8, 4, 4);
             if (open) gain(g, gained[s], x + 10, ry + 26);
         }
         String s;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_ASK) {
             s = "4 6 고르고 5 로 내요";
         } else if (phase == P_BOTS) {
@@ -540,7 +544,7 @@ final class EitherOr extends Game {
             s = "모두 냈어요. 한꺼번에 열어요";
         } else {
             s = gained[0] > 0 ? gained[0] + "점을 받아 " + total[0] + "점이에요" : gained[0] < 0 ? -gained[0] + "점을 잃어 " + total[0] + "점이에요" : "이번에는 점수가 없어요";
-            color = gained[0] > 0 ? GOOD : gained[0] < 0 ? BAD : Arcade.TEXT;
+            color = gained[0] > 0 ? GOOD : gained[0] < 0 ? BAD : Ui.TEXT;
         }
         status(g, s, w, bottom, color);
     }
@@ -565,7 +569,7 @@ final class EitherOr extends Game {
         }
         for (int s = 0; s < 8; s++) {
             face(g, s, cx - 77 + s * 22, y + 46, 7);
-            g.setColor(s < 3 ? SIDE[s % 2] : Arcade.SUB);
+            g.setColor(s < 3 ? SIDE[s % 2] : Ui.SUB);
             g.fillRoundRect(cx - 87 + s * 22, y + 56, 20, 8, 4, 4);
         }
         return 68;

@@ -8,7 +8,8 @@
 # clock would (the smallest kind, the choices as they stand, the first free cell) and gives the piece up, so
 # the last rounds do not wait for the clocks. 285 s of it cover the game down to 3 loop turns a second.
 # The whole run takes about 6.5 minutes; the game is over after about 2 at full speed.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+# 자유 대전에서 게임까지: 갈래 화면의 숫자키 6(공간) 뒤 목록에서 위로 2칸, 그리고 5.
+WAIT:3 NUM5:1 NUM5:1 NUM6:1 UP:0.6 UP:0.6 NUM5:1 NUM5:2
 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1
 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1 RIGHT:0.5 NUM5:1

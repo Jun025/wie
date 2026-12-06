@@ -24,7 +24,7 @@ import javax.microedition.lcdui.Graphics;
 
 final class ThirteenScale extends Game {
     static final int P = 7, LIMIT = 13, ROUNDS = 14, RAINBOW = 3;
-    static final int[] RGB = {0xE8685A, 0x4CC38A, 0x4A90E2};
+    static final int[] RGB = {Ui.BAD, Ui.GOOD, Ui.KIND[6]};
     static final String[] CHIP = {"빨강", "초록", "파랑", "무지개"};
     static final int P_PICK = 0, P_REVEAL = 1, P_TURN = 2, P_MOVE = 3, P_REST = 4, P_END = 5;
     static final int PICK_T = 300, PLACE_T = 150, MOVE_T = 7, REST_T = 8;
@@ -54,6 +54,10 @@ final class ThirteenScale extends Game {
         return 2;
     }
 
+    int tags() {
+        return tags(SENSE, 0, BUNDLE1);
+    }
+
     String name() {
         return "열셋 저울";
     }
@@ -63,7 +67,7 @@ final class ThirteenScale extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.fillRect(cx - 1, cy - 8, 2, 16);
         g.fillRect(cx - 10, cy - 7, 20, 2);
         g.fillRect(cx - 6, cy + 7, 12, 2);
@@ -455,11 +459,11 @@ final class ThirteenScale extends Game {
     }
 
     private void card(Graphics g, int x, int y, int w, int h, String text, boolean on) {
-        g.setColor(on ? Arcade.TEXT : Arcade.SUB);
+        g.setColor(on ? Ui.ACCENT : Ui.LINE);
         g.fillRoundRect(x - 1, y - 1, w + 2, h + 2, 6, 6);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         g.fillRoundRect(x, y, w, h, 4, 4);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString(text, x + w / 2, y + (h - lineH) / 2, TC);
     }
 
@@ -467,38 +471,38 @@ final class ThirteenScale extends Game {
         boolean me = bot[0] < 0, picking = me && phase == P_PICK && subCard[0] < 0, placing = me && phase == P_TURN && actor == 0;
         for (int c = 0; c < 3; c++) {
             int x = 6 + c * 77, y = top + 2;
-            Arcade.card(g, x, y, 74, 50, 12);
+            Ui.panel(g, x, y, 74, 50);
             if (c == flash && phase == P_MOVE) {
                 g.setColor(BAD);
                 frame(g, x - 1, y - 1, 76, 52, 3);
             } else if (placing && subChip[0] == RAINBOW && c == cs) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 frame(g, x - 1, y - 1, 76, 52, 2);
             }
             chip(g, c, x + 13, y + 11, 5);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(CHIP[c], x + 24, y + 3, TL);
             g.drawString("돌 " + stones[c], x + 68, y + 21, TR);
-            int danger = total[c] >= 12 ? BAD : total[c] >= 9 ? WARN : Arcade.TEXT;
+            int danger = total[c] >= 12 ? BAD : total[c] >= 9 ? WARN : Ui.TEXT;
             g.setColor(danger);
             Arcade.bold(g, "" + total[c], x + 8, y + 21, TL);
-            g.setColor(Arcade.SURFACE2);
+            g.setColor(Ui.RAISED);
             g.fillRect(x + 6, y + 40, 62, 5);
-            g.setColor(danger == Arcade.TEXT ? GOOD : danger);
+            g.setColor(danger == Ui.TEXT ? GOOD : danger);
             g.fillRect(x + 6, y + 40, 62 * total[c] / LIMIT, 5);
         }
         int y = top + 57;
         for (int s = 0; s < P; s++, y += 18) {
             if ((phase == P_TURN || phase == P_MOVE) && actor == s) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(2, y - 1, w - 4, 18, 8, 8);
             }
             if (s == lead) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 Arcade.play(g, 2, y + 8, 4);
             }
             face(g, s, 18, y + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == 0) Arcade.bold(g, seat(s), 30, y, TL);
             else g.drawString(seat(s), 30, y, TL);
             if (subCard[s] >= 0) {
@@ -506,7 +510,7 @@ final class ThirteenScale extends Game {
                 card(g, 84, y, 15, 15, open ? "" + subCard[s] : "?", open);
                 if (open) chip(g, subChip[s], 110, y + 8, 5);
                 if (putOn[s] >= 0) {
-                    g.setColor(Arcade.SUB);
+                    g.setColor(Ui.SUB);
                     g.drawLine(120, y + 8, 130, y + 8);
                     Arcade.play(g, 130, y + 8, 3);
                     chip(g, putOn[s], 142, y + 8, 5);
@@ -514,51 +518,51 @@ final class ThirteenScale extends Game {
                     boolean waits = false;
                     for (int i = 0; i < npass; i++) waits |= passed[i] == s;
                     if (waits) {
-                        g.setColor(Arcade.ACCENT);
+                        g.setColor(Ui.ACCENT);
                         g.drawString("넘김", 122, y, TL);
                     }
                 }
             }
-            g.setColor(s == hitRound && flash >= 0 && phase == P_MOVE ? BAD : Arcade.SUB);
+            g.setColor(s == hitRound && flash >= 0 && phase == P_MOVE ? BAD : Ui.SUB);
             g.drawString("벌점 " + penalty[s], w - 6, y, TR);
         }
         y += 4;
         for (int v = 0; v < 7; v++) {
             int x = 8 + v * 26;
             if ((cards[0] >> v & 1) == 0) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(x, y, 22, 20, 6, 6);
                 continue;
             }
             card(g, x, y, 22, 20, "" + v, true);
             if (picking && v == cc) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 frame(g, x - 3, y - 3, 28, 26, 2);
             }
         }
         for (int c = 0; c < 4; c++) {
             int x = 8 + c * 46;
             chip(g, c, x + 8, y + 34, 6);
-            g.setColor(chips[0][c] > 0 ? Arcade.TEXT : 0xC9CED6);
+            g.setColor(chips[0][c] > 0 ? Ui.TEXT : Ui.FAINT);
             g.drawString("x" + chips[0][c], x + 18, y + 26, TL);
             if (picking && c == ck) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 frame(g, x - 2, y + 24, 40, 20, 2);
             }
         }
         String s = said;
-        int color = flash >= 0 && phase == P_MOVE ? BAD : Arcade.TEXT;
+        int color = flash >= 0 && phase == P_MOVE ? BAD : Ui.TEXT;
         if (phase == P_PICK) {
             s = picking ? "4 6 카드, 2 8 칩, 5 내기" : "모두 낼 때까지 기다려요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         } else if (phase == P_REVEAL) {
             s = "한꺼번에 열어요";
         } else if (placing) {
             s = (subChip[0] == RAINBOW ? "4 6 저울, " : "") + "5 놓기" + (canPass ? ", # 넘기기" : "");
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         } else if (phase == P_REST) {
             s = round == ROUNDS / 2 ? "카드와 칩을 새로 받아요" : "다음 판이에요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         }
         status(g, s, w, bottom, color);
     }
@@ -579,9 +583,9 @@ final class ThirteenScale extends Game {
         int[] eg = {7, 12, 3};
         for (int c = 0; c < 3; c++) {
             int x = cx - 100 + c * 70;
-            Arcade.card(g, x, y, 60, 34, 10);
+            Ui.panel(g, x, y, 60, 34);
             chip(g, c, x + 14, y + 17, 6);
-            g.setColor(eg[c] >= 12 ? BAD : Arcade.TEXT);
+            g.setColor(eg[c] >= 12 ? BAD : Ui.TEXT);
             Arcade.bold(g, "" + eg[c], x + 40, y + 9, TC);
         }
         return 38;

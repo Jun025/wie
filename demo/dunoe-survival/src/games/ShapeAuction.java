@@ -31,7 +31,7 @@ final class ShapeAuction extends Game {
     static final int[] COIN = {1, 1, 1, 2, 2, 2, 3, 3, 5, 10};
     static final int[][] LINES = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};
     static final String[] SHAPE = {"별", "동그라미", "세모"};
-    static final int[] RGB = {0xF2B84B, 0x4A90E2, 0x4CC38A};
+    static final int[] RGB = {Ui.ACCENT, Ui.KIND[6], Ui.GOOD};
     static final int P_NAME = 0, P_NAMED = 1, P_BID = 2, P_OPEN = 3, P_FINAL = 4, P_END = 5;
     static final int NAME_T = 100, BID_T = 150, NAMED_T = 16, OPEN_T = 8, REST_T = 25, FINAL_T = 45;
 
@@ -53,6 +53,10 @@ final class ShapeAuction extends Game {
 
     int id() {
         return 7;
+    }
+
+    int tags() {
+        return tags(AUCTION, 0, BUNDLE1);
     }
 
     String name() {
@@ -408,9 +412,9 @@ final class ShapeAuction extends Game {
         for (int i = 0; i < CELLS; i++) {
             int cx = x + i % 3 * (c + 2), cy = y + i / 3 * (c + 2);
             boolean on = end && (cells[s] >> i & 1) != 0;
-            g.setColor(on ? Arcade.TEXT : Arcade.SURFACE2);
+            g.setColor(on ? Ui.TEXT : Ui.RAISED);
             g.fillRoundRect(cx - 1, cy - 1, c + 2, c + 2, 8, 8);
-            g.setColor(end && !on ? Arcade.SURFACE : Arcade.WHITE);
+            g.setColor(end && !on ? Ui.BG : Ui.CARD);
             g.fillRoundRect(cx + (on ? 1 : 0), cy + (on ? 1 : 0), c - (on ? 2 : 0), c - (on ? 2 : 0), 6, 6);
             shape(g, board[s][i], cx + c / 2, cy + c / 2, end && !on ? c / 6 : c / 3);
         }
@@ -430,12 +434,12 @@ final class ShapeAuction extends Game {
         if (view != 0) {
             // Another seat's board: the layout is open, what it has won is not until the end.
             face(g, view, 26, top + 16, 9);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, seat(view), 42, top + 9, TL);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(out[view] != 0 ? "탈락" : phase >= P_FINAL ? note(view) : "얻은 모양은 끝에 열려요", w - 10, top + 9, TR);
             board(g, view, 48, top + 38, 46);
-            status(g, "# 다음 사람, 다른 키는 내 판", w, bottom, Arcade.SUB);
+            status(g, "# 다음 사람, 다른 키는 내 판", w, bottom, Ui.SUB);
             return;
         }
         board(g, 0, 8, top + 4, 27);
@@ -445,28 +449,28 @@ final class ShapeAuction extends Game {
         for (int r = 0; r < ROUNDS; r++) {
             int y = ty + 14 + r * (lineH - 2);
             if (r == round && phase < P_FINAL) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(tx - 6, y, w - tx + 2, lineH - 2, 8, 8);
             }
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("" + (r + 1), tx, y - 1, TL);
             if (r > round || r == round && phase < P_OPEN) continue;
             for (int x = 0; x < 3; x++) {
                 if (r == round && phase == P_OPEN && x >= shown) continue;
                 int v = seen(r, x);
-                g.setColor(v < 0 ? Arcade.ACCENT : Arcade.TEXT);
+                g.setColor(v < 0 ? Ui.ACCENT : Ui.TEXT);
                 g.drawString(v < 0 ? "?" : v == 0 ? "." : "" + v, tx + 30 + x * 36, y - 1, TC);
             }
         }
         int y = top + 104;
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("얻은 모양", 8, y, TL);
         for (int x = 0; x < 3; x++) {
             shape(g, x, 78 + x * 36, y + 7, 5);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "" + have[0][x], 87 + x * 36, y, TL);
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("동전 " + worth(coins[0]), w - 8, y, TR);
         // Everyone's name for the round: shut until all have named.
         y += lineH + 12;
@@ -478,16 +482,16 @@ final class ShapeAuction extends Game {
                 g.drawLine(x - 8, y - 8, x + 8, y + 8);
                 g.drawLine(x - 8, y + 8, x + 8, y - 8);
             } else if (phase >= P_FINAL) {
-                g.setColor(lines[s] > 0 ? Arcade.TEXT : Arcade.SUB);
+                g.setColor(lines[s] > 0 ? Ui.TEXT : Ui.SUB);
                 g.drawString(lines[s] + "줄", x, y + 11, TC);
             } else if (name[s] >= 0 && (phase > P_NAME || s == 0 && me)) {
                 shape(g, name[s], x, y + 18, 5);
                 if (phase == P_BID && bid[s] != 0) {
-                    g.setColor(Arcade.TEXT);
+                    g.setColor(Ui.TEXT);
                     g.fillRect(x - 5, y + 27, 11, 2);
                 }
             } else {
-                g.setColor(name[s] >= 0 ? Arcade.TEXT : 0xC9CED6);
+                g.setColor(name[s] >= 0 ? Ui.TEXT : Ui.FAINT);
                 g.drawString("?", x, y + 11, TC);
             }
         }
@@ -497,50 +501,50 @@ final class ShapeAuction extends Game {
         if (phase == P_OPEN) {
             // What the round gave: per shape how many named it and what it went for.
             for (int x = 0; x < 3; x++) {
-                Arcade.card(g, 6 + x * 78, y - 4, 72, 2 * lineH + 6, 10);
+                Ui.panel(g, 6 + x * 78, y - 4, 72, 2 * lineH + 6);
                 shape(g, x, 20 + x * 78, y + 5, 6);
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString(named[round][x] + "명", 70 + x * 78, y - 2, TR);
                 if (phase != P_OPEN || x >= shown) continue;
                 int v = seen(round, x);
-                g.setColor(v < 0 ? Arcade.ACCENT : Arcade.TEXT);
+                g.setColor(v < 0 ? Ui.ACCENT : Ui.TEXT);
                 Arcade.bold(g, v < 0 ? "낙찰 ?" : v == 0 ? "없음" : "낙찰 " + v, 42 + x * 78, y + lineH, TC);
             }
         } else if (phase < P_FINAL && live) {
             for (int i = 0; i < COIN.length; i++) {
                 int x = 16 + i * 23, cy = y + 10 - ((pick >> i & 1) != 0 && phase == P_BID ? 6 : 0);
                 boolean has = (coins[0] >> i & 1) != 0;
-                g.setColor(has ? 0xC98A1A : Arcade.SURFACE2);
+                g.setColor(has ? Ui.ACCENT_LIP : Ui.RAISED);
                 g.fillArc(x - 10, cy - 10, 21, 21, 0, 360);
-                g.setColor(has ? 0xF6D271 : Arcade.SURFACE);
+                g.setColor(has ? Ui.ACCENT : Ui.BG);
                 g.fillArc(x - 8, cy - 8, 17, 17, 0, 360);
-                g.setColor(has ? Arcade.TEXT : 0xC9CED6);
+                g.setColor(has ? Ui.INK : Ui.FAINT);
                 g.drawString("" + COIN[i], x, cy - lineH / 2, TC);
                 if (phase == P_BID && bid[0] == 0 && i == cc) {
-                    g.setColor(Arcade.ACCENT);
+                    g.setColor(Ui.ACCENT);
                     frame(g, x - 12, y - 8, 25, 32, 2);
                 }
             }
         }
         if (s == null) {
-            color = Arcade.SUB;
+            color = Ui.SUB;
             if (phase >= P_FINAL) {
                 s = !playing(0) && me ? "동전이 떨어져서 탈락했어요" : lines[0] + "줄, " + filled[0] + "칸을 채웠어요";
-                color = Arcade.TEXT;
+                color = Ui.TEXT;
             } else if (!live) {
                 s = me ? "동전이 떨어져서 구경해요" : null;
             } else if (phase == P_NAME) {
                 s = name[0] < 0 ? "지명할 모양: 4 6 " + SHAPE[cur] + ", 5 정하기" : "모두 정할 때까지 기다려요";
-                color = name[0] < 0 ? Arcade.ACCENT : Arcade.SUB;
+                color = name[0] < 0 ? Ui.ACCENT : Ui.SUB;
             } else if (phase == P_NAMED) {
                 s = "모두 지명했어요";
             } else if (phase == P_BID) {
                 boolean few = count(coins[0] & ~pick) < ROUNDS - 1 - round;
                 s = bid[0] != 0 ? "모두 넣을 때까지 기다려요" : few ? "이대로면 뒤 판에 낼 동전이 모자라요" : "4 6 동전, 5 넣고 빼기, 지금 " + worth(pick);
-                color = bid[0] != 0 ? Arcade.SUB : few ? BAD : Arcade.ACCENT;
+                color = bid[0] != 0 ? Ui.SUB : few ? BAD : Ui.ACCENT;
             } else if (shown == 3) {
                 s = gain[0] > 0 ? SHAPE[name[0]] + " " + gain[0] + "개를 얻었어요" : "이번에는 못 얻었어요";
-                color = gain[0] > 0 ? GOOD : Arcade.TEXT;
+                color = gain[0] > 0 ? GOOD : Ui.TEXT;
             } else {
                 s = "낙찰가를 열어요";
             }
@@ -568,7 +572,7 @@ final class ShapeAuction extends Game {
         int[] eg = {0, 1, 0, 2, 0, 1, 2, 2, 1};
         for (int i = 0; i < CELLS; i++) {
             int x = cx - 34 + i % 3 * 23, cy = y + i / 3 * 23;
-            Arcade.card(g, x, cy, 21, 21, 6);
+            Ui.panel(g, x, cy, 21, 21);
             shape(g, eg[i], x + 10, cy + 10, 6);
         }
         g.setColor(BAD);

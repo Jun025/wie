@@ -23,7 +23,7 @@ final class SevenBoxes extends Game {
     /** A box's shade by where it stands. */
     static final int[] SHADE = {0, 1, 2, 3, 2, 1, 0};
     static final String[] SHADES = {"검정", "은색", "회색", "흰색"};
-    static final int[] RGB = {0x2B2F36, 0xC3CBD6, 0x7E8794, 0xFFFFFF}, INK = {0xFFFFFF, 0x191F28, 0xFFFFFF, 0x191F28};
+    static final int[] RGB = {Ui.BLACK, Ui.PAPER_DIM, Ui.FAINT, Ui.PAPER}, INK = {Ui.TEXT, Ui.INK, Ui.INK, Ui.INK};
     /** What a side that runs out of time has placed, and what the person starts editing from (it spends all 30). */
     static final int[] DEFAULT = {0, 0, 1, 1, 2, 2, 3}, START = {1, 2, 3, 4, 5, 7, 8};
     static final int P_SETUP = 0, P_LEAD = 1, P_REPLY = 2, P_DOWN = 3, P_SHOW = 4, P_END = 5;
@@ -66,6 +66,10 @@ final class SevenBoxes extends Game {
         return 1;
     }
 
+    int tags() {
+        return tags(MIND, 0, BUNDLE1);
+    }
+
     String name() {
         return "일곱 상자";
     }
@@ -79,7 +83,7 @@ final class SevenBoxes extends Game {
             g.setColor(RGB[i]);
             g.fillRect(cx - 10 + i * 7, cy - 4 - (i == 1 ? 3 : 0), 6, 9);
         }
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawRect(cx - 11, cy + 6, 21, 1);
     }
 
@@ -433,7 +437,7 @@ final class SevenBoxes extends Game {
 
     // ---- painting ----
     private void box(Graphics g, int x, int y, int w, int h, int shade, String text) {
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.fillRoundRect(x - 1, y - 1, w + 2, h + 2, 8, 8);
         g.setColor(RGB[shade]);
         g.fillRoundRect(x, y, w, h, 6, 6);
@@ -444,14 +448,14 @@ final class SevenBoxes extends Game {
     }
 
     private void hole(Graphics g, int x, int y, int w, int h) {
-        g.setColor(Arcade.SURFACE2);
+        g.setColor(Ui.RAISED);
         g.fillRoundRect(x, y, w, h, 6, 6);
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
         int me = 0, op = 1, y = top + 4;
         face(g, op, 18, y + 8, 8);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString(seat(op), 32, y, TL);
         Arcade.bold(g, score[op] + "점", w - 12, y, TR);
         // The other side's boxes by shade, not by place: which of a pair went out stays unknown.
@@ -465,11 +469,11 @@ final class SevenBoxes extends Game {
         if (phase == P_SETUP) {
             int sum = 0;
             for (int i = 0; i < N; i++) sum += val[me][i];
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, placed[me] ? "상대를 기다려요" : "상자에 숫자를 숨겨요", w / 2, y + 6, TC);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("오른쪽으로 같거나 크게", w / 2, y + lineH + 12, TC);
-            g.setColor(sum > CAP ? BAD : Arcade.ACCENT);
+            g.setColor(sum > CAP ? BAD : Ui.ACCENT);
             Arcade.bold(g, "합 " + sum + " / " + CAP, w / 2, y + 2 * lineH + 18, TC);
         } else {
             // The two boxes out: face down they show their shade, open they show their number.
@@ -481,11 +485,13 @@ final class SevenBoxes extends Game {
                     g.setColor(GOOD);
                     frame(g, x - 4, y - 2, 56, 56, 3);
                 }
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString(seat(s), x + 24, y + 54, TC);
             }
-            g.setColor(Arcade.SUB);
-            g.drawString(phase == P_SHOW ? (histWin[turn] < 0 ? "같아요" : "") : "대", w / 2 - 6, y + 20, TC);
+            g.setColor(Ui.SUB);
+            // between the two boxes, which leave 28 px: 「같아요」 is wider and goes on the line of the names
+            if (phase != P_SHOW) g.drawString("대", w / 2, y + 20, TC);
+            else if (histWin[turn] < 0) g.drawString("같아요", w / 2, y + 54, TC);
         }
         // Rounds so far: the other side's number over the person's, the winner's ringed.
         y += 76;
@@ -507,7 +513,7 @@ final class SevenBoxes extends Game {
         }
         y += 42;
         face(g, me, 18, y + 8, 8);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString(seat(me), 32, y, TL);
         Arcade.bold(g, score[me] + "점", w - 12, y, TR);
         y += lineH + 8;
@@ -518,13 +524,13 @@ final class SevenBoxes extends Game {
             if (used[me][p]) hole(g, x, y, 27, 30);
             else box(g, x, y, 27, 30, SHADE[p], "" + val[me][p]);
             if (mine && p == cur) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 frame(g, x - 3, y - 3, 33, 36, 2);
                 for (int i = 0; i < 4; i++) g.drawLine(x + 13 - i, y - 5 - i, x + 13 + i, y - 5 - i);
             }
         }
         String s = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_SETUP) {
             s = placed[me] ? null : why > 0 ? WHY[why] : "4 6 칸, 2 8 숫자, 5 확정";
             if (why > 0) color = BAD;
@@ -534,7 +540,7 @@ final class SevenBoxes extends Game {
             s = lead == me ? who(op) + " 받을 상자를 골라요" : SHADES[SHADE[out[op]]] + " 상자예요. 받을 상자는요?";
         } else if (phase == P_SHOW) {
             s = histWin[turn] < 0 ? "같은 숫자라 점수가 없어요" : who(histWin[turn]) + " 1점 얻었어요";
-            color = histWin[turn] == me ? GOOD : Arcade.TEXT;
+            color = histWin[turn] == me ? GOOD : Ui.TEXT;
         }
         status(g, s, w, bottom, color);
     }

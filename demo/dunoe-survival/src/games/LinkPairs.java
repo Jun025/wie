@@ -50,8 +50,8 @@ final class LinkPairs extends Game {
     static final int TURN = 0, PROVE = 1;
     static final int W_DRAWN = 0, W_GAVE_UP = 1, W_TIME = 2;
     static final int M_SHORT = 1, M_BLOCKED = 2, M_CALLED = 3, M_LAST = 4;
-    static final int[] PAINT = {0, 0xE8483B, 0x2F7DD1, 0x2E9E66, 0xF2B84B, 0x8E5BD0, 0xF07F2E, 0x23B5B5, 0xD9559B, 0x7A5A3A, 0x6B7686, 0x9CCB3B,
-        0x3B4A9C, 0xA33A5E, 0x2B2F36};
+    static final int[] PAINT = {0, Ui.HUE[0], Ui.HUE[1], Ui.HUE[2], Ui.HUE[3], Ui.HUE[4], Ui.HUE[5], Ui.HUE[6], Ui.HUE[7], Ui.HUE[8], Ui.HUE[9], Ui.HUE[10],
+        Ui.HUE[11], Ui.HUE[12], Ui.HUE[13]};
     /** The board on the help page: 5 wide, 3 high; one pair and its six-cell path. */
     static final int[] EXAMPLE = {0, 1, 2, 7, 12, 11};
 
@@ -90,6 +90,10 @@ final class LinkPairs extends Game {
 
     int id() {
         return 18;
+    }
+
+    int tags() {
+        return tags(SPACE, 0, BUNDLE1);
     }
 
     String name() {
@@ -873,7 +877,7 @@ final class LinkPairs extends Game {
     private static void piece(Graphics g, int c, int cx, int cy, int r, int lineH) {
         g.setColor(PAINT[c]);
         g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
-        g.setColor(c == 4 || c == 11 ? Arcade.TEXT : Arcade.WHITE);
+        g.setColor(c == 12 || c == 13 ? Ui.PAPER : Ui.INK); // the two deep colours carry a light number
         g.drawString("" + c, cx + 1, cy - lineH / 2, TC);
     }
 
@@ -897,23 +901,23 @@ final class LinkPairs extends Game {
         boolean myTurn = phase == P_PLACE && bot[turn] < 0;
         for (int s = 0; s < P; s++) {
             if (phase == P_PLACE && s == turn || phase >= P_REST && s == winner) {
-                g.setColor(phase >= P_REST ? 0xD9F2E4 : Arcade.SURFACE2);
+                g.setColor(phase >= P_REST ? Ui.GOOD_BG : Ui.RAISED);
                 g.fillRoundRect(4 + s * 54, top, 50, lineH + 4, 8, 8);
             }
             face(g, s, 16 + s * 54, top + lineH / 2 + 2, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, pts[s] + "점", 28 + s * 54, top + 2, TL);
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         if (myTurn) {
             g.drawString(left[sel] + "개  " + (placed + 1) + "/" + need, w - 8, top + 2, TR);
             piece(g, sel, w - 76, top + lineH / 2 + 2, 8, lineH);
         } else if (phase == P_PROVE || showing == 2) {
             g.drawString("이은 색 " + joined() + "/" + onBoard(), w - 8, top + 2, TR);
         }
-        g.setColor(0xE4E9EF);
+        g.setColor(Ui.LINE);
         g.fillRoundRect(x0 - 3, y0 - 3, n * cs + 6, n * cs + 6, 8, 8);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         for (int i = 0; i < n * n; i++) g.fillRect(x0 + i % n * cs + 1, y0 + i / n * cs + 1, cs - 2, cs - 2);
         if (showing == 1) {
             int rest = shown;
@@ -925,14 +929,14 @@ final class LinkPairs extends Game {
             if (cell[i] == 0) continue;
             int cx = x0 + i % n * cs + cs / 2, cy = y0 + i / n * cs + cs / 2;
             if (phase == P_PLACE && (i == recent[0] || i == recent[1])) {
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 g.fillArc(cx - cs / 2 + 1, cy - cs / 2 + 1, cs - 2, cs - 2, 0, 360);
             }
             piece(g, cell[i], cx, cy, cs / 2 - 3, lineH);
         }
         if (myTurn || phase == P_PROVE) {
             int x = x0 + cur % n * cs, y = y0 + cur / n * cs;
-            g.setColor(drawing != 0 ? PAINT[drawing] : Arcade.TEXT);
+            g.setColor(drawing != 0 ? PAINT[drawing] : Ui.TEXT);
             frame(g, x, y, cs, cs, 2);
             if (myTurn && cell[cur] == 0) {
                 g.setColor(PAINT[sel]);
@@ -940,7 +944,7 @@ final class LinkPairs extends Game {
             }
         }
         String s;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (arm > 0) {
             s = phase == P_PROVE ? "한 번 더 누르면 포기해요" : "한 번 더 누르면 불가능이에요";
             color = WARN;
@@ -952,16 +956,16 @@ final class LinkPairs extends Game {
             color = BAD;
         } else if (phase >= P_REST) {
             s = who(prover) + (why == W_DRAWN ? " 다 이었어요. " : why == W_TIME ? " 시간 안에 못 이었어요. " : " 못 이었어요. ") + seat(winner) + " 1점";
-            color = winner == 0 ? GOOD : Arcade.TEXT;
+            color = winner == 0 ? GOOD : Ui.TEXT;
         } else if (phase == P_SHOW) {
             s = (called ? "불가능! " : "다 놓았어요. ") + who(prover) + " 길을 그려요";
-            color = Arcade.TEXT;
+            color = Ui.TEXT;
         } else if (phase == P_SEEK) {
             s = who(prover) + " 길을 찾고 있어요";
         } else if (phase == P_PROVE) {
             s = msgT > 0 && msg == M_CALLED ? who(caller) + " 불가능이라 했어요" : msgT > 0 && msg == M_LAST ? "다 놓았어요. 길을 그려요"
                 : drawing == 0 ? "말에서 5 로 길을 시작해요" : left[drawing] == 0 ? "짝까지 이어요. * 되돌리기" : "여섯 칸부터 5, * 되돌리기";
-            color = msgT > 0 ? Arcade.TEXT : Arcade.SUB;
+            color = msgT > 0 ? Ui.TEXT : Ui.SUB;
         } else if (myTurn) {
             s = canCall() ? "5 놓기, * # 색, 0 불가능" : "5 놓기, * # 색 바꾸기";
         } else {
@@ -983,9 +987,9 @@ final class LinkPairs extends Game {
     int helpArt(Graphics g, int page, int cx, int y) {
         if (page != 0) return 0;
         int cs = 24, x0 = cx - 60, y0 = y + 4;
-        g.setColor(0xE4E9EF);
+        g.setColor(Ui.LINE);
         g.fillRoundRect(x0 - 3, y0 - 3, 5 * cs + 6, 3 * cs + 6, 8, 8);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         for (int i = 0; i < 15; i++) g.fillRect(x0 + i % 5 * cs + 1, y0 + i / 5 * cs + 1, cs - 2, cs - 2);
         band(g, EXAMPLE, EXAMPLE.length, PAINT[2], 5, x0, y0, cs);
         piece(g, 2, x0 + cs / 2, y0 + cs / 2, cs / 2 - 3, lineH);

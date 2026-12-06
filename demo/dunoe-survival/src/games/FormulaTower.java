@@ -90,6 +90,10 @@ final class FormulaTower extends Game {
         return 15;
     }
 
+    int tags() {
+        return tags(CALC, 0, BUNDLE1);
+    }
+
     String name() {
         return "수식 쌓기";
     }
@@ -100,12 +104,12 @@ final class FormulaTower extends Game {
 
     void icon(Graphics g, int cx, int cy) {
         for (int i = 0; i < 3; i++) {
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.PAPER_DIM);
             g.fillRoundRect(cx - 9, cy - 10 + i * 7, 18, 6, 3, 3);
-            g.setColor(i == 0 ? Arcade.WHITE : 0xCFE0F7);
+            g.setColor(i == 0 ? Ui.PAPER : Ui.BLOCK_TOP);
             g.fillRect(cx - 8, cy - 9 + i * 7, 16, 4);
         }
-        mark(g, PLUS, cx - 4, cy - 6, GOOD);
+        mark(g, PLUS, cx - 4, cy - 6, Ui.INK);
     }
 
     void begin() {
@@ -555,20 +559,20 @@ final class FormulaTower extends Game {
     /** A block: the face that shows big on the left, the face turned away small on the right. */
     private void block(Graphics g, int x, int y, int b, boolean opFace, boolean picked) {
         int ty = y + (BH - 1 - lineH) / 2, my = y + (BH - 9) / 2;
-        g.setColor(picked ? Arcade.ACCENT : Arcade.TEXT);
+        g.setColor(picked ? Ui.ACCENT : Ui.PAPER_DIM);
         g.fillRoundRect(x, y, BW, BH - 1, 8, 8);
-        g.setColor(opFace ? 0xCFE0F7 : Arcade.WHITE);
+        g.setColor(opFace ? Ui.BLOCK_TOP : Ui.PAPER);
         g.fillRoundRect(x + 2, y + 2, BW - 4, BH - 5, 6, 6);
-        if (opFace) mark(g, op[b], x + 8, my, Arcade.TEXT);
-        g.setColor(Arcade.TEXT);
+        if (opFace) mark(g, op[b], x + 8, my, Ui.INK);
+        g.setColor(Ui.INK);
         Arcade.bold(g, "" + (opFace ? num[b] : plain[b]), x + (opFace ? 21 : 9), ty, TL);
-        if (!opFace) mark(g, op[b], x + BW - 27, my, Arcade.SUB);
-        g.setColor(Arcade.SUB);
+        if (!opFace) mark(g, op[b], x + BW - 27, my, Ui.FACE_SUB);
+        g.setColor(Ui.FACE_SUB);
         g.drawString("" + (opFace ? plain[b] : num[b]), x + BW - 7, ty, TR);
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         if (phase == P_MAKE) {
             g.drawString("문제를 만들고 있어요", w / 2, top + 100, TC);
             return;
@@ -576,21 +580,21 @@ final class FormulaTower extends Game {
         boolean me = bot[0] < 0, mine = me && phase == P_TRY && tryer == 0, asking = me && (phase == P_ASK || phase == P_CUT && !cut[0]);
         Arcade.bold(g, floors + "층으로 " + target + " 만들기", 8, top + 3, TL);
         if (phase == P_TRY || phase == P_REST && tryer >= 0) {
-            g.setColor(phase == P_REST ? won ? GOOD : BAD : Arcade.ACCENT);
+            g.setColor(phase == P_REST ? won ? GOOD : BAD : Ui.ACCENT);
             Arcade.bold(g, moves + "/" + tryN + "수", w - 8, top + 3, TR);
         } else if (asking && typed > 0) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             g.fillRoundRect(w - 54, top, 48, lineH + 6, 10, 10);
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.INK);
             Arcade.bold(g, typed + "수" + (frame() % 4 < 2 ? "_" : ""), w - 48, top + 3, TL);
         } else if (phase == P_CUT) {
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(lowN + "수", w - 8, top + 3, TR);
         }
         int base = top + lineH + 14 + BLOCKS * BH;
         for (int t = 0; t < 3; t++) {
             int x = 8 + t * (BW + 4), n = ht[t] - (hold == t ? holdK : 0);
-            g.setColor(mine && t == ct ? Arcade.ACCENT : phase >= P_TRY && t == hot ? WARN : Arcade.SUB);
+            g.setColor(mine && t == ct ? Ui.ACCENT : phase >= P_TRY && t == hot ? WARN : Ui.SUB);
             g.fillRect(x, base, BW, 3);
             for (int i = 0; i < n; i++)
                 block(g, x, base - (i + 1) * BH, tw[t] >> 4 * i & 7, (tw[t] >> 4 * i & 8) != 0, mine && hold < 0 && t == ct && i >= ht[t] - ck);
@@ -602,7 +606,7 @@ final class FormulaTower extends Game {
             if (ht[t] > 0 && flips(tw[t], ht[t]) == 0) {
                 int v = value(tw[t], ht[t]);
                 if (v != NONE) {
-                    g.setColor(ht[t] == floors && v == target ? GOOD : Arcade.SUB);
+                    g.setColor(ht[t] == floors && v == target ? GOOD : Ui.SUB);
                     g.drawString("= " + word(v), x + BW / 2, base + 5, TC);
                 }
             }
@@ -611,26 +615,26 @@ final class FormulaTower extends Game {
         for (int s = 0; s < P; s++) {
             int x = 8 + s * (BW + 4);
             if (phase >= P_CUT && phase <= P_REST && s == (phase == P_CUT ? low : tryer)) {
-                g.setColor(phase == P_REST ? won ? 0xD9F2E4 : 0xFBE0DC : Arcade.SURFACE2);
+                g.setColor(phase == P_REST ? won ? Ui.GOOD_BG : Ui.BAD_BG : Ui.RAISED);
                 g.fillRoundRect(x, y - 2, BW, lineH + 4, 8, 8);
             }
             face(g, s, x + 11, y + lineH / 2, 7);
-            g.setColor(points[s] < 0 ? BAD : Arcade.TEXT);
+            g.setColor(points[s] < 0 ? BAD : Ui.TEXT);
             Arcade.bold(g, Math.abs(points[s]) + "점", x + 24, y, TL);
         }
         String s = said;
-        int color = Arcade.TEXT;
+        int color = Ui.TEXT;
         if (phase == P_ASK) {
             s = !me ? null : typed > 0 ? "5 를 누르면 " + typed + "수로 불러요" : "몇 수에 되는지 숫자로 불러요";
-            color = typed > 0 ? Arcade.ACCENT : Arcade.SUB;
+            color = typed > 0 ? Ui.ACCENT : Ui.SUB;
         } else if (phase == P_CUT && asking) {
             s = typed > 0 ? "5 를 누르면 " + typed + "수로 낮춰요" : seat(low) + " " + lowN + "수. 더 적으면 숫자, 아니면 0";
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         } else if (mine && (moves == 0 || hold >= 0 || standing())) {
             s = hold >= 0 ? "4 6 놓을 탑, 5 놓기" : moves == 0 ? "4 6 탑, 2 8 블록, 5 들기, * 뒤집기" : "섰어요. 남은 수는 밖의 블록을 뒤집어요";
-            color = hold < 0 && moves > 0 ? GOOD : Arcade.ACCENT;
+            color = hold < 0 && moves > 0 ? GOOD : Ui.ACCENT;
         } else if (phase == P_REST) {
-            color = tryer < 0 ? Arcade.SUB : won ? GOOD : BAD;
+            color = tryer < 0 ? Ui.SUB : won ? GOOD : BAD;
         }
         status(g, s, w, bottom, color);
     }
@@ -652,16 +656,17 @@ final class FormulaTower extends Game {
         int[] face = {2, 3, 4}, ops = {-1, PLUS, TIMES};
         for (int i = 0; i < 3; i++) {
             int by = y + i * BH;
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.PAPER_DIM);
             g.fillRoundRect(cx - 90, by, BW, BH - 1, 8, 8);
-            g.setColor(i == 0 ? Arcade.WHITE : 0xCFE0F7);
+            g.setColor(i == 0 ? Ui.PAPER : Ui.BLOCK_TOP);
             g.fillRoundRect(cx - 88, by + 2, BW - 4, BH - 5, 6, 6);
-            if (i > 0) mark(g, ops[i], cx - 82, by + (BH - 9) / 2, Arcade.TEXT);
-            g.setColor(Arcade.TEXT);
+            if (i > 0) mark(g, ops[i], cx - 82, by + (BH - 9) / 2, Ui.INK);
+            g.setColor(Ui.INK);
             Arcade.bold(g, "" + face[i], cx - (i > 0 ? 69 : 81), by + (BH - 1 - lineH) / 2, TL);
         }
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "3층으로 14", cx - 6, y + 8, TL);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("3 곱하기 4 를 먼저", cx - 6, y + 12 + lineH, TL);
         return 3 * BH + 2;
     }

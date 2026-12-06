@@ -60,6 +60,10 @@ final class DudWheel extends Game {
         return 5;
     }
 
+    int tags() {
+        return tags(DEDUCE, SENSE, BUNDLE1);
+    }
+
     String name() {
         return "꽝 회전판";
     }
@@ -69,13 +73,13 @@ final class DudWheel extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.LINE);
         g.fillArc(cx - 10, cy - 10, 21, 21, 0, 360);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.PAPER);
         for (int s = 0; s < P; s++) {
             if (s == 4) g.setColor(BAD);
             g.fillArc(cx + DX[s] * 6 / 1000 - 2, cy + DY[s] * 6 / 1000 - 2, 5, 5, 0, 360);
-            if (s == 4) g.setColor(Arcade.WHITE);
+            if (s == 4) g.setColor(Ui.PAPER);
         }
     }
 
@@ -403,35 +407,35 @@ final class DudWheel extends Game {
     // ---- painting ----
     private void slot(Graphics g, int cx, int cy, int r, int fill, char letter, boolean ring) {
         if (ring) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             g.fillArc(cx - r - 3, cy - r - 3, 2 * r + 7, 2 * r + 7, 0, 360);
         }
         g.setColor(fill);
         g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
-        g.setColor(fill == Arcade.WHITE ? Arcade.TEXT : Arcade.WHITE);
+        g.setColor(Ui.INK);
         Arcade.bold(g, "" + letter, cx, cy - lineH / 2, TC);
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
         boolean me = bot[0] < 0, mine = me && phase == P_TURN && actor == 0;
         int cx = 72, cy = top + 77;
-        g.setColor(Arcade.SURFACE2);
+        g.setColor(Ui.RAISED);
         g.fillArc(cx - 52, cy - 52, 105, 105, 0, 360);
-        g.setColor(Arcade.SURFACE);
+        g.setColor(Ui.BG);
         g.fillArc(cx - 18, cy - 18, 37, 37, 0, 360);
         for (int s = 0; s < P; s++) {
             int sl = slotAt(s), x = cx + DX[s] * 36 / 1000, y = cy + DY[s] * 36 / 1000;
             boolean picked = mine && mode == M_PAIR && (sl == pair || sl == (pair + 1) % P);
-            int fill = Arcade.WHITE;
+            int fill = Ui.PAPER;
             if (open(s)) fill = dud[sl] ? BAD : GOOD;
             else if (phase < P_OPEN && me && memo[sl] > 0) fill = memo[sl] == 2 ? BAD : GOOD;
             slot(g, x, y, 11, fill, (char) ('A' + sl), picked);
             x = cx + DX[s] * 65 / 1000;
             y = cy + DY[s] * 65 / 1000;
             if (s == actor && phase <= P_SHOW) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillArc(x - 11, y - 11, 23, 23, 0, 360);
-                g.setColor(Arcade.SURFACE);
+                g.setColor(Ui.BG);
                 g.fillArc(x - 9, y - 9, 19, 19, 0, 360);
             }
             face(g, s, x, y, 7);
@@ -442,39 +446,39 @@ final class DudWheel extends Game {
                 g.drawLine(x - 9, y + 9, x + 9, y - 9);
                 g.drawLine(x - 8, y + 9, x + 10, y - 9);
             } else if (credit[s] == 0) {
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.fillArc(x + 4, y + 3, 11, 11, 0, 360);
-                g.setColor(Arcade.WHITE);
+                g.setColor(Ui.INK);
                 g.drawString("0", x + 10, y + 9 - lineH / 2, TC);
             }
             if (s == lead && phase <= P_SHOW) {
                 // The round's lead: a dot at the seat's shoulder.
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillArc(x - 13, y - 13, 6, 6, 0, 360);
             }
         }
         int px = 146, y = top + 2;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "크레딧 " + credit[0], px, y, TL);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("적립 " + bank[0] + "/" + FULL, px, y + lineH + 1, TL);
-        g.setColor(zeros == OUT - 1 ? BAD : Arcade.SUB);
+        g.setColor(zeros == OUT - 1 ? BAD : Ui.SUB);
         g.drawString("다 쓴 사람 " + zeros + "/" + OUT, px, y + 2 * lineH + 2, TL);
         // The person's notes: what was seen in each slot, and how many turns ago.
         y += 3 * lineH + 8;
         for (int i = 0; i < P; i++, y += lineH + 1) {
             if (i == slotAt(0)) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(px - 4, y - 1, w - px, lineH + 1, 8, 8);
             }
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "" + (char) ('A' + i), px, y, TL);
             boolean known = phase >= P_OPEN ? open(seatAt(i)) : memo[i] > 0;
             boolean bad = phase >= P_OPEN ? dud[i] : memo[i] == 2;
-            g.setColor(!known ? 0xC9CED6 : bad ? BAD : GOOD);
+            g.setColor(!known ? Ui.SUB : bad ? BAD : GOOD);
             g.drawString(!known ? "모름" : bad ? "꽝" : "빈칸", px + 16, y, TL);
             if (known && phase < P_OPEN) {
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString(turns - memoAt[i] + "", w - 8, y, TR);
             }
         }
@@ -482,18 +486,18 @@ final class DudWheel extends Game {
         if (mine && mode == M_MENU) {
             for (int i = 0; i < 5; i++, y += lineH + 3) {
                 if (i == cur) {
-                    g.setColor(Arcade.TEXT);
+                    g.setColor(Ui.ACCENT);
                     g.fillRoundRect(12, y - 1, w - 24, lineH + 2, 10, 10);
                 }
                 boolean can = i == A_SAVE || COST[i] <= credit[0];
-                g.setColor(i == cur ? Arcade.WHITE : can ? Arcade.TEXT : 0xC9CED6);
+                g.setColor(i == cur ? Ui.INK : can ? Ui.TEXT : Ui.FAINT);
                 g.drawString(ACT[i], 22, y, TL);
                 g.drawString(i == A_SAVE ? "1~3" : "" + COST[i], w - 22, y, TR);
             }
         } else {
             for (int i = 3; i >= 0; i--) {
                 if (log[i] == null) continue;
-                g.setColor(i == 0 ? Arcade.TEXT : Arcade.SUB);
+                g.setColor(i == 0 ? Ui.TEXT : Ui.SUB);
                 g.drawString(log[i], w / 2, y, TC);
                 y += lineH + 3;
             }
@@ -501,10 +505,10 @@ final class DudWheel extends Game {
         String s = hint;
         int color = BAD;
         if (s == null) {
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
             if (phase >= P_OPEN) {
                 s = opened == 0 ? "A 칸 앞 사람부터 칸을 열어요" : opened < P ? "칸을 열고 있어요" : dud[slotAt(0)] && me ? "내 앞 칸이 꽝이에요" : "꽝 앞의 두 사람이 탈락이에요";
-                color = Arcade.TEXT;
+                color = Ui.TEXT;
             } else if (!mine) {
                 s = null;
             } else if (mode == M_MENU) {
@@ -531,10 +535,10 @@ final class DudWheel extends Game {
 
     int helpArt(Graphics g, int page, int cx, int y) {
         if (page != 0) return 0;
-        g.setColor(Arcade.SURFACE2);
+        g.setColor(Ui.RAISED);
         g.fillArc(cx - 34, y, 69, 69, 0, 360);
         for (int s = 0; s < P; s++)
-            slot(g, cx + DX[s] * 23 / 1000, y + 34 + DY[s] * 23 / 1000, 8, s == 1 || s == 4 ? BAD : Arcade.WHITE, (char) ('A' + s), false);
+            slot(g, cx + DX[s] * 23 / 1000, y + 34 + DY[s] * 23 / 1000, 8, s == 1 || s == 4 ? BAD : Ui.PAPER, (char) ('A' + s), false);
         return 70;
     }
 }

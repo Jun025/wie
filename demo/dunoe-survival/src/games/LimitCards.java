@@ -41,7 +41,7 @@ final class LimitCards extends Game {
     static final int BET_T = 150, HIT_T = 100, STEP_T = 5, DEAL_T = 12, OPEN_T = 10, PAY_T = 35;
     /** How good a sum is by how far under the limit it is, 0 to 7 and more: what a bot's hand is worth out of 100. */
     static final int[] WORTH = {85, 62, 44, 30, 20, 12, 8, 5};
-    static final int RED = 0xD9483B, BACK = 0x5B7DB1;
+    static final int RED = Ui.SUIT_RED, BACK = Ui.KIND_LIP[6];
 
     final int[] deck = new int[DECK];
     final int[] chips = new int[P], bet = new int[P], n = new int[P], outRound = new int[P], won = new int[P];
@@ -56,6 +56,10 @@ final class LimitCards extends Game {
 
     int id() {
         return 6;
+    }
+
+    int tags() {
+        return tags(BET, AUCTION, BUNDLE1);
     }
 
     String name() {
@@ -436,12 +440,12 @@ final class LimitCards extends Game {
     // ---- painting ----
     /** A card: its back, or its number. The card that takes 1 away is a red 1 under a bar. */
     private void card(Graphics g, int x, int y, int w, int h, int v, boolean up) {
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.fillRoundRect(x - 1, y - 1, w + 2, h + 2, 5, 5);
-        g.setColor(up ? Arcade.WHITE : BACK);
+        g.setColor(up ? Ui.PAPER : BACK);
         g.fillRoundRect(x, y, w, h, 4, 4);
         if (!up) return;
-        g.setColor(v < 0 ? RED : Arcade.TEXT);
+        g.setColor(v < 0 ? RED : Ui.INK);
         g.drawString("" + Math.abs(v), x + w / 2 + (v < 0 ? 2 : 0), y + (h - lineH) / 2, TC);
         if (v < 0) g.fillRect(x + 1, y + h / 2 - 1, w / 2 - 3, 2);
     }
@@ -452,8 +456,8 @@ final class LimitCards extends Game {
     }
 
     private void tile(Graphics g, int x, int y, int w, String label, String value, int color) {
-        Arcade.card(g, x, y, w, 2 * lineH + 4, 10);
-        g.setColor(Arcade.SUB);
+        Ui.panel(g, x, y, w, 2 * lineH + 4);
+        g.setColor(Ui.SUB);
         g.drawString(label, x + w / 2, y + 1, TC);
         g.setColor(color);
         Arcade.bold(g, value, x + w / 2, y + lineH + 2, TC);
@@ -466,22 +470,22 @@ final class LimitCards extends Game {
         for (int s = 1; s < P; s++) {
             int x = 3 + (s - 1) * 59, y = top + 1;
             if (turns && actor == s) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillRoundRect(x - 2, y - 2, 60, ph + 4, 12, 12);
             }
-            Arcade.card(g, x, y, 56, ph, 10);
+            Ui.panel(g, x, y, 56, ph);
             face(g, s, x + 9, y + 9, 5);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(s), x + 17, y + 2, TL);
             if (outRound[s] != 0) {
-                g.setColor(0xC9CED6);
+                g.setColor(Ui.FAINT);
                 g.drawString("탈락", x + 28, y + lineH + 6, TC);
                 continue;
             }
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("칩 " + chips[s], x + 5, y + lineH + 3, TL);
             if (s == lead) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 Arcade.play(g, x + 48, y + lineH + 10, 3);
             }
             int cy = y + 2 * lineH + 5, show = in[s] && opened ? n[s] : 1, step = n[s] <= 4 ? 12 : 44 / (n[s] - 1);
@@ -490,17 +494,17 @@ final class LimitCards extends Game {
                 card(g, x + 4 + i * step, cy, 10, lineH, cards[s][c], i < show);
             }
             String t = null;
-            int color = Arcade.SUB;
+            int color = Ui.SUB;
             if (!in[s]) {
                 t = "폴드";
-                color = 0xC9CED6;
+                color = Ui.FAINT;
             } else if (opened) {
                 int sum = sum(cards[s], n[s]);
                 t = sum > limit ? "넘음 " + sum : "합 " + words(sum);
-                color = won[s] > 0 ? GOOD : sum > limit ? BAD : Arcade.TEXT;
+                color = won[s] > 0 ? GOOD : sum > limit ? BAD : Ui.TEXT;
             } else if (bet[s] > 0 && phase != P_DEAL) {
                 t = "걸기 " + bet[s];
-                color = Arcade.TEXT;
+                color = Ui.TEXT;
             } else if (stayed[s] && (phase == P_HIT || phase == P_WAIT && !betting)) {
                 t = "스테이";
             }
@@ -510,22 +514,22 @@ final class LimitCards extends Game {
             }
         }
         int y = top + ph + 8;
-        tile(g, 6, y, 72, "한계", "" + limit, Arcade.ACCENT);
-        tile(g, 84, y, 72, "팟", "" + pot, Arcade.TEXT);
-        tile(g, 162, y, 72, "참가비", "" + ante, Arcade.TEXT);
+        tile(g, 6, y, 72, "한계", "" + limit, Ui.ACCENT);
+        tile(g, 84, y, 72, "팟", "" + pot, Ui.TEXT);
+        tile(g, 162, y, 72, "참가비", "" + ante, Ui.TEXT);
         y += 2 * lineH + 10;
         if (outRound[0] == 0) {
             int step = n[0] <= 9 ? 26 : 208 / (n[0] - 1);
             for (int i = 0; i < n[0]; i++) card(g, 8 + i * step, y, 22, 28, cards[0][i], me || opened);
             if (n[0] > 0) {
                 // The open card: a mark under it, so the person knows which one the others see.
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillRect(8 + 2 * step + 4, y + 30, 14, 2);
             }
             int sum = sum(cards[0], n[0]);
-            g.setColor(!in[0] ? 0xC9CED6 : sum > limit ? BAD : Arcade.TEXT);
+            g.setColor(!in[0] ? Ui.FAINT : sum > limit ? BAD : Ui.TEXT);
             Arcade.bold(g, !in[0] ? "폴드" : sum > limit ? "넘음 " + sum : "합 " + words(sum), 8, y + 35, TL);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("칩 " + chips[0] + (bet[0] > 0 ? ", 걸기 " + bet[0] : ""), w - 8, y + 35, TR);
         }
         y += 40 + lineH;
@@ -534,17 +538,17 @@ final class LimitCards extends Game {
             String[] row = {high == bet[0] ? "체크" : "콜 " + (high - bet[0]), (high == 0 ? "베팅 " : "레이즈 ") + amt, "폴드"};
             for (int i = 0; i < 3; i++, y += lineH + 3) {
                 if (i == cur) {
-                    g.setColor(Arcade.TEXT);
+                    g.setColor(Ui.ACCENT);
                     g.fillRoundRect(12, y - 1, w - 24, lineH + 2, 10, 10);
                 }
-                g.setColor(i == cur ? Arcade.WHITE : i == 1 && !canRaise ? 0xC9CED6 : Arcade.TEXT);
+                g.setColor(i == cur ? Ui.INK : i == 1 && !canRaise ? Ui.FAINT : Ui.TEXT);
                 g.drawString(row[i], 22, y, TL);
                 if (i == 1 && canRaise) g.drawString("4 6 으로 " + (high + 1) + " 부터 " + cap + " 까지", w - 22, y, TR);
             }
         } else {
             for (int i = log.length - 1; i >= 0; i--) {
                 if (log[i] == null) continue;
-                g.setColor(i == 0 ? Arcade.TEXT : Arcade.SUB);
+                g.setColor(i == 0 ? Ui.TEXT : Ui.SUB);
                 g.drawString(log[i], w / 2, y, TC);
                 y += lineH + 3;
             }
@@ -552,7 +556,7 @@ final class LimitCards extends Game {
         String s = null;
         if (mine) s = phase == P_BET ? "2 8 고르기, 5 정하기, * 폴드" : "5 히트, # 스테이";
         else if (phase == P_PAY && won[0] > 0 && me) s = "칩 " + won[0] + " 받았어요";
-        status(g, s, w, bottom, mine ? Arcade.ACCENT : GOOD);
+        status(g, s, w, bottom, mine ? Ui.ACCENT : GOOD);
     }
 
     String[][] help() {
@@ -570,9 +574,9 @@ final class LimitCards extends Game {
         if (page != 0) return 0;
         int[] eg = {4, 5, -1};
         for (int i = 0; i < 3; i++) card(g, cx - 78 + i * 26, y + 3, 22, 28, eg[i], true);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "합 8", cx + 6, y + 10, TL);
-        tile(g, cx + 44, y, 44, "한계", "9", Arcade.ACCENT);
+        tile(g, cx + 44, y, 44, "한계", "9", Ui.ACCENT);
         return 36;
     }
 }

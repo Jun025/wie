@@ -36,7 +36,8 @@ final class CoinJar extends Game {
     static final int P_PUT = 0, P_SHOW = 1, P_ASK = 2, P_DOUBT = 3, P_RESET = 4, P_OPEN = 5, P_REST = 6, P_END = 7;
     static final int O_DOUBT = 0, O_SILENT = 1, O_RESET = 2;
     static final int PUT_T = 150, ASK_T = 100, DOUBT_T = 50, GUESS_T = 150, SHOW_T = 18, BOT_T = 8, OPEN_T = 12, RESULT_T = 28, REST_T = 8;
-    static final int CLAY = 0xC9825B, CLAY2 = 0xA5643F;
+    /** The jar is the game's kind's colour, its rim and lid that colour in shade. */
+    static final int CLAY = Ui.KIND[MEMORY - 1], CLAY2 = Ui.KIND_LIP[MEMORY - 1];
 
     /** What the jar holds, black and white; what each bot believes it holds, and how much it trusts that (out of 100). */
     final int[] jar = new int[2], conf = new int[P], score = new int[P];
@@ -57,6 +58,10 @@ final class CoinJar extends Game {
 
     int id() {
         return 8;
+    }
+
+    int tags() {
+        return tags(MEMORY, MIND, BUNDLE1);
     }
 
     String name() {
@@ -408,12 +413,13 @@ final class CoinJar extends Game {
     // ---- painting ----
     /** A coin of colour c; the pen is left dark, for the number that goes beside it. */
     private static void coin(Graphics g, int c, int cx, int cy, int r) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(c == 0 ? Ui.FAINT : Ui.PAPER); // a black coin is black inside a rim, so it shows on the dark
         g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
-        if (c == 0) return;
-        g.setColor(Arcade.WHITE);
-        g.fillArc(cx - r + 1, cy - r + 1, 2 * r - 1, 2 * r - 1, 0, 360);
-        g.setColor(Arcade.TEXT);
+        if (c == 0) {
+            g.setColor(Ui.BLACK);
+            g.fillArc(cx - r + 1, cy - r + 1, 2 * r - 1, 2 * r - 1, 0, 360);
+        }
+        g.setColor(Ui.TEXT);
     }
 
     /** A jar with the middle of its mouth at (cx, y), {@code k} times 11 pixels wide; open, its lid is off and coins look out. */
@@ -434,9 +440,9 @@ final class CoinJar extends Game {
     }
 
     private void box(Graphics g, int x, int y, int bw, boolean on) {
-        g.setColor(on ? Arcade.TEXT : Arcade.SURFACE2);
+        g.setColor(on ? Ui.ACCENT : Ui.LINE);
         g.fillRoundRect(x - 2, y - 2, bw + 4, lineH + 12, 12, 12);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         g.fillRoundRect(x, y, bw, lineH + 8, 10, 10);
     }
 
@@ -447,21 +453,21 @@ final class CoinJar extends Game {
             int x = 3 + s * 59, y = top + 1;
             boolean acts = phase <= P_SHOW ? s == turn : phase <= P_DOUBT ? s == to : phase == P_RESET && s == challenger;
             if (acts) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillRoundRect(x - 2, y - 2, 60, ph + 4, 12, 12);
             }
-            Arcade.card(g, x, y, 56, ph, 10);
+            Ui.panel(g, x, y, 56, ph);
             face(g, s, x + 10, y + 9, 6);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == 0) Arcade.bold(g, seat(s), x + 20, y + 2, TL);
             else g.drawString(seat(s), x + 20, y + 2, TL);
-            g.setColor(score[s] >= GOAL - 1 ? GOOD : score[s] < 0 ? BAD : Arcade.TEXT);
+            g.setColor(score[s] >= GOAL - 1 ? GOOD : score[s] < 0 ? BAD : Ui.TEXT);
             Arcade.bold(g, points(score[s]), x + 28, y + lineH + 2, TC);
             if (reset[s]) {
                 g.setColor(WARN);
                 g.drawString("리셋", x + 28, y + 2 * lineH + 3, TC);
             } else if (phase == P_DOUBT && s == to) {
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString(said + "개", x + 28, y + 2 * lineH + 3, TC);
             }
         }
@@ -469,10 +475,10 @@ final class CoinJar extends Game {
         int jy = top + ph + 22;
         boolean open = phase == P_OPEN && shown;
         jar(g, 44, jy, 5, open);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.INK);
         Arcade.bold(g, "" + jarNo, 44, jy + 30, TC);
         int tx = 88, y = top + ph + 10;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         if (open) {
             Arcade.bold(g, "열어 보니", tx, y, TL);
             coin(g, 0, tx + 6, y + lineH + 10, 6);
@@ -485,7 +491,7 @@ final class CoinJar extends Game {
             }
         } else {
             Arcade.bold(g, jarNo + "번 항아리", tx, y, TL);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("처음에 검정 1, 흰색 1", tx, y + lineH + 2, TL);
             g.drawString("다음에 물을 색", tx, y + 2 * lineH + 6, TL);
             coin(g, ask, tx + 102, y + 2 * lineH + 13, 6);
@@ -493,16 +499,16 @@ final class CoinJar extends Game {
         }
         y = top + ph + 88;
         if (flash != null) {
-            g.setColor(Arcade.SURFACE2);
+            g.setColor(Ui.RAISED);
             g.fillRoundRect(6, y - 3, w - 12, lineH + 6, 10, 10);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, flash, w / 2, y, TC);
         } else if (log[1] != null) {
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(log[1], w / 2, y, TC);
         }
         if (log[0] != null) {
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(log[0], w / 2, y + lineH + 5, TC);
         }
         y += 2 * lineH + 14;
@@ -513,7 +519,7 @@ final class CoinJar extends Game {
             for (int f = 0; f < 3; f++) {
                 int x = 8 + f * 76;
                 box(g, x, y, 72, f == field);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 if (f == 2) {
                     face(g, pto, x + 14, y + lineH / 2 + 4, 6);
                     g.drawString(seat(pto) + "에게", x + 24, y + 4, TL);
@@ -525,7 +531,7 @@ final class CoinJar extends Game {
             }
             if (s == null) {
                 s = "4 6 칸, 2 8 바꾸기, 5 넣기";
-                color = Arcade.ACCENT;
+                color = Ui.ACCENT;
             }
         } else if (asked || guessing) {
             for (int f = guessing ? 0 : ask; f <= (guessing ? 1 : ask); f++) {
@@ -533,35 +539,35 @@ final class CoinJar extends Game {
                 boolean on = !guessing || f == (typedB < 0 ? 0 : 1);
                 box(g, x, y, 72, on);
                 coin(g, f, x + 14, y + lineH / 2 + 4, 6);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 Arcade.bold(g, on && v < 0 || !on && f == 1 ? "?" : v + "개", x + 46, y + 4, TC);
             }
             if (s == null) {
                 s = guessing ? "검정, 흰색 순서로 숫자와 #" : COLOR[ask] + "이 몇 개인가요? 숫자와 #";
-                color = Arcade.ACCENT;
+                color = Ui.ACCENT;
             }
         } else if (me && phase == P_DOUBT && to != 0 && full > 0 && s == null) {
             s = "5 의심, # 넘김";
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         }
         if (aid && nh > 0 && phase < P_OPEN) {
             // 기록 도움 (쉬움): every put into this jar, black then white.
             int n = Math.min(nh, 6), ay = bottom - 4 * lineH - 4;
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("넣은 기록", 8, ay, TL);
             for (int i = 0; i < n; i++) {
                 int x = 8 + i * 38, k = nh - n + i;
                 coin(g, 0, x + 5, ay + lineH + 8, 4);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 g.drawString("" + hb[k], x + 11, ay + lineH + 1, TL);
                 coin(g, 1, x + 23, ay + lineH + 8, 4);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 g.drawString("" + hw[k], x + 29, ay + lineH + 1, TL);
             }
         }
         if (s == null && me && phase < P_OPEN) {
             s = level() == EASY ? (reset[0] ? "0 기록 도움" : "0 기록 도움, * 리셋") : reset[0] ? "리셋을 눌렀어요" : "* 리셋";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         }
         status(g, s, w, bottom, color);
     }

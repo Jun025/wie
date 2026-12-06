@@ -53,7 +53,7 @@ final class SecretTicker extends Game {
     static final int[] KEY_PART = {1, 3, 0, 2, 1, 2, 0};
     static final String[] NAME = {"달빛", "모래", "구름", "솔잎", "파도", "별똥", "이끼"};
     static final int[] QTY = {1, 2, 3, 5, 10, 20, 50, 99};
-    static final int RISE = 0xE8685A, FALL = 0x4A90E2;
+    static final int RISE = Ui.BAD, FALL = Ui.KIND[6];
     /** What a bot takes a rule's numbers to be until the sentence gives them: the volume that lifts, the holdings that weigh. */
     static final int GUESS_NEED = 6, GUESS_EVEN = 20;
 
@@ -83,6 +83,10 @@ final class SecretTicker extends Game {
         return 16;
     }
 
+    int tags() {
+        return tags(AUCTION, DEDUCE, BUNDLE1);
+    }
+
     String name() {
         return "비밀 규칙 시세판";
     }
@@ -92,7 +96,7 @@ final class SecretTicker extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawLine(cx - 10, cy + 9, cx + 10, cy + 9);
         g.setColor(FALL);
         g.drawLine(cx - 9, cy + 4, cx - 3, cy - 2);
@@ -594,23 +598,23 @@ final class SecretTicker extends Game {
 
     private void paintBoard(Graphics g, int top, int w, int bottom) {
         boolean me = bot[0] < 0, trading = me && phase == P_TRADE && !busy;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "현금 " + comma(cash[0]), 8, top, TL);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("자산 " + comma(worth(0, false)), w - 8, top, TR);
         int y0 = top + lineH + 5, rh = Math.min(26, (bottom - y0 - 2 * lineH - 10) / N);
         for (int s = 0; s < N; s++) {
             int y = y0 + s * rh, ty = y + (rh - lineH) / 2;
             if (s == cur && trading) {
-                g.setColor(Arcade.WHITE);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(4, y, w - 8, rh - 1, 10, 10);
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.drawRoundRect(4, y, w - 9, rh - 2, 10, 10);
             }
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, NAME[s], 12, ty, TL);
             if (masked(s, 0)) {
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString("가려졌어요", 58, ty, TL);
             } else {
                 g.drawString(comma(price[s]), 124, ty, TR);
@@ -621,13 +625,13 @@ final class SecretTicker extends Game {
                 }
             }
             if (hold[0][s] > 0) {
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 Arcade.bold(g, hold[0][s] + "주", w - 12, ty, TR);
             }
         }
         // Under the rows, what the board shows of the chosen stock: last round's volume, the shares held by all, and the seat that has bought the most.
         int dy = y0 + N * rh + 2;
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         if (masked(cur, 0)) {
             g.drawString(NAME[cur] + " 종목은 숨겨져 있어요", w / 2, dy, TC);
         } else {
@@ -635,16 +639,16 @@ final class SecretTicker extends Game {
             if (this.top[cur] >= 0) face(g, this.top[cur], w - 16, dy + lineH / 2, 6);
         }
         String s = saidT > 0 ? said : null;
-        int color = Arcade.TEXT;
+        int color = Ui.TEXT;
         if (s == null && phase == P_MOVE) {
             s = round == ROUNDS ? "마지막 시세예요" : "시세가 바뀌었어요";
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         } else if (s == null && trading) {
             s = "4 6 수량 " + QTY[qi] + ", 5 사기, # 팔기";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         } else if (s == null) {
             s = "모두 사고파는 중이에요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         }
         status(g, s, w, bottom, color);
     }
@@ -656,7 +660,7 @@ final class SecretTicker extends Game {
         int step = Math.min(lineH + 1, (bottom - top - lineH - 6) / (2 * N)), st = stage(round);
         for (int s = 0; s < N; s++) {
             int y0 = top + s * 2 * step, y = y0, x = 42;
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, NAME[s], 8, y, TL);
             for (int j = 0; j < PARTS; j++) {
                 boolean fresh = opening && rank[s][j] == st;
@@ -667,27 +671,27 @@ final class SecretTicker extends Game {
                     y += step;
                 }
                 if (t == null) {
-                    g.setColor(fresh ? Arcade.ACCENT : 0xC9CED6);
+                    g.setColor(fresh ? Ui.ACCENT : Ui.LINE);
                     g.fillRoundRect(x, y + 3, tw, Math.max(4, lineH - 6), 6, 6);
                 } else if (fresh) {
-                    g.setColor(Arcade.ACCENT);
+                    g.setColor(Ui.ACCENT);
                     Arcade.bold(g, t, x, y, TL);
                 } else {
-                    g.setColor(Arcade.TEXT);
+                    g.setColor(Ui.TEXT);
                     g.drawString(t, x, y, TL);
                 }
                 x += tw + 5;
             }
         }
-        if (opening) status(g, covered ? (round == 1 ? "종목마다 숨은 규칙이 있어요" : "숨은 규칙이 더 열려요") : "파란 글이 새로 열린 말이에요", w, bottom, Arcade.ACCENT);
-        else status(g, "* 순위 보기, 5 시세판", w, bottom, Arcade.SUB);
+        if (opening) status(g, covered ? (round == 1 ? "종목마다 숨은 규칙이 있어요" : "숨은 규칙이 더 열려요") : "파란 글이 새로 열린 말이에요", w, bottom, Ui.ACCENT);
+        else status(g, "* 순위 보기, 5 시세판", w, bottom, Ui.SUB);
     }
 
     /** Everyone's assets as the person can see them, highest first. */
     private void paintSeats(Graphics g, int top, int w, int bottom) {
         int[] v = new int[P];
         for (int i = 0; i < P; i++) v[i] = worth(i, false);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "자산 순위", 8, top, TL);
         int y0 = top + lineH + 5, rh = Math.min(lineH + 8, (bottom - y0 - lineH - 6) / P);
         for (int i = 0; i < P; i++) {
@@ -695,22 +699,22 @@ final class SecretTicker extends Game {
             for (int o = 0; o < P; o++) if (v[o] > v[i] || v[o] == v[i] && o < i) p++;
             int y = y0 + p * rh, ty = y + (rh - lineH) / 2;
             if (i == 0) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(4, y, w - 8, rh - 1, 10, 10);
             }
-            g.setColor(p == 0 ? Arcade.ACCENT : Arcade.SUB);
+            g.setColor(p == 0 ? Ui.ACCENT : Ui.SUB);
             g.drawString((p + 1) + "등", 10, ty, TL);
             face(g, i, 52, y + rh / 2, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (i == 0) Arcade.bold(g, seat(i), 66, ty, TL);
             else g.drawString(seat(i), 66, ty, TL);
             g.drawString(comma(v[i]), w - 10, ty, TR);
             if (carded[i]) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 g.fillRect(124, y + rh / 2 - 4, 6, 8);
             }
         }
-        status(g, "파란 표시는 비밀 카드를 썼어요", w, bottom, Arcade.SUB);
+        status(g, "파란 표시는 비밀 카드를 썼어요", w, bottom, Ui.SUB);
     }
 
     String[][] help() {
@@ -727,19 +731,19 @@ final class SecretTicker extends Game {
     int helpArt(Graphics g, int page, int cx, int y) {
         if (page != 0) return 0;
         // A board row, and under it a sentence with two parts still closed.
-        Arcade.card(g, cx - 104, y, 208, 2 * lineH + 14, 12);
-        g.setColor(Arcade.TEXT);
+        Ui.panel(g, cx - 104, y, 208, 2 * lineH + 14);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, NAME[0], cx - 96, y + 5, TL);
         g.drawString("10,800", cx + 4, y + 5, TR);
         arrow(g, true, cx + 16, y + 5 + lineH / 2);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString("8%", cx + 26, y + 5, TL);
         Arcade.bold(g, "3주", cx + 96, y + 5, TR);
         g.drawString("짝수 판에는", cx - 96, y + lineH + 9, TL);
-        g.setColor(0xC9CED6);
+        g.setColor(Ui.LINE);
         g.fillRoundRect(cx - 20, y + lineH + 12, 30, Math.max(4, lineH - 6), 6, 6);
         g.fillRoundRect(cx + 56, y + lineH + 12, 30, Math.max(4, lineH - 6), 6, 6);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString("오르고", cx + 16, y + lineH + 9, TL);
         return 2 * lineH + 18;
     }

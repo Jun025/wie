@@ -41,7 +41,7 @@ final class GemSwap extends Game {
     static final int[] KIND = {DIA, DIA, GOLD, GOLD, SILVER, SILVER, SILVER, COPPER, COPPER, COPPER, COPPER, BOMB, BOMB};
     static final int[] VAL = {5, 6, 4, 5, 2, 3, 4, 1, 1, 2, 2, -6, -4};
     static final String[] KIND_NAME = {"다이아", "금", "은", "동", "폭탄"};
-    static final int[] KIND_RGB = {0x35B8D6, 0xE0A91B, 0x8E99A8, 0xB9703F, 0x2B303A};
+    static final int[] KIND_RGB = {Ui.KIND[0], Ui.ACCENT, Ui.PAPER_DIM, Ui.KIND[4], Ui.KIND[3]};
     static final String[] WITH = {"손님 1과", "손님 2와", "손님 3과", "버림 카드와"};
     static final int P_TURN = 0, P_SHOW = 1, P_OPEN = 2, P_OPEN2 = 3, P_SCORE = 4, P_LINK = 5, P_END = 6;
     static final int TURN_T = 150, BOT_T = 6, SHOW_T = 5, OPEN_T = 20, OPEN2_T = 25, SCORE_T = 35, LINK_T = 60, LOOK_T = 25;
@@ -78,6 +78,10 @@ final class GemSwap extends Game {
 
     int id() {
         return 14;
+    }
+
+    int tags() {
+        return tags(DEDUCE, SENSE, BUNDLE1);
     }
 
     String name() {
@@ -403,7 +407,7 @@ final class GemSwap extends Game {
     /** A number with its right end at x: one under zero is red with a drawn bar before it. */
     private void num(Graphics g, int v, int x, int y) {
         String t = "" + Math.abs(v);
-        g.setColor(v < 0 ? BAD : Arcade.TEXT);
+        g.setColor(v < 0 ? BAD : Ui.TEXT);
         g.drawString(t, x, y, TR);
         if (v < 0) g.fillRect(x - Font.getDefaultFont().stringWidth(t) - 7, y + lineH / 2, 5, 2);
     }
@@ -411,16 +415,16 @@ final class GemSwap extends Game {
     /** Card c face up (each kind has its own shape and colour), or face down for c < 0. */
     private void card(Graphics g, int x, int y, int w, int h, int c) {
         if (c < 0) {
-            g.setColor(0x4A5568);
+            g.setColor(Ui.LINE);
             g.fillRoundRect(x, y, w, h, 6, 6);
-            g.setColor(0x66728A);
+            g.setColor(Ui.RAISED);
             g.fillRect(x + 3, y + 3, w - 6, h - 6);
             return;
         }
         int k = KIND[c], mx = x + w / 2, my = y + 8;
         g.setColor(KIND_RGB[k]);
         g.fillRoundRect(x, y, w, h, 6, 6);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         g.fillRect(x + 2, y + 2, w - 4, h - 4);
         g.setColor(KIND_RGB[k]);
         if (k == DIA) {
@@ -433,27 +437,27 @@ final class GemSwap extends Game {
         } else {
             g.fillArc(mx - 5, my - 5, 11, 11, 0, 360);
         }
-        g.setColor(k == BOMB ? BAD : Arcade.TEXT);
+        g.setColor(k == BOMB ? BAD : Ui.TEXT);
         g.drawString("" + Math.abs(VAL[c]), mx, y + h - lineH - 1, TC);
     }
 
     /** The sums between rounds, or at the end each sum times its linked seat's. */
     private void table(Graphics g, int top, int w, boolean end) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, end ? "짝의 합을 곱해요" : (round + 1) + "판 점수", 8, top, TL);
         if (!end) {
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("이번 판", 160, top, TR);
             g.drawString("합", w - 10, top, TR);
         }
         for (int s = 0; s < P; s++) {
             int y = top + lineH + 8 + s * 23;
             if (s == 0) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(2, y - 3, w - 4, 22, 8, 8);
             }
             face(g, s, 14, y + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(s), 26, y, TL);
             if (!end) {
                 num(g, gain[s], 160, y);
@@ -461,10 +465,10 @@ final class GemSwap extends Game {
                 continue;
             }
             num(g, total[s], 98, y);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("x", 104, y, TL);
             g.drawString("=", 186, y, TL);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(link[s]), 116, y, TL);
             num(g, total[link[s]], 182, y);
             num(g, product(total, link, s), w - 8, y);
@@ -477,14 +481,14 @@ final class GemSwap extends Game {
             return;
         }
         boolean me = bot[0] < 0, mine = me && phase == P_TURN && actor == 0;
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("손님", w / 2, top + SY[GUEST] - 17 - lineH, TC);
         g.drawString("버림", w / 2 - 17, top + SY[DISCARD] - lineH / 2, TR);
         if (me) {
             g.drawString("곱할 짝", 6, top, TL);
             g.drawString("내 합", w - 6, top, TR);
             face(g, link[0], 13, top + lineH + 9, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(link[0]), 24, top + lineH + 1, TL);
             num(g, total[0], w - 6, top + lineH + 1);
         }
@@ -492,7 +496,7 @@ final class GemSwap extends Game {
             boolean seat = x < P;
             int cx = SX[x], cy = top + SY[x], cw = seat ? 22 : 24, ch = seat ? 28 : 32, x0 = seat ? cx - 2 : cx - 12, y0 = cy - ch / 2;
             if (seat && phase == P_TURN && x == actor) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(cx - 24, y0 - 3, 48, ch + 6, 10, 10);
             }
             // Open: everything once the round is counted, the middle a step before, and what the person knows.
@@ -501,26 +505,26 @@ final class GemSwap extends Game {
                 g.setColor(WARN);
                 frame(g, x0 - 2, y0 - 2, cw + 4, ch + 4, 2);
             } else if (mine && x == cur) {
-                g.setColor(peeking ? GOOD : Arcade.ACCENT);
+                g.setColor(peeking ? GOOD : Ui.ACCENT);
                 frame(g, x0 - 3, y0 - 3, cw + 6, ch + 6, 2);
             }
             if (!seat) continue;
             face(g, x, cx - 13, cy, 7);
             if (x == lead) {
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 Arcade.play(g, cx - 22, cy - 12, 3);
             }
             if (phase == P_OPEN2) {
-                g.setColor(gain[x] > 0 ? GOOD : gain[x] < 0 ? BAD : Arcade.SUB);
+                g.setColor(gain[x] > 0 ? GOOD : gain[x] < 0 ? BAD : Ui.SUB);
                 g.drawString(gain[x] > 0 ? "+" + gain[x] : say(gain[x]), cx, cy + 15, TC);
             } else {
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 if (x == 0) Arcade.bold(g, seat(x), cx, cy + 15, TC);
                 else g.drawString(seat(x), cx, cy + 15, TC);
             }
         }
         String s = said;
-        int color = Arcade.TEXT;
+        int color = Ui.TEXT;
         if (phase == P_OPEN) {
             s = "손님 카드를 열어요";
         } else if (phase == P_OPEN2) {
@@ -530,10 +534,10 @@ final class GemSwap extends Game {
             color = GOOD;
         } else if (mine && lookT == 0) {
             s = "4 6 고르기, 5 바꾸기" + (peeked[0] ? "" : ", * 엿보기");
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         } else if (s == null) {
             s = who(actor) + " 고르고 있어요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         }
         status(g, s, w, bottom, color);
     }
@@ -553,14 +557,14 @@ final class GemSwap extends Game {
         if (page != 0) return 0;
         // Guests 은 2, 은 3 and 동 1; holding 은 4 brings 4 x 2.
         int[] eg = {4, 5, 7};
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("손님", cx - 62, y, TC);
         g.drawString("나", cx + 9, y, TC);
         for (int i = 0; i < 3; i++) card(g, cx - 100 + i * 26, y + lineH + 2, 22, 28, eg[i]);
         card(g, cx - 2, y + lineH + 2, 22, 28, 6);
         g.setColor(GOOD);
         frame(g, cx - 102, y + lineH, 52, 32, 2);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "4 x 2 = 8점", cx + 30, y + lineH + 8, TL);
         return lineH + 34;
     }

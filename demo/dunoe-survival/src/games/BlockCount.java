@@ -39,11 +39,10 @@ final class BlockCount extends Game {
     static final int[][] BOT_T = {{500, 1200}, {350, 1000}, {300, 850}};
     static final int P_MAKE = 0, P_SOLVE = 1, P_REST = 2, P_END = 3;
     /**
-     * Every colour of the heap, here and nowhere else: a block's top, its wall in full light and
-     * in none (a wall is somewhere between the two, by how it faces the light), the edges, the
-     * floor, and what a level being counted is tinted with.
+     * The heap's colours are Ui's (BLOCK_TOP, BLOCK_WALL: a wall is one of eight steps between shade and light, by how it
+     * faces the light, and the same again tinted while its level is counted). Here: the edges, the floor and its lines.
      */
-    static final int LIGHT = 0xF6D98B, MID = 0xE0A84E, DARK = 0xB5762E, EDGE = 0x6B4A1F, FLOOR = 0xDDE3EA, COUNTED = GOOD;
+    static final int EDGE = Ui.BG, FLOOR = Ui.CARD, FLOOR_LINE = Ui.RAISED;
     /** The heap on the help page: 3x3, sixteen blocks. The one on the list: 2x2. */
     static final int[] EXAMPLE = {1, 2, 1, 2, 4, 2, 1, 2, 1}, ICON = {1, 2, 0, 1};
 
@@ -86,6 +85,10 @@ final class BlockCount extends Game {
 
     int id() {
         return 13;
+    }
+
+    int tags() {
+        return tags(CALC, 0, BUNDLE1);
     }
 
     String name() {
@@ -348,11 +351,9 @@ final class BlockCount extends Game {
         for (int i = 0; i < n * n; i++) out[i] = (c >= 0 ? i / n : n - 1 - i / n) * n + (s <= 0 ? i % n : n - 1 - i % n);
     }
 
-    /** Colour a with t / 256 of the way to colour b. */
-    static int mix(int a, int b, int t) {
-        int c = 0;
-        for (int k = 0; k < 24; k += 8) c |= (a >> k & 255) + ((b >> k & 255) - (a >> k & 255)) * t / 256 << k;
-        return c;
+    /** How lit a wall is, 0 ~ 256, as a step of Ui.BLOCK_WALL. */
+    static int step(int lit) {
+        return Math.min(Ui.BLOCK_WALL.length - 1, lit * Ui.BLOCK_WALL.length / 257);
     }
 
     private static void fill(Graphics g, int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) {
@@ -365,7 +366,7 @@ final class BlockCount extends Game {
         int lo = (z0 * rise + 128 >> 8) + lift, hi = (z1 * rise + 128 >> 8) + lift;
         for (int k = 0; k < 2; k++) {
             int a = at + (k == 0 ? wallX : wallY * row), b = a + (k == 0 ? row : 1), shade = k == 0 ? shadeX : shadeY;
-            g.setColor(counted ? mix(shade, COUNTED, 128) : shade);
+            g.setColor((counted ? Ui.BLOCK_WALL_COUNTED : Ui.BLOCK_WALL)[shade]);
             fill(g, px[a], py[a] - lo, px[b], py[b] - lo, px[b], py[b] - hi, px[a], py[a] - hi);
             g.setColor(EDGE);
             for (int z = z0; z <= z1; z++) {
@@ -376,7 +377,7 @@ final class BlockCount extends Game {
             g.drawLine(px[b], py[b] - lo, px[b], py[b] - hi);
         }
         int b = at + 1, c = b + row, d = at + row;
-        g.setColor(counted ? mix(LIGHT, COUNTED, 128) : LIGHT);
+        g.setColor(counted ? Ui.BLOCK_TOP_COUNTED : Ui.BLOCK_TOP);
         fill(g, px[at], py[at] - hi, px[b], py[b] - hi, px[c], py[c] - hi, px[d], py[d] - hi);
         g.setColor(EDGE);
         g.drawLine(px[at], py[at] - hi, px[b], py[b] - hi);
@@ -394,7 +395,7 @@ final class BlockCount extends Game {
      * (y cos a - x sin a) down; a level is HIGH of an edge up. A pillar is painted after every
      * pillar farther from the eye (order), and of its four walls the two that face the eye:
      * each is lit by how it faces a light that stays to the left of the eye, so a wall goes
-     * from MID to DARK and back as the heap turns.
+     * from light to shade and back as the heap turns.
      */
     void draw(Graphics g, int[] h, int n, int a, int cx, int cy, int u, int shown, int lift, boolean counted) {
         int s = sin(a), c = cos(a), deep = u * DEEP >> 6;
@@ -407,7 +408,7 @@ final class BlockCount extends Game {
         }
         g.setColor(FLOOR);
         fill(g, px[0], py[0], px[n], py[n], px[row * row - 1], py[row * row - 1], px[n * row], py[n * row]);
-        g.setColor(Arcade.WHITE);
+        g.setColor(FLOOR_LINE);
         for (int i = 1; i < n; i++) {
             g.drawLine(px[i], py[i], px[n * row + i], py[n * row + i]);
             g.drawLine(px[i * row], py[i * row], px[i * row + n], py[i * row + n]);
@@ -416,8 +417,8 @@ final class BlockCount extends Game {
         // Its light: the wall's own direction on the screen, (right, towards the eye), against the light's (-0.6, 0.8).
         wallX = s < 0 ? 1 : 0;
         wallY = c > 0 ? 1 : 0;
-        shadeX = mix(DARK, MID, Math.max(0, (s < 0 ? -154 * c : 154 * c) + 205 * Math.abs(s) >> 14));
-        shadeY = mix(DARK, MID, Math.max(0, (c > 0 ? -154 * s : 154 * s) + 205 * Math.abs(c) >> 14));
+        shadeX = step(Math.max(0, (s < 0 ? -154 * c : 154 * c) + 205 * Math.abs(s) >> 14));
+        shadeY = step(Math.max(0, (c > 0 ? -154 * s : 154 * s) + 205 * Math.abs(c) >> 14));
         order(n, a, seq);
         for (int i = 0; i < n * n; i++) {
             int t = Math.min(h[seq[i]], shown), at = seq[i] / n * row + seq[i] % n;
@@ -436,7 +437,7 @@ final class BlockCount extends Game {
 
     /** paint(), with what it reads off the hub handed in (so the checks can call it): whether movement shows, and how far past the last tick it is (0 ~ 100). */
     void scene(Graphics g, int top, int w, int bottom, boolean moves, int part) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         if (phase == P_MAKE) {
             g.drawString("문제를 만들고 있어요", w / 2, top + 100, TC);
             return;
@@ -465,9 +466,9 @@ final class BlockCount extends Game {
             g.setColor(GOOD);
             Arcade.bold(g, sum + "개", w - 8, top + 3, TR);
         } else if (typing) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             g.fillRoundRect(w - 62, top, 56, lineH + 6, 10, 10);
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.INK);
             Arcade.bold(g, "답 " + (typed < 0 ? "" : "" + typed) + (frame() % 4 < 2 ? "_" : ""), w - 56, top + 3, TL);
         } else if (lock > 0) {
             g.setColor(BAD);
@@ -476,24 +477,24 @@ final class BlockCount extends Game {
         // The heap in the middle of its room, less the level to spare: as much above the floor's middle as it is high.
         int up = high * u * HIGH >> 14;
         draw(g, tall, n, was + (ang - was) * part / 100, w / 2, roomY + level + (room - level + up) / 2, u, shown, lift, counting);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         if (counting) g.drawString(shown + "층 " + here + "개", w - 8, top + lineH + 8, TR);
         else if (stopped && phase == P_SOLVE) g.drawString("멈춤", w - 8, top + lineH + 8, TR);
         for (int s = 0; s < P; s++) {
             int x = 10 + s * 58;
             if (phase == P_REST && s == solver) {
-                g.setColor(0xD9F2E4);
+                g.setColor(Ui.GOOD_BG);
                 g.fillRoundRect(x - 6, seatY - 1, 56, 18, 8, 8);
             }
             face(g, s, x + 4, seatY + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "" + points[s], x + 18, seatY, TL);
         }
         String s;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase >= P_REST) {
             s = solver < 0 ? "아무도 못 맞혔어요" : who(solver) + " 맞혔어요";
-            color = solver == 0 ? GOOD : Arcade.TEXT;
+            color = solver == 0 ? GOOD : Ui.TEXT;
         } else if (typing) {
             s = "숫자로 쓰고 왼쪽 키로 내요";
         } else if (lock > 0) {
@@ -518,7 +519,7 @@ final class BlockCount extends Game {
     int helpArt(Graphics g, int page, int cx, int y) {
         if (page != 0) return 0;
         draw(g, EXAMPLE, 3, TURN / 8, cx - 36, y + 86, 20, TALL, 0, false);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "모두 " + count(EXAMPLE, 3) + "개", cx + 20, y + 40, TL);
         return 116;
     }
