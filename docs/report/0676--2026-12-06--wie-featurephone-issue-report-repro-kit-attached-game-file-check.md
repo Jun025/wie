@@ -82,3 +82,7 @@
 - zip64 는 읽지 않는다(`broken-archive`). 16 MiB 이하 꾸러미에 쓸 일이 없다 — 코퍼스 0건.
 - 암호 컨테이너(`odcf`)가 꾸러미 안 jar 자리에 있으면 종전대로 `locked` 이지만, 맨 `.jar` 파일 자체가 그 컨테이너면 `broken-archive` 로 읽힌다(코퍼스에 맨 jar 0 · 그 꼴 0).
 - selftest 는 CI 에 걸려 있지 않다(선행 회차와 같다 — `wie_identify` 바이너리가 필요하다).
+
+### 7. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`: 「유입 0건(BOUNDED)」 + 「판단 필요 0건(SUFFIX-ATTACHED)」.
