@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-fpperf-e3b2-yield-wait-clock-loop-sleep-until-guessed-end",
+  "title": "fpperf E3b2 — 시계를 읽으며 양보로 기다리는 고리를 끝 어림 1 ms 앞까지 재운다 · 잰 11판 가운데 10판의 브라우저 점유 −18 ~ −73 %p · 화면 수는 같은 길의 현행과 판별 평균 ±1% 안",
+  "summary": "0659 가 낸 제안(#p0 · 운영자 채택 · 적정성 검토 accept)의 구현이다. 게스트 스레드가 «시계 읽기 → Thread.yield» 만 되풀이하며 기한을 기다리면, 지난 16개 고리가 끝난 간격 가운데 가장 짧은 것으로 이번 끝을 어림해 그 1 ms 앞까지 재운다 — 호스트가 깨움을 받으러 돌아오는 곳(브라우저 셸)에서만. 게이트② 가 한 번 돌려보냈다: dae153ad28ba 가 같은 길(같은 노래 · 같은 재생 시각)에서 후보만 60초에 549 ~ 572장(현행 693 ~ 696). 원인은 그 판의 박자 스레드가 프레임을 호스트 호출(화면을 그리고 SKVM XDisplay.refresh)로만 내고 게임 메서드에는 들어가지 않는 것 — 어림은 «일» 을 게임 메서드 진입 수로만 갈라, 프레임 일곱을 한 기다림으로 읽고 키가 올 때(700 ms)만 고리의 끝으로 세어 그 스레드를 698 ms 씩 재웠다. 화면을 요청한 스레드는 일하는 중으로 세게 고쳤고(Guess::worked · 판 전용 행 없음), 그 판은 프레임 사이(98 ms)만 잔다. 관문을 다시 쟀다(main b8f76a12c 병합 뒤 · 현행 두 벌 + 후보를 같은 순간에 · headless Chromium 60초 · 호스트 깨움 3 ms · probe 의 playLog 가 같은 현행하고만 견줌): dae153ad28ba 60초 줄 후보 694 ~ 696(6줄) ↔ 현행 693 ~ 697(11줄) · 재운 나머지 8판 4벌의 같은 길 견줌 56개가 −1.2 ~ +0.8%(판별 평균 −0.70 ~ +0.03% · 줄 단위로는 둘이 ±1% 를 0.2 %p 넘는다 — 같은 길의 현행 두 벌끼리도 1.0 ~ 1.1% 다르다) · 늦은 프레임이 늘어난 벌 0 · 점유는 10판 가운데 9판 + 1천 ~ 1만 띠의 한 판이 전 벌에서 18 %p 이상 내려갔다(엔진이 쥔 시간 60초에 49 ~ 52 → 8 ~ 38초). 고침으로 KTF 한 판(232122cdfb92)이 새로 내려갔다(81 → 25 · 30%). N 은 16.",
+  "report": "docs/report/0668--2026-12-03--wie-fpperf-e3b2-yield-wait-clock-loop-sleep-until-guessed-end.md",
+  "changes": [
+    "wie-backend/src/system/yield_wait.rs(새 파일) — Guess: 스레드 하나의 고리 · 끝 간격 16개로 다음 끝을 어림 · 늦은 어림은 버리고 가릴 수 없는 것은 다음 고리를 지켜본다 · 넘겨줄 것이 남았으면(held) 정하지 않는다 · 화면을 요청했으면 그 다음 양보에서 고리가 끝난 것으로 센다(worked)",
+    "wie-backend/src/system.rs — guest_yield_wait · guest_clock_read · guest_method_entries · guest_asked_for_screen(request_redraw 가 스스로 부른다) · spawn 이 작업의 poll 앞뒤에서 스레드별 게임 메서드 진입 수를 맞춘다(GuestThread · executor.rs 는 diff 0줄)",
+    "wie-skvm/src/classes/com/xce/lcdui/x_display.rs — XDisplay.refresh 가 guest_asked_for_screen 을 부른다(호스트 깃발을 직접 올리는 길은 엔진이 못 본다) + 호출부 시험",
+    "wie-jvm-support/src/runtime.rs — yield 가 guest_yield_wait 를 기다린다 · now 가 읽은 값을 알린다 / jvm_implementation.rs — Preemptible 이 System 의 계수기를 하나 더 센다 + JVM 을 지나는 시험",
+    "wie-backend/src/tick_occupancy.rs — 하네스가 엔진의 Guess 를 돈다(모형 사본 삭제) · 시계 고리 16칸의 지각 p95 단언 · 새 모양 둘(YieldRepaint · YieldRepaintPainted)과 그 시험 · 모형의 repaint 가 Guess::worked 를 부른다",
+    "wie-backend/tests/system.rs — System 을 지나는 시험 셋(repaint 가 이벤트 스레드에 닿은 뒤에 잔다 · 프레임을 호스트 호출로만 내는 스레드는 프레임 사이만 잔다 · 다른 스레드의 양보가 끼어 repaint 가 엔진에 남은 채로는 자지 않는다)",
+    "docs/report/0668(§14 가 반려 뒤의 원인 · 고침 · 다시 잰 관문) · docs/player-updates/2026-12-03-clock-wait-games-hold-the-browser-less.json(판 10) · 이 worklog"
+  ],
+  "verification": [
+    "네 게이트 + beta lint rc=0 · cargo test --all 83묶음 1,164 통과 · 실패 0 · 무시 1 · 러너 블록 여섯 PASS rc=0",
+    "tick_occupancy 표가 고치기 전 출력과 한 줄도 다르지 않다 · wie-j2me/tests/test_pacing.rs 무접촉 green",
+    "돌연변이: 원 회차 6종 + 이 회차 5종 전부 red(request_redraw 가 알리지 않음 299 → 215 프레임 · Guess 가 worked 무시 299 → 215 · XDisplay.refresh 의 한 줄 제거 299 → 216 · held 의 repaint 절반 제거 3 → 17 ms · held 의 이벤트 큐 절반 제거 1 → 17 ms)",
+    "잰 후보 wasm 이 고침 커밋(a02746e05)에서 다시 지은 것과 sha256 까지 같다 · wie_web.js 가 현행 빌드와 바이트 동일(41,832 B) · wasm 12,605,277 → 12,599,662 B · 엔진 계약 · wie_featurephone/src/lib.rs · executor.rs · compat.json diff 0",
+    "WebKit 짝(d1234e0ddb75 · 2회)은 반려 전 후보로 잰 것이다: 화면 1184 → 1185 · 1179 → 1183 · 점유 81.2 → 13.2% · 78.2 → 15.1%"
+  ],
+  "limits": [
+    "headless Chromium · 호스트 1대 · 다른 레인이 같은 시간에 재고 있었다(load1 78 ~ 253). 실기기의 온도 · 전력은 재지 않았다. WebKit 은 고친 뒤 다시 재지 않았다",
+    "60초 · 측정의 키 순환(700 ms 마다 한 키)의 창이다. 「어림이 걸린다」 10판 가운데 한 판(02bc66e85cf4)은 이 창에서 내려가지 않았다",
+    "화면 수 관문은 줄 단위로는 두 줄이 ±1% 를 0.2 %p 넘는다(2f84b8cc870d 한 벌 · 08aa799c11b0 한 벌) — 판별 평균은 전부 ±1% 안이고, 같은 길의 현행 두 벌끼리도 1.0 ~ 1.1% 다른 판이 있다. 줄로 읽을지 판으로 읽을지는 게이트② 의 판단이다",
+    "틀린 어림은 그 프레임을 늦춘다 — 장면이 느린 박자에서 빠른 박자로 바뀌는 자리의 첫 고리를 옛 어림만큼 재운다(2f84b8cc870d: 100 → 23 ms 로 바뀌는 자리마다 프레임 서너 장 · 60초에 −0.4 ~ −1.2%)",
+    "«일» 은 게임 메서드 진입과 화면 요청으로만 보인다. 화면을 요청하지 않는 호스트 호출만으로 주기적인 일을 하는 스레드는 여전히 기다림으로 읽힌다(잰 판 가운데는 없었다)",
+    "길이 갈리는 네 판(02bc66e85cf4 · 976141a9525b · f2ae515201f2 · bf5b031018aa)은 같은 길의 짝이 없는 줄을 가르지 못한 채 남겼다. 소리가 거의 없는 판은 playLog 로 길을 가르지 못한다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [
+    "2026-12-03-fpperf-e3b-yield-wait-clock-loop-guess-measured#p0"
+  ],
+  "declinedProposals": []
+}

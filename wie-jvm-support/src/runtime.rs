@@ -256,13 +256,14 @@ where
         file_table.files.insert(STDOUT_FD, Box::new(StdoutFile { system: system.clone() }));
         file_table.files.insert(STDERR_FD, Box::new(StderrFile { system: system.clone() }));
 
+        let guest_calls = GuestCalls::new(system.guest_method_entries());
         Self(Arc::new(JvmRuntimeInner {
             system,
             implementation,
             protos: Mutex::new(protos.into_vec().into_iter().flat_map(|x| x.into_vec()).collect()),
             file_table: Mutex::new(file_table),
             classes: DefinedClasses::default(),
-            guest_calls: GuestCalls::default(),
+            guest_calls,
         }))
     }
 }
@@ -278,7 +279,7 @@ where
 
     async fn r#yield(&self) {
         self.system.guest_yielded();
-        self.system.yield_now().await;
+        self.system.guest_yield_wait().await;
     }
 
     fn spawn(&self, jvm: &Jvm, callback: Box<dyn SpawnCallback>) {
@@ -320,7 +321,9 @@ where
     }
 
     fn now(&self) -> u64 {
-        self.system.platform().now().raw()
+        let now = self.system.platform().now().raw();
+        self.system.guest_clock_read(now);
+        now
     }
 
     fn current_task_id(&self) -> u64 {

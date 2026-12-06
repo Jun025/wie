@@ -2,7 +2,7 @@ use alloc::{borrow::Cow, boxed::Box, string::String, sync::Arc, vec::Vec};
 use core::{
     ops::{Deref, DerefMut},
     pin::Pin,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
 };
 
 use jvm::{ClassDefinition, ClassInstance, ExternalRoots, Field, JavaValue, Jvm, Method, Result as JvmResult};
@@ -205,9 +205,17 @@ impl ClassDefinition for InheritedMethods {
 /// step against ~1 000 interpreted calls.
 pub(crate) const GUEST_CALLS_PER_YIELD: u32 = 1_000;
 
-/// Guest method calls since the last forced yield, shared by every class one runtime defines.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct GuestCalls(Arc<AtomicU32>);
+/// Guest method calls since the last forced yield, shared by every class one runtime defines; and
+/// where each is counted for good — the system's count, which it splits by thread
+/// (`System::guest_method_entries`).
+#[derive(Clone, Debug)]
+pub(crate) struct GuestCalls(Arc<AtomicU32>, Arc<AtomicU64>);
+
+impl GuestCalls {
+    pub(crate) fn new(entries: Arc<AtomicU64>) -> Self {
+        Self(Arc::default(), entries)
+    }
+}
 
 /// A guest method answered with a fixed boolean, its body never entered — see `class_patches`.
 ///
@@ -261,6 +269,7 @@ impl Method for Preemptible {
     async fn run(&self, jvm: &Jvm, args: Box<[JavaValue]>) -> JvmResult<JavaValue> {
         // A guest method could already suspend (sleep, yield, wait, a contended monitor), so every
         // caller already copes with it not finishing in one poll; this adds no new kind of suspension.
+        self.calls.1.fetch_add(1, Ordering::Relaxed);
         if self.calls.0.fetch_add(1, Ordering::Relaxed) + 1 >= GUEST_CALLS_PER_YIELD {
             self.calls.0.store(0, Ordering::Relaxed);
             YieldFuture::new().await;
@@ -272,38 +281,59 @@ impl Method for Preemptible {
 #[cfg(test)]
 mod tests {
     use alloc::{boxed::Box, sync::Arc, vec::Vec};
-    use core::sync::atomic::{AtomicU32, Ordering};
+    use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-    use jvm::{ClassInstanceRef, JavaError, runtime::JavaLangString};
+    use jvm::{ClassInstanceRef, JavaError, Jvm, Result as JvmResult, runtime::JavaLangString};
 
-    use test_utils::{TestPlatform, run_jvm_test, run_jvm_test_with_system};
-    use wie_backend::YieldFuture;
+    use test_utils::{TestClock, TestPlatform, run_jvm_test, run_jvm_test_with_system};
+    use wie_backend::{System, YieldFuture};
     use wie_util::Result;
 
     use super::GUEST_CALLS_PER_YIELD;
+
+    fn utf8(out: &mut Vec<u8>, s: &str) {
+        out.push(1);
+        out.extend_from_slice(&(s.len() as u16).to_be_bytes());
+        out.extend_from_slice(s.as_bytes());
+    }
+
+    // A `public static` method whose only attribute is its code; `Code` is constant #11 in both classes here.
+    fn method(out: &mut Vec<u8>, name: u16, descriptor: u16, max_stack: u16, max_locals: u16, code: &[u8]) {
+        out.extend_from_slice(&[0x00, 0x09]); // public static
+        out.extend_from_slice(&name.to_be_bytes());
+        out.extend_from_slice(&descriptor.to_be_bytes());
+        out.extend_from_slice(&[0x00, 0x01, 0x00, 11]); // one attribute: Code (#11)
+        out.extend_from_slice(&(12 + code.len() as u32).to_be_bytes());
+        out.extend_from_slice(&max_stack.to_be_bytes());
+        out.extend_from_slice(&max_locals.to_be_bytes());
+        out.extend_from_slice(&(code.len() as u32).to_be_bytes());
+        out.extend_from_slice(code);
+        out.extend_from_slice(&[0, 0, 0, 0]); // no exception table, no attributes
+    }
+
+    async fn define(jvm: &Jvm, name: &str, data: Vec<u8>) -> JvmResult<()> {
+        let loader: ClassInstanceRef<()> = jvm
+            .invoke_static("java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;", ())
+            .await?;
+        let mut bytes = jvm.instantiate_array("B", data.len()).await?;
+        jvm.store_array(&mut bytes, 0, data.iter().map(|&b| b as i8).collect::<Vec<_>>()).await?;
+        let name = JavaLangString::from_rust_string(jvm, name).await?;
+        let _: ClassInstanceRef<()> = jvm
+            .invoke_virtual(
+                &loader,
+                "java/lang/ClassLoader",
+                "defineClass",
+                "(Ljava/lang/String;[BII)Ljava/lang/Class;",
+                (name, bytes, 0, data.len() as i32),
+            )
+            .await?;
+        Ok(())
+    }
 
     /// `public class Spin { public static void nop() {} public static void run(int n) { for (int i = 0; i < n; i++) nop(); } }`,
     /// assembled by hand (class version 49: no StackMapTable) — a guest that computes without
     /// ever sleeping or yielding, the shape loveme's Lua interpreter has.
     fn spin_class() -> Vec<u8> {
-        fn utf8(out: &mut Vec<u8>, s: &str) {
-            out.push(1);
-            out.extend_from_slice(&(s.len() as u16).to_be_bytes());
-            out.extend_from_slice(s.as_bytes());
-        }
-        fn method(out: &mut Vec<u8>, name: u16, descriptor: u16, max_stack: u16, max_locals: u16, code: &[u8]) {
-            out.extend_from_slice(&[0x00, 0x09]); // public static
-            out.extend_from_slice(&name.to_be_bytes());
-            out.extend_from_slice(&descriptor.to_be_bytes());
-            out.extend_from_slice(&[0x00, 0x01, 0x00, 11]); // one attribute: Code (#11)
-            out.extend_from_slice(&(12 + code.len() as u32).to_be_bytes());
-            out.extend_from_slice(&max_stack.to_be_bytes());
-            out.extend_from_slice(&max_locals.to_be_bytes());
-            out.extend_from_slice(&(code.len() as u32).to_be_bytes());
-            out.extend_from_slice(code);
-            out.extend_from_slice(&[0, 0, 0, 0]); // no exception table, no attributes
-        }
-
         let mut out = Vec::from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 49, 0, 12]);
         utf8(&mut out, "Spin"); // #1
         out.extend_from_slice(&[7, 0, 1]); // #2 Class Spin
@@ -349,22 +379,7 @@ mod tests {
                 }
             });
 
-            let data = spin_class();
-            let loader: ClassInstanceRef<()> = jvm
-                .invoke_static("java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;", ())
-                .await?;
-            let mut bytes = jvm.instantiate_array("B", data.len()).await?;
-            jvm.store_array(&mut bytes, 0, data.iter().map(|&b| b as i8).collect::<Vec<_>>()).await?;
-            let name = JavaLangString::from_rust_string(&jvm, "Spin").await?;
-            let _: ClassInstanceRef<()> = jvm
-                .invoke_virtual(
-                    &loader,
-                    "java/lang/ClassLoader",
-                    "defineClass",
-                    "(Ljava/lang/String;[BII)Ljava/lang/Class;",
-                    (name, bytes, 0, data.len() as i32),
-                )
-                .await?;
+            define(&jvm, "Spin", spin_class()).await?;
 
             let before = polls.load(Ordering::Relaxed);
             let _: () = jvm.invoke_static("Spin", "run", "(I)V", (3 * GUEST_CALLS_PER_YIELD as i32,)).await?;
@@ -375,6 +390,164 @@ mod tests {
 
             Ok(())
         })
+    }
+
+    /// `Wait.run(frames, wait)`: each frame enters eight methods of the game's own (`nop`), then reads
+    /// the clock and yields until `wait` ms after — the loop of the titles that fill a browser's
+    /// main thread waiting (docs/report/0659 §4). `Wait.work` is the same but enters those eight
+    /// methods in every turn of the wait too: a main loop that looks at the time, not a wait.
+    ///
+    /// ```java
+    /// for (int i = 0; i < frames; i++) {
+    ///     nop(); /* ×8 */
+    ///     long due = System.currentTimeMillis() + wait;
+    ///     while (System.currentTimeMillis() - due < 0) { /* work: nop() ×8 */ Thread.yield(); }
+    /// }
+    /// ```
+    fn wait_class() -> Vec<u8> {
+        const NOP: [u8; 3] = [0xb8, 0, 8];
+        const NOW: [u8; 3] = [0xb8, 0, 17];
+        const YIELD: [u8; 3] = [0xb8, 0, 22];
+        // A branch back to `target`, and the offset of a forward one at `at` once its target is here.
+        fn back(code: &mut Vec<u8>, target: usize) {
+            let offset = (target as i16 - code.len() as i16).to_be_bytes();
+            code.extend_from_slice(&[0xa7, offset[0], offset[1]]);
+        }
+        fn here(code: &mut [u8], at: usize) {
+            let offset = ((code.len() - at) as u16).to_be_bytes();
+            code[at + 1..at + 3].copy_from_slice(&offset);
+        }
+        // Locals: 0 frames, 1 wait, 2-3 due, 4 i.
+        fn code(working: bool) -> Vec<u8> {
+            let mut code = Vec::from([0x03, 0x36, 0x04]); // iconst_0, istore 4
+            let top = code.len();
+            code.extend_from_slice(&[0x15, 0x04, 0x1a]); // iload 4, iload_0
+            let done = code.len();
+            code.extend_from_slice(&[0xa2, 0, 0]); // if_icmpge done
+            (0..8).for_each(|_| code.extend_from_slice(&NOP));
+            code.extend_from_slice(&NOW);
+            code.extend_from_slice(&[0x1b, 0x85, 0x61, 0x41]); // iload_1, i2l, ladd, lstore_2
+            let turn = code.len();
+            code.extend_from_slice(&NOW);
+            code.extend_from_slice(&[0x20, 0x94]); // lload_2, lcmp
+            let out = code.len();
+            code.extend_from_slice(&[0x9c, 0, 0]); // ifge out
+            if working {
+                (0..8).for_each(|_| code.extend_from_slice(&NOP));
+            }
+            code.extend_from_slice(&YIELD);
+            back(&mut code, turn);
+            here(&mut code, out);
+            code.extend_from_slice(&[0x84, 0x04, 0x01]); // iinc 4 1
+            back(&mut code, top);
+            here(&mut code, done);
+            code.push(0xb1); // return
+            code
+        }
+
+        let mut out = Vec::from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 49, 0, 24]);
+        utf8(&mut out, "Wait"); // #1
+        out.extend_from_slice(&[7, 0, 1]); // #2 Class Wait
+        utf8(&mut out, "java/lang/Object"); // #3
+        out.extend_from_slice(&[7, 0, 3]); // #4 Class Object
+        utf8(&mut out, "nop"); // #5
+        utf8(&mut out, "()V"); // #6
+        out.extend_from_slice(&[12, 0, 5, 0, 6]); // #7 NameAndType nop:()V
+        out.extend_from_slice(&[10, 0, 2, 0, 7]); // #8 Methodref Wait.nop
+        utf8(&mut out, "run"); // #9
+        utf8(&mut out, "(II)V"); // #10
+        utf8(&mut out, "Code"); // #11
+        utf8(&mut out, "java/lang/System"); // #12
+        out.extend_from_slice(&[7, 0, 12]); // #13 Class System
+        utf8(&mut out, "currentTimeMillis"); // #14
+        utf8(&mut out, "()J"); // #15
+        out.extend_from_slice(&[12, 0, 14, 0, 15]); // #16 NameAndType currentTimeMillis:()J
+        out.extend_from_slice(&[10, 0, 13, 0, 16]); // #17 Methodref System.currentTimeMillis
+        utf8(&mut out, "java/lang/Thread"); // #18
+        out.extend_from_slice(&[7, 0, 18]); // #19 Class Thread
+        utf8(&mut out, "yield"); // #20
+        out.extend_from_slice(&[12, 0, 20, 0, 6]); // #21 NameAndType yield:()V
+        out.extend_from_slice(&[10, 0, 19, 0, 21]); // #22 Methodref Thread.yield
+        utf8(&mut out, "work"); // #23
+        out.extend_from_slice(&[0x00, 0x21, 0, 2, 0, 4, 0, 0, 0, 0, 0, 3]); // public super, this, super, no interfaces/fields, 3 methods
+        method(&mut out, 5, 6, 0, 0, &[0xb1]);
+        method(&mut out, 9, 10, 4, 5, &code(false));
+        method(&mut out, 23, 10, 4, 5, &code(true));
+        out.extend_from_slice(&[0, 0]); // no class attributes
+
+        out
+    }
+
+    // `Wait.<method>(40, 50)` on a host that comes back for a wake `margin` ms ahead (`None`: one that
+    // does not), on a clock that moves 10µs a read. `beside`: another thread enters the game's
+    // methods all the while. Returns the waiting thread's yields and the guest ms the 40 frames took.
+    fn wait_frames(method: &'static str, margin: Option<u64>, beside: bool) -> Result<(u64, u64)> {
+        fn yields(system: &System) -> u64 {
+            let json = system.pacing().summary_json();
+            let from = json.find("\"yields\":").unwrap() + 9;
+            json[from..].split(',').next().unwrap().parse().unwrap()
+        }
+
+        let clock = TestClock::stepping_micros(10);
+        let platform = margin
+            .into_iter()
+            .fold(TestPlatform::with_clock(clock.clone()), TestPlatform::with_wake_margin);
+        let (took, done) = (Arc::new((AtomicU64::new(0), AtomicU64::new(0))), Arc::new(AtomicBool::new(false)));
+        let (took_clone, done_clone) = (took.clone(), done.clone());
+        run_jvm_test_with_system(Box::new([]), Box::new(platform), move |jvm, system| async move {
+            define(&jvm, "Wait", wait_class()).await?;
+            if beside {
+                let jvm = jvm.clone();
+                system.spawn(async move || {
+                    jvm.attach_thread(None).await.unwrap();
+                    while !done_clone.load(Ordering::Relaxed) {
+                        for _ in 0..16 {
+                            let _: () = jvm.invoke_static("Wait", "nop", "()V", ()).await.unwrap();
+                        }
+                        YieldFuture::new().await;
+                    }
+                    Ok::<_, wie_util::WieError>(())
+                });
+            }
+            let (yields_before, before) = (yields(&system), clock.peek());
+            let _: () = jvm.invoke_static("Wait", method, "(II)V", (40, 50)).await?;
+            took_clone.0.store(yields(&system) - yields_before, Ordering::Relaxed);
+            took_clone.1.store(clock.peek() - before, Ordering::Relaxed);
+            Ok(())
+        })?;
+        done.store(true, Ordering::Relaxed);
+        Ok((took.0.load(Ordering::Relaxed), took.1.load(Ordering::Relaxed)))
+    }
+
+    /// A thread that waits for a time by reading the clock in a `Thread.yield` loop fills every tick
+    /// of a browser to its budget. On a host that comes back for a wake it sleeps to a millisecond
+    /// short of where the loop is guessed to end instead (`System::guest_yield_wait`) — and its
+    /// frames end where they did. Through the JVM's own `Thread.yield` and `currentTimeMillis`, since
+    /// the only host that turns this on is the browser, which no native run boots.
+    #[test]
+    fn a_yield_loop_that_waits_for_the_clock_sleeps_toward_its_end() -> Result<()> {
+        let (spun, spun_ms) = wait_frames("run", None, false)?;
+        let (slept, slept_ms) = wait_frames("run", Some(3), false)?;
+        // 40 frames of 50ms. The first 17 loops are what a guess is made from; each after that is two
+        // yields, the sleep, and the last millisecond's worth.
+        assert!(spun_ms >= 2_000, "{spun_ms}");
+        assert!(slept * 2 < spun, "yields {spun} -> {slept}");
+        // No frame is late for it: the 40 take the same guest time, to the millisecond a wake lands in.
+        assert!(slept_ms <= spun_ms + 1, "{spun_ms}ms -> {slept_ms}ms");
+
+        // Another thread running the game's methods meanwhile does not make the waiting one look at
+        // work: entries are counted per thread.
+        let (beside, beside_ms) = wait_frames("run", None, true)?;
+        let (beside_slept, beside_slept_ms) = wait_frames("run", Some(3), true)?;
+        assert!(beside_slept * 2 < beside, "yields {beside} -> {beside_slept}");
+        assert!(beside_slept_ms <= beside_ms + 1, "{beside_ms}ms -> {beside_slept_ms}ms");
+
+        // A loop that runs the game's own methods every turn is the game at work, and is left to it:
+        // the same yields, the same time, on either host.
+        assert_eq!(wait_frames("work", Some(3), false)?, wait_frames("work", None, false)?);
+        // And a host that does not come back for a wake has nothing to sleep toward.
+        assert_eq!(wait_frames("run", None, false)?, (spun, spun_ms));
+        Ok(())
     }
 
     #[test]
