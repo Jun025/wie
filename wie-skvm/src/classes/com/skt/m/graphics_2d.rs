@@ -319,13 +319,10 @@ impl Graphics2D {
     ) -> JvmResult<()> {
         tracing::debug!("com.skt.m.Graphics2D::invertRect({this:?}, {x}, {y}, {width}, {height})");
 
-        if width < 0 || height < 0 {
-            return Err(jvm
-                .exception("java/lang/IllegalArgumentException", "width and height must not be negative")
-                .await);
-        }
-
-        if width == 0 || height == 0 {
+        // An empty area, as in drawImage: the two titles that call this hand over what their own clipping left,
+        // `right - left` (c107462e5f8a — a sprite's rectangle cut to the screen; bf54c05e58a9 — the text routine
+        // 2f5246006bd8 has, on the band it inverts). KEmulator throws here, at zero too.
+        if width <= 0 || height <= 0 {
             return Ok(());
         }
 
@@ -606,17 +603,8 @@ mod test {
                     }
                 }
 
-                let _: () = jvm
-                    .invoke_virtual(&graphics_2d, "com/skt/m/Graphics2D", "invertRect", "(IIII)V", (0, 0, 0, 1))
-                    .await?;
-                let negative_size: JvmResult<()> = jvm
-                    .invoke_virtual(&graphics_2d, "com/skt/m/Graphics2D", "invertRect", "(IIII)V", (0, 0, -1, 1))
-                    .await;
-                let Err(JavaError::JavaException(exception)) = negative_size else {
-                    panic!("Graphics2D.invertRect accepted a negative width");
-                };
-                assert!(jvm.is_instance(&*exception, "java/lang/IllegalArgumentException"));
-
+                // Upstream's test ends on invertRect throwing for a negative width; ours inverts nothing
+                // (graphics_2d_invert_rect_with_a_non_positive_size_inverts_nothing).
                 Ok(())
             },
         )
@@ -725,6 +713,38 @@ mod test {
                             )
                             .await?;
                     }
+                }
+                let target_image = Image::image(&jvm, &target).await?;
+                for x in 0..2 {
+                    let c = target_image.get_pixel(x, 0);
+                    assert_eq!((c.r, c.g, c.b), (0x12, 0x34, 0x56));
+                }
+
+                Ok(())
+            },
+        )
+        .unwrap();
+    }
+
+    // The same empty area, handed to invertRect (c107462e5f8a, bf54c05e58a9).
+    #[test]
+    fn graphics_2d_invert_rect_with_a_non_positive_size_inverts_nothing() {
+        run_jvm_test(
+            Box::new([wie_midp::get_protos().into(), [Graphics2D::as_proto()].into()]),
+            |jvm| async move {
+                let (target, graphics) = image_with_pixels(&jvm, &[0x123456, 0x123456]).await?;
+                let graphics_2d: ClassInstanceRef<Graphics2D> = jvm
+                    .invoke_static(
+                        "com/skt/m/Graphics2D",
+                        "getGraphics2D",
+                        "(Ljavax/microedition/lcdui/Graphics;)Lcom/skt/m/Graphics2D;",
+                        (graphics,),
+                    )
+                    .await?;
+                for (width, height) in [(0, 1), (1, 0), (-1, 1), (1, -1), (-2, -1)] {
+                    let _: () = jvm
+                        .invoke_virtual(&graphics_2d, "com/skt/m/Graphics2D", "invertRect", "(IIII)V", (1, 0, width, height))
+                        .await?;
                 }
                 let target_image = Image::image(&jvm, &target).await?;
                 for x in 0..2 {
