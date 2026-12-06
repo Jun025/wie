@@ -92,6 +92,10 @@ final class EquationLights extends Game {
         return 12;
     }
 
+    int tags() {
+        return tags(CALC, DEDUCE, BUNDLE1);
+    }
+
     String name() {
         return "수식 신호등";
     }
@@ -107,7 +111,7 @@ final class EquationLights extends Game {
         g.fillArc(cx - 3, cy - 4, 8, 8, 0, 360);
         g.setColor(BAD);
         g.fillRect(cx + 6, cy + 2, 6, 2);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawRect(cx - 11, cy + 7, 22, 1);
     }
 
@@ -646,17 +650,17 @@ final class EquationLights extends Game {
         for (int i = 0; i < N; i++) {
             int x = x0 + i * PITCH, l = lamps == null ? -1 : covered ? 3 : lamps[i];
             if (l == 3) {
-                ink(g, 0xC9CED6);
+                ink(g, Ui.LINE);
                 g.fillRect(x, y, CELL, h);
-                ink(g, Arcade.TEXT);
+                ink(g, Ui.TEXT);
             } else if (l == GREEN) {
                 ink(g, GOOD);
                 g.fillRect(x, y, CELL, h);
-                ink(g, Arcade.WHITE);
+                ink(g, Ui.INK);
             } else if (l == YELLOW) {
                 ink(g, WARN);
                 g.fillArc(x, y, CELL, h, 0, 360);
-                ink(g, Arcade.TEXT);
+                ink(g, Ui.INK);
             } else {
                 ink(g, l == RED ? BAD : color);
             }
@@ -665,7 +669,7 @@ final class EquationLights extends Game {
     }
 
     private void label(Graphics g, String s, int y) {
-        ink(g, Arcade.SUB);
+        ink(g, Ui.SUB);
         g.drawString(s, 4, y + 2, TL);
     }
 
@@ -674,41 +678,41 @@ final class EquationLights extends Game {
         int me = 0, op = 1, rh = lineH + 6, y = top + 2, ey = bottom - 2 * lineH - 20;
         boolean writing = phase == P_SECRET || phase == P_GUESS;
         if (phase == P_SECRET) {
-            ink(g, Arcade.TEXT);
+            ink(g, Ui.TEXT);
             Arcade.bold(g, ready[me] ? "상대를 기다려요" : "비밀 수식을 만들어요", w / 2, y + 14, TC);
-            ink(g, Arcade.SUB);
+            ink(g, Ui.SUB);
             g.drawString("아홉 칸을 다 채운 참인 식이에요", w / 2, y + lineH + 22, TC);
             label(g, "보기", y + 2 * lineH + 36);
-            row(g, EXAMPLE, null, false, X0, y + 2 * lineH + 36, Arcade.SUB);
+            row(g, EXAMPLE, null, false, X0, y + 2 * lineH + 36, Ui.SUB);
         } else {
             // How many turns have their guesses on the table: this one's only once both are in.
             int shown = phase == P_GUESS ? turn - 1 : turn, last = shown - 1 - (phase == P_GUESS ? scroll : 0);
             label(g, "내 수식", y);
-            row(g, secret[me], null, false, X0, y, Arcade.SUB);
+            row(g, secret[me], null, false, X0, y, Ui.SUB);
             y += rh;
             label(g, seat(op), y);
-            if (shown > 0) row(g, guess[op][shown - 1], lamp[op][shown - 1], phase == P_HIDE, X0, y, Arcade.TEXT);
+            if (shown > 0) row(g, guess[op][shown - 1], lamp[op][shown - 1], phase == P_HIDE, X0, y, Ui.TEXT);
             y += rh + 6;
-            ink(g, Arcade.SURFACE2);
+            ink(g, Ui.RAISED);
             g.fillRect(4, y - 4, w - 8, 1);
             for (int t = Math.max(0, last - ROWS + 1); t <= last; t++, y += rh) {
                 label(g, NUM[t + 1], y);
-                row(g, guess[me][t], lamp[me][t], phase == P_HIDE && t == turn - 1, X0, y, Arcade.TEXT);
+                row(g, guess[me][t], lamp[me][t], phase == P_HIDE && t == turn - 1, X0, y, Ui.TEXT);
             }
         }
         if (writing && bot[me] < 0 || phase == P_OPEN) {
-            ink(g, Arcade.WHITE);
+            ink(g, Ui.CARD);
             g.fillRoundRect(X0 - 4, ey - 4, N * PITCH + 7, lineH + 12, 8, 8);
             label(g, phase == P_OPEN ? seat(op) : phase == P_SECRET ? "내 수식" : "추측", ey);
             row(g, phase == P_OPEN ? secret[op] : !ready[me] ? entry : phase == P_SECRET ? secret[me] : guess[me][turn - 1], null, false, X0, ey,
-                Arcade.TEXT);
+                Ui.TEXT);
             if (writing && !ready[me] && !searching[me]) {
-                ink(g, Arcade.ACCENT);
+                ink(g, Ui.ACCENT);
                 frame(g, X0 + cur * PITCH - 2, ey - 2, CELL + 4, lineH + 8, 2);
             }
         }
         String s = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (searching[me]) {
             s = "시간이 다 돼서 대신 만들어요";
         } else if (writing && !ready[me]) {
@@ -725,10 +729,10 @@ final class EquationLights extends Game {
                 if (lamp[op][turn - 1][i] == GREEN) b++;
             }
             s = "초록 나 " + a + "개, " + seat(op) + " " + b + "개";
-            color = Arcade.TEXT;
+            color = Ui.TEXT;
         } else if (phase == P_OPEN) {
             s = solved[me] > 0 ? (solved[op] > 0 ? "둘 다 맞혔어요" : "내가 맞혔어요") : solved[op] > 0 ? who(op) + " 맞혔어요" : "열두 차례가 끝났어요";
-            color = solved[me] > 0 ? GOOD : Arcade.TEXT;
+            color = solved[me] > 0 ? GOOD : Ui.TEXT;
         }
         status(g, s, w, bottom, color);
     }
@@ -747,7 +751,7 @@ final class EquationLights extends Game {
     int helpArt(Graphics g, int page, int cx, int y) {
         if (page != 1) return 0;
         pen = -1;
-        row(g, ART, ART_LAMPS, false, cx - (N * PITCH - 1) / 2, y + 2, Arcade.TEXT);
+        row(g, ART, ART_LAMPS, false, cx - (N * PITCH - 1) / 2, y + 2, Ui.TEXT);
         return lineH + 8;
     }
 }

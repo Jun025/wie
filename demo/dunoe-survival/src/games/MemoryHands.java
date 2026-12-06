@@ -30,7 +30,7 @@ final class MemoryHands extends Game {
     static final int P_SHOW = 0, P_PICK = 1, P_OPEN = 2, P_REST = 3, P_END = 4;
     static final String[] RANK = {"2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"};
     static final String[] HAND = {"탑", "원 페어", "투 페어", "트리플", "스트레이트", "플러시", "풀하우스", "포카드", "스트레이트 플러시"};
-    static final int RED = 0xD9483B, BACK = 0x5B7DB1;
+    static final int RED = Ui.SUIT_RED, BACK = Ui.KIND_LIP[6];
 
     /** How many deals a game is, and how many more while first place is shared: fewer when it is played small inside 둘 중 하나. */
     int deals = DEALS, extra = EXTRA;
@@ -51,6 +51,10 @@ final class MemoryHands extends Game {
         return 3;
     }
 
+    int tags() {
+        return tags(MEMORY, 0, BUNDLE1);
+    }
+
     String name() {
         return "기억 족보";
     }
@@ -62,9 +66,9 @@ final class MemoryHands extends Game {
     void icon(Graphics g, int cx, int cy) {
         g.setColor(BACK);
         g.fillRoundRect(cx - 9, cy - 9, 12, 16, 4, 4);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.fillRoundRect(cx - 4, cy - 7, 14, 18, 4, 4);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.PAPER);
         g.fillRoundRect(cx - 3, cy - 6, 12, 16, 4, 4);
         pip(g, 1, cx + 3, cy + 2, 3);
     }
@@ -277,7 +281,12 @@ final class MemoryHands extends Game {
     // ---- painting ----
     /** A suit mark about 2r wide, centred on (cx, cy). */
     static void pip(Graphics g, int suit, int cx, int cy, int r) {
-        g.setColor(suit == 1 || suit == 2 ? RED : Arcade.TEXT);
+        pip(g, suit, cx, cy, r, RED, Ui.INK);
+    }
+
+    /** The same in the colours given: on a card's face the red is RED and the black INK, on a floor they are BAD and TEXT. */
+    static void pip(Graphics g, int suit, int cx, int cy, int r, int red, int black) {
+        g.setColor(suit == 1 || suit == 2 ? red : black);
         if (suit == 2) {
             for (int i = 0; i <= r; i++) {
                 g.drawLine(cx - i, cy - r + i, cx + i, cy - r + i);
@@ -302,23 +311,23 @@ final class MemoryHands extends Game {
 
     /** A card w by h: its face (rank over suit mark), or its back when c < 0. */
     private void card(Graphics g, int x, int y, int w, int h, int c) {
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.fillRoundRect(x - 1, y - 1, w + 2, h + 2, 8, 8);
-        g.setColor(c < 0 ? BACK : Arcade.WHITE);
+        g.setColor(c < 0 ? BACK : Ui.PAPER);
         g.fillRoundRect(x, y, w, h, 6, 6);
         if (c < 0) {
-            g.setColor(0x86A2CC);
+            g.setColor(Ui.KIND[6]);
             g.drawRoundRect(x + 3, y + 3, w - 7, h - 7, 4, 4);
             return;
         }
-        g.setColor(c / 13 == 1 || c / 13 == 2 ? RED : Arcade.TEXT);
+        g.setColor(c / 13 == 1 || c / 13 == 2 ? RED : Ui.INK);
         Arcade.bold(g, RANK[c % 13], x + w / 2, y + 1, TC);
         pip(g, c / 13, x + w / 2, y + h - 10, 5);
     }
 
     /** A card on one text line: suit mark, then rank. */
     private void small(Graphics g, int x, int y, int c) {
-        pip(g, c / 13, x + 4, y + lineH / 2, 3);
+        pip(g, c / 13, x + 4, y + lineH / 2, 3, BAD, Ui.TEXT);
         g.drawString(RANK[c % 13], x + 10, y, TL);
     }
 
@@ -337,17 +346,17 @@ final class MemoryHands extends Game {
                 frame(g, x - 2, y - 2, 34, 41, 3);
             }
             if (i == cur) {
-                g.setColor(Arcade.WHITE);
+                g.setColor(Ui.ACCENT);
                 frame(g, x + 2, y + 2, 26, 33, 2);
             }
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString("함께 쓰는 패", 190, y0, TC);
         for (int i = 0; i < 3; i++) card(g, 150 + i * 28, y0 + lineH + 4, 24, 37, phase == P_SHOW ? -1 : common[i]);
         for (int s = 0; s < P; s++) {
             int y = y0 + 68 + s * 19;
             face(g, s, 158, y + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(s), 170, y, TL);
             Arcade.bold(g, points[s] + "점", w - 8, y, TR);
         }
@@ -357,36 +366,36 @@ final class MemoryHands extends Game {
             boolean open = phase >= P_REST || phase == P_OPEN && s < opened;
             if (phase < P_OPEN) break;
             if (phase == P_REST && top >= 0 && hand[s] == top) {
-                g.setColor(0xD9F2E4);
+                g.setColor(Ui.GOOD_BG);
                 g.fillRoundRect(2, y - 1, w - 4, 17, 8, 8);
             }
             face(g, s, 12, y + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString(seat(s), 24, y, TL);
             if (!open) {
-                g.setColor(Arcade.SUB);
+                g.setColor(Ui.SUB);
                 g.drawString("?  ?", 76, y, TL);
             } else if (pick[s][0] < 0) {
                 g.setColor(BAD);
                 g.drawString("못 골랐어요", 76, y, TL);
             } else {
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 small(g, 74, y, board[pick[s][0]]);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 small(g, 104, y, board[pick[s][1]]);
-                g.setColor(phase == P_REST && hand[s] == top ? GOOD : Arcade.SUB);
+                g.setColor(phase == P_REST && hand[s] == top ? GOOD : Ui.SUB);
                 g.drawString(HAND[hand[s] >> 20], w - 6, y, TR);
             }
         }
         String s = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_SHOW) {
             s = "카드를 외워요";
         } else if (phase == P_PICK) {
             s = picking ? (nsel == 2 ? "왼쪽 키나 # 으로 정해요" : "5 로 두 장을 골라요") : "모두 고를 때까지 기다려요";
         } else if (phase == P_REST) {
             s = winners == 0 ? "아무도 못 골랐어요" : winners == 1 ? who(winner) + " 1점 얻었어요" : "가장 센 " + winners + "명이 1점씩 얻어요";
-            color = top >= 0 && hand[0] == top ? GOOD : Arcade.TEXT;
+            color = top >= 0 && hand[0] == top ? GOOD : Ui.TEXT;
         }
         status(g, s, w, bottom, color);
     }

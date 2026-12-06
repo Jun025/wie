@@ -116,7 +116,185 @@ public class HubCheck {
         h.keyPressed('5');
         h.keyPressed('5');
         ok(h.state == Hub.MENU && h.resume == null, "깨진 이어하기 레코드는 버리고 메뉴에 남는다");
+        finding(n);
+        keeping(n);
         if (bad > 0) System.exit(1);
+    }
+
+    /** A hub on the kinds' screen (자유 대전). */
+    static Hub kinds() {
+        Hub h = new Hub(null);
+        h.keyPressed('5');
+        h.keyPressed('5');
+        h.keyPressed('5');
+        return h;
+    }
+
+    static String ids(Hub h, int[] at) {
+        String s = "";
+        for (int i = 0; i < at.length; i++) s += " " + h.games[at[i]].id();
+        return s;
+    }
+
+    /** 자유 대전: every game has a kind, 전체 has every game, the tabs stand in one order for good, and a game is three keys away. */
+    static void finding(int n) {
+        Game[] all = Games.all();
+        String none = "";
+        int[] count = new int[Game.KINDS.length + 1];
+        for (int i = 0; i < n; i++) {
+            Game g = all[i];
+            boolean fits = g.kind() >= 1 && g.kind() <= Game.KINDS.length && g.also() >= 0 && g.also() <= Game.KINDS.length && g.also() != g.kind()
+                && g.bundle() >= 1 && g.bundle() <= Game.BUNDLES.length;
+            if (fits) count[g.kind()]++;
+            else none += " " + g.name();
+        }
+        String counts = "";
+        for (int k = 1; k <= Game.KINDS.length; k++) counts += " " + Game.KINDS[k - 1] + " " + count[k];
+        ok(none.length() == 0, "게임 " + n + "가지 모두 갈래가 하나 이상이고 묶음이 있다 (으뜸 갈래로 세면" + counts + ")" + (none.length() == 0 ? "" : " — 없는 게임:" + none));
+
+        Hub h = kinds();
+        String every = "", code = "";
+        for (int i = 0; i < n; i++) code += " " + all[i].id();
+        ok(h.state == Hub.CATS && ids(h, h.list(Hub.ALL, 0)).equals(code), "「전체」에는 " + n + "가지가 목록 순서대로 빠짐없이 있다");
+        boolean filed = true;
+        for (int i = 0; i < n; i++) {
+            boolean main = false, also = all[i].also() == 0;
+            int[] own = h.list(Hub.KIND0 + all[i].kind() - 1, 0);
+            for (int k = 0; k < own.length; k++) main |= own[k] == i;
+            for (int k = 0; all[i].also() > 0 && k < h.list(Hub.KIND0 + all[i].also() - 1, 0).length; k++) also |= h.list(Hub.KIND0 + all[i].also() - 1, 0)[k] == i;
+            filed &= main && also;
+        }
+        for (int t = Hub.KIND0; t < Hub.TABS; t++) {
+            int[] in = h.list(t, 0);
+            for (int k = 0; k < in.length; k++) filed &= all[in[k]].kind() == t - Hub.KIND0 + 1 || all[in[k]].also() == t - Hub.KIND0 + 1;
+        }
+        ok(filed, "게임마다 제 갈래 탭(과 버금 갈래 탭)에 있고, 갈래 탭에는 그 갈래 게임만 있다");
+        int two = h.list(Hub.ALL, 1).length, more = h.list(Hub.ALL, 2).length;
+        ok(two > 0 && more > 0 && two + more == n, "인원 거르기는 「전체」를 둘이서 " + two + "가지와 여럿이 " + more + "가지로 가른다 (합 " + n + ")");
+
+        String order = "", walked = "", want = "";
+        for (int t = 0; t < Hub.TABS; t++) {
+            order += " " + Hub.tabName(t);
+            if (t < Hub.KIND0 || h.list(t, 0).length > 0) want += " " + Hub.tabName(t);
+        }
+        h.keyPressed(-6); // 전체
+        for (int guard = 0; guard < 2 * Hub.TABS && (guard == 0 || h.tab != Hub.ALL); guard++, h.keyPressed('6')) walked += " " + Hub.tabName(h.tab);
+        ok(order.equals(" 전체 최근 즐겨찾기 계산 기억 심리 베팅 경매 공간 추리 정체 눈치 연합") && walked.equals(want),
+            "분류 탭의 순서는 고정이다:" + order + " — 목록에서 6 으로 걸으면 게임이 있는 탭만 그 순서로 돈다:" + walked);
+
+        // The keypad: each kind's own key, * the starred, # the latest, and a kind without a game stays shut.
+        String keys = "";
+        for (int c = 1; c <= 12; c++) {
+            Hub k = kinds();
+            int key = c <= 9 ? '0' + c : c == 10 ? '*' : c == 11 ? '0' : '#';
+            k.keyPressed(key);
+            boolean empty = Hub.CELL_TAB[c] >= Hub.KIND0 && k.list(Hub.CELL_TAB[c], 0).length == 0;
+            if (empty ? k.state != Hub.CATS : k.state != Hub.GAMES || k.tab != Hub.CELL_TAB[c]) keys += " " + (char) key;
+        }
+        ok(keys.length() == 0, "갈래 화면의 숫자키 1 ~ 9, 0 은 그 갈래를, * 는 즐겨찾기를, # 은 최근을 연다 (게임이 없는 갈래는 안 열린다)"
+            + (keys.length() == 0 ? "" : " — 다른 키:" + keys));
+        int far = 0;
+        String late = "";
+        for (int i = 0; i < n; i++) {
+            Hub k = kinds();
+            int kind = all[i].kind();
+            k.keyPressed(kind == 10 ? '0' : '0' + kind);
+            int at = -1;
+            for (int r = 0; r < k.shown.length; r++) if (k.shown[r] == i) at = r;
+            int down = at, up = k.shown.length - at, steps = Math.min(down, up);
+            for (int s = 0; s < steps; s++) k.keyPressed(down <= up ? '8' : '2');
+            if (at < 0 || k.state != Hub.GAMES || k.shown[k.row] != i || 1 + steps > 3) late += " " + all[i].name();
+            far = Math.max(far, 1 + steps);
+            k.keyPressed('5');
+            if (k.state != Hub.LEVEL || k.pick != i) late += " " + all[i].name() + "(안 열림)";
+        }
+        ok(late.length() == 0, "갈래 화면에서 어느 게임이든 키 세 번 안에 닿는다 (갈래 숫자 한 번 + 위아래, 가장 먼 게임이 " + far + "번) 그리고 5 로 열린다"
+            + (late.length() == 0 ? "" : " — 못 닿은 게임:" + late));
+    }
+
+    /** What the list keeps (the second record), and that the first record is still what every earlier jar wrote and reads. */
+    static void keeping(int n) {
+        Hub a = kinds();
+        a.keyPressed(-6); // 전체
+        a.keyPressed('8');
+        a.keyPressed('8');
+        a.keyPressed('*'); // the third game is starred, and the hub writes its records
+        int x = a.shown[a.row];
+        Hub b = new Hub(null);
+        b.unpackLists(a.packLists());
+        boolean kept = a.fav[x] && b.fav[x] && ids(b, b.list(Hub.FAVS, 0)).equals(" " + b.games[x].id());
+        a.keyPressed('*');
+        Hub c = new Hub(null);
+        c.unpackLists(b.packLists());
+        c.unpackLists(a.packLists());
+        ok(kept && !a.fav[x] && c.list(Hub.FAVS, 0).length == 0, "즐겨찾기: * 로 넣은 " + a.games[x].name() + "가 레코드를 다시 읽은 허브에도 남고, 다시 * 로 빼면 빠진 채로 남는다");
+
+        a = new Hub(null);
+        a.pick = 4;
+        a.start(1);
+        a.pick = 9;
+        a.start(2);
+        a.pick = 4;
+        a.start(3);
+        b = new Hub(null);
+        b.unpackLists(a.packLists());
+        ok(ids(b, b.list(Hub.RECENT, 0)).equals(" " + a.games[4].id() + " " + a.games[9].id()), "최근 한 것: 시작한 게임이 맨 앞으로 오고(같은 게임은 한 번만) 다시 읽어도 그 순서다:"
+            + ids(b, b.list(Hub.RECENT, 0)));
+
+        // An old save: the first record alone, as a jar from before wrote it (layout 2), and as one from before the season did (layout 1).
+        Hub old = new Hub(null);
+        for (int i = 0; i < n; i++) {
+            old.plays[i] = 3 + i;
+            old.wins[i] = 1 + i % 3;
+            old.best[i] = 100 * i + 7;
+        }
+        old.pick = 6;
+        old.level = Game.HARD;
+        old.season.begin();
+        old.season.day = 3;
+        old.season.outs = 2;
+        old.season.crowns = 1;
+        old.start(77);
+        play(old, new Random(5), 40);
+        if (old.state == Hub.PLAY) old.keyPressed(-7); // paused: the round is in the record
+        byte[] v2 = old.pack(), v1 = new byte[v2.length - Season.BYTES];
+        System.arraycopy(v2, 0, v1, 0, 7 + 9 * n);
+        System.arraycopy(v2, 7 + 9 * n + Season.BYTES, v1, 7 + 9 * n, v2.length - 7 - 9 * n - Season.BYTES);
+        v1[0] = 1;
+        Hub two = new Hub(null), one = new Hub(null);
+        two.unpack(v2);
+        one.unpack(v1);
+        boolean scores = true, lists = true;
+        for (int i = 0; i < n; i++) {
+            scores &= two.plays[i] == 3 + i && two.wins[i] == 1 + i % 3 && one.plays[i] == 3 + i && one.wins[i] == 1 + i % 3 && one.best[i] == old.best[i] && two.best[i] == old.best[i];
+            lists &= !two.fav[i] && !one.fav[i];
+        }
+        lists &= two.list(Hub.RECENT, 0).length == 0 && one.list(Hub.RECENT, 0).length == 0;
+        boolean round = old.resume != null && same(two.resume, old.resume) && same(one.resume, old.resume);
+        boolean season = two.season.day == 3 && two.season.outs == 2 && two.season.crowns == 1 && one.season.day == 0;
+        ok(scores && round && season && lists && same(two.pack(), v2), "옛 저장(첫 레코드뿐)을 읽으면 기록과 이어하기 판(키 " + (old.resume.length - 18) / 6
+            + "개)과 시즌(3일째)이 그대로 남고 별표와 최근은 비어 있다. 형식 1 은 시즌만 없다. 다시 쓴 첫 레코드는 읽은 것과 바이트까지 같다 (" + v2.length + "바이트)");
+        two.keyPressed('5');
+        two.keyPressed('5');
+        two.keyPressed('5'); // 이어하기
+        for (int guard = 0; two.state == Hub.LOADING && guard < 1000000; guard++) two.replay();
+        String d = null;
+        try {
+            d = two.state != Hub.PLAY ? "state " + two.state : differ(old.game, two.game);
+        } catch (Exception e) {
+            d = "" + e;
+        }
+        ok(d == null, "옛 저장의 이어하기 판이 그대로 돌아온다" + (d == null ? "" : " — 다른 곳: " + d));
+        Hub junk = new Hub(null);
+        junk.unpackLists(a.packLists());
+        byte[] before = junk.packLists();
+        junk.unpackLists(new byte[] {9, 1, 1});
+        junk.unpackLists(new byte[] {1, 5, 1});
+        junk.unpackLists(null);
+        Hub later = new Hub(null);
+        later.unpackLists(new byte[] {1, 2, 99, (byte) junk.games[2].id(), 2, 98, (byte) junk.games[5].id()}); // ids no game has: a list written by a later jar
+        ok(same(junk.packLists(), before) && later.fav[2] && ids(later, later.list(Hub.RECENT, 0)).equals(" " + later.games[5].id()),
+            "둘째 레코드가 깨졌으면 아무것도 바꾸지 않고, 모르는 게임 번호는 건너뛴다");
     }
 
     static String a(int i) {

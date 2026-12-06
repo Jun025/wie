@@ -45,6 +45,10 @@ final class SumRects extends Game {
         return 4;
     }
 
+    int tags() {
+        return tags(CALC, 0, BUNDLE1);
+    }
+
     String name() {
         return "합 네모 찾기";
     }
@@ -54,7 +58,7 @@ final class SumRects extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         for (int i = 0; i < 4; i++) g.drawRect(cx - 9 + (i % 2) * 9, cy - 9 + (i / 2) * 9, 9, 9);
         g.setColor(GOOD);
         frame(g, cx - 10, cy - 10, 20, 11, 2);
@@ -263,19 +267,19 @@ final class SumRects extends Game {
     private void grid(Graphics g, int x0, int y0, int cs, int[] cell, int n) {
         for (int i = 0; i < n * n; i++) {
             int x = x0 + i % n * cs, y = y0 + i / n * cs;
-            g.setColor(Arcade.SURFACE2);
+            g.setColor(Ui.RAISED);
             g.fillRect(x, y, cs - 1, cs - 1);
             if (cell[i] == 0) continue;
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.CARD);
             g.fillRect(x + 1, y + 1, cs - 3, cs - 3);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString("" + cell[i], x + cs / 2, y + (cs - lineH) / 2, TC);
         }
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
         int cs = 196 / n, x0 = (w - n * cs) / 2, y0 = top + lineH + 10;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         if (phase == P_MAKE) {
             g.drawString("문제를 만들고 있어요", w / 2, top + 100, TC);
             return;
@@ -285,9 +289,9 @@ final class SumRects extends Game {
             g.setColor(GOOD);
             Arcade.bold(g, answer + "개", w - 8, top + 3, TR);
         } else if (typing) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             g.fillRoundRect(w - 62, top, 56, lineH + 6, 10, 10);
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.INK);
             Arcade.bold(g, "답 " + (typed < 0 ? "" : "" + typed) + (frame() % 4 < 2 ? "_" : ""), w - 56, top + 3, TL);
         } else if (lock > 0) {
             g.setColor(BAD);
@@ -306,30 +310,30 @@ final class SumRects extends Game {
                 g.setColor(WARN);
                 frame(g, x0 + a % n * cs - 1, y0 + a / n * cs - 1, (b % n - a % n + 1) * cs + 1, (b / n - a / n + 1) * cs + 1, 2);
             }
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             frame(g, x0 + here % n * cs, y0 + here / n * cs, cs - 1, cs - 1, 3);
         }
         int y = y0 + n * cs + 5;
         for (int s = 0; s < P; s++) {
             int x = 10 + s * 58;
             if (phase == P_REST && s == solver) {
-                g.setColor(0xD9F2E4);
+                g.setColor(Ui.GOOD_BG);
                 g.fillRoundRect(x - 6, y - 1, 56, 18, 8, 8);
             }
             face(g, s, x + 4, y + 8, 7);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "" + points[s], x + 18, y, TL);
         }
         String s;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase >= P_REST) {
             s = solver < 0 ? "아무도 못 맞혔어요" : who(solver) + " 맞혔어요";
-            color = solver == 0 ? GOOD : Arcade.TEXT;
+            color = solver == 0 ? GOOD : Ui.TEXT;
         } else if (typing) {
             s = "숫자로 쓰고 왼쪽 키로 내요";
         } else if (saidT > 0) {
             s = said == target ? "맞아요. 합이 " + said + " 이에요" : "이 네모의 합은 " + said + " 이에요";
-            color = said == target ? GOOD : Arcade.TEXT;
+            color = said == target ? GOOD : Ui.TEXT;
         } else if (lock > 0) {
             s = "틀렸어요. 잠깐 답을 못 내요";
             color = BAD;
@@ -358,7 +362,7 @@ final class SumRects extends Game {
         frame(g, cx - 67, y + 29, 25, 25, 2);
         g.setColor(WARN);
         frame(g, cx - 69, y + 27, 29, 57, 2);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "합이 " + EXAMPLE_TARGET + " 인 네모", cx + 4, y + 24, TL);
         g.drawString("모두 " + EXAMPLE_ANSWER + "개예요", cx + 4, y + 28 + lineH, TL);
         return 86;

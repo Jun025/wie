@@ -35,7 +35,8 @@ final class BidOmok extends Game {
     static final int PICK_T = 300, BID_T = 300, HIDE_T = 10, SHOW_T = 20;
     /** Points valued per think() call (the engine's JVM is slow: a call stays at a few thousand bytecodes). */
     static final int SLICE = 6;
-    static final int STEP = 17, BOARD = 0xE8C98A, GRID = 0xA8854A, DARK = 0x22262E;
+    /** The board is the game's kind's colour in shade, so a black stone and a white one both stand on it. */
+    static final int STEP = 17, BOARD = Ui.KIND_LIP[SPACE - 1], GRID = Ui.GOOD_BG, DARK = Ui.INK;
 
     /** 0 = free, else 1 + the seat whose stone it is. */
     final byte[] cell = new byte[NN];
@@ -63,6 +64,10 @@ final class BidOmok extends Game {
         return 11;
     }
 
+    int tags() {
+        return tags(SPACE, AUCTION, BUNDLE1);
+    }
+
     String name() {
         return "입찰 오목";
     }
@@ -72,12 +77,12 @@ final class BidOmok extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(GRID);
-        g.drawLine(cx - 10, cy, cx + 10, cy);
-        g.drawLine(cx, cy - 10, cx, cy + 10);
-        disc(g, cx - 5, cy - 5, 4, DARK);
-        disc(g, cx + 5, cy + 5, 4, DARK);
-        disc(g, cx + 5, cy - 5, 4, Arcade.WHITE);
+        g.setColor(BOARD);
+        g.fillRect(cx - 10, cy - 1, 21, 2);
+        g.fillRect(cx - 1, cy - 10, 2, 21);
+        disc(g, cx - 5, cy - 5, 4, Ui.ACCENT);
+        disc(g, cx + 5, cy + 5, 4, Ui.ACCENT);
+        disc(g, cx + 5, cy - 5, 4, Ui.PAPER);
     }
 
     void begin() {
@@ -458,7 +463,7 @@ final class BidOmok extends Game {
     }
 
     private int ink(int seat) {
-        return seat == black ? DARK : Arcade.WHITE;
+        return seat == black ? DARK : Ui.PAPER;
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
@@ -467,12 +472,12 @@ final class BidOmok extends Game {
         boolean bidding = phase == P_BID || phase == P_HIDE;
         // Who plays which stones, and the person's points. The other side's stay hidden until the end.
         face(g, me, 14, mid, 6);
-        disc(g, 29, mid, 5, Arcade.SUB);
+        disc(g, 29, mid, 5, Ui.SUB);
         disc(g, 29, mid, 4, ink(me));
         face(g, op, w - 15, mid, 6);
-        disc(g, w - 30, mid, 5, Arcade.SUB);
+        disc(g, w - 30, mid, 5, Ui.SUB);
         disc(g, w - 30, mid, 4, ink(op));
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.drawString(bidding ? "나 " + (pts[me] - bid[me][0] - bid[me][1] - bid[me][2]) + "/" + pts[me] + "점" : "나 " + pts[me] + "점", 38, y, TL);
         g.drawString(seat(op) + (phase == P_END ? " " + pts[op] + "점" : " ?점"), w - 39, y, TR);
 
@@ -487,13 +492,13 @@ final class BidOmok extends Game {
         for (int p = 0; p < NN; p++) if (cell[p] != 0) disc(g, bx + p % N * STEP, by + p / N * STEP, 7, ink(cell[p] - 1));
 
         String s = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_PICK) {
             if (busy) {
                 if (picker != me) s = who(picker) + " 세 점을 골라요";
             } else if (bot[me] < 0 && picker == me) {
                 int st = step(cd), m = cy * N + cx;
-                g.setColor(triple(m - st, m, m + st) ? Arcade.ACCENT : BAD);
+                g.setColor(triple(m - st, m, m + st) ? Ui.ACCENT : BAD);
                 for (int i = -1; i <= 1; i++) frame(g, bx + (cx + i * DX[cd]) * STEP - 8, by + (cy + i * DY[cd]) * STEP - 8, 17, 17, 2);
                 s = why > 0 ? "빈 점 셋을 한 줄로 골라요" : "2 4 6 8 옮기고 * 돌려요, 5 확정";
                 if (why > 0) color = BAD;
@@ -503,21 +508,21 @@ final class BidOmok extends Game {
             for (int i = 0; i < 3; i++) {
                 int px = bx + tri[i] % N * STEP, py = by + tri[i] / N * STEP;
                 boolean on = phase == P_BID && !in[me] && i == cur;
-                disc(g, px, py, 8, on ? Arcade.ACCENT : Arcade.SUB);
-                if (phase == P_BID) disc(g, px, py, on ? 6 : 7, Arcade.WHITE);
-                g.setColor(phase == P_BID ? Arcade.TEXT : Arcade.WHITE);
+                disc(g, px, py, 8, on ? Ui.ACCENT : Ui.SUB);
+                if (phase == P_BID) disc(g, px, py, on ? 6 : 7, Ui.PAPER);
+                g.setColor(Ui.INK);
                 g.drawString(phase == P_BID ? "" + bid[me][i] : "?", px, py - lineH / 2, TC);
             }
             s = phase == P_HIDE ? "둘 다 걸었어요" : in[me] ? who(op) + " 걸고 있어요" : "4 6 점 바꾸고 2 8 점수, 5 확정";
         } else if (phase == P_SHOW) {
             int mine = 0;
-            g.setColor(GOOD);
+            g.setColor(Ui.ACCENT);
             for (int i = 0; i < 3; i++) {
                 frame(g, bx + tri[i] % N * STEP - 9, by + tri[i] / N * STEP - 9, 19, 19, 2);
                 if (took[i] == me) mine++;
             }
             s = mine == 3 ? "내가 셋 다 놓았어요" : mine == 0 ? who(op) + " 셋 다 놓았어요" : "내가 " + mine + "개, " + who(op) + " " + (3 - mine) + "개 놓았어요";
-            color = mine >= 2 ? GOOD : Arcade.TEXT;
+            color = mine >= 2 ? GOOD : Ui.TEXT;
         }
         if (winner >= 0) { // the row (or rows) of five, from the moment the stones are shown
             for (int k = 0; k < nfive; k++) {
@@ -525,7 +530,7 @@ final class BidOmok extends Game {
                 for (int i = 0; i < 5; i++) disc(g, bx + (p % N + i * DX[d]) * STEP, by + (p / N + i * DY[d]) * STEP, 3, GOOD);
             }
             s = winner == 2 ? "놓을 자리가 없어 비겼어요" : who(winner) + " 5목을 만들었어요";
-            color = winner == me ? GOOD : Arcade.TEXT;
+            color = winner == me ? GOOD : Ui.TEXT;
         }
         status(g, s, w, bottom, color);
     }

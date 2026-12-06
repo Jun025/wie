@@ -8,8 +8,13 @@ public abstract class Canvas extends Displayable {
     protected abstract void paint(Graphics g);
     public final void repaint() {}
     public final void serviceRepaints() {}
-    public int getGameAction(int keyCode) { return 0; }
-    public int getKeyCode(int gameAction) { return 0; }
+    // The standard codes the engine sends for the arrow keys and OK: -1 up, -2 down, -3 left, -4 right, -5 fire.
+    private static final int[] ARROWS = {0, UP, DOWN, LEFT, RIGHT, FIRE};
+    public int getGameAction(int keyCode) { return keyCode <= -1 && keyCode >= -5 ? ARROWS[-keyCode] : 0; }
+    public int getKeyCode(int gameAction) {
+        for (int k = 1; k <= 5; k++) if (ARROWS[k] == gameAction) return -k;
+        return 0;
+    }
     protected void keyPressed(int keyCode) {}
     protected void keyReleased(int keyCode) {}
     public void setFullScreenMode(boolean mode) {}

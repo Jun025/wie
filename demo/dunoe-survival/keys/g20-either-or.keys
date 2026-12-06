@@ -1,7 +1,6 @@
 # wie_validate --keys: 둘 중 하나 from the list to the result card. 어려움 (the bots work out every split of the table).
-# The first line goes from the logo to the round. The game is the last on the list, so one UP from the top
-# of the list lands on it however many games come before it (no DOWN count to keep in step); RIGHT on the
-# level card is 어려움.
+# The first line goes from the logo to the round: the kind's number key, then the game's row in that kind's
+# list; RIGHT on the level screen is 어려움.
 # Then four keys every 4 s, over and over: RIGHT, *, LEFT, *. In a choice * hands in the side the cursor is
 # on (it is 5's twin here), so the picks come out mixed: right when the choice began before the RIGHT, left
 # otherwise. In the four small games these keys only move a cursor or turn a picture, so the person sits
@@ -9,7 +8,8 @@
 # 깔기 15 + 15 + 15 + 30 s, 기억 족보 20 s). None of the four keys acts on the result card (no 5, no soft
 # key), so the presses may run past the end. The round is about 6 minutes at ten loop turns a second; the
 # presses cover 6 min 40 s and the waits another two (a choice left alone hands in after 15 s).
-WAIT:3 NUM5:1 NUM5:1 UP:0.6 NUM5:1 RIGHT:0.6 NUM5:2
+# 자유 대전에서 게임까지: 갈래 화면의 숫자키 9(눈치) 뒤 목록에서 아래로 1칸, 그리고 5.
+WAIT:3 NUM5:1 NUM5:1 NUM9:1 DOWN:0.6 NUM5:1 RIGHT:0.6 NUM5:2
 WAIT:1
 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3
 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3 RIGHT:0.7 STAR:1.3 LEFT:0.7 STAR:1.3

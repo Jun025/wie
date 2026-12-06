@@ -4,7 +4,8 @@
 # 14 s at the very least, so no press can land on the result card (where 5 would start again).
 # The rest plays itself by the clock: the leftmost box goes out after 20 s, and a level score is
 # played again (the hiding then times out after 60 s). The last waits cover one such second set.
-WAIT:3 NUM5:1 NUM5:1 NUM5:1 NUM5:2
+# 자유 대전에서 게임까지: 갈래 화면의 숫자키 3(심리) 뒤 목록에서 첫 줄, 그리고 5.
+WAIT:3 NUM5:1 NUM5:1 NUM3:1 NUM5:1 NUM5:2
 NUM5:2
 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:1
 WAIT:100 WAIT:100 WAIT:100 WAIT:60

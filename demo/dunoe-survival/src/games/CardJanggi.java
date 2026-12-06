@@ -31,7 +31,8 @@ final class CardJanggi extends Game {
     static final int MOUSE = 0, MONKEY = 1, GIRAFFE = 2, ELEPHANT = 3, HORSE = 4;
     static final String[] CARD = {"쥐", "원숭이", "기린", "코끼리", "말"};
     static final String[] HINT = {"쥐는 상하좌우로 한 칸", "원숭이는 여덟 방향 한 칸", "기린은 상하좌우 꼭 두 칸", "코끼리는 대각선 한두 칸", "말은 날 일 자로 뛰어요"};
-    static final int[] TINT = {0xD9DDE3, 0xF3D29B, 0xF6E2A0, 0xCFE0F7, 0xF6D0C4};
+    /** A card is a bright tile with INK on it, one colour a kind. */
+    static final int[] TINT = {Ui.PAPER_DIM, Ui.KIND[4], Ui.ACCENT, Ui.KIND[0], Ui.KIND[2]};
     /** Per card: the steps it allows, as dx, dy pairs. */
     static final int[][] STEP = {
         {1, 0, -1, 0, 0, 1, 0, -1},
@@ -83,6 +84,10 @@ final class CardJanggi extends Game {
         return 9;
     }
 
+    int tags() {
+        return tags(SPACE, 0, BUNDLE1);
+    }
+
     String name() {
         return "동물 카드 장기";
     }
@@ -92,11 +97,9 @@ final class CardJanggi extends Game {
     }
 
     void icon(Graphics g, int cx, int cy) {
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.PAPER);
         g.fillRoundRect(cx - 8, cy - 10, 16, 20, 5, 5);
-        g.setColor(Arcade.WHITE);
-        g.fillRoundRect(cx - 7, cy - 9, 14, 18, 4, 4);
-        g.setColor(Arcade.ACCENT);
+        g.setColor(Ui.ACCENT);
         g.fillArc(cx - 2, cy - 2, 5, 5, 0, 360);
         g.setColor(GOOD);
         g.fillRect(cx - 1, cy - 7, 3, 3);
@@ -597,10 +600,10 @@ final class CardJanggi extends Game {
 
     /** One card of a side's row: look 0 = an empty place, 1 = face down, 2 = open, 3 = used. */
     private void tile(Graphics g, int y, int card, int look) {
-        g.setColor(look == 1 ? 0x2B2F36 : look == 2 ? TINT[card] : Arcade.SURFACE2);
+        g.setColor(look == 1 ? Ui.RAISED : look == 2 ? TINT[card] : Ui.CARD);
         g.fillRoundRect(CX, y, CW, 16, 6, 6);
         if (look == 0) return;
-        g.setColor(look == 1 ? Arcade.WHITE : look == 2 ? Arcade.TEXT : 0xA0A7B1);
+        g.setColor(look == 1 ? Ui.TEXT : look == 2 ? Ui.INK : Ui.FAINT);
         g.drawString(look == 1 ? "?" : CARD[card], CX + CW / 2, y + 2, TC);
     }
 
@@ -615,7 +618,7 @@ final class CardJanggi extends Game {
             boolean front = i == used[s], down = front && fresh[s] && phase == P_DOWN;
             tile(g, y, hand[s][i], i < used[s] ? 3 : mine || phase >= P_ROUND || front && !down ? 2 : 1);
             if (!front || phase >= P_ROUND) continue;
-            g.setColor(fresh[s] ? (down ? WARN : GOOD) : turn == s ? Arcade.ACCENT : Arcade.SUB);
+            g.setColor(fresh[s] ? (down ? WARN : GOOD) : turn == s ? Ui.ACCENT : Ui.SUB);
             frame(g, CX - 2, y - 2, CW + 4, 20, 2);
         }
     }
@@ -628,17 +631,17 @@ final class CardJanggi extends Game {
     void paint(Graphics g, int top, int w, int bottom) {
         int by = top + 2, op = 1;
         boolean myMove = phase == P_MOVE && turn == 0 && bot[0] < 0;
-        g.setColor(0xC9CED6);
+        g.setColor(Ui.LINE);
         g.fillRect(BX, by, W * C + 1, H * C + 1);
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         for (int x = 0; x < W; x++) g.fillRect(BX + x * C + 1, by + 1, C - 1, H * C - 1);
-        g.setColor(0xC9CED6);
+        g.setColor(Ui.LINE);
         for (int y = 1; y < H; y++) g.drawLine(BX, by + y * C, BX + W * C, by + y * C);
-        cell(g, HOME[0], by, 0xDCE9FD);
-        cell(g, HOME[1], by, 0xF1E4D6);
+        cell(g, HOME[0], by, Ui.ACCENT_BG);
+        cell(g, HOME[1], by, Ui.KIND_BG[2]);
         if (lastFrom >= 0) {
-            cell(g, lastFrom, by, 0xFFF3C4);
-            cell(g, lastTo, by, 0xFFE58A);
+            cell(g, lastFrom, by, Ui.TRAIL);
+            cell(g, lastTo, by, Ui.TRAIL_END);
         }
         for (int s = 0; s < 2; s++) {
             for (int i = 0; i < 4; i++) {
@@ -653,7 +656,7 @@ final class CardJanggi extends Game {
             }
         }
         if (myMove) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             frame(g, BX + ps[cur] % W * C + 1, by + ps[cur] / W * C + 1, C - 1, C - 1, 2);
             g.setColor(GOOD);
             for (int i = 0; picked && i < nts; i++) frame(g, BX + ts[i] % W * C + 2, by + ts[i] / W * C + 2, C - 3, C - 3, i == tsel ? 4 : 1);
@@ -661,16 +664,16 @@ final class CardJanggi extends Game {
 
         // The column: the other side's cards on top, the person's below, each with its rounds won.
         face(g, op, CX + 8, by + 8, 7);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, wins[op] + "승", CX + CW - 1, by + 2, TR);
         tiles(g, op, by + 20);
         tiles(g, 0, by + 112);
         face(g, 0, CX + 8, by + 210, 7);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, wins[0] + "승", CX + CW - 1, by + 204, TR);
 
         String s = null, hint = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_PLACE && bot[0] < 0 && need[0]) {
             hint = "1쥐 2원숭이 3기린 4코끼리 5말";
             s = why ? "카드 " + nhand[0] + "장을 다 골라요" : nhand[0] < CARDS ? "넉 장만 순서대로, # 로 정해요" : "순서대로 누르고 # 로 정해요";
@@ -688,17 +691,17 @@ final class CardJanggi extends Game {
             s = who(turn) + " 생각하고 있어요";
         } else if (phase == P_MOVED) {
             s = took ? who(turn) + " 말을 잡았어요" : null;
-            color = turn == 0 ? GOOD : Arcade.TEXT;
+            color = turn == 0 ? GOOD : Ui.TEXT;
         } else if (phase == P_SKIP) {
             s = who(turn) + " 둘 곳이 없어 넘어가요";
-            color = Arcade.TEXT;
+            color = Ui.TEXT;
         } else if (phase == P_ROUND) {
             hint = roundWin < 0 ? null : "남은 카드를 모두 열었어요";
             s = roundWin < 0 ? "60장이 지나서 비겼어요" : who(roundWin) + " 이 판을 이겼어요";
-            color = roundWin == 0 ? GOOD : Arcade.TEXT;
+            color = roundWin == 0 ? GOOD : Ui.TEXT;
         }
         if (hint != null) {
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(hint, w / 2, bottom - 2 * lineH - 6, TC);
         }
         status(g, s, w, bottom, color);
@@ -720,11 +723,11 @@ final class CardJanggi extends Game {
         if (page != 1) return 0;
         for (int c = 0; c < CARDS; c++) {
             int x = cx - 108 + c * 44;
-            g.setColor(TINT[c]);
+            g.setColor(Ui.CARD);
             g.fillRoundRect(x, y, 40, 40, 6, 6);
-            g.setColor(GOOD);
+            g.setColor(TINT[c]);
             for (int k = 0; k < STEP[c].length; k += 2) g.fillRect(x + 17 + STEP[c][k] * 7, y + 17 + STEP[c][k + 1] * 7, 5, 5);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.fillArc(x + 16, y + 16, 7, 7, 0, 360);
             g.drawString(CARD[c], x + 20, y + 42, TC);
         }

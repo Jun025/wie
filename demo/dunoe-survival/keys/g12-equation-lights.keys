@@ -1,5 +1,6 @@
 # wie_validate --keys: 수식 신호등 from the list to the result card. 보통.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 NUM5:2
+# 자유 대전에서 게임까지: 갈래 화면의 숫자키 1(계산) 뒤 목록에서 아래로 1칸, 그리고 5.
+WAIT:3 NUM5:1 NUM5:1 NUM1:1 DOWN:0.6 NUM5:1 NUM5:2
 # The secret 123+4=127 is written (* once is +, # once is =) and handed in with the left soft key:
 # the round cannot be over yet, so that key is safe here. Nothing below presses 5, OK or a soft key,
 # which on the result card would start a new round; digits, * and # do nothing there.

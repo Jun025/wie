@@ -4,7 +4,8 @@
 # «3, #» every 1.5 s for 300 s: on the person's turn # puts the offered coin in and hands the jar on,
 # asked for a number it types 3 and hands it in, in the doubting # lets it pass, and challenged after
 # a reset it names 3 and 3. Neither key does anything on the result card. Thirty turns at most.
-WAIT:3 NUM5:1 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 LEFT:0.6 NUM5:0.7
+# 자유 대전에서 게임까지: 갈래 화면의 숫자키 2(기억) 뒤 목록에서 아래로 1칸, 그리고 5.
+WAIT:3 NUM5:1 NUM5:1 NUM2:1 DOWN:0.6 NUM5:1 LEFT:0.6 NUM5:0.7
 NUM0:2 NUM5:1
 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8
 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8 NUM3:0.7 HASH:0.8

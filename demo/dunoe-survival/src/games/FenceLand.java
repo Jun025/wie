@@ -43,7 +43,7 @@ final class FenceLand extends Game {
     static final int MODE_T = 150, PLACE_T = 200, TURN_T = 400, SHOW_T = 6, END_T = 20;
     /** A think() call values EV boards (about two thousand bytecodes each). The bots look further into their K best moves, 어려움 past R answers to each. */
     static final int EV = 2, K = 6, R = 4;
-    static final int[] COL = {Arcade.ACCENT, 0xE8685A, 0x2E9E66}, TINT = {0xD6E6FD, 0xFBDDD9, 0xD2EEDD};
+    static final int[] COL = {Ui.ACCENT, Ui.KIND[3], Ui.KIND[0]}, TINT = {Ui.ACCENT_BG, Ui.KIND_BG[3], Ui.KIND_BG[0]};
     private static final int TAKEN = Integer.MIN_VALUE;
 
     static {
@@ -90,6 +90,10 @@ final class FenceLand extends Game {
         return 10;
     }
 
+    int tags() {
+        return tags(SPACE, 0, BUNDLE1);
+    }
+
     String name() {
         return "울타리 땅따먹기";
     }
@@ -101,9 +105,9 @@ final class FenceLand extends Game {
     void icon(Graphics g, int cx, int cy) {
         g.setColor(TINT[0]);
         g.fillRect(cx - 10, cy - 10, 10, 20);
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawRect(cx - 10, cy - 10, 20, 20);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         g.fillRect(cx - 1, cy - 10, 3, 14);
         piece(g, SQUARE, 0, cx - 5, cy + 3, 3);
         piece(g, CIRCLE, 1, cx + 6, cy - 3, 3);
@@ -685,24 +689,24 @@ final class FenceLand extends Game {
 
     private void paintMode(Graphics g, int top, int w, int bottom) {
         int y = top + 24;
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         Arcade.bold(g, "몇 명이 할까요?", w / 2, y, TC);
         y += lineH + 16;
         for (int i = 0; i < 2; i++) {
             int x = w / 2 - 100 + i * 104;
-            g.setColor(i == sel ? Arcade.TEXT : Arcade.SURFACE2);
+            g.setColor(i == sel ? Ui.ACCENT : Ui.LINE);
             g.fillRoundRect(x - 2, y - 2, 100, 2 * lineH + 56, 18, 18);
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.CARD);
             g.fillRoundRect(x, y, 96, 2 * lineH + 52, 16, 16);
             for (int s = 0; s < 2 + i; s++) face(g, s, x + 48 + (2 * s - 1 - i) * 13, y + 20, 9);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, i == 0 ? "둘이서" : "셋이서", x + 48, y + 38, TC);
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString(i == 0 ? "말 넷씩" : "말 둘씩", x + 48, y + lineH + 42, TC);
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         g.drawString(sel == 0 ? "곰과 둘이서 겨뤄요" : "곰, 토끼와 셋이서 겨뤄요", w / 2, y + 2 * lineH + 68, TC);
-        status(g, "4 6 으로 고르고 5 로 정해요", w, bottom, Arcade.SUB);
+        status(g, "4 6 으로 고르고 5 로 정해요", w, bottom, Ui.SUB);
     }
 
     void paint(Graphics g, int top, int w, int bottom) {
@@ -716,7 +720,7 @@ final class FenceLand extends Game {
         for (int s = 0; s < n; s++) {
             int x = s * sw + 6, tx = x + (n == 2 ? 31 : 26), cy = top + lineH / 2 + 1;
             if (s == turn && phase != P_END) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(x - 3, top, sw - 6, lineH + 3, 10, 10);
             }
             face(g, s, x + (n == 2 ? 8 : 7), cy, n == 2 ? 7 : 6);
@@ -726,11 +730,11 @@ final class FenceLand extends Game {
                 g.setColor(BAD);
                 g.fillRect(tx - 11, cy + 5, 7, 2);
             }
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == turn) Arcade.bold(g, seat(s) + " " + score[s], tx, top + 1, TL);
             else g.drawString(seat(s) + " " + score[s], tx, top + 1, TL);
         }
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         g.fillRect(x0, y0, N * S, N * S);
         // Land that is a seat's for good, a row's run at a time.
         for (int s = 0; s < n; s++) {
@@ -746,15 +750,15 @@ final class FenceLand extends Game {
                 }
             }
         }
-        g.setColor(0xD8DCE2);
+        g.setColor(Ui.LINE);
         for (int i = 1; i < N; i++) {
             g.drawLine(x0 + i * S, y0, x0 + i * S, y0 + N * S - 1);
             g.drawLine(x0, y0 + i * S, x0 + N * S - 1, y0 + i * S);
         }
-        g.setColor(Arcade.SUB);
+        g.setColor(Ui.SUB);
         frame(g, x0 - 2, y0 - 2, N * S + 4, N * S + 4, 2);
         // Fences: each once, from the cell on its left or above it.
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         long wr = IN[1] & ~open[1], wd = IN[2] & ~open[2];
         for (int c = 0; c < CELLS; c++) {
             if ((wr >> c & 1) != 0) fence(g, x0 + c % N * S, y0 + c / N * S, 1, S);
@@ -768,7 +772,7 @@ final class FenceLand extends Game {
         }
         for (int p = 0; p < np; p++) piece(g, kind[p], own[p], x0 + pos[p] % N * S + S / 2, y0 + pos[p] / N * S + S / 2, 9);
         String s = null;
-        int color = Arcade.SUB;
+        int color = Ui.SUB;
         if (phase == P_PLACE) {
             s = mine ? (why == 2 ? "빈칸에만 놓을 수 있어요" : "네모를 놓을 칸을 골라요") : who(turn) + " 네모를 놓고 있어요";
             if (mine) cursor(g, x0, y0, cur, 3);
@@ -780,7 +784,7 @@ final class FenceLand extends Game {
             cursor(g, x0, y0, pos[selP], 1);
             if (phase == P_DEST) {
                 // every stop: a dot, hollow where the way there breaks a fence
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 for (int i = 0; i < nd; i++) {
                     int dx = x0 + dst[i] % N * S + S / 2 - 3, dy = y0 + dst[i] / N * S + S / 2 - 3;
                     if (dbrk[i] == 0) g.fillRect(dx, dy, 7, 7);
@@ -790,7 +794,7 @@ final class FenceLand extends Game {
             } else {
                 g.setColor(WARN);
                 for (int d = 0; d < 4; d++) if (d != selW && (dsides[selD] >> d & 1) != 0) fence(g, px, py, d, S);
-                g.setColor(Arcade.ACCENT);
+                g.setColor(Ui.ACCENT);
                 fence(g, px, py, selW, S);
                 s = why == 1 ? "그쪽에는 세울 수 없어요" : "울타리를 세울 쪽을 골라요";
             }
@@ -799,14 +803,14 @@ final class FenceLand extends Game {
             s = who(turn) + " 생각하고 있어요";
         } else if (phase == P_SHOW || phase == P_END) {
             s = stuck ? "섞인 땅의 말이 다 묶였어요" : ended ? "땅이 모두 나뉘었어요" : passed ? who(turn) + " 움직일 수 없어요" : who(turn) + (lastBroke ? " 울타리를 부쉈어요" : " 울타리를 세웠어요");
-            color = ended ? GOOD : Arcade.TEXT;
+            color = ended ? GOOD : Ui.TEXT;
         }
         if (why > 0) color = BAD;
         status(g, s, w, bottom, color);
     }
 
     private static void cursor(Graphics g, int x0, int y0, int c, int t) {
-        g.setColor(Arcade.ACCENT);
+        g.setColor(Ui.ACCENT);
         frame(g, x0 + c % N * S + 1, y0 + c / N * S + 1, S - 1, S - 1, t);
     }
 
@@ -825,16 +829,16 @@ final class FenceLand extends Game {
         if (page != 1) return 0;
         // A square and its stops, a fence, a circle and its stops.
         int c = 18, x0 = cx - 4 * c, y0 = y + 2;
-        g.setColor(Arcade.WHITE);
+        g.setColor(Ui.CARD);
         g.fillRect(x0, y0, 8 * c, 3 * c);
-        g.setColor(0xD8DCE2);
+        g.setColor(Ui.LINE);
         for (int i = 0; i <= 8; i++) g.drawLine(x0 + i * c, y0, x0 + i * c, y0 + 3 * c);
         for (int i = 0; i <= 3; i++) g.drawLine(x0, y0 + i * c, x0 + 8 * c, y0 + i * c);
-        g.setColor(Arcade.TEXT);
+        g.setColor(Ui.TEXT);
         fence(g, x0 + 2 * c, y0 + c, 1, c);
         piece(g, SQUARE, 0, x0 + c / 2, y0 + c + c / 2, 5);
         piece(g, CIRCLE, 1, x0 + 6 * c + c / 2, y0 + c + c / 2, 5);
-        g.setColor(Arcade.ACCENT);
+        g.setColor(Ui.ACCENT);
         for (int i = 1; i <= 2; i++) g.fillRect(x0 + i * c + c / 2 - 2, y0 + c + c / 2 - 2, 5, 5);
         g.setColor(COL[1]);
         for (int i = 0; i < 9; i++) if (i != 4) g.fillRect(x0 + (5 + i % 3) * c + c / 2 - 2, y0 + i / 3 * c + c / 2 - 2, 5, 5);

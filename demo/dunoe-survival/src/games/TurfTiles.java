@@ -59,7 +59,7 @@ final class TurfTiles extends Game {
     static final int ROOM = 40, CALM = 22, CROWD = 58;
     /** What a seat that has not picked yet is taken to lay before kind k: the smaller kinds, one time in seven each. */
     static final int[] UNSEEN = {0, 0, 1, 2, 4, 5, 6};
-    static final int CS = 26, SAND = 0xF1E9D6, LINE = 0xDDD1B6, LEAF = 0x3E8F4A;
+    static final int CS = 26, SAND = Ui.CARD, LINE = Ui.LINE, LEAF = Ui.KIND[SPACE - 1], LEAF_DEEP = Ui.KIND_LIP[SPACE - 1];
     private static final int[] DX = {1, 0, -1, 0}, DY = {0, 1, 0, -1};
     private static final int J_PICK = 0, J_CHOOSE = 1, J_MARK = 2, J_LAY = 3;
 
@@ -98,6 +98,10 @@ final class TurfTiles extends Game {
         return 17;
     }
 
+    int tags() {
+        return tags(SPACE, 0, BUNDLE1);
+    }
+
     String name() {
         return "잔디 조각 깔기";
     }
@@ -111,7 +115,7 @@ final class TurfTiles extends Game {
         g.fillRect(cx - 9, cy - 9, 8, 8);
         g.fillRect(cx - 9, cy + 1, 8, 8);
         g.fillRect(cx + 1, cy + 1, 8, 8);
-        g.setColor(0x8BC98B);
+        g.setColor(LEAF_DEEP);
         g.fillRect(cx + 1, cy - 9, 8, 8);
     }
 
@@ -777,13 +781,13 @@ final class TurfTiles extends Game {
 
     // ---- painting ----
     static int hue(int seat) {
-        return seat == 0 ? Arcade.ACCENT : FUR[seat - 1];
+        return seat == 0 ? Ui.ACCENT : Ui.FUR[seat - 1];
     }
 
     private void piece(Graphics g, int k, int x, int y, int cs, int rgb) {
         int[] c = CELL[k][0];
         for (int i = 0; i < c.length; i++) {
-            g.setColor(i == 0 ? Arcade.TEXT : rgb);
+            g.setColor(i == 0 ? Ui.TEXT : rgb);
             g.fillRect(x + (c[i] & 7) * cs, y + (c[i] >> 3) * cs, cs - 1, cs - 1);
         }
     }
@@ -807,98 +811,98 @@ final class TurfTiles extends Game {
         for (int i = 0; i < P; i++, y += rh) {
             int s = prio[i];
             if (s == actor && phase <= P_PICKED) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(2, y - 1, w - 4, rh, 8, 8);
             }
-            g.setColor(Arcade.SUB);
+            g.setColor(Ui.SUB);
             g.drawString("" + (i + 1), 4, y, TL);
             face(g, s, 24, y + 8, 6);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             if (s == 0) Arcade.bold(g, seat(s), 34, y, TL);
             else g.drawString(seat(s), 34, y, TL);
             if (kind[s] >= 0) g.drawString(kind[s] + 3 + "번", 104, y, TR);
             if (phase >= P_SCORE) {
-                g.setColor(laid[s] == 1 ? Arcade.SUB : BAD);
+                g.setColor(laid[s] == 1 ? Ui.SUB : BAD);
                 g.drawString(laid[s] == 1 ? "놓음" : "못 놓음", 110, y, TL);
-                g.setColor(gain[s] < 0 ? BAD : gain[s] > 0 ? GOOD : Arcade.SUB);
+                g.setColor(gain[s] < 0 ? BAD : gain[s] > 0 ? GOOD : Ui.SUB);
                 g.drawString(pts(gain[s]), 196, y, TR);
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 Arcade.bold(g, pts(total[s]), w - 7, y, TR);
             } else if (phase == P_OPEN2 || s == 0 && me && handed[0]) {
-                g.setColor(atk[s] != 0 ? BAD : Arcade.TEXT);
+                g.setColor(atk[s] != 0 ? BAD : Ui.TEXT);
                 g.drawString(atk[s] != 0 ? "공격" : "수비", 112, y, TL);
-                g.setColor(duo[s] == 0 || partner[s] >= 0 || phase < P_OPEN2 ? Arcade.TEXT : Arcade.SUB);
+                g.setColor(duo[s] == 0 || partner[s] >= 0 || phase < P_OPEN2 ? Ui.TEXT : Ui.SUB);
                 g.drawString(duo[s] == 0 ? "확인" : phase < P_OPEN2 ? "짝" : partner[s] < 0 ? "짝 없음" : "짝 " + team(s), 150, y, TL);
-                g.setColor(wood[s] != 0 ? LEAF : Arcade.TEXT);
+                g.setColor(wood[s] != 0 ? LEAF : Ui.TEXT);
                 g.drawString(wood[s] != 0 ? "나무" : "맨홀", 200, y, TL);
             } else if (handed[s]) {
                 for (int c = 0; c < 3; c++) {
-                    g.setColor(Arcade.TEXT);
+                    g.setColor(Ui.RAISED);
                     g.fillRoundRect(112 + c * 42, y, 30, rh - 3, 6, 6);
-                    g.setColor(Arcade.WHITE);
+                    g.setColor(Ui.TEXT);
                     g.drawString("?", 127 + c * 42, y - 1, TC);
                 }
             }
         }
         y += 6;
         String s = said;
-        int color = Arcade.TEXT;
+        int color = Ui.TEXT;
         if (phase <= P_PICKED) {
             boolean mine = me && phase == P_PICK && actor == 0;
             for (int k = 0; k < KINDS; k++) {
                 int x = 6 + k * 33;
-                piece(g, k, x + (k == 2 ? 0 : 4), y + (tall(CELL[k][0]) == 2 ? 4 : 0), 7, 0x7DB58A);
-                g.setColor(Arcade.TEXT);
+                piece(g, k, x + (k == 2 ? 0 : 4), y + (tall(CELL[k][0]) == 2 ? 4 : 0), 7, LEAF_DEEP);
+                g.setColor(Ui.TEXT);
                 g.drawString("" + (k + 3), x + 14, y + 23, TC);
                 if (mine && k == cur) {
-                    g.setColor(Arcade.ACCENT);
+                    g.setColor(Ui.ACCENT);
                     frame(g, x - 3, y - 3, 34, 28 + lineH, 2);
                 }
             }
             if (phase == P_ORDER) s = "이번 판의 순서예요";
             else if (mine) s = "4 6 조각 고르기, 5 정하기";
-            if (phase == P_ORDER || mine) color = mine ? Arcade.ACCENT : Arcade.SUB;
+            if (phase == P_ORDER || mine) color = mine ? Ui.ACCENT : Ui.SUB;
         } else if (phase == P_CHOOSE && me && !handed[0]) {
             String[] names = {"공격", "수비", "짝", "확인", "나무", "맨홀"};
             int[] on = {atk[0], duo[0], wood[0]};
             for (int r = 0; r < 3; r++) {
                 int ry = y + r * (lineH + 5);
                 if (r == cur) {
-                    g.setColor(Arcade.ACCENT);
+                    g.setColor(Ui.ACCENT);
                     Arcade.play(g, 40, ry + lineH / 2, 4);
                 }
                 for (int c = 0; c < 2; c++) {
                     boolean sel = on[r] == 1 - c;
                     if (sel) {
-                        g.setColor(Arcade.TEXT);
+                        g.setColor(Ui.ACCENT);
                         g.fillRoundRect(58 + c * 80, ry - 2, 64, lineH + 4, 10, 10);
                     }
-                    g.setColor(sel ? Arcade.WHITE : Arcade.SUB);
+                    g.setColor(sel ? Ui.INK : Ui.SUB);
                     g.drawString(names[r * 2 + c], 90 + c * 80, ry, TC);
                 }
             }
             s = "2 8 줄, 4 6 바꾸기, 5 내기";
-            color = Arcade.ACCENT;
+            color = Ui.ACCENT;
         } else if (phase == P_CHOOSE) {
             s = "모두 낼 때까지 기다려요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         } else if (phase == P_OPEN1) {
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "모두 냈어요", w / 2, y + 8, TC);
             s = "이제 한꺼번에 열어요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         } else if (phase == P_OPEN2) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             Arcade.bold(g, "한꺼번에 열었어요", w / 2, y + 8, TC);
             s = "맨홀과 나무부터 놓아요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         } else {
             int n = 0;
             for (int i = 0; i < P; i++) if (laid[i] == 1) n++;
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             Arcade.bold(g, "놓은 사람 " + n + "명", w / 2, y + 8, TC);
             s = "이번 판 점수와 모두 더한 점수예요";
-            color = Arcade.SUB;
+            color = Ui.SUB;
         }
         status(g, s, w, bottom, color);
     }
@@ -908,11 +912,11 @@ final class TurfTiles extends Game {
         for (int s = 0; s < P; s++) {
             int x = 4 + s * 29;
             if (s == actor) {
-                g.setColor(Arcade.SURFACE2);
+                g.setColor(Ui.RAISED);
                 g.fillRoundRect(x - 2, top - 1, 29, 18, 8, 8);
             }
             face(g, s, x + 7, top + 8, 6);
-            g.setColor(total[s] < 0 ? BAD : Arcade.TEXT);
+            g.setColor(total[s] < 0 ? BAD : Ui.TEXT);
             g.drawString("" + Math.abs(total[s]), x + 15, top, TL);
         }
         int x0 = (w - W * CS) / 2, y0 = top + 20;
@@ -935,13 +939,13 @@ final class TurfTiles extends Game {
         for (int c = 0; c < W * H; c++) {
             int cx = x0 + c % W * CS + CS / 2, cy = y0 + c / W * CS + CS / 2;
             if (park[c] == TREE) {
-                g.setColor(0x8A5A3A);
+                g.setColor(Ui.WOOD);
                 g.fillRect(cx - 2, cy + 2, 4, 9);
                 g.setColor(LEAF);
                 g.fillArc(cx - 9, cy - 11, 18, 18, 0, 360);
             } else if (hole[c] != 0) {
                 // A manhole shows through the piece on it, with its owner's colour in the middle.
-                g.setColor(Arcade.TEXT);
+                g.setColor(Ui.TEXT);
                 g.fillArc(cx - 8, cy - 8, 16, 16, 0, 360);
                 g.setColor(hue(hole[c] - 1));
                 g.fillArc(cx - 5, cy - 5, 10, 10, 0, 360);
@@ -950,20 +954,20 @@ final class TurfTiles extends Game {
         for (int s = 0; s < P; s++) {
             if (spot[s] < 0) continue;
             int x = x0 + spot[s] % W * CS, y = y0 + spot[s] / W * CS;
-            g.setColor(Arcade.WHITE);
+            g.setColor(Ui.PAPER);
             g.fillRoundRect(x + 5, y + 5, CS - 9, CS - 9, 8, 8);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.INK);
             g.drawString("" + (kind[s] + 3), x + CS / 2 + 1, y + (CS - lineH) / 2, TC);
         }
         boolean mine = me && actor == 0;
         String s = said;
-        int color = Arcade.TEXT;
+        int color = Ui.TEXT;
         if (mine && phase == P_MARK) {
-            g.setColor(Arcade.ACCENT);
+            g.setColor(Ui.ACCENT);
             frame(g, x0 + ax * CS, y0 + ay * CS, CS + 1, CS + 1, 3);
             if (saidT == 0) {
                 s = "5 놓기, # 아무 데나";
-                color = Arcade.ACCENT;
+                color = Ui.ACCENT;
             }
         } else if (mine && phase == P_LAY) {
             // The piece in hand: dark where it fits, yellow where 수비 cuts it, red where it cannot go.
@@ -972,17 +976,22 @@ final class TurfTiles extends Game {
             for (int i = 0; i < c.length; i++) {
                 int x = ax + (c[i] & 7), y = ay + (c[i] >> 3);
                 if (x < 0 || x >= W || y < 0 || y >= H) continue;
-                g.setColor(park[y * W + x] == 0 ? (m < 0 ? Arcade.SUB : Arcade.TEXT) : m < 0 ? BAD : WARN);
+                g.setColor(park[y * W + x] == 0 ? (m < 0 ? Ui.SUB : Ui.TEXT) : m < 0 ? BAD : WARN);
                 frame(g, x0 + x * CS + 1, y0 + y * CS + 1, CS - 1, CS - 1, 3);
-                if (i == 0) g.drawString("" + (kind[0] + 3), x0 + x * CS + CS / 2 + 1, y0 + y * CS + (CS - lineH) / 2, TC);
+                if (i == 0) { // its number on a chip of its own: what lies under the piece may be any seat's colour
+                    g.setColor(Ui.PAPER);
+                    g.fillRoundRect(x0 + x * CS + 5, y0 + y * CS + 5, CS - 9, CS - 9, 8, 8);
+                    g.setColor(Ui.INK);
+                    g.drawString("" + (kind[0] + 3), x0 + x * CS + CS / 2 + 1, y0 + y * CS + (CS - lineH) / 2, TC);
+                }
             }
             if (saidT == 0) {
                 s = m > 0 ? "안 맞는 칸은 잘라서 놓아요" : "* 돌리기, 5 놓기, # 포기";
-                color = m < 0 ? Arcade.SUB : Arcade.ACCENT;
+                color = m < 0 ? Ui.SUB : Ui.ACCENT;
             }
         }
         if (actor >= 0) {
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             String line = phase < P_LAY ? who(actor) + (wood[actor] != 0 ? " 나무를 심을 차례예요" : " 맨홀을 놓을 차례예요")
                 : seat(actor) + " " + (kind[actor] + 3) + "번 " + (atk[actor] != 0 ? "공격" : "수비") + (partner[actor] >= 0 ? ", 짝 " + seat(partner[actor]) : "");
             g.drawString(line, w / 2, y0 + H * CS + 3, TC);
@@ -1006,7 +1015,7 @@ final class TurfTiles extends Game {
         for (int k = 0; k < KINDS; k++) {
             int x = cx - 112 + k * 33;
             piece(g, k, x + (k == 2 ? 0 : 4), y + (tall(CELL[k][0]) == 2 ? 4 : 0), 7, LEAF);
-            g.setColor(Arcade.TEXT);
+            g.setColor(Ui.TEXT);
             g.drawString("" + (k + 3), x + 14, y + 24, TC);
         }
         return 26 + lineH;
