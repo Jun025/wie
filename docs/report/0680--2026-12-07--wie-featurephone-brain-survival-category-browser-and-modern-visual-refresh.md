@@ -106,11 +106,69 @@
 
 ### 8. 에뮬 — 이 트리의 `wie_validate`(release) · 위 jar
 
-@@EMU@@
+- **`--timeout 1`**: `PASS`(`booted + rendered` · 예외 0 · 증적 `runs/timeout1.json` · 마지막 장 `runs/timeout1.png`).
+- **키 목록 27개 전부 `PASS` · 예외 0 · stderr 0바이트 · 주입한 키가 전부 들어갔다.** 게임 목록 22개(20가지 + 울타리 땅따먹기 셋이서 + 숨은 낱말 출제자)는 모두 결과 카드까지 갔다(`over` 열 — 허브가 판이 끝날 때 찍는 줄). 메뉴 길이 바뀌어 고친 목록은 게임 22개와 `hub.keys` 다(갈래 숫자키 한 번 + 목록 줄 · 목록마다 그 길을 주석으로 적었다). `season.keys` 와 도움말 셋은 그대로 돈다.
+
+| 키 목록 | 판정 | 멈춘 까닭 | 들어간 키 | 예외 | 끝난 판 | 가장 긴 틱 ms | 가장 긴 봇 생각 ms | 가장 긴 그리기 ms |
+|---|---|---|---|---|---|---|---|---|
+| `g01-seven-boxes` | PASS | deadline | 18/18 | 0 | G1 594틱 | 29 | 24 | 41 |
+| `g02-thirteen-scale` | PASS | deadline | 130/130 | 0 | G2 3486틱 | 31 | 31 | 201 |
+| `g03-memory-hands` | PASS | deadline | 80/80 | 0 | G3 1134틱 | 5 | 1 | 75 |
+| `g04-sum-rects` | PASS | deadline | 14/14 | 0 | G4 1763틱 | 14 | 1 | 194 |
+| `g05-dud-wheel` | PASS | deadline | 455/455 | 0 | G5 845틱 | 12 | 12 | 127 |
+| `g06-limit-cards` | PASS | deadline | 317/317 | 0 | G6 2047틱 | 15 | 10 | 227 |
+| `g07-shape-auction` | PASS | deadline | 44/44 | 0 | G7 1540틱 | 24 | 12 | 110 |
+| `g08-coin-jar` | PASS | deadline | 409/409 | 0 | G8 1903틱 | 14 | 2 | 133 |
+| `g09-card-janggi` | PASS | deadline | 411/411 | 0 | G9 538틱 | 4 | 1 | 5 |
+| `g10-fence-land-three` | PASS | deadline | 508/508 | 0 | G10 563틱 | 42 | 1 | 102 |
+| `g10-fence-land` | PASS | deadline | 507/507 | 0 | G10 871틱 | 50 | 29 | 45 |
+| `g11-bid-omok` | PASS | deadline | 335/335 | 0 | G11 336틱 | 12 | 1 | 80 |
+| `g12-equation-lights` | PASS | deadline | 51/51 | 0 | G12 1740틱 | 1 | 0 | 67 |
+| `g13-block-count` | PASS | deadline | 21/21 | 0 | G13 2873틱 | 35 | 1 | 24 |
+| `g14-gem-swap` | PASS | deadline | 426/426 | 0 | G14 936틱 | 0 | 0 | 2 |
+| `g15-formula-tower` | PASS | deadline | 403/403 | 0 | G15 1741틱 | 8 | 3 | 5 |
+| `g16-secret-ticker` | PASS | deadline | 282/282 | 0 | G16 1207틱 | 13 | 2 | 45 |
+| `g17-turf-tiles` | PASS | deadline | 269/269 | 0 | G17 848틱 | 23 | 6 | 29 |
+| `g18-link-pairs` | PASS | deadline | 211/211 | 0 | G18 1180틱 | 1 | 0 | 25 |
+| `g19-hidden-word-host` | PASS | deadline | 74/74 | 0 | G19 1294틱 | 18 | 2 | 123 |
+| `g19-hidden-word` | PASS | deadline | 85/85 | 0 | G19 2574틱 | 25 | 2 | 103 |
+| `g20-either-or` | PASS | deadline | 407/407 | 0 | G20 3190틱 | 64 | 11 | 337 |
+| `help-g09-g12` | PASS | deadline | 46/46 | 0 | - | - | - | - |
+| `help-g13-g17` | PASS | deadline | 58/58 | 0 | - | - | - | - |
+| `help-g18-g20` | PASS | deadline | 51/51 | 0 | - | - | - | - |
+| `hub` | PASS | clean exit | 136/136 | 0 | - | 24 | 6 | 59 |
+| `season` | PASS | clean exit | 469/469 | 0 | G5 696틱 | 17 | 14 | 93 |
+
+  - 러너: `demo/dunoe-survival/keys/run.sh`(셋씩 나란히 · 여섯 목록마다 long 임대 하나). 실행마다 `runs/<이름>.json` · `.err` · 장면 폴더.
+  - **가장 긴 틱은 64ms(둘 중 하나 · 그 임대 동안 load 46)이고 나머지는 50ms 이하다.** 게임 한 틱의 주기가 100ms 라(`Hub.run`) 주기를 넘긴 틱은 없다.
+  - 재부팅을 사이에 두고 두 번에 나눠 돌렸다: 앞의 21개(`hub` ~ G15)는 jar 사본으로, 뒤의 여섯(G16 ~ G20)은 다시 지은 `out/dunoe-survival.jar` 로. 사본은 재부팅에 지워졌지만 돌리기 전에 찍어 둔 해시가 `e0c2ee62da56e27b`(258,752바이트)로 같은 jar 다. 재부팅에 끊긴 세 실행의 잔해는 `runs-interrupted/` 로 옮겼다(쓰지 않는다).
+- **그리기 한 번이 100ms 를 넘게 찍힌 판이 여덟이다(위 표 · 가장 긴 것 337ms). 호스트 부하였다** — 가장 크게 튄 세 판을 고치기 전 jar(제 키 목록)와 지금 jar 로 같은 꼴(셋 나란히 · 임대 하나씩 · 잇달아 · load 6 ~ 13)로 다시 돌렸다(증적 `pace/before` · `pace/after` · `pace.log` · 여섯 실행 모두 `PASS` · 예외 0):
+
+| 게임 | 고치기 전 jar(틱 · 그리기 ms) | 지금 jar · 같은 꼴 | 지금 jar · 위 스윕(바쁜 호스트) |
+|---|---|---|---|
+| 열셋 저울 | 28 · 48 | 4 · 28 | 31 · 201 |
+| 한계 카드 | 19 · 75 | 1 · 18 | 15 · 227 |
+| 둘 중 하나 | 37 · 88 | 48 · 46 | 64 · 337 |
+
+  새 화면이 그리기를 느리게 하지 않았다. 다만 이 값은 실행 한 번씩이고 벽시계 값이라 「더 빨라졌다」의 근거는 아니다.
 
 ### 9. 화면 근거 — 증적 `~/orchestrator/reports/evidence/wie-featurephone-brain-survival-category-browser-and-modern-visual-refresh/`
 
-@@SHOTS@@
+| 자리 | 내용 |
+|---|---|
+| `design/` | 방향안 셋 x 네 화면(메인 메뉴 · 갈래 고르기 · 게임 목록 · 게임 한 판) 12장 · 한 장에 모은 `sheet-세-안-비교.png` · 탐침 MIDlet `probe/` |
+| `shots/before/` | 고치기 전 17장 — 로고 · 타이틀 · 메인 메뉴 · 게임 고르기 · 난이도 · 설정 · 게임 방법(목차 · 쪽) · 기록 · 생존 모드 일정표(둘) · 결과 카드 · 우승 카드 · 제작자 정보 · 게임 한 판 · 멈춤 · 물음 카드 |
+| `shots/after/` | 같은 화면의 지금 17장(같은 번호)과 새 화면 8장 — 갈래 화면 · 목록(공간 탭) · 게임 없는 갈래 알림 · 별표 넣은 목록 · 옆 탭(추리) · 인원 거르기(둘이서) · 즐겨찾기 탭 · 최근 탭 · 심리 탭 |
+| `shots/after/games/` | 게임 20가지 진행 화면 각 1장(`g01-…` ~ `g20-…` · 위 스윕의 장면에서 골랐다 — 고른 장은 `games-picks.txt`) · 한 장에 모은 `shots/after/games-20-sheet.png` |
+| `scratch/` | 결과 카드 · 우승 카드를 찍은 스크래치 jar 둘과 그 장면 · 결과 카드 공개 넉 장(`after-reveal-*.png`) |
+| `runs/` · `runs-sweep.log` | 위 28개 실행의 결과 줄 · stderr · 장면 |
+| `pace/` · `pace.log` | 고치기 전 jar 와 지금 jar 의 같은 꼴 비교 여섯 실행 |
+| `contrast-table.txt` | 글자 x 바탕 72쌍의 대비비 표(빌드 로그에서) |
+| `mutate.sh` · `mutation.log` | 돌연변이 7건 |
+| `gates.log` · `gates-resume.log` | 게이트 4종 + beta clippy(첫 커밋 앞 · 이 커밋 앞) |
+| `build.log` · `build-resume.log` · `base/` | 빌드 로그(재부팅 전 · 후) · 고치기 전 jar 둘과 그 빌드 로그 |
+
+모든 장면은 엔진의 720x960(배율 3) 그대로다. 이웃 데모(동물줄맞춤)는 jar 가 바이트까지 같아(이 회차 끝에 다시 지어 `7950ffb9…` · `ok` 45) 전후 캡처가 없다.
 
 ### 10. 판단한 것 · 한계 · 남긴 것
 
@@ -120,6 +178,6 @@
 - **울타리 땅따먹기**는 판 첫 화면에서 둘이서 · 셋이서를 고르는 게임이라 인원 거르기에서는 마지막으로 한 인원 쪽에 든다(처음에는 「둘이서」).
 - **우승 카드와 결과 카드의 전후 캡처는 스크래치에서 고친 jar 로 찍었다**(사람 자리에도 봇을 앉혀 판이 저절로 끝나게 · 타이틀에서 `#` 이 우승 카드를 띄우게). 눈 감고 누르는 키로는 우승에 닿지 못해서다. 파일 이름에 `--scratch-patched` 가 붙어 있고, 그리는 코드는 repo 것과 같다.
 - **움직임의 중간 장면은 0.1 ~ 0.2초 간격 캡처로만 봤다.** 110 ~ 160ms 짜리 움직임이라 중간 장이 한 장 잡히거나 안 잡힌다. 결과 카드의 공개(700ms)는 넉 장으로 잡혔다(`scratch/after-reveal-*.png`).
-- ms 값은 바쁜 호스트의 것이고 브라우저(wasm)에서는 재지 않았다.
+- ms 값은 이 호스트의 네이티브 실행(`wie_validate`)에서 잰 벽시계 값이고 브라우저(wasm)에서는 재지 않았다.
 - 엔진(`wie_*`) · `Arcade.java` · 게임 규칙 · 점수 · 봇은 고치지 않았다. otterpebble 등재는 범위 밖이다.
 - 후속 제안 0건.
