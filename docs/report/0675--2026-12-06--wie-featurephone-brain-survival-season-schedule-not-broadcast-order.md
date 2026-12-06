@@ -128,3 +128,5 @@
 - 보석 바꿔치기와 둘 중 하나의 작은 게임 넷은 생존 모드에 나오지 않는다(자유 대전에는 그대로 있다).
 - 6일 「남은 4명」과 열여섯 자리의 어긋남(위 「일정의 근거」 끝줄).
 - 게임 파일명 유입: BOUNDED 0회 / 0쌍 · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 7파일.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=9a68fec6cf0b3ac0 B=0/0 P=0/0 S=0/0 -->
