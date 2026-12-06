@@ -318,6 +318,10 @@ final class EitherOr extends Game {
         sound(gained[0] > 0 ? Sound.GOOD : Sound.TOGGLE);
     }
 
+    boolean live() {
+        return phase == P_MINI && sub.live();
+    }
+
     void key(int code, int act) {
         if (bot[0] >= 0) return;
         if (phase == P_MINI) {

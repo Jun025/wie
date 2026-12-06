@@ -29,8 +29,11 @@ import javax.microedition.lcdui.Graphics;
 
 abstract class Game {
     static final int EASY = 0, NORMAL = 1, HARD = 2;
-    /** key(): {@code act} is a Canvas game action (2 4 6 8 5 arrive folded in), or SOFT for the left soft key. */
-    static final int UP = Canvas.UP, DOWN = Canvas.DOWN, LEFT = Canvas.LEFT, RIGHT = Canvas.RIGHT, FIRE = Canvas.FIRE, SOFT = 100;
+    /**
+     * key(): {@code act} is a Canvas game action (2 4 6 8 5 arrive folded in), or SOFT for the left soft key.
+     * RELEASE only reaches a game that is {@link #live()}: a key was let go (code 0, whichever key it was).
+     */
+    static final int UP = Canvas.UP, DOWN = Canvas.DOWN, LEFT = Canvas.LEFT, RIGHT = Canvas.RIGHT, FIRE = Canvas.FIRE, SOFT = 100, RELEASE = 101;
     /** Seat 0 is the person; seats 1.. are these, in order. The last seven only sit at 둘 중 하나's table of sixteen. */
     static final String[] ANIMALS = {"곰", "토끼", "고양이", "여우", "펭귄", "개구리", "부엉이", "다람쥐", "판다", "사슴", "호랑이", "늑대", "오리", "악어", "너구리"};
     static final int[] FUR = {0xB98A5E, 0xDDD6EE, 0x8B9BB9, 0xE89A52, 0x3E4A66, 0x8BC98B, 0xA58E76, 0xC9825B, 0xD9D9D9, 0xC89B6A, 0xF0A030, 0x7F8794,
@@ -76,6 +79,15 @@ abstract class Game {
     }
 
     abstract void paint(Graphics g, int top, int w, int bottom);
+
+    /**
+     * Whether the game is showing something that keeps moving (블록 세기's turning heap). The hub then paints it three
+     * times a loop turn instead of once ({@link #between()} says how far between two ticks a painting falls), and tells
+     * it when a key is let go: key(0, RELEASE), kept with the round's keys like any other.
+     */
+    boolean live() {
+        return false;
+    }
 
     /** What the left soft key does now, as its label; null = it opens the menu like the right one. */
     String soft() {
@@ -171,6 +183,14 @@ abstract class Game {
     /** Painting only: whether to show movement (설정 「움직임」 켬). */
     final boolean moving() {
         return hub != null && hub.motion == 0;
+    }
+
+    /**
+     * Painting only: how far the clock is from the last tick towards the next, 0 ~ 100. Always 100 with movement off, under
+     * ../test, and while the round stands still (the pause menu, a question, the result card: no tick is on its way).
+     */
+    final int between() {
+        return moving() && hub.state == Hub.PLAY ? (int) Math.max(0, Math.min(100, System.currentTimeMillis() - hub.turnAt)) : 100;
     }
 
     /** Painting only: a counter that goes up every loop turn, for blinking. */

@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-03",
+  "task": "wie-featurephone-brain-survival-blockcount-rotating-3d-view",
+  "title": "두뇌 서바이벌 「블록 세기」: 블록 더미가 천천히 계속 도는 입체 화면이 된다 — 4 · 6 누르는 동안 빠르게 · 5 멈춤 · 한 바퀴 안에 모든 윗면이 보이는 더미만 낸다",
+  "summary": "블록 세기의 더미를 모서리에서 본 그림 두 장 대신, 바닥 가운데 세로축으로 14초에 한 바퀴 계속 도는 화면으로 바꿨다. 각도는 정수이고 틱만 옮기므로 같은 시드와 같은 키면 같은 각도이고, 그리기는 틱 사이를 이어 그린다. 문제가 열릴 때 블록이 한 층씩 내려앉고 정답을 보일 때 층마다 수가 세어 올라간다. 출제기는 한 바퀴 24각 중 어느 각도에서 모든 기둥 윗면과 빈 바닥 칸이 반 넘게 보이는 더미만 내고, «가운데가 가장 높다» 제한은 없앴다. 허브에는 «계속 움직이는 게임»용 훅 하나(틱 사이 그림 · 키 뗌 전달)를 더했다. 다른 게임과 엔진은 건드리지 않았다.",
+  "report": "docs/report/0670--2026-12-03--wie-featurephone-brain-survival-blockcount-rotating-3d-view.md",
+  "changes": [
+    "demo/dunoe-survival/src/games/BlockCount.java: 회전 각도(정수 · 틱) · 정수 sin 표 · 35도 내려다보는 투영 · 먼 기둥부터 그리기 · 빛 방향으로 벽 밝기 · 등장과 정답 공개 움직임 · 보임 판정(seen)과 새 출제기 · 4 6 5 조작과 도움말",
+    "demo/dunoe-survival/src/Game.java · Hub.java: live() · RELEASE · between() · Hub.linger(틱 사이 그림, 틱은 제때) · keyReleased · 일시정지 때 뗌 한 번",
+    "demo/dunoe-survival/src/games/EitherOr.java: 작은 블록 세기 동안 live()",
+    "demo/arcade-common/stubs: Canvas.keyReleased 선언 한 줄(추가만)",
+    "demo/dunoe-survival/test/BlockCountCheck.java: 새 판정식 · EitherOrCheck · SeasonCheck 의 고정 줄 다시 박음(블록 세기의 더미가 달라져서)",
+    "MANIFEST.MF MIDlet-Version 1.5.0 → 1.6.0 · keys/g13-block-count.keys · README"
+  ],
+  "verification": [
+    "빌드의 시험 전부 초록(회차 문서 §5) · BlockCountCheck 의 돌연변이 다섯 가지가 전부 빨강, 되돌리면 초록 · 같은 sha(§6)",
+    "에뮬(release wie_validate): --timeout 1 PASS · 블록 세기 한 판 끝까지 PASS · 둘 중 하나 · 도움말 · 허브 목록 PASS · 예외 0(§7)",
+    "종전 jar 와 나란히 30초: 틱 수가 같은 수준(§7) — 틱 사이 그림이 게임 시계를 늦추지 않는다"
+  ],
+  "limits": [
+    "이용자 화면은 otterpebble 이 jar 를 바꿔 실은 뒤에 바뀐다(후속 티켓)",
+    "멈춰 둔 판은 MIDlet-Version 이 바뀌면 버리는 기존 규칙 때문에 한 번 사라진다",
+    "틱 사이 그림의 장수는 호스트가 한가해야 는다 — 이 회차의 측정 호스트는 load 150 ~ 330 이었고 브라우저에서는 재지 않았다",
+    "좌표가 240x320 정수라 꼭짓점이 세 화소 단위로 움직인다(선 자체는 720x960 에서 그려져 계단이 없다)"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}

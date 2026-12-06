@@ -435,5 +435,5 @@ public class SeasonCheck {
         return again.state == Hub.OVER && again.outcome >= 0 && same(again.season, want) ? null : "판이 끝난 뒤의 시즌이 다르다";
     }
 
-    static final String PINNED = "보통 봇끼리 100시즌: 60판 안에 우승 100번, 시즌마다 평균 18.29판, 탈락 평균 3.30번, 가장 많이 걸린 날 7일, 날마다 탈락 21 21 30 46 39 64 109";
+    static final String PINNED = "보통 봇끼리 100시즌: 60판 안에 우승 100번, 시즌마다 평균 18.31판, 탈락 평균 3.34번, 가장 많이 걸린 날 7일, 날마다 탈락 21 21 30 46 39 67 110";
 }
