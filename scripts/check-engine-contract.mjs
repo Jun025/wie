@@ -328,8 +328,11 @@ for (const [platform, spec] of Object.entries(contract.gameActionTables)) {
   else bad(`render scale value drift: ${file} render_scale takes [${taken.join(", ")}], contract pins [${values.join(", ")}] and "anything else is 1"`);
 }
 
-if (libRs.includes(`b"${contract.saveMagic}"`)) ok(`save magic pinned: ${contract.saveMagic}`);
-else bad(`save magic drift: b"${contract.saveMagic}" not found in wie_featurephone/src/lib.rs — stored featurephone save blobs would stop importing`);
+// The blob's writer and reader live in saves.rs since 2026-12-06 (wie_validate compiles the same file for
+// --import-saves / --export-saves); lib.rs's export_saves / import_saves call them.
+const savesRs = await readFile(path.join(root, "wie_featurephone/src/saves.rs"), "utf8");
+if (savesRs.includes(`b"${contract.saveMagic}"`) && libRs.includes("saves::encode(") && libRs.includes("saves::parse(")) ok(`save magic pinned: ${contract.saveMagic}`);
+else bad(`save magic drift: b"${contract.saveMagic}" not found in wie_featurephone/src/saves.rs, or lib.rs no longer goes through it — stored featurephone save blobs would stop importing`);
 
 // ── 5. Publish-workflow dispatch payload (receiver validates these keys) ─────
 const publishYml = await readFile(path.join(root, contract.dispatch.workflow), "utf8");
