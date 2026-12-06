@@ -18,7 +18,7 @@
 //   node scripts/report-repro.mjs filecheck <bundle dir>
 //       writes <bundle dir>/filecheck.json and prints its verdict. rc 0 = written · 2 = could not measure.
 //   node scripts/report-repro.mjs run <bundle dir> [--keys <file|list>] [--max-ticks N] [--secs 90]
-//        [--shot-every 5] [--boot-secs S]
+//        [--shot-every 5] [--boot-secs S] [--restart-at S]
 //       only when the verdict is ok / sibling-ok: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
 //       repro.json. rc 0 = ran · 3 = not run, the verdict says why · 2 = could not measure.
@@ -45,8 +45,8 @@
 // ── run: what it presses, and what it counts ─────────────────────────────────
 // Keys: --keys, else the first recipe whose name carries the matched file's sha12 (docs/keys, then
 // game_lab/recipes-progress · recipes-long · recipes · recipes-sound; recipes-sound first for a sound
-// report), else nothing. A recipe or nothing is followed by the census progress cycle until --secs;
-// --keys runs exactly as long as it says. The player's save (`files.save`) goes in with
+// report), else nothing. A recipe or nothing lasts --secs: cut there, or followed by the census
+// progress cycle until there. --keys runs exactly as long as it says. The player's save (`files.save`) goes in with
 // `--import-saves`, and the stores at the end are kept as repro/after.wiesav.
 // `measured` in repro.json is the count for the report's category — it does not decide `reproduced`
 // or `class`, which stay null for the lane that looked at the frames:
@@ -54,7 +54,8 @@
 //   freeze      the longest and the final stretch of identical timed shots, in seconds
 //   sound       plays that reached the sink, and how many carried events
 //   save        records written and read back after a mid-run restart (`--restart-at`, two thirds in:
-//               `--relaunch` alone boots again only when the title quits by itself)
+//               `--relaunch` alone boots again only when the title quits by itself). Under --keys there
+//               is no restart unless --restart-at S asks for one — it would cut the path the keys walk
 //   screen · input · other   frames only
 // `shot_diff` compares the player's screenshot with the last frame and with the nearest frame of the
 // run on the census's 16×16 luminance grid; 8 cells apart is the census's «another screen».
@@ -348,16 +349,23 @@ async function run(dir, o) {
 
   const chosen = chooseKeys(o, sha12, category);
   const boot = Number(o.bootSecs ?? 2.5);
-  const steps = [...chosen.steps];
   const cycle = keySteps(PROGRESS_KEYS);
-  let secs = boot + 0.3 + steps.reduce((a, s) => a + stepSecs(s), 0) + 1;
-  for (let i = 0; chosen.source !== 'arg' && secs < o.secs; i++) secs += stepSecs(steps[steps.push(cycle[i % cycle.length]) - 1]);
+  // --keys is run whole. A recipe or the default is --secs long: cut there (a progress recipe is
+  // written for 30 minutes), or followed by the cycle until there.
+  const steps = [];
+  let secs = boot + 0.3 + 1;
+  for (let i = 0; chosen.source === 'arg' ? i < chosen.steps.length : secs < o.secs; i++) {
+    secs += stepSecs(steps[steps.push(chosen.steps[i] ?? cycle[(i - chosen.steps.length) % cycle.length]) - 1]);
+  }
   if (!steps.length) throw new Unmeasured('--keys is empty');
   writeFileSync(join(out, 'keys.txt'), steps.join(' ') + '\n');
 
   const savePath = typeof bundle.files?.save === 'string' ? resolve(dir, bundle.files.save) : null;
   const save = !!savePath && savePath.startsWith(resolve(dir) + '/') && existsSync(savePath);
   const maxTicks = Number(o.maxTicks ?? 0);
+  // «저장이 안 돼요»: turn it off and on two thirds in, so a save made in play has a boot to come back in.
+  // Not under --keys, whose path a reboot would cut — there the lane says when (--restart-at).
+  const restartAt = Number(o.restartAt ?? (category === 'save' && chosen.source !== 'arg' ? Math.round((secs * 2) / 3) : 0));
   // The run reads the corpus file through a link named by its sha: frames, the result line and the
   // error text then carry that name, not the title's. The file itself is not touched.
   const scratch = mkdtempSync(join(tmpdir(), 'wie-report-repro-run-'));
@@ -379,7 +387,7 @@ async function run(dir, o) {
       join(out, 'last.png'),
       '--relaunch',
       '1',
-      ...(category === 'save' ? ['--restart-at', String(Math.round((secs * 2) / 3))] : []),
+      ...(restartAt > 0 ? ['--restart-at', String(restartAt)] : []),
       ...(save ? ['--import-saves', savePath] : []),
       '--export-saves',
       join(out, 'after.wiesav'),
@@ -405,12 +413,12 @@ async function run(dir, o) {
     engine_pin_tested: pin,
     reproduced: null,
     class: null,
-    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, source: chosen.source },
+    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, restart_at: restartAt, source: chosen.source },
     evidence,
     fix: null,
     note: null,
     // Not in §4.6's shape — what the run counted, for the lane that fills the two nulls above.
-    run: { file: r.file, match: fc.match, result: r.result ?? null, stop: r.stop ?? null, reason: r.reason ?? null, secs: Math.round(secs), paints: r.paints ?? 0, input_steps: r.input_steps ?? null, input_steps_total: r.input_steps_total ?? null, saves: r.saves ?? null, net_connects: r.net_connects, load1: r.load1 },
+    run: { file: r.file, match: fc.match, result: r.result ?? null, stop: r.stop ?? null, reason: r.reason ?? null, secs: Math.round(secs), paints: r.paints ?? 0, input_steps: r.input_steps ?? null, input_steps_total: r.input_steps_total ?? null, saves: r.saves ?? null, net_connects: r.net_connects, load1: Math.round(r.load1 * 10) / 10 },
     measured: measure(category, r, shots, o.shotEvery),
     shot_diff: shotDiff(theirs && theirs.startsWith(resolve(dir) + '/') ? theirs : null, join(out, 'last.png'), shots),
   };
@@ -431,6 +439,7 @@ async function selftest(o) {
     const put = (rel, bytes) => (writeFileSync(join(corpus, rel), bytes), sha256(bytes));
     const fixture = readFileSync(join(ROOT, 'test_data/helloworld_ktf.zip'));
     const same = put('working/a.zip', fixture);
+    const wall = put('working/wall.zip', readFileSync(join(ROOT, 'test_data/helloworld_lgt.zip')));
     const jarOf = (body) => Buffer.from(body).toString('latin1');
     const drm = put('broken/drm.zip', storedZip({ 'a.msd': 'x', 'a.jar': 'odcf\0\x02odrm' }));
     const check = (salt) => storedZip({ 'a.msd': salt, 'a.jar': jarOf(storedZip({ 'b.class': `..${PHONE_CHECK.join('..')}..` })) });
@@ -450,6 +459,8 @@ while [ $# -gt 1 ]; do
 done
 case "$f" in
   *phone-quits*) echo '{"result":"PASS","stop":"clean exit","paints":7}';;
+  *wall*) i=0; while [ $i -lt 250 ]; do echo 'WARN stub MC_netConnect(0x1, 0xa)' >&2; i=$((i+1)); done
+     echo '{"result":"PASS","stop":"deadline","paints":5}';;
   *) [ -n "$last" ] && cp "${join(tmp, 'frame.png')}" "$last" && cp "$last" "$shots/x__t005.0.png" && cp "$last" "$shots/x__t010.0.png" && printf WIESAV01 > "$blob"
      echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1}}';;
 esac
@@ -464,8 +475,8 @@ esac
     const again = refreshIndex(opts);
     const keyOf = (sha) => first.rows.find((r) => r.sha256 === sha)?.contentKey;
     cases.push(
-      ['the index holds every file once, keyed by the engine', first.rows.length === 6 && first.computed === 6 && /^zip:[0-9a-f]{32}$/.test(keyOf(same) ?? '')],
-      ['a second pass reads no file again', again.computed === 0 && again.rows.length === 6],
+      ['the index holds every file once, keyed by the engine', first.rows.length === 7 && first.computed === 7 && /^zip:[0-9a-f]{32}$/.test(keyOf(same) ?? '')],
+      ['a second pass reads no file again', again.computed === 0 && again.rows.length === 7],
       ['the manifest of the jar inside a package names it', first.rows.find((r) => r.sha256 === named)?.name === 'SelfTest'],
     );
     const bundle = (id, more) => {
@@ -492,6 +503,9 @@ esac
       const ok = fc.verdict === verdict && fc.lock === lock && fc.match_by === matchBy && read(join(tmp, 'bundles', what.replace(/\W+/g, '-'), 'filecheck.json')).verdict === verdict;
       cases.push([`${what} is ${verdict} (lock ${lock}, matched by ${matchBy})`, ok]);
     }
+    const asks = await filecheck(bundle('wall', { game_sha256: wall }), opts);
+    const quiet = read(join(tmp, 'bundles/same-file/filecheck.json'));
+    cases.push(['a title that keeps asking for its server is behind a network wall, and still ok to run', asks.netwall === true && asks.verdict === 'ok' && quiet.netwall === false]);
     const refused = await run(bundle('refused', { game_sha256: other }), opts);
     cases.push(['a file we do not hold is not run', refused.ran === false && refused.fc.verdict === 'unknown-file' && !existsSync(join(tmp, 'bundles/refused/repro'))]);
     const withShot = bundle('ran', { game_sha256: same, category: 'freeze', files: { screenshot: 'shot.png', save: 'save.wiesav' } });
@@ -502,11 +516,15 @@ esac
     cases.push(
       ['a file we hold is run, and the four outputs are there', ran.ran && ['shots', 'last.png', 'validate.json', 'repro.json'].every((f) => existsSync(join(ran.out, f)))],
       ['the judgement is left to the lane', rp?.reproduced === null && rp?.class === null && rp?.cluster === `${same.slice(0, 12)}-freeze`],
-      ['the default keys fill the run and the save goes in', rp?.recipe.source === 'default:freeze' && rp.recipe.save === true && rp.recipe.keys.split(' ').length > 10],
+      ['the default keys last --secs and the save goes in', rp?.recipe.source === 'default:freeze' && rp.recipe.save === true && rp.run.secs >= 20 && rp.run.secs < 23],
       ['freeze counts the identical timed shots', rp?.measured?.still_longest_secs === 5 && rp.measured.still_tail_secs === 5],
       ['the player’s screenshot is compared with the frames', rp?.shot_diff?.last?.cells_apart === 0 && rp.shot_diff.nearest?.cells_apart === 0],
       ['the result line names the file by its sha', read(join(ran.out, 'validate.json')).file === `${same.slice(0, 12)}.zip`],
     );
+    mkdirSync(join(corpus, 'recipes-progress'));
+    writeFileSync(join(corpus, 'recipes-progress', `${same.slice(0, 12)}.keys`), `# a recipe written for a long run\n${'OK:1 '.repeat(100)}`);
+    const cut = (await run(withShot, { ...opts, secs: 20 })).repro;
+    cases.push(['a recipe is chosen by the sha12 in its name, and cut at --secs', cut.recipe.source === `recipes-progress/${same.slice(0, 12)}.keys` && cut.run.secs >= 20 && cut.run.secs < 22 && /^(OK:1 ?)+$/.test(cut.recipe.keys)]);
     cases.push(['an explicit --keys runs exactly those', (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2' })).repro.recipe.keys === 'OK:1 WAIT:2']);
     let threw = null;
     try {
@@ -551,7 +569,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         process.exit(3);
       }
       const { run: r, recipe, evidence, measured } = res.repro;
-      console.log(`report-repro run: ${r.file} ${r.result} (${r.stop}) · ${r.paints} paints · keys ${r.input_steps}/${r.input_steps_total} from ${recipe.source.replace(/\/.*/, '')} · save ${recipe.save} · ${evidence.length} frames · measured ${JSON.stringify(measured)} -> repro/repro.json`);
+      console.log(`report-repro run: ${r.file} ${r.result} (${r.stop}) · ${r.paints} paints · keys ${r.input_steps}/${r.input_steps_total} from ${recipe.source.replace(/\/[^/]*$/, '')} · save ${recipe.save} · ${evidence.length} frames · measured ${JSON.stringify(measured)} -> repro/repro.json`);
     } else {
       console.error('usage: report-repro.mjs index | filecheck <bundle dir> | run <bundle dir> [--keys …] [--max-ticks N] | selftest  (see the header)');
       process.exit(2);
