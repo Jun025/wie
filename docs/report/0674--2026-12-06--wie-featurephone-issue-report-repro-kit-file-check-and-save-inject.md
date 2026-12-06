@@ -129,4 +129,4 @@ MIDlet 이름이 나온 것은 35(셋 다 있는 것 33)뿐이다 — 통신사 
 
 ### 9. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 바꾼 파일 9개 대상): BOUNDED 7회 / 6쌍 · SUFFIX-ATTACHED 1회 / 1쌍 · PREFIX-EMBEDDED 1회 / 1쌍. 전부 이 브랜치가 «고친 파일에 원래 있던 줄» 이다 — `wie_validate.rs` · `wie_featurephone/src/lib.rs` · `playability-census.mjs` 의 종전 주석이고, 일곱 낱말 각각의 출현 수가 `origin/main` 과 이 브랜치에서 같으며(1 · 1 · 2 · 1 · 1 · 1 · 1) `git diff origin/main...HEAD` 의 더한 줄에는 0 이다. SUFFIX-ATTACHED 1건은 census 의 메뉴 문장 속 낱말로 제목이 아니다. 이 회차가 새로 들인 게임 파일명은 0 이다 — 새 파일(`saves.rs` · `report-repro.mjs` · 이 문서 · worklog)은 판을 sha12 로만 적는다.
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 바꾼 파일 9개 대상): 도구의 말대로 「유입 6건(BOUNDED · 7회 / 6쌍)」 + 「판단 필요 1건(SUFFIX-ATTACHED · 1회 / 1쌍)」, PREFIX-EMBEDDED 1회 / 1쌍(제외). 전부 이 브랜치가 «고친 파일에 원래 있던 줄» 이다 — `wie_validate.rs` · `wie_featurephone/src/lib.rs` · `playability-census.mjs` 의 종전 주석이고, 일곱 낱말 각각의 출현 수가 `origin/main` 과 이 브랜치에서 같으며(1 · 1 · 2 · 1 · 1 · 1 · 1) `git diff origin/main...HEAD` 의 더한 줄에는 0 이다. SUFFIX-ATTACHED 1건은 census 의 메뉴 문장 속 낱말로 제목이 아니다. 도구의 수는 위 그대로이고, 그 가운데 이 회차가 더한 줄에서 나온 것은 없다 — 새 파일(`saves.rs` · `report-repro.mjs` · 이 문서 · worklog)은 판을 sha12 로만 적는다.
