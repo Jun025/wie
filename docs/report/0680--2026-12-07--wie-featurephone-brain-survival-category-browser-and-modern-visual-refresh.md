@@ -181,3 +181,4 @@
 - ms 값은 이 호스트의 네이티브 실행(`wie_validate`)에서 잰 벽시계 값이고 브라우저(wasm)에서는 재지 않았다.
 - 엔진(`wie_*`) · `Arcade.java` · 게임 규칙 · 점수 · 봇은 고치지 않았다. otterpebble 등재는 범위 밖이다.
 - 후속 제안 0건.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs`): 유입 1건(BOUNDED 3회 / 1쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1쌍은 이웃 데모의 디렉터리 이름 `dongmul-julmatchum` 이 `demo/arcade-common/README.md` 의 원래 있던 줄에 적힌 것이다 — 이 회차가 더한 게임 이름이 아니다.
