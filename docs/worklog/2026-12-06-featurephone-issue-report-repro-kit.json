@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-06",
+  "task": "wie-featurephone-issue-report-repro-kit-file-check-and-save-inject",
+  "title": "신고 묶음의 파일 판정과 세이브를 넣은 재현 실행 — scripts/report-repro.mjs · wie_validate --import-saves",
+  "summary": "신고 묶음 하나를 받아 «같은 파일을 갖고 있는가 · 돌릴 수 있는 판인가» 를 filecheck.json 으로 내고, 돌릴 수 있으면 신고자의 세이브를 넣어 헤드리스로 돌린 뒤 캡처 · 판정 줄 · repro.json 뼈대를 남기는 도구를 더했다. 세이브 블롭의 해석은 브라우저 호스트의 것 한 벌(wie_featurephone/src/saves.rs)이고, 잠금 · 통신망 벽은 census 의 함수를 내보내 그대로 부른다.",
+  "report": "docs/report/0674--2026-12-06--wie-featurephone-issue-report-repro-kit-file-check-and-save-inject.md",
+  "changes": [
+    "wie_featurephone/src/saves.rs: lib.rs 의 export_saves · import_saves 본문을 옮긴 encode · parse(동작 · 표면 그대로)",
+    "wie_cli/src/bin/wie_validate.rs: --import-saves(깨진 묶음은 UNMEASURED) · --export-saves · JSON 의 saves",
+    "scripts/playability-census.mjs: 판별 함수와 probe · validate 를 export, import 될 때 명령을 돌리지 않는다",
+    "scripts/report-repro.mjs: index · filecheck · run · selftest",
+    "scripts/check-engine-contract.mjs: 세이브 머리 고정을 saves.rs 에서 읽는다",
+    "AGENTS.md: «Web-surface commands» 에 그 도구를 가리키는 한 항"
+  ],
+  "verification": [
+    "cargo test: 왕복 1 · 깨진 묶음 3종 UNMEASURED · imported_reads",
+    "node scripts/report-repro.mjs selftest 23/23 — census 호출(lockOf · lockVerdict · netWall)을 빼면 그 줄이 RED",
+    "c1718bcdf8a9: 내보낸 세이브를 넣은 새 실행에서 제목 메뉴의 커서가 «이어하기» 에 서고 저장한 장면으로 이어진다",
+    "working 1판 · broken 1판 · 형제 1판에서 산출물 4종, unknown-file 은 rc 3",
+    "표본 20판: main 과 이 브랜치의 census 판정 비교(회차 기록 §4)"
+  ],
+  "limits": [
+    "맨 jar 의 세이브는 파일 이름에서 나온 앱 id 에 묶인다 — 코퍼스에 맨 jar 가 없어 재지 못했다",
+    "imported_reads 는 레코드 저장소만 센다",
+    "selftest 는 CI 에 걸지 않았다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}
