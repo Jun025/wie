@@ -1,0 +1,21 @@
+# wie_validate --keys: 숨은 낱말, 출제, from the list to the result card. 어려움 (the animals need the least).
+# The first line goes from the logo to the round (two UPs from the top of the list, RIGHT on the level card
+# is 어려움). On the game's first screen DOWN moves to 출제 and 5 takes it.
+# Then seven times «UP, 5» every 4 s: UP wraps the cursor from the farthest hint to the nearest one left, 5
+# gives it. Two or three near hints are enough for an animal at 어려움, so these seven give out the first two
+# questions and open the third; a pair that falls between two questions does nothing (or, when only its 5
+# lands, gives the farthest hint). The seven end 28 s in, and three questions cannot end before 37 s, so no
+# 5 falls on the result card. After that nothing is given by hand: every 15 s the hint under the cursor goes
+# out by itself (the DOWNs move it), until an animal names the word or eight are out. The DOWNs do nothing
+# on the result card and make a screenshot every 6 s. They run for five minutes: the third question alone can
+# take eight hints of 18 s, and on a busy host a loop turn is longer than its 100 ms.
+WAIT:3 NUM5:1 NUM5:1 UP:0.6 UP:0.6 NUM5:1 RIGHT:0.6 NUM5:2
+WAIT:1 DOWN:1 NUM5:1.5
+UP:1 NUM5:3 UP:1 NUM5:3 UP:1 NUM5:3 UP:1 NUM5:3 UP:1 NUM5:3 UP:1 NUM5:3 UP:1 NUM5:3
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6 DOWN:6
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
