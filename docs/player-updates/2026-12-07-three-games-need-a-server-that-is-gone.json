@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-07",
+  "kind": "fix",
+  "titles": [
+    "93d5b6b8ceb5cf4ce15784e369a7af9cd8ef7a49d6f15816d665aedadc487a4a",
+    "94a34abdea2133a890888bfe1ddde381923dabbde3dd83bb73d08279fa1b3e5e",
+    "2d5cada030045cfad14c9f29f0007ad79d1f4da7447658846f7bdbedc224130b"
+  ],
+  "summary_ko": "지원 목록의 게임 셋은 처음에 서버에서 데이터나 인증서를 받아야 하는데 그 서버가 지금은 없어서, 첫 화면에서 메뉴로 들어갈 수 없어요. 지금까지 문제 없음으로 보이던 것을 실제대로 고쳐 적었어요.",
+  "pr": "https://github.com/Jun025/wie/pull/715"
+}
