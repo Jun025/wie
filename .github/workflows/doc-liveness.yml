@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # check-worklog-coverage keys off origin/main
+          fetch-depth: 0 # asked for by check-worklog-coverage (retired 2026-12-08); kept — every step below has only ever run on a full clone
 
       - uses: actions/setup-node@v4
         with:
@@ -173,11 +173,7 @@ jobs:
           # DOC-COPY BEGIN
           N=$(node scripts/check-docs-report-serial.mjs --next-serial)
           grep -H '^## \[' docs/report/*.md | sort -r
-          node scripts/check-worklog-coverage.mjs
-          node scripts/check-worklog-coverage.mjs --record
           # DOC-COPY END
-          # (--record writes the runner's checkout only when a re-measure is due; nothing
-          #  is committed — the liveness question is "does the documented command run".)
           # NOT-RUN: gh pr checks <n> -R Jun025/wie — <n> is a placeholder; a scheduled run has no PR to ask about
           # NOT-RUN: $EDITOR docs/report/$N--$(date +%F)--<ticket-id>.md — interactive editor + <ticket-id> placeholder; cannot run unattended
 

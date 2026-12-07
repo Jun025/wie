@@ -19,10 +19,17 @@
 //      worklogs with 3+ proposals stay green and a disposition-only edit to one of them does too.
 //      If origin/main is missing, ⒝ is NOT measured and the success line says so.
 //
+// One rule added 2026-12-08 (ticket wie-worklog-coverage-metric-counts-declared-zero-proposal-rounds):
+//   ⒞ `scripts/check-worklog-coverage.mjs` stays deleted. The coverage re-measure it ran is retired
+//      (AGENTS.md §Landing paperwork · docs/report/0693), but dozens of landed round files still
+//      say "run it with --record" — a round that follows one and restores the script restarts the
+//      re-measure → review → merge cycle. It lives here, not in a file of its own, because the
+//      merge contract finds periodic-duty checkers by the name `worklog-coverage*.mjs`.
+//
 //   node scripts/check-worklog-json.mjs              # the gate
 //   node scripts/check-worklog-json.mjs --selftest   # discrimination, through the CLI itself
 
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -72,6 +79,9 @@ function changedWorklogs() {
 const changed = changedWorklogs();
 const measured = changed instanceof Map;
 const violations = [];
+const RETIRED = 'scripts/check-worklog-coverage.mjs';
+if (existsSync(join(ROOT, RETIRED)))
+  violations.push(`${RETIRED} exists — the worklog coverage re-measure was retired 2026-12-08 (AGENTS.md §Landing paperwork); restoring it needs a ticket that re-opens that decision`);
 
 const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
 for (const f of files) {
@@ -147,6 +157,7 @@ function selftest() {
     ['kind "x" in a PAST file → red (kind is checked everywhere)', { '2026-01-01-old.json': { date: '2026-01-01', proposals: [prop({ kind: 'x' })] } }, {}, 1],
     ['disposition-only edit to a past 3-proposal worklog → green', { '2026-01-01-old.json': wl('2026-01-01', 3) }, { '2026-01-01-old.json': wl('2026-01-01', 3, { declinedProposals: ['2026-01-01-old#p0'] }) }, 0],
     ['past worklog grown 3 → 4 → red', { '2026-01-01-old.json': wl('2026-01-01', 3) }, { '2026-01-01-old.json': wl('2026-01-01', 4) }, 1],
+    ['retired coverage script restored → red', {}, { '../../scripts/check-worklog-coverage.mjs': 'x' }, 1],
   ];
   let bad = 0;
   for (const [name, base, head, want] of cases) {
@@ -155,6 +166,7 @@ function selftest() {
       const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: tmp, stdio: 'ignore' });
       const put = (files) => { for (const [n, j] of Object.entries(files)) writeFileSync(join(tmp, REL, n), JSON.stringify(j)); };
       mkdirSync(join(tmp, REL), { recursive: true });
+      mkdirSync(join(tmp, 'scripts'));
       g('init', '-q');
       writeFileSync(join(tmp, 'README'), 'x');
       put(base);

@@ -574,10 +574,9 @@ than let it be ignored — a periodically-red check that people scroll past is w
   re-read the canon**: nothing here can detect that it moved (§Constraints — CI never sees
   `~/orchestrator`), so this quote was false for two weeks and stayed green the whole time.
 
-  **`docs/worklog-coverage-remeasures.json` is on that list for the same reason**, and for it order is
-  load-bearing too: it is append-only evidence, taking one side drops a recorded measurement, and the
-  checker reads `measurements.at(-1)`. The authority gap it once also stood for (closed 2026-09-21):
-  `docs/report/0647` §C.
+  **`docs/worklog-coverage-remeasures.json` stays on that list as frozen history** — the metric it
+  recorded is retired (below), so nothing appends to it and it should never conflict again. Why it
+  was listed: `docs/report/0647` §C.
 - **A PR that changes how a title plays adds one `docs/player-updates/<YYYY-MM-DD>-<slug>.json`.**
   That directory is the players' 「업데이트 소식」 and each title's change history on the featurephone
   site — a fix with no entry is invisible to them. One file per change, so siblings never conflict;
@@ -590,32 +589,23 @@ than let it be ignored — a periodically-red check that people scroll past is w
   `docs/worklog/YYYY-MM-DD-<slug>.json` in the same PR. The cockpit 「후속 작업 추천」 panel reads
   `.json` in that directory and nothing else — a proposal left only in prose (`REPORT.md`, the done
   reply, a `.md` worklog) never reaches the screen. Schema below.
-- **That rule stays *conditional* — and the decision to keep it conditional expires.** 2026-09-01
-  declined to make a worklog a per-round mandate, on one number: every round since the convention
-  had written one. A number with no re-measure date quietly becomes a permanent rule, so:
+- **That rule is *conditional*, and since 2026-12-08 no number re-opens it.** A round that leaves
+  no follow-ups owes no worklog — §Proposal threshold makes 0 proposals the normal value, so a
+  per-round mandate would force empty worklogs against a standing rule. Say "proposals 0" in the done
+  reply instead; that line is what a reviewer can check.
 
-  > **Re-measure every 10 landed rounds since `92c25276`, over the most recent 10. Below 70%,
-  > re-open the mandate decision.** A landed round is one **first-parent** commit on `main`.
+  **The 10-round worklog-coverage re-measure is retired** (it re-opened the mandate decision below
+  70%). It counted rounds that *had* proposals, not rounds that broke the rule: every sub-70% answer
+  on record found only declared-zero misses — 17 of 17 — and each answer cost a work, a review and
+  a merge ticket (`docs/report/0693`). `scripts/check-worklog-coverage.mjs` is deleted, and
+  `check-worklog-json.mjs` reddens if it comes back. **Do not restore it, and do not append to
+  `docs/worklog-coverage-remeasures.json`, without a ticket that re-opens this** — dozens of landed
+  round files still say "run `--record`"; they describe the retired rule.
 
-  ```sh
-  node scripts/check-worklog-coverage.mjs            # prints the numbers; warns if the promise is overdue
-  node scripts/check-worklog-coverage.mjs --record   # discharges it — idempotent, never off-schedule
-  ```
-
-  **The commands live in that script, not here** — a second copy would drift. It tracks the
-  *promise*, not the ratio, and since 2026-09-26 **overdue is a warning, not a red**: the step left
-  the required `contract` job (`wie-meta-gates-trim-after-0921-audit`) after it reddened `main` 8
-  times from 09-20 for a deadline no PR had caused. It now runs only in the weekly, non-required
-  `doc-liveness.yml`, where overdue prints a `::warning` and an unanswered sub-70% measurement is
-  still rc=1. The record is `docs/worklog-coverage-remeasures.json`; **append with `--record`, never
-  by hand** — it is idempotent (three hand-appended duplicate rows on 2026-09-06 are why), refuses
-  off-schedule rows, and any round may bundle it since the file is a ledger file.
-
-  **`--first-parent` is load-bearing in each of the script's three counts, and the definition says
-  "first-parent", not "squash".** This repo is registered as an upstream-sync fork and must *not* squash-merge,
-  so landings arrive as merge commits, and without the flag one upstream merge counts thousands of upstream
-  commits as rounds. **Never let the window reach past `92c25276`** (the 19 rounds before it are 0/19 by
-  construction). The measured failure, the baseline, and why 10 rounds and 70%: `docs/report/0647` §A.
+  **A landed round is one first-parent commit on `main`.** This repo is registered as an
+  upstream-sync fork and must *not* squash-merge, so landings arrive as merge commits — count rounds
+  with `--first-parent`, or one upstream merge counts thousands of upstream commits as rounds
+  (measured: `docs/report/0647` §A).
 
 #### Worklog `.json` schema (2026-08-26)
 
