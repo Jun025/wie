@@ -396,7 +396,11 @@ impl TryFrom<SvcId> for WIPICSvcId {
             0xe9 => Self::CreateImage,
             0xeb => Self::Unk0,
             0xee => Self::PostEvent,
-            0xf0 => Self::DrawPolygon,
+            // `0xef` has `0xf0`'s arguments — (dst framebuffer, xs, ys, n, pgc), the arrays on the stack — and is
+            // the slot before it: the other of the polygon pair. One LGT title calls it with n = 8 when a slot is
+            // picked in a menu; with no row that was a fatal «Unknown LGT WIPIC SVC id 239» and the screen stood
+            // still. Both draw the outline here (which of the two fills is the open question on `DrawPolygon`).
+            0xef | 0xf0 => Self::DrawPolygon,
             0x12c => Self::ImGetSupportModeCount,
             0x12d => Self::ImGetSupportedModes,
             0x12e => Self::ImSetCurrentMode,
@@ -654,6 +658,10 @@ mod tests {
     fn wipic_svcs_0x68_0xf0_0x19c_0x44c_keep_the_fork_meaning() {
         assert!(matches!(WIPICSvcId::try_from(SvcId(0x68)), Ok(WIPICSvcId::TerminateProgram)));
         assert!(matches!(WIPICSvcId::try_from(SvcId(0xf0)), Ok(WIPICSvcId::DrawPolygon)));
+        assert!(
+            matches!(WIPICSvcId::try_from(SvcId(0xef)), Ok(WIPICSvcId::DrawPolygon)),
+            "the polygon pair's other slot"
+        );
         assert!(matches!(WIPICSvcId::try_from(SvcId(0x19c)), Ok(WIPICSvcId::ListDatabases)));
         assert!(matches!(WIPICSvcId::try_from(SvcId(0x44c)), Ok(WIPICSvcId::ListDataStores)));
     }

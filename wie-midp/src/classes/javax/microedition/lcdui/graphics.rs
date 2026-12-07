@@ -137,6 +137,9 @@ impl Graphics {
                 JavaFieldProto::new("translateY", "I", FieldAccessFlags::PRIVATE),
                 JavaFieldProto::new("color", "I", FieldAccessFlags::PRIVATE),
                 JavaFieldProto::new("xorMode", "Z", FieldAccessFlags::PRIVATE),
+                // WIPI's `Graphics.setAlpha`, set from there (MIDP has none). 1..=254 mixes what is drawn with what is
+                // under it; 0 — a field nobody set, and WIPI's own 0 — and 255 draw as MIDP does.
+                JavaFieldProto::new("alpha", "I", FieldAccessFlags::PRIVATE),
                 JavaFieldProto::new("font", "Ljavax/microedition/lcdui/Font;", FieldAccessFlags::PRIVATE),
             ],
             access_flags: ClassAccessFlags::PUBLIC,
@@ -192,6 +195,7 @@ impl Graphics {
         jvm.put_field(&mut this, "javax/microedition/lcdui/Graphics", "color", "I", 0).await?;
         jvm.put_field(&mut this, "javax/microedition/lcdui/Graphics", "xorMode", "Z", false)
             .await?;
+        jvm.put_field(&mut this, "javax/microedition/lcdui/Graphics", "alpha", "I", 0).await?;
         let font: ClassInstanceRef<Font> = jvm
             .invoke_static("javax/microedition/lcdui/Font", "getDefaultFont", "()Ljavax/microedition/lcdui/Font;", ())
             .await?;
@@ -1148,8 +1152,12 @@ impl Graphics {
         let image = Self::image(jvm, this).await?;
         let mut canvas = Image::canvas(jvm, &image).await?;
         let xor_mode: bool = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "xorMode", "Z").await?;
+        let alpha: i32 = jvm.get_field(this, "javax/microedition/lcdui/Graphics", "alpha", "I").await?;
 
         canvas.set_xor_mode(xor_mode);
+        if (1..255).contains(&alpha) {
+            canvas.set_alpha(alpha as u8);
+        }
 
         Ok(canvas)
     }

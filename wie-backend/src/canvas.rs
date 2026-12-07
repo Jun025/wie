@@ -137,6 +137,9 @@ pub trait Canvas: Send {
     fn image(&self) -> &dyn Image;
     fn get_pixel(&self, x: i32, y: i32) -> Option<Color>;
     fn set_xor_mode(&mut self, xor_mode: bool);
+    /// How opaque everything drawn from here on is (WIPI `Graphics.setAlpha`): 255 covers what is there, less is
+    /// mixed with it. Not in XOR mode, and not `copy_area` / `invert_rect`, which draw no colour of their own.
+    fn set_alpha(&mut self, alpha: u8);
     fn copy_area(&mut self, dx: i32, dy: i32, sx: i32, sy: i32, w: u32, h: u32, clip: Clip);
     fn draw(&mut self, dx: i32, dy: i32, w: u32, h: u32, src: &dyn Image, sx: i32, sy: i32, clip: Clip);
     fn draw_line(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, color: Color, clip: Clip);
@@ -413,6 +416,7 @@ where
 {
     image_buffer: T,
     xor_mode: bool,
+    alpha: u8,
 }
 
 impl<T> ImageBufferCanvas<T>
@@ -423,6 +427,7 @@ where
         Self {
             image_buffer,
             xor_mode: false,
+            alpha: 255,
         }
     }
 
@@ -455,6 +460,14 @@ where
                 color
             };
             self.image_buffer.xor_pixel(x, y, color);
+            return;
+        }
+
+        if self.alpha != 255 {
+            // a primitive that does not blend (`plot`) says nothing by its colour's alpha: the canvas's is the whole of it
+            let a = if blend { scale_alpha(color.a, self.alpha) } else { self.alpha };
+            let bg = self.image_buffer.get_pixel(x, y);
+            self.image_buffer.put_pixel(x, y, blend_over(Color { a, ..color }, bg));
             return;
         }
 
@@ -512,6 +525,10 @@ where
             self.plot(px, py, color, clip);
         }
     }
+}
+
+fn scale_alpha(a: u8, by: u8) -> u8 {
+    ((a as u16 * by as u16 + 127) / 255) as u8
 }
 
 fn blend_over(color: Color, bg: Color) -> Color {
@@ -626,6 +643,10 @@ where
         self.xor_mode = xor_mode;
     }
 
+    fn set_alpha(&mut self, alpha: u8) {
+        self.alpha = alpha;
+    }
+
     fn copy_area(&mut self, dx: i32, dy: i32, sx: i32, sy: i32, w: u32, h: u32, clip: Clip) {
         let image_width = (self.image_buffer.width() as i64).min(i32::MAX as i64);
         let image_height = (self.image_buffer.height() as i64).min(i32::MAX as i64);
@@ -702,6 +723,9 @@ where
         for y in rows {
             let py = (dy as i64 + y) as i32;
             src.get_pixels((sx as i64 + x_start) as i32, (sy as i64 + y) as i32, &mut row);
+            if self.alpha != 255 {
+                row.iter_mut().for_each(|color| color.a = scale_alpha(color.a, self.alpha));
+            }
             if row.iter().any(|color| color.a != 255) {
                 self.image_buffer.get_pixels(px, py, &mut bg);
                 for (color, bg) in row.iter_mut().zip(&bg) {
@@ -885,8 +909,13 @@ where
             return;
         }
 
-        let row = vec![color; xs.len()];
+        let mut row = vec![color; xs.len()];
         for py in ys {
+            if self.alpha != 255 {
+                let color = Color { a: self.alpha, ..color };
+                self.image_buffer.get_pixels(xs.start, py, &mut row);
+                row.iter_mut().for_each(|bg| *bg = blend_over(color, *bg));
+            }
             self.image_buffer.put_pixels(xs.start, py, row.len() as u32, &row);
         }
     }
@@ -1254,6 +1283,38 @@ mod tests {
             pixel.b ^= color.b;
             pixel.a = 255;
         }
+    }
+
+    #[test]
+    fn test_alpha_mixes_fills_lines_and_images_with_what_is_there() {
+        let white = Color {
+            a: 255,
+            r: 255,
+            g: 255,
+            b: 255,
+        };
+        let black = Color { a: 255, r: 0, g: 0, b: 0 };
+        // a night overlay: black at 80 of 255 over a lit map
+        let dimmed = super::blend_over(Color { a: 80, ..black }, white);
+        assert!((170..=180).contains(&dimmed.r));
+
+        let mut canvas = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::new(4, 4));
+        canvas.fill_rect(0, 0, 4, 4, white, full_clip(4));
+        canvas.set_alpha(80);
+        canvas.fill_rect(0, 0, 2, 4, black, full_clip(4));
+        canvas.draw_line(2, 0, 2, 3, black, full_clip(4));
+        let mut source = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::new(1, 1));
+        source.fill_rect(0, 0, 1, 1, black, full_clip(1));
+        canvas.draw(3, 0, 1, 1, source.image(), 0, 0, full_clip(4));
+
+        assert_color(canvas.image(), 1, 3, dimmed);
+        assert_color(canvas.image(), 2, 3, dimmed);
+        assert_color(canvas.image(), 3, 0, dimmed);
+        assert_color(canvas.image(), 3, 1, white);
+
+        canvas.set_alpha(255);
+        canvas.fill_rect(0, 0, 1, 1, black, full_clip(4));
+        assert_color(canvas.image(), 0, 0, black);
     }
 
     #[test]
