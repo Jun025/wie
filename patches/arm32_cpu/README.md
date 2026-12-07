@@ -20,6 +20,9 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
 3. `src/reg.rs` `slot()`: r0–r7, PC and CPSR are read and written at their own index instead of
    through `REG_MAP[bank][reg]` — those columns are the same in every row.
    `the_slot_of_every_register_is_the_table_s` holds `slot` to the table for all 6 × 18 entries.
+   `tests/banked_registers.rs` holds the two `Index` impls that call it — what an instruction's
+   `self.reg[r]` goes through — in the five modes with a bank of their own; wie's guests run in
+   System mode, where a `slot(0, idx)` there passes every other test.
 
 Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine
 (`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0634` §3).

@@ -27,6 +27,9 @@ is every frame that roots a handful of references and returns. Two tests in `src
 both halves: the list stops at the objects it holds with the receiver first, and the calls per root
 stay under two for 62 to 320 objects (they go red on a linear search, on a pass that leaves no
 room behind it, on keeping the last entry instead of the first, and on no pass at all).
+`tests/root_call_sites.rs` holds the seven themselves, by reading `src/`: outside `thread.rs` the
+list is taken directly only where it is emptied or first filled, and `jvm.rs` calls `root` seven
+times. It goes red when one site is put back, and when a new release adds an eighth.
 
 Dropping the repeats at each collection instead — one place, `Jvm::collect_garbage` — was measured
 first and is not what this is: between two collections the list was back at 106,299 entries, the
@@ -56,6 +59,7 @@ moves, cargo builds the registry crate — green, without this change, and witho
 `jvm::WIE_PATCH`, which only this copy exports, so that fallback is a compile error instead. When it
 fires: re-vendor the new release here and re-apply the change (`StackFrame::root` with its constant
 and its two tests, the seven call sites, the `allow`, the marker), or drop the patch as below.
+`tests/` is not part of the tarball's `src/` and stays; a red there after re-applying is a site missed.
 
 **Drop the patch** when a released `jvm` keeps a never-returning frame's root list at the size of
 what the frame holds — delete this directory, its `members` entry, the `[patch.crates-io]` line and
