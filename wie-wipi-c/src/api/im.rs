@@ -139,6 +139,9 @@ pub async fn handle_input(
         let capacity: i32 = read_generic(context, size)?;
         let mut bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
         bytes.truncate(capacity.max(0) as usize);
+        while EUC_KR.decode_without_bom_handling_and_without_replacement(&bytes).is_none() {
+            bytes.pop(); // the size cut a 2-byte character in half
+        }
         context.write_bytes(buf, &bytes)?;
         write_generic(context, size, bytes.len() as i32)?;
         written += bytes.len();

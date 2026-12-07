@@ -590,7 +590,9 @@ async fn im_handle_input(
         if buf == 0 || size == 0 {
             continue;
         }
-        let bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
+        let mut bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
+        // The guest's buffers hold 4 bytes + NUL (docs/report/0474 §2); a character with ㆍㆍ after it is 6.
+        bytes.truncate(4);
         write_null_terminated_string_bytes(core, buf, &bytes)?;
         write_generic(core, size, bytes.len() as u32)?;
     }
@@ -1118,6 +1120,12 @@ mod tests {
             assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xb0, 0xa1])); // 가
             assert_eq!(press(&mut core, b'4' as u32).await?, (none.clone(), vec![0xb0, 0xa2])); // 각
             assert_eq!(press(&mut core, b'1' as u32).await?, (vec![0xb0, 0xa1], vec![0xb1, 0xe2])); // 가 + 기
+            assert_eq!(press(&mut core, 0xfc).await?, (vec![0xb1, 0xe2], none.clone()));
+            // ㆍ / ㆍㆍ is half a vowel: the consonant before it stays composing (ㅅ ㆍ ㆍ ㅣ → 셔).
+            assert_eq!(press(&mut core, b'8' as u32).await?, (none.clone(), vec![0xa4, 0xb5])); // ㅅ
+            assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xa4, 0xb5, 0xa4, 0xfd])); // ㅅㆍ
+            assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xa4, 0xb5, 0xa4, 0xfd])); // ㅅㆍㆍ, cut to 4 bytes
+            assert_eq!(press(&mut core, b'1' as u32).await?, (none.clone(), vec![0xbc, 0xc5])); // 셔
 
             done_clone.store(true, Ordering::Relaxed);
             Ok(())

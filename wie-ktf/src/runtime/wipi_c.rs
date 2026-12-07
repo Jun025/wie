@@ -200,6 +200,19 @@ mod tests {
                     assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(&[0xb4, 0xcf], b"")); // 니
                     assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(b"", b""));
 
+                    // ㆍ is half a vowel: the character before it stays composing until the next stroke
+                    // joins them (거), or takes its final consonant along (간 ㆍ ㅣ → 가너).
+                    assert_eq!(press(&mut core, b'4', 2, 8).await, text(b"", &[0xa4, 0xa1])); // ㄱ
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", &[0xa4, 0xa1, 0xa4, 0xfd])); // ㄱㆍ
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(b"", &[0xb0, 0xc5])); // 거
+                    assert_eq!(press(&mut core, 0x9d, 2, 1).await, text(b"", b"")); // size 1: no half of 거
+                    for (key, composing) in [(b'4', [0xa4, 0xa1]), (b'1', [0xb1, 0xe2]), (b'2', [0xb0, 0xa1]), (b'5', [0xb0, 0xa3])] {
+                        assert_eq!(press(&mut core, key, 2, 8).await, text(b"", &composing)); // ㄱ 기 가 간
+                    }
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", &[0xb0, 0xa3, 0xa4, 0xfd])); // 간ㆍ
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(&[0xb0, 0xa1], &[0xb3, 0xca])); // 가 + 너
+                    assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(&[0xb3, 0xca], b"")); // 너
+
                     assert_eq!(core.run_function::<u32>(graphics.set_current_mode, &[0]).await.unwrap(), 0); // EN/L
                     assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", b"A"));
                     assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", b"B"));
