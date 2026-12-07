@@ -66,3 +66,5 @@
 - `30c7bd6fb01b` 의 `compat.json` `progress: stuck` 은 다시 재지 않았다(진도 실행은 판당 600초 정책 · 착지 뒤의 일).
 - `8c71be3ad26d` 의 안 보이는 이름 칸은 원인을 재지 않은 채 남는다(0641 §K7 의 «입력 칸이 그려지는지부터 잰다» 그대로). 새 제안 카드는 없다.
 - 이 PR 은 KTF 의 `MC_imGetCurrentMode` 도 stub(`-1`)에서 «건 번호» 로 바꾼다. 지원 현황의 KTF 한 판(`7d007391e4a1`)이 부팅 때 한 번 부른다.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=99ff840e88fc943a B=15/6 P=0/0 S=7/1 -->
