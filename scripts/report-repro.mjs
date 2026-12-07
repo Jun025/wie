@@ -77,7 +77,10 @@
 //   save        records written and read back after a mid-run restart (`--restart-at`, two thirds in:
 //               `--relaunch` alone boots again only when the title quits by itself). Under --keys there
 //               is no restart unless --restart-at S asks for one — it would cut the path the keys walk
-//   screen · input · other   frames only
+//   screen · input · slow · other   what the last frame holds, as the validator counts it (`last_frame_*`: any content,
+//               distinct colours, pixels off the dominant colour %, centre pixels off their own dominant colour %),
+//               and `plays` (a report filed as «다른 문제» may be about sound) — so a recipe that ends on the
+//               screen in question can say «고쳐졌으면 참» in `recipe.expect`
 // `run` carries, for every category, what the run counted whatever was reported — the result line's
 // verdict, paints, key steps, and `db` (record-store writes · reads · boots). A report with nothing
 // under `measured` is still told apart by them: a match that never ends writes no record at its end.
@@ -489,7 +492,8 @@ function measure(category, r, shots, every) {
     return { plays: a.plays ?? 0, plays_with_events: (a.plays ?? 0) - (a.empty_plays ?? 0), wave_events: a.wave_events ?? 0, midi_events: a.midi_events ?? 0 };
   }
   if (category === 'save') return { db: r.db ?? null, restarted: r.restarted ?? null, relaunches: r.relaunches ?? null, saves: r.saves ?? null };
-  return null;
+  const last = ['last_frame_content', 'last_frame_distinct_colors', 'last_frame_nondominant_pct', 'last_frame_center_nonuniform_pct'];
+  return { ...Object.fromEntries(last.map((k) => [k, r[k] ?? null])), plays: r.audio?.plays ?? null };
 }
 
 function shotDiff(theirs, ours, shots) {
@@ -692,7 +696,7 @@ case "$f" in
   *wall*|*WALLSHA12*) i=0; while [ $i -lt 250 ]; do echo 'WARN stub MC_netConnect(0x1, 0xa)' >&2; i=$((i+1)); done
      echo '{"result":"PASS","stop":"deadline","paints":5}';;
   *) [ -n "$last" ] && cp "${join(tmp, 'frame.png')}" "$last" && cp "$last" "$shots/x__t005.0.png" && cp "$last" "$shots/x__t010.0.png" && printf WIESAV01 > "$blob"
-     echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1},"db":{"writes":2,"reads":1,"resumed_reads":0,"boots":1}}';;
+     echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1},"db":{"writes":2,"reads":1,"resumed_reads":0,"boots":1},"last_frame_content":true,"last_frame_center_nonuniform_pct":12.5}';;
 esac
 `,
       { mode: 0o755 },
@@ -757,6 +761,8 @@ esac
     const cut = (await run(withShot, { ...opts, secs: 20 })).repro;
     cases.push(['a recipe is chosen by the sha12 in its name, and cut at --secs', cut.recipe.source === `recipes-progress/${same.slice(0, 12)}.keys` && cut.run.secs >= 20 && cut.run.secs < 22 && /^(OK:1 ?)+$/.test(cut.recipe.keys)]);
     cases.push(['an explicit --keys runs exactly those', (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2' })).repro.recipe.keys === 'OK:1 WAIT:2']);
+    const screen = (await run(bundle('screen', { game_sha256: same, category: 'screen' }), { ...opts, keys: 'OK:1' })).repro.measured;
+    cases.push(['a screen report carries what the last frame holds', screen?.last_frame_content === true && screen.last_frame_center_nonuniform_pct === 12.5 && screen.last_frame_distinct_colors === null && screen.plays === 3]);
     let threw = null;
     try {
       await filecheck(bundle('bad', { v: 2, game_sha256: same }), opts);

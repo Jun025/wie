@@ -540,6 +540,12 @@ where
         self.inner.set_xor_mode(xor_mode);
     }
 
+    // ponytail: only what goes through `inner` is mixed; the rows this canvas writes itself (text, triangles) stay
+    // opaque. Nothing asks: a render scale is a J2ME manifest's, and alpha is WIPI's. Mix there when one title has both.
+    fn set_alpha(&mut self, alpha: u8) {
+        self.inner.set_alpha(alpha);
+    }
+
     fn copy_area(&mut self, dx: i32, dy: i32, sx: i32, sy: i32, w: u32, h: u32, clip: Clip) {
         let clip = self.device_clip(clip);
         self.inner.copy_area(

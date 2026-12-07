@@ -272,8 +272,9 @@ pub async fn get_default_volume(_context: &mut dyn WIPICContext, category: WIPIC
 
 // Events follow the WIPI media model (AromaWIPI javadoc, `org.kwis.msp.media.Player`, the Java face
 // of these calls): STARTED when a play begins, END_OF_DATA when its data runs out, STOPPED when a
-// stop ends a play that was sounding — a stop on a stopped clip "does nothing". A repeat play's data
-// never runs out, so nothing is sent at the loop boundary. Each event reaches `cb` after the call
+// stop ends a play that was sounding — a stop on a stopped clip "does nothing". A play whose data ran
+// out is not yet a stopped one: its first stop is answered with STOPPED too (`RAN_OUT`). A repeat play's
+// data never runs out, so nothing is sent at the loop boundary. Each event reaches `cb` after the call
 // that caused it returns, like the `MC_netConnect` callbacks.
 pub async fn play(context: &mut dyn WIPICContext, ptr_clip: WIPICWord, repeat: WIPICWord) -> Result<i32> {
     tracing::debug!("MC_mdaPlay({ptr_clip:#x}, {repeat})");
@@ -335,6 +336,12 @@ pub async fn play(context: &mut dyn WIPICContext, ptr_clip: WIPICWord, repeat: W
 // ponytail: one figure for every handset, from one title's floor; per-title only if one needs less.
 const END_OF_DATA_LAG_MS: u64 = 500;
 
+// `MdaClip::sounding` after END_OF_DATA: silent, and still owed a STOPPED for the stop that has not come.
+// 2a8a3dcd07eb (LGT) stops its logo jingle inside `cb(clip, END_OF_DATA)` and loads the next sound only in
+// `cb(clip, STOPPED)`: with that stop unanswered it called MC_mdaStop for the rest of the session and
+// never played again (1 play in 82 s; answered, 9).
+const RAN_OUT: u32 = 2;
+
 const MC_MDA_STATUS_END_OF_DATA: WIPICWord = 1;
 const MC_MDA_STATUS_STARTED: WIPICWord = 2;
 const MC_MDA_STATUS_STOPPED: WIPICWord = 3;
@@ -376,7 +383,7 @@ impl MethodBody<WieError> for ClipStatusCallback {
             if clip.generation != self.generation {
                 return Ok(WIPICResult { results: Vec::new() });
             }
-            clip.sounding = 0;
+            clip.sounding = RAN_OUT;
             write_generic(context, self.clip, clip)?;
         }
 
@@ -447,11 +454,11 @@ pub async fn stop(context: &mut dyn WIPICContext, ptr_clip: WIPICWord) -> Result
 
     context.system().audio().stop(clip.handle);
 
-    let was_sounding = clip.sounding != 0;
+    let played = clip.sounding != 0; // sounding, or ran out and not stopped since
     clip.generation = clip.generation.wrapping_add(1);
     clip.sounding = 0;
     write_generic(context, ptr_clip, clip)?;
-    if was_sounding && clip.callback != 0 {
+    if played && clip.callback != 0 {
         context.spawn(Box::new(ClipStatusCallback::new(&clip, ptr_clip, MC_MDA_STATUS_STOPPED)))?;
     }
 
@@ -606,8 +613,9 @@ mod tests {
         assert_eq!(context.call_args, [(0x14335, vec![with_cb, 2])]);
     }
 
-    // A one-shot ends with END_OF_DATA once its length (+ END_OF_DATA_LAG_MS) has elapsed, and is
-    // then stopped: a later MC_mdaStop sends nothing.
+    // A one-shot ends with END_OF_DATA once its length (+ END_OF_DATA_LAG_MS) has elapsed. It ran out, it
+    // was not stopped: the first MC_mdaStop after it is answered with STOPPED (2a8a3dcd07eb loads its next
+    // sound there), a second sends nothing.
     #[futures_test::test]
     async fn one_shot_ends_with_end_of_data_test() {
         let mut context = context();
@@ -626,7 +634,10 @@ mod tests {
 
         context.call_args.clear();
         stop(&mut context, clip).await.unwrap();
-        assert!(context.spawned.is_empty());
+        run_spawned(&mut context).await;
+        stop(&mut context, clip).await.unwrap();
+        run_spawned(&mut context).await;
+        assert_eq!(statuses(&mut context), [3]);
     }
 
     // MC_mdaStop on a sounding clip sends STOPPED after it returns and voids the play's END_OF_DATA;

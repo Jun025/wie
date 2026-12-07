@@ -1,0 +1,4 @@
+# 2a8a3dcd07eb (LGT) — past the logo jingle, the title, the menu, into play: sound must go on after the jingle.
+# The title stops the jingle inside END_OF_DATA and loads its next sound in STOPPED — docs/report/0691 §2-3.
+WAIT:2 OK:7 NUM1:6 OK:4 OK:4 OK:3 OK:3 OK:5 HASH:3
+OK:2 OK:2 NUM5:2 NUM5:2 UP:2 NUM2:2 OK:2 NUM5:2 OK:2 NUM5:2 UP:2 OK:2 NUM5:2 OK:2 OK:2 NUM5:2 OK:2 NUM5:2 WAIT:5
