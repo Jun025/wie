@@ -51,3 +51,5 @@ OK — the re-measure promise is current.
 **사용자 영향**: 없음(문서 · 검사 스크립트 · 주간 워크플로). 엔진 코드 0.
 
 **남긴 것**: 후속 제안 0 — worklog 없음.
+
+**게임 파일명 유입**: `node scripts/corpus-name-inflow.mjs --corpus <레인 트리의 game_lab>`(이 브랜치가 더하거나 고친 4파일) — BOUNDED 26회 / 16쌍 · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED). 16쌍은 모두 `AGENTS.md`(10) 와 `doc-liveness.yml`(6)에 원래 있던 줄이다 — repo 에 커밋된 `test_data/` 픽스처 이름과 시험 파일 이름이고, 도구가 고친 파일을 통째로 읽어서 잡힌다. 이 회차가 더한 줄에는 없다.
