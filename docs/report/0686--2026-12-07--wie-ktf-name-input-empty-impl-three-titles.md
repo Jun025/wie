@@ -95,3 +95,4 @@ LGT 줄은 이 PR 이 낸 퇴행이 아니라 기존 결함이 같이 풀린 것
 
 **표본 회귀**: §6 의 17판에 census 탐침 A · B(30초)를 고치기 전 · 후 빌드로 다시 돌렸다. 17/17 이 전 · 후 · `compat.json` 셋 다 boot · render · input `ok`, 탐침 A `PASS` · 키 27/27, sound 같음, 예외 수 판마다 같음. `regression-diff.mjs changed` 는 전 → 후 0행 · `compat.json` → 후 0행. 30초 탐침은 글 입력 칸까지 가지 않는다 — 칸은 위 표의 키 파일 실행이 잰다.
 
+<!-- corpus-name-inflow v1 subjects=8 tree=4652bf789c8a8fdb B=15/6 P=0/0 S=7/1 -->
