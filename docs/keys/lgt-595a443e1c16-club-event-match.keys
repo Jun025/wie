@@ -1,0 +1,24 @@
+# wie_validate --keys: LGT 595a443e1c16 — notice → title → 게임시작 → 스토리 → make the first character →
+# story intro (STAR skips) → place selector, LEFT once = 클럽 → the first event → its match, to the end.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Key names only — no game bytes.
+#
+#   node scripts/report-repro.mjs run <bundle dir> --shot-every 10 \
+#     --keys docs/keys/lgt-595a443e1c16-club-event-match.keys
+#
+# The club reads its event table through the host `atoi`. Before docs/report/0684 (#711) every
+# «number + CR» field read 0: the club offered another event, and its match opened with the court
+# covered in note pickups and no ball in play — it never ended (docs/report/0688). The validator
+# says PASS on both builds, so PASS decides nothing here. What tells them apart is the record store:
+# making the character writes 4 records, and a match that ENDS writes 4 more.
+# Fixed = `run.db.writes` > 4 in the tool's repro.json (measured 4 before, 8 after).
+# Nobody returns a ball in this recipe; the match ends because the opponent wins it (~200 s in).
+OK:1.5 WAIT:6 OK:2 OK:2                 # notice · logos · title → main menu
+OK:2 DOWN:1 OK:3                        # 게임시작 → 스토리
+OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2   # unlock and make the first character
+WAIT:3 STAR:3                           # story intro, skipped
+OK:2 OK:2                               # 집 dialogue → place selector
+LEFT:1.5                                # 클럽
+OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2   # club introduction
+OK:2 OK:2 OK:2 OK:2 WAIT:4              # the first event → VS → tip → on court
+OK:3 OK:3 OK:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 WAIT:3
+WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5 WAIT:10 OK:5
