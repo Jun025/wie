@@ -52,3 +52,5 @@ worklog 를 쓴 2회차는 #710(fpperf F1 재측)과 #715(지원 현황 일곱 �
 **남긴 것**: 후속 제안 0 — worklog 없음(§Proposal threshold). 이 회차도 다음 창에서는 miss 1 로 센다.
 
 **게임 파일명 유입**: `node scripts/corpus-name-inflow.mjs --corpus <레인 트리의 game_lab>`(이 브랜치가 더한 2파일) — 유입 0건(BOUNDED) + 판단 필요 0건(SUFFIX-ATTACHED).
+
+<!-- corpus-name-inflow v1 subjects=2 tree=af1c2f10cb706758 B=0/0 P=0/0 S=0/0 -->
