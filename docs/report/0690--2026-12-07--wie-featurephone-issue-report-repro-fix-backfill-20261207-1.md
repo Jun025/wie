@@ -41,9 +41,9 @@ setAlpha(80) → setColor(0) → fillRect(0, 0, 240, 240) → setAlpha(255)     
 
 | | 전 `ab7e8519f` | 후 |
 |---|---|---|
-| `report-repro run` | PASS · 4238 paints · 38/38 | PASS · 4257 paints · 38/38 |
-| 마지막 화면(밤 · 들판) 가운데의 비균일 화소 `last_frame_center_nonuniform_pct` | **0.3** | **54.2** |
-| 색 수 `last_frame_distinct_colors` | 147 | 311 |
+| `report-repro run` | PASS · 4275 paints · 38/38 | PASS · 4284 paints · 38/38 |
+| 마지막 화면(밤 · 들판) 가운데의 비균일 화소 `last_frame_center_nonuniform_pct` | **0** | **54.2** |
+| 색 수 `last_frame_distinct_colors` | 143 | 311 |
 
 눈으로도 봤다: 후의 밤 화면은 지도 · 나무 · 울타리가 어둡게 다 보인다.
 
@@ -158,6 +158,3 @@ Fatal error: Unknown LGT WIPIC SVC id 239 (r0=0x4904dca4 r1=0x400fff7c r2=0x400f
 ### 8. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`: 유입 9건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 9건은 전부 이 회차가 손댄 두 파일(`scripts/report-repro.mjs` 의 픽스처 이름 · `wie-lgt/src/runtime/svc_ids.rs` 의 기존 주석)에 **이미 있던 줄**이다 — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
-
-
-<!-- corpus-name-inflow v1 subjects=15 tree=0b286ed3b5050a0b B=10/9 P=0/0 S=0/0 -->
