@@ -103,4 +103,4 @@ L 의 키 순환은 §1 과 같은 순서라 600초 동안 «게임문의» 를 
 
 git 밖에 둔다. 화면 · 실행 로그 · census `out/` 셋(게임 제목과 화면이 있다)은 `game_lab/reports-2026-12-07-lgt-a23f-atoi/` 에만 있다. bisect 로그 · 걸음 스크립트 · 회차 요약 · 표본 표(sha12 와 수뿐)는 `~/orchestrator/reports/evidence/wie-lgt-a23f3c9fc2cb-key-invalid-memory-access-regression-bisect-fix/` 에 있다. 게임 파일은 `game_lab/` 에서 읽기만 했다(스크래치에서 심볼릭 링크로 묶었다 · 바이트 수정 0).
 
-**게임 파일명 유입**: INFLOW
+**게임 파일명 유입**: BOUNDED 2쌍 · SUFFIX-ATTACHED 0쌍 — 둘 다 `wie-lgt/src/runtime/stdlib.rs` 파일 단위 스캔이 잡은 기존 시험 주석(origin/main 에 이미 있다)이다. 이 회차가 더한 줄(`atoi` · 그 시험 · player-updates · 이 문서)의 게임명은 0.
