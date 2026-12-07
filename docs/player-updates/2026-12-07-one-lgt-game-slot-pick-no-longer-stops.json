@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-07",
+  "kind": "fix",
+  "titles": [
+    "2a8a3dcd07eb3fe804707b0fe50cca42f4efdefcb8f8233a54c22f98521f2d3c"
+  ],
+  "summary_ko": "메뉴에서 칸을 고르면 화면이 멈추던 게임 한 판이 이제 멈추지 않고 다음 화면이 열려요.",
+  "pr": "https://github.com/Jun025/wie/pull/719"
+}
