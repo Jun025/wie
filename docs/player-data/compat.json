@@ -4029,7 +4029,7 @@
    "platform": "KTF",
    "model": null,
    "title": "이노티아1",
-   "status": "playable",
+   "status": "limited",
    "axes": {
     "boot": "ok",
     "render": "ok",
@@ -4037,9 +4037,11 @@
     "longplay": "ok",
     "sound": "ok",
     "speed": "ok",
-    "progress": "ok"
+    "progress": "stuck"
    },
-   "knownIssues_ko": [],
+   "knownIssues_ko": [
+    "게임을 시작하려면 서버에서 게임 데이터를 받아야 하는데, 그 서버가 지금은 없어 «연결에 실패했습니다» 안내만 되풀이되고 메뉴로 들어갈 수 없어요."
+   ],
    "changes": [],
    "fileTitle": "이노티아1",
    "game": "이노티아1",
@@ -4052,7 +4054,7 @@
    "platform": "KTF",
    "model": null,
    "title": "이노티아1",
-   "status": "playable",
+   "status": "limited",
    "axes": {
     "boot": "ok",
     "render": "ok",
@@ -4060,9 +4062,11 @@
     "longplay": "ok",
     "sound": "ok",
     "speed": "ok",
-    "progress": "ok"
+    "progress": "stuck"
    },
-   "knownIssues_ko": [],
+   "knownIssues_ko": [
+    "게임을 시작하려면 서버에서 게임 데이터를 받아야 하는데, 그 서버가 지금은 없어 «연결에 실패했습니다» 안내만 되풀이되고 메뉴로 들어갈 수 없어요."
+   ],
    "changes": [],
    "fileTitle": "이노티아1",
    "game": "이노티아1",
@@ -5504,7 +5508,7 @@
     "progress": "stuck"
    },
    "knownIssues_ko": [
-    "서버에 접속하는 단계에서 «네트워크 문제로 서버에 접속하지 못하였습니다» 안내가 나와, 여기서는 그 뒤로 진행할 수 없어요."
+    "«랭킹보기»는 게임사 서버가 지금은 없어 쓸 수 없어요. 고르면 «네트워크 문제로 서버에 접속하지 못하였습니다» 안내가 나오고, CLR 키를 누르면 메뉴로 돌아와요."
    ],
    "changes": [],
    "fileTitle": "트랜스포머",
@@ -5666,7 +5670,7 @@
     "progress": "stuck"
    },
    "knownIssues_ko": [
-    "서버에 접속하는 단계에서 «네트워크 접속에 실패하였습니다» 안내가 나와, 여기서는 그 뒤로 진행할 수 없어요."
+    "그림이 하나도 나오지 않고 흰 바탕이나 검은 바탕에 글자만 보여서, 게임 화면을 알아보기 어려워요."
    ],
    "changes": [],
    "fileTitle": "폴라폴리2007",
@@ -6467,6 +6471,9 @@
     "progress": "ok"
    },
    "knownIssues_ko": [],
+   "playTips_ko": [
+    "처음에는 음악이 꺼져 있어요. 처음 메뉴의 «환경설정»에서 아래 방향키로 «음악» 줄을 고른 뒤 확인 키를 누르면 소리가 나요."
+   ],
    "changes": [],
    "fileTitle": "당구마스터2010",
    "game": "당구마스터2010",
@@ -6580,7 +6587,7 @@
     "progress": "stuck"
    },
    "knownIssues_ko": [
-    "키를 눌러 게임이 시작된 뒤에는 원래 속도의 절반쯤으로 느리게 움직여요."
+    "원래보다 조금 느리게 움직일 수 있어요."
    ],
    "playTips_ko": [
     "첫 화면에서 확인 키로 «이어하기»와 저장 칸을 고르면 바로 시작하고, 방향키로 움직이며 확인 키로 공격하면 돼요."
@@ -7167,7 +7174,7 @@
    "platform": "LGT",
    "model": "clet",
    "title": "슈퍼액션히어로3",
-   "status": "playable",
+   "status": "limited",
    "axes": {
     "boot": "ok",
     "render": "ok",
@@ -7175,9 +7182,11 @@
     "longplay": "ok",
     "sound": "ok",
     "speed": "ok",
-    "progress": "ok"
+    "progress": "stuck"
    },
-   "knownIssues_ko": [],
+   "knownIssues_ko": [
+    "처음 실행할 때 서버에서 인증서를 받아야 하는데, 그 서버가 지금은 없어 «네트워크 접속에 실패했습니다» 안내 뒤 첫 화면으로 돌아오고 메뉴로 들어갈 수 없어요."
+   ],
    "changes": [],
    "fileTitle": "슈퍼액션히어로3",
    "game": "슈퍼액션히어로3",
