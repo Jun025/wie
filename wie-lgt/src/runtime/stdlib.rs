@@ -1,4 +1,4 @@
-use alloc::{format, string::String, vec::Vec};
+use alloc::{format, vec::Vec};
 use core::{
     cmp::{Ordering, min},
     iter::from_fn,
@@ -214,10 +214,14 @@ async fn memchr(core: &mut ArmCore, _: &mut (), ptr: u32, value: u32, len: u32) 
 async fn atoi(core: &mut ArmCore, _: &mut (), ptr_str: u32) -> Result<u32> {
     tracing::debug!("atoi({ptr_str:#x})");
 
+    // C `atoi`: blanks, a sign, then digits up to the first byte that is not one. Rust's `str::parse`
+    // wants the whole string to be the number, so a line read out of a CRLF text file — "7\r" — came
+    // back 0: a23f3c9fc2cb reads its «게임문의» text that way, and with every such number 0 it asked
+    // for a buffer of `MC_knlCalloc(0xffffeb21)` and wrote through the NULL it got. Bytes, not `String`:
+    // the guest's text is EUC-KR, and `from_utf8(..).unwrap()` was a panic waiting for a Korean one.
     let string = read_null_terminated_string_bytes(core, ptr_str)?;
-    let string = String::from_utf8(string).unwrap();
 
-    Ok(string.parse().unwrap_or(0))
+    Ok(parse_long(&string, 10).0 as u32)
 }
 
 async fn strtol(core: &mut ArmCore, _: &mut (), ptr_str: u32, ptr_end: u32, base: u32) -> Result<u32> {
@@ -650,6 +654,49 @@ mod tests {
             let mut end_ptr = [0u8; 4];
             core.read_bytes(end, &mut end_ptr)?;
             assert_eq!((value, u32::from_le_bytes(end_ptr)), (0xffae08, text + 8));
+
+            done_clone.store(true, Ordering::Relaxed);
+            Ok(())
+        });
+
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
+    }
+
+    /// `atoi` reads a number the way C does — the digits in front, whatever follows. a23f3c9fc2cb hands
+    /// it "7\r", a line of a CRLF text resource; an all-or-nothing parse gave 0 and the title died in
+    /// «게임문의» of `Invalid memory access; address: 393216`. Goes through the SVC table, like the tests above.
+    #[test]
+    fn atoi_reads_the_leading_number_through_the_svc_table() -> Result<()> {
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = done.clone();
+        let system_clone = system.clone();
+
+        system.spawn(async move || {
+            let mut core = ArmCore::new(wie_backend::Options {
+                enable_gdbserver: false,
+                aot: None,
+                profile: None,
+            })?;
+            Allocator::init(&mut core)?;
+            let stack = Allocator::alloc(&mut core, 0x1000)?;
+            let mut context = core.save_context();
+            context.sp = stack + 0x1000;
+            core.restore_context(&context);
+            register_stdlib_svc_handler(&mut core, &system_clone)?;
+            let stub = core.make_svc_stub(SVC_CATEGORY_STDLIB, StdlibSvcId::Atoi)?;
+
+            let text = Allocator::alloc(&mut core, 16)?;
+            // the last one is not UTF-8: EUC-KR «가» after the digits
+            for (input, expected) in [(&b"7\r\0"[..], 7), (b"11\0", 11), (b" -42abc\0", -42), (b"\r\0", 0), (b"3\xb0\xa1\0", 3)] {
+                core.write_bytes(text, input)?;
+                let value: u32 = core.run_function(stub, &[text]).await?;
+                assert_eq!(value as i32, expected, "atoi({input:?})");
+            }
 
             done_clone.store(true, Ordering::Relaxed);
             Ok(())
