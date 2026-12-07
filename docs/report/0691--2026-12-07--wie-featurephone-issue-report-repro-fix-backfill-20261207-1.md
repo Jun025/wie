@@ -159,4 +159,4 @@ Fatal error: Unknown LGT WIPIC SVC id 239 (r0=0x4904dca4 r1=0x400fff7c r2=0x400f
 
 `node scripts/corpus-name-inflow.mjs`: 유입 9건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 9건은 전부 이 회차가 손댄 두 파일(`scripts/report-repro.mjs` 의 픽스처 이름 · `wie-lgt/src/runtime/svc_ids.rs` 의 기존 주석)에 **이미 있던 줄**이다 — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
 
-<!-- corpus-name-inflow v1 subjects=15 tree=0fd29fa04fd5dff8 B=10/9 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=15 tree=60b432c6500a3233 B=10/9 P=0/0 S=0/0 -->
