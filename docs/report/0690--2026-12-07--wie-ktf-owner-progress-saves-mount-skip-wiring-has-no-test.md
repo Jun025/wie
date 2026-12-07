@@ -39,3 +39,4 @@
 
 - 네 게이트 + beta · 엔진 러너 · CI: 회신에 적었다.
 - 게임 파일 · 캡처 · 장부 · `compat.json` 변화 0. 소식 파일 없음(판이 도는 방식이 바뀌지 않는다). 후속 카드 0.
+- 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` 기본 — 이 브랜치가 고친 2파일): BOUNDED 0회 / 0쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 판은 sha12 로만 적었다.
