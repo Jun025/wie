@@ -574,7 +574,7 @@ async fn im_handle_input(
             let again = state.last_key == key && now.saturating_sub(state.last_at) < MULTITAP_MS as u64;
             (state.last_key, state.last_at) = (key, now);
             keypad::press(mode, &mut state.tokens, key - b'0', again);
-            im_settle(mode, &mut state.tokens)
+            keypad::settle(mode, &mut state.tokens)
         } else {
             // Any other key ends the composition: what is shown is committed.
             let shown = keypad::render(mode, &state.tokens);
@@ -596,36 +596,6 @@ async fn im_handle_input(
     }
 
     Ok(!(commit.is_empty() && compose.is_empty()) as u32)
-}
-
-/// Splits the composition into (committed, composing): everything but the last character is final
-/// (천지인 only ever rewrites the last syllable — 각 + ㅏ → 가가 rewrites 각 and adds 가), and the
-/// tokens are cut down to the last character's. Digits never compose.
-fn im_settle(mode: Mode, tokens: &mut Vec<char>) -> (Vec<char>, Vec<char>) {
-    let mut shown = keypad::render(mode, tokens);
-    if mode == Mode::Digit {
-        tokens.clear();
-        return (shown, Vec::new());
-    }
-    let Some(last) = shown.pop() else {
-        return (Vec::new(), Vec::new());
-    };
-    match (0..tokens.len())
-        .rev()
-        .find(|&j| keypad::render(mode, &tokens[j..]) == [last] && keypad::render(mode, &tokens[..j]) == shown)
-    {
-        Some(j) => {
-            tokens.drain(..j);
-            (shown, vec![last])
-        }
-        // ponytail: no split found commits it all — not reached by the 천지인 table, kept so a
-        // future layout cannot make a committed character come back.
-        None => {
-            tokens.clear();
-            shown.push(last);
-            (shown, Vec::new())
-        }
-    }
 }
 
 async fn unk5(_context: &mut dyn WIPICContext, a0: u32, a1: u32, a2: u32, a3: u32) -> Result<u32> {

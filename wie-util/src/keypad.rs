@@ -101,6 +101,37 @@ pub fn render(mode: Mode, tokens: &[char]) -> Vec<char> {
     }
 }
 
+/// For an input method that hands text back in two parts (WIPI C `MC_imHandleInput`): splits the
+/// composition into (committed, composing): everything but the last character is final
+/// (천지인 only ever rewrites the last syllable — 각 + ㅏ → 가가 rewrites 각 and adds 가), and the
+/// tokens are cut down to the last character's. Digits never compose.
+pub fn settle(mode: Mode, tokens: &mut Vec<char>) -> (Vec<char>, Vec<char>) {
+    let mut shown = render(mode, tokens);
+    if mode == Mode::Digit {
+        tokens.clear();
+        return (shown, Vec::new());
+    }
+    let Some(last) = shown.pop() else {
+        return (Vec::new(), Vec::new());
+    };
+    match (0..tokens.len())
+        .rev()
+        .find(|&j| render(mode, &tokens[j..]) == [last] && render(mode, &tokens[..j]) == shown)
+    {
+        Some(j) => {
+            tokens.drain(..j);
+            (shown, alloc::vec![last])
+        }
+        // ponytail: no split found commits it all — not reached by the 천지인 table, kept so a
+        // future layout cannot make a committed character come back.
+        None => {
+            tokens.clear();
+            shown.push(last);
+            (shown, Vec::new())
+        }
+    }
+}
+
 fn diff(before: &[char], after: &[char]) -> Edit {
     let same = before.iter().zip(after).take_while(|(a, b)| a == b).count();
     Edit {
