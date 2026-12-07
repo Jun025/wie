@@ -1,0 +1,23 @@
+{
+ "date": "2026-12-07",
+ "task": "wie-compat-rows-reflect-fpperf-review-mismatch-seven",
+ "title": "캠페인 검수가 짚은 지원 현황 일곱 행을 origin/main 실측으로 반영 — 서버 벽 셋은 limited · 넷은 문장",
+ "summary": "fpperf 총정리(F3)가 반영 티켓 0건으로 남긴 일곱 행을 2971a2625 의 release wie_validate(해석기)와 같은 핀의 wasm 으로 다시 재서 census report → player-data import-rows 로 실었다. 벽 셋(93d5b6b8ceb5 · 94a34abdea21 · 2d5cada03004)은 playable → limited · progress ok → stuck, 넷(77c2d0bcd435 · 568c339a8c07 · 2dbde9acca99 · 9acb5e0387eb)은 알려진 문제 · 진행 요령 문장만 바뀐다. 값은 전부 playability-census.mjs 의 표에서 나온다.",
+ "report": "docs/report/0687--2026-12-07--wie-compat-rows-reflect-fpperf-review-mismatch-seven.md",
+ "changes": [
+  "scripts/playability-census.mjs — HAND_WALL 3 · HAND_NOTE 2 · HAND_TIP 1 · 새 표 HAND_BROWSER(브라우저 속도 짝) · EYE_STUCK(눈 확인 되풀이)",
+  "docs/contracts/featurephone-public-data.md — 눈 확인 예외 행이 EYE_STUCK 에 적힌다는 한 구절",
+  "docs/player-data/compat.json — 일곱 행(import-rows)",
+  "docs/player-updates/2026-12-07-three-games-need-a-server-that-is-gone.json · 2026-12-07-four-games-notes-match-the-screen.json",
+  "docs/report/0687--2026-12-07--wie-compat-rows-reflect-fpperf-review-mismatch-seven.md"
+ ],
+ "limits": [
+  "568c339a8c07 은 그림이 한 장도 안 나오는데 축 규칙으로는 playable 로 남는다 — 줄만 달았다",
+  "77c2d0bcd435 의 progress 는 다시 재지 않았다(stuck 그대로)",
+  "헤드리스 속도 축은 load1 44 ~ 70 의 하한이라 n/a 는 기존 값을 뒀다",
+  "진도 짝은 600초(C1 과 같다)"
+ ],
+ "proposals": [],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}

@@ -541,13 +541,13 @@ if (opt.speed)
 // gone): paints in guest seconds 10–40 ÷ the title's nominal rate, two keyed runs beside an unkeyed control that reads
 // 1.00 (`audio-probe.mjs --speed 1 --paint-window 10,40 --key-ms 700` · docs/report/0518 §1). Without it the row's `slow`
 // lived only in compat.json, and a quiet headless probe (a lower bound that happened to reach 0.9) would import it as `ok`.
-//   9acb5e0387eb  0.50 · 0.50 at 435375c0 (0518) → 0.765 · 0.772 at 2971a262 (docs/report/0685); control 750/750 both times.
+//   9acb5e0387eb  0.50 · 0.50 at 435375c0 (0518) → 0.765 · 0.772 at 2971a262 (docs/report/0687); control 750/750 both times.
 const HAND_BROWSER = { '9acb5e0387eb': [0.765, 0.772] };
 // The contract's «눈 확인 되풀이» (docs/contracts/featurephone-public-data.md §1, progress): the policy run reads `ok`, and a
 // person who looked at its t380–t600 frames saw one state repeating. One direction only (`ok` → `stuck`), one sha at a
 // time, the frames named in that round's record. Until now such a row was kept `stuck` by not importing it.
 //   93d5b6b8ceb5 · 94a34abdea21  P and P2 stall 90 s: the «new» screen at t510 is the bare title between two «연결에
-//   실패했습니다» boxes; the other 22 of 23 last-third frames are that box, all four runs (docs/report/0685 §3).
+//   실패했습니다» boxes; the other 22 of 23 last-third frames are that box, all four runs (docs/report/0687 §3).
 const EYE_STUCK = new Set(['93d5b6b8ceb5', '94a34abdea21']);
 
 function judge(sha) {
@@ -779,7 +779,7 @@ export const HAND_WALL = {
   // 93d5b6b8ceb5 · 94a34abdea21 (one jar, two packages): the title asks to download the game data; «예» ends on «연결에 실패했습니다.
   // 다시 시도 하시겠습니까?», «아니오» goes back to the title, which asks again — no key order reaches the menu (frames of both at
   // 2971a262). Not new: at the pin the rows were stamped with they reconnected 66 times in the 600 s run and were kept `playable`
-  // as «a menu inside the game reconnects» (docs/report/0432 §5) — no frame was looked at then (docs/report/0641 · 0685).
+  // as «a menu inside the game reconnects» (docs/report/0432 §5) — no frame was looked at then (docs/report/0641 · 0687).
   '93d5b6b8ceb5': '게임을 시작하려면 서버에서 게임 데이터를 받아야 하는데, 그 서버가 지금은 없어 «연결에 실패했습니다» 안내만 되풀이되고 메뉴로 들어갈 수 없어요.',
   '94a34abdea21': '게임을 시작하려면 서버에서 게임 데이터를 받아야 하는데, 그 서버가 지금은 없어 «연결에 실패했습니다» 안내만 되풀이되고 메뉴로 들어갈 수 없어요.',
   // 2d5cada03004: the title asks to fetch a certificate once; «예» ends on «네트워크 접속에 실패했습니다» and the title, «아니오» is the
@@ -811,7 +811,7 @@ const HAND_NOTE = {
   // Two lines that lived only in compat.json, typed in by hand (docs/report/0479 · the wave-4 follow-up): a census
   // re-import of the row dropped them. Same words, now derived here (docs/report/0595).
   c3057f46c59b: ['미션에 실패한 뒤 나오는 메뉴에서 «튜토리얼»에 커서를 두면 화면이 멈춰요. «다시하기»를 고르면 이어서 할 수 있어요.'],
-  // 77c2d0bcd435: until docs/report/0685 this line said the title cannot go on past a server step. That was the «5.랭킹보기» path
+  // 77c2d0bcd435: until docs/report/0687 this line said the title cannot go on past a server step. That was the «5.랭킹보기» path
   // (the 27-key probe walks into it). «1.새로하기» asks no server: the 600 s run at 2971a262 stays in the story and the stage
   // map with 0 connects (docs/report/0631 saw the same up to the intro).
   '77c2d0bcd435': ['«랭킹보기»는 게임사 서버가 지금은 없어 쓸 수 없어요. 고르면 «네트워크 문제로 서버에 접속하지 못하였습니다» 안내가 나오고, CLR 키를 누르면 메뉴로 돌아와요.'],
@@ -820,7 +820,7 @@ const HAND_NOTE = {
   // white (otterpebble C2b). Seen since docs/report/0454 («바탕 그림 없음»), so not a regression; the cause is not found
   // (docs/report/0641 K6). The row is `playable` by the axis rules all the same: a key changes the screen and 600 s pass.
   // The line it carried before («네트워크 접속에 실패하였습니다», typed into compat after one P2 run · docs/report/0460 · 0470)
-  // did not come back in any run at 2971a262 (0 connects) and is not carried over (docs/report/0685).
+  // did not come back in any run at 2971a262 (0 connects) and is not carried over (docs/report/0687).
   '568c339a8c07': ['그림이 하나도 나오지 않고 흰 바탕이나 검은 바탕에 글자만 보여서, 게임 화면을 알아보기 어려워요.'],
 };
 // How a title that works is moved forward — not a problem, so it ships as `playTips_ko`, not
@@ -839,7 +839,7 @@ const HAND_TIP = {
   '870cd071b4dc': ['처음 안내 창들은 확인 키로 닫으면 되고, 캐릭터를 고른 뒤 방향키로 움직이며 확인 키로 공격하면 던전이 진행돼요.'],
   '9aa31965cd10': ['대화 선택지는 숫자 1 키나 숫자 2 키로 고르면 다음 장면으로 이어져요.'],
   '9acb5e0387eb': ['첫 화면에서 확인 키로 «이어하기»와 저장 칸을 고르면 바로 시작하고, 방향키로 움직이며 확인 키로 공격하면 돼요.'],
-  // docs/report/0685: music is off in the title's own settings on a first run, so the default keys read `silent` (0 plays
+  // docs/report/0687: music is off in the title's own settings on a first run, so the default keys read `silent` (0 plays
   // in three binaries' 600 s runs, docs/report/0682). One confirm on the «음악» line turns it on: 8 plays in 150 s at 2971a262.
   '2dbde9acca99': ['처음에는 음악이 꺼져 있어요. 처음 메뉴의 «환경설정»에서 아래 방향키로 «음악» 줄을 고른 뒤 확인 키를 누르면 소리가 나요.'],
   '9e16cc54d0ab': ['처음 메뉴에서 확인 키를 두 번 누르면 시작하고, 마을에서 멀리 가면 강한 적이 나오니 근처에서 싸우면 오래 즐길 수 있어요.'],
