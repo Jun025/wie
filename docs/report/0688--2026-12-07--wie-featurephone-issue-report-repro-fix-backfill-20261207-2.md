@@ -66,3 +66,5 @@
 - 묶음 · 화면 · 실행 줄은 전부 `~/.local/share/fp-report/<id>/` 에만 있다(git 밖). 게임 파일은 `game_lab/` 에서 읽기만 했다.
 
 **게임 파일명 유입**: BOUNDED 4쌍 · SUFFIX-ATTACHED 0쌍 — 넷 다 `scripts/report-repro.mjs` 파일 단위 스캔이 잡은 기존 자체 점검의 `test_data/` 고정물 이름(origin/main 에 이미 있다)이다. 이 회차가 더한 줄(`run.db` · 그 점검 · 키 파일 둘 · 이 문서)의 게임명은 0.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=9e5c5ae43c237464 B=5/4 P=0/0 S=0/0 -->
