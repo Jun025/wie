@@ -4,7 +4,7 @@
 #
 #   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/lgt-a23f3c9fc2cb-character-select.keys
 #
-# The second RIGHT (`10_RIGHT`) loads that character's description, a CRLF text resource whose line
+# The second RIGHT (`10_RIGHT`) loads that character's description, a CRLF text whose line
 # numbers go through the host `atoi`. Before docs/report/0684 (#711) `atoi("7\r")` was 0 and the step
 # died on `Invalid memory access; address: 393216` — the player saw the selection screen stop
 # (docs/report/0688). RIGHT once and LEFT once pass on both builds; it is the third character.
