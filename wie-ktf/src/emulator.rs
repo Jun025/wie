@@ -146,6 +146,16 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
         JarLen(674531),
         &["jsydata.db", "jsydata.idx"],
     ),
+    // ead25bc6ffa7: «continue» is the menu's default and opens the owner's slot at Lv 31, 41% done; dropped,
+    // the default is «new» and the cursor skips «load». `c` stays (without it the title starts a data
+    // download) and so does `o` (the slot and the settings screen read the same with or without it).
+    (
+        [
+            0xaf, 0xfc, 0xa9, 0x19, 0x93, 0x3f, 0xde, 0xe3, 0x65, 0x97, 0x2c, 0xb0, 0x5a, 0x8c, 0xd9, 0xc7,
+        ],
+        JarLen(572028),
+        &["k"],
+    ),
     // eb1614abed70: «continue» opens the owner's FILE 1 in the village; the 1-byte `certify`/`mix` flags stay.
     (
         [
@@ -447,6 +457,16 @@ mod tests {
             assert!(super::listed_md5(&alloc::vec![0; len.0]).is_some(), "{len:?}");
         }
         assert_eq!(super::listed_md5(&[0; 7]), None);
+    }
+
+    // Measured, not derivable (docs/report/0689); the MD5 is `md5 -q <jar>` output pasted as-is. Exactly
+    // `k`: the two files beside it are not the owner's progress, and without `c` the title does not start.
+    #[test]
+    fn owner_progress_rows_cover_the_measured_titles() {
+        let row = OWNER_PROGRESS_SAVES
+            .iter()
+            .find(|x| test_utils::hex(x.0) == "affca919933fdee365972cb05a8cd9c7"); // ead25bc6ffa7
+        assert_eq!(row.map(|(_, len, names)| (len.0, *names)), Some((572028, &["k"][..])));
     }
 
     #[test]
