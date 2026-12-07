@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-07",
+  "kind": "fix",
+  "titles": [
+    "77c2d0bcd435059cf89308218541da6f95d59bc486449901f65e6df83a050942",
+    "568c339a8c0761896f6f1991fc8f2bbebd7ff6ae64e9a4ba0f35c6a60f1cb7d2",
+    "2dbde9acca995133e5e3de476c739b2016a85ef25757aa9b420f17b18ea242ed",
+    "9acb5e0387ebd09b1f65ed8f43db45f01e52045a502df00358e5b23a9beb5055"
+  ],
+  "summary_ko": "지원 목록의 게임 넷은 안내 문장을 지금 화면에 맞게 고쳤어요. 게임을 다시 돌려 보고, 알려진 문제와 진행 요령이 실제와 다르던 곳을 바로잡았어요.",
+  "pr": "https://github.com/Jun025/wie/pull/715"
+}
