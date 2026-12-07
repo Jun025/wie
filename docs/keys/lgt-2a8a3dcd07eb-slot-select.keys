@@ -1,0 +1,6 @@
+# 2a8a3dcd07eb (LGT) — main menu, second entry, first sub-entry, two notices, then OK on a slot and around the list.
+# Picking a slot called WIPI C SVC 0xef, which had no row — docs/report/0690 §2-2.
+WAIT:2 OK:7 NUM1:6 OK:4 OK:4 OK:3
+DOWN:1.5 OK:3 OK:3 OK:3 OK:3
+OK:3 CLR:3 CLR:3 WAIT:3
+ WAIT:3 OK:2 WAIT:3 OK:2 WAIT:3 CLR:2 WAIT:2

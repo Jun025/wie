@@ -138,7 +138,8 @@ pub trait Canvas: Send {
     fn get_pixel(&self, x: i32, y: i32) -> Option<Color>;
     fn set_xor_mode(&mut self, xor_mode: bool);
     /// How opaque everything drawn from here on is (WIPI `Graphics.setAlpha`): 255 covers what is there, less is
-    /// mixed with it. Not in XOR mode, and not `copy_area` / `invert_rect`, which draw no colour of their own.
+    /// mixed with it, 0 leaves it. Not in XOR mode, and not `copy_area` / `invert_rect`, which draw no colour of
+    /// their own.
     fn set_alpha(&mut self, alpha: u8);
     fn copy_area(&mut self, dx: i32, dy: i32, sx: i32, sy: i32, w: u32, h: u32, clip: Clip);
     fn draw(&mut self, dx: i32, dy: i32, w: u32, h: u32, src: &dyn Image, sx: i32, sy: i32, clip: Clip);

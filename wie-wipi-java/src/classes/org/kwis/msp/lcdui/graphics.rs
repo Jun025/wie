@@ -134,7 +134,7 @@ impl Graphics {
         tracing::debug!("org.kwis.msp.lcdui.Graphics::<init>({this:?})");
 
         // the graphics wrapped may have served a paint that left an alpha set; this one starts opaque, as its own field says
-        jvm.put_field(&mut midp_graphics, "javax/microedition/lcdui/Graphics", "alpha", "I", 0)
+        jvm.put_field(&mut midp_graphics, "javax/microedition/lcdui/Graphics", "transparency", "I", 0)
             .await?;
         jvm.put_field(
             &mut this,
@@ -298,10 +298,12 @@ impl Graphics {
         let _: () = jvm
             .invoke_virtual(&midp_graphics, "javax/microedition/lcdui/Graphics", "setXORMode", "(Z)V", (false,))
             .await?;
-        // 1..=254 is a real opacity: a title darkens its map for the night with `setAlpha(80)` and a black `fillRect`.
-        // Held as 0 / 255 only, that fill was solid black. What draws it is the MIDP graphics' canvas, so it is told.
+        // A real opacity, 0 (nothing is drawn) to 255: a title darkens its map for the night with `setAlpha(80)` and
+        // a black `fillRect`, and titles fade a screen in over 0, 64, 128, 192, 255 (some go on to 256 and past —
+        // opaque). Held as 0 / 255 only, that fill was solid black and a fade was a cut. What draws is the MIDP
+        // graphics' canvas, so it is told.
         let alpha = alpha.clamp(0, 255);
-        jvm.put_field(&mut midp_graphics, "javax/microedition/lcdui/Graphics", "alpha", "I", alpha)
+        jvm.put_field(&mut midp_graphics, "javax/microedition/lcdui/Graphics", "transparency", "I", 255 - alpha)
             .await?;
         jvm.put_field(&mut this, "org/kwis/msp/lcdui/Graphics", "alpha", "I", alpha).await?;
         jvm.put_field(&mut this, "org/kwis/msp/lcdui/Graphics", "xorMode", "Z", false).await?;
@@ -1457,6 +1459,11 @@ mod test {
 
             let dimmed = pixel(0).await?;
             assert!((150..=200).contains(&(dimmed & 0xff)), "{dimmed:#x}");
+            assert_eq!(pixel(1).await?, 0xff_ffff);
+
+            // 0 is the start of a fade-in: nothing shows yet
+            let _: () = jvm.invoke_virtual(&graphics, class, "setAlpha", "(I)V", (0,)).await?;
+            let _: () = jvm.invoke_virtual(&graphics, class, "fillRect", "(IIII)V", (1, 0, 1, 2)).await?;
             assert_eq!(pixel(1).await?, 0xff_ffff);
 
             let _: () = jvm.invoke_virtual(&graphics, class, "reset", "()V", ()).await?;

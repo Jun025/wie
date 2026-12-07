@@ -1,0 +1,3 @@
+# 5891a0c5d595 (KTF) — new game, into the field, wait for the in-game clock to reach 9 PM, then walk: the night scene.
+# The map must stay visible under the night tint (setAlpha(80) + a black fillRect) — docs/report/0690 §2-1.
+WAIT:5 OK:2 OK:2 OK:2 OK:2 HASH:2 OK:2 OK:2 HASH:2 OK:2 OK:2 HASH:2 OK:2 OK:2 OK:2 DOWN:0.5 DOWN:0.5 DOWN:0.5 DOWN:0.5 WAIT:1 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 OK:2 WAIT:5 WAIT:5 DOWN:1.5:1.2 DOWN:1.5:1.2 DOWN:1.5:1.2 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5 WAIT:5  WAIT:5 WAIT:5 OK:2 OK:2 WAIT:3 RIGHT:1.6:1.5 DOWN:1.6:1.5 WAIT:3 UP:1.6:1.5 WAIT:4
