@@ -60,3 +60,4 @@ repo 밖 `~/orchestrator/reports/evidence/wie-shipped-owner-save-ead25bc6ffa7-mu
 
 `node scripts/corpus-name-inflow.mjs`(기본 — 이 브랜치가 고친 5파일 전체): BOUNDED 368쌍 · SUFFIX-ATTACHED 17쌍. 전부 이미 게임 이름을 싣고 있는 두 자료 파일(`runtime-adjustments.tsv` · `compat.json`)의 기존 줄이다 — 도구는 고친 파일을 통째로 읽는다. 이 회차가 더한 이름은 장부 새 행의 `title` 칸 하나다(그 칸은 `compat.json` 의 값 그대로여야 한다). 이 회차가 글과 코드를 쓴 세 파일(`wie-ktf/src/emulator.rs` · 소식 파일 · 이 문서)만 넣어 돌리면 BOUNDED 0 · SUFFIX-ATTACHED 0 이다.
 
+
