@@ -3719,7 +3719,10 @@
    "changes": [],
    "fileTitle": "영웅서기 1",
    "game": "영웅서기 1",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "owner-file-skip"
+   ]
   },
   {
    "sha256": "60704ad61a47ca3de85fc33fff9314dd6a7239755395c61a3a977f50755cd6d7",

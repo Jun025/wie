@@ -48,12 +48,26 @@ fn archive_jar_entry<'a>(aid: &str, files: &'a BTreeMap<String, Vec<u8>>) -> (St
     (filename, jar)
 }
 
+/// Not a title: the MD5 of `wie_backend::owner_files::WIRING_PROBE_JAR`, which keys one row of each
+/// list below in a test build only. A listed jar is game bytes and no test can hold one, so without
+/// these rows nothing sees whether `from_archive` reaches the lists. The lists that ship do not have them.
+#[cfg(test)]
+const WIRING_PROBE_MD5: [u8; 16] = [
+    0x26, 0x7b, 0x1e, 0x2a, 0x93, 0xff, 0x10, 0x59, 0x16, 0x5a, 0xc6, 0xe0, 0xd5, 0xc2, 0x3e, 0x4a,
+];
+
 /// Packaged saves written by the original owner's handset that no other host can load, keyed by the
 /// MD5 of the title's jar (the jar identifies the build, as in `wie-backend`'s `ORPHAN_ENTRIES`).
 /// Deliberately a list, never a rule — most KTF archives ship saves that load fine, and dropping
 /// every `P/` save would change their start state. A dropped title boots as a fresh install does:
 /// with no save, and writes its own.
 const DEVICE_BOUND_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
+    #[cfg(test)]
+    (
+        WIRING_PROBE_MD5,
+        JarLen(wie_backend::owner_files::WIRING_PROBE_JAR.len()),
+        &["probe.bound"],
+    ),
     // AID 0103451A (archive sha256 59263295de74…). `res/save.sav` +0x214 holds 0x01d14250, a heap
     // pointer of the handset that wrote it: the game reads 192 bytes into a struct, then
     // `stream_read`s 920 bytes to the struct's +0x30 — that stale pointer (docs/report/0398).
@@ -74,6 +88,12 @@ const DEVICE_BOUND_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
 /// game runs). Deliberately a list (docs/report/0419): an archive mixes progress with settings, game
 /// data and download-complete flags, and dropping those stops titles that 0416 made playable.
 const OWNER_PROGRESS_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
+    #[cfg(test)]
+    (
+        WIRING_PROBE_MD5,
+        JarLen(wie_backend::owner_files::WIRING_PROBE_JAR.len()),
+        &["probe.progress"],
+    ),
     // 3185174d2121: the owner's hospital: «continue» opens it with nine stats at Lv9.
     (
         [
@@ -145,6 +165,16 @@ const OWNER_PROGRESS_SAVES: &[([u8; 16], JarLen, &[&str])] = &[
         ],
         JarLen(674531),
         &["jsydata.db", "jsydata.idx"],
+    ),
+    // ead25bc6ffa7: «continue» is the menu's default and opens the owner's slot at Lv 31, 41% done; dropped,
+    // the default is «new» and the cursor skips «load». `c` stays (without it the title starts a data
+    // download) and so does `o` (the slot and the settings screen read the same with or without it).
+    (
+        [
+            0xaf, 0xfc, 0xa9, 0x19, 0x93, 0x3f, 0xde, 0xe3, 0x65, 0x97, 0x2c, 0xb0, 0x5a, 0x8c, 0xd9, 0xc7,
+        ],
+        JarLen(572028),
+        &["k"],
     ),
     // eb1614abed70: «continue» opens the owner's FILE 1 in the village; the 1-byte `certify`/`mix` flags stay.
     (
@@ -429,14 +459,19 @@ mod tests {
     use wie_core_arm::{Allocator, ArmCore};
     use wie_util::{Result, WieError};
 
-    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, private_path};
+    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, WIRING_PROBE_MD5, private_path};
 
     /// `docs/contracts/runtime-adjustments.tsv` lists exactly these tables: a row added here without a
     /// ledger row — or a ledger row left behind — fails (CLAUDE.md «게임 파일 무수정 원칙»).
     #[test]
     fn the_ledger_lists_exactly_these_tables() {
-        test_utils::assert_ledger_lists("device-bound-saves", DEVICE_BOUND_SAVES.iter().map(|x| test_utils::hex(x.0)));
-        test_utils::assert_ledger_lists("owner-progress-saves", OWNER_PROGRESS_SAVES.iter().map(|x| test_utils::hex(x.0)));
+        // The probe rows are not titles and are in a test build only.
+        let titles = |table: &[([u8; 16], super::JarLen, &[&str])]| {
+            let keys = table.iter().map(|x| x.0).filter(|key| *key != WIRING_PROBE_MD5);
+            keys.map(test_utils::hex).collect::<alloc::vec::Vec<_>>()
+        };
+        test_utils::assert_ledger_lists("device-bound-saves", titles(DEVICE_BOUND_SAVES));
+        test_utils::assert_ledger_lists("owner-progress-saves", titles(OWNER_PROGRESS_SAVES));
     }
 
     /// A jar as long as any row's here is hashed, so the row can name it: leave these two lists out of
@@ -447,6 +482,16 @@ mod tests {
             assert!(super::listed_md5(&alloc::vec![0; len.0]).is_some(), "{len:?}");
         }
         assert_eq!(super::listed_md5(&[0; 7]), None);
+    }
+
+    // Measured, not derivable (docs/report/0689); the MD5 is `md5 -q <jar>` output pasted as-is. Exactly
+    // `k`: the two files beside it are not the owner's progress, and without `c` the title does not start.
+    #[test]
+    fn owner_progress_rows_cover_the_measured_titles() {
+        let row = OWNER_PROGRESS_SAVES
+            .iter()
+            .find(|x| test_utils::hex(x.0) == "affca919933fdee365972cb05a8cd9c7"); // ead25bc6ffa7
+        assert_eq!(row.map(|(_, len, names)| (len.0, *names)), Some((572028, &["k"][..])));
     }
 
     #[test]
@@ -484,6 +529,33 @@ mod tests {
         assert_eq!(emulator.system.filesystem().virtual_file("probe.sav"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("probe.opt"), Some(vec![1]));
         assert_eq!(emulator.system.filesystem().virtual_file("probe.xor"), Some(vec![1]));
+    }
+
+    // The same for this crate's own two lists. Take either `drop_owner_files` line out of `from_archive`
+    // and its titles mount the owner's saves again; only a log line used to show it. A wrong
+    // `WIRING_PROBE_MD5` fails here too (no row would name the jar); a file no row names is mounted as shipped.
+    #[test]
+    fn from_archive_does_not_mount_the_owner_saves() {
+        use alloc::{collections::BTreeMap, vec};
+        use wie_backend::{Options, owner_files::WIRING_PROBE_JAR};
+
+        let files = BTreeMap::from([
+            ("__adf__".into(), b"AID:probe\nPID:probe\nMClass:Probe\n".to_vec()),
+            ("probe.jar".into(), WIRING_PROBE_JAR.to_vec()),
+            ("P/probe.progress".into(), vec![0]),
+            ("p/probe.bound".into(), vec![0]),
+            ("P/probe.kept".into(), vec![7]),
+        ]);
+        let options = Options {
+            enable_gdbserver: false,
+            aot: None,
+            profile: None,
+        };
+        let emulator = super::KtfEmulator::from_archive(Box::new(TestPlatform::new()), files, options).unwrap();
+
+        assert_eq!(emulator.system.filesystem().virtual_file("probe.progress"), None);
+        assert_eq!(emulator.system.filesystem().virtual_file("probe.bound"), None);
+        assert_eq!(emulator.system.filesystem().virtual_file("probe.kept"), Some(vec![7]));
     }
 
     #[test]

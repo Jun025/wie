@@ -1,0 +1,21 @@
+# wie_validate --keys: LGT a23f3c9fc2cb — notices → logos → 인증서 창(아니오) → title → 게임시작 →
+# 새로하기 → SLOT 1 → 캐릭터 선택 → RIGHT twice (the third character) → 결정.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Key names only — no game bytes.
+#
+#   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/lgt-a23f3c9fc2cb-character-select.keys
+#
+# The second RIGHT (`10_RIGHT`) loads that character's description, a CRLF text whose line
+# numbers go through the host `atoi`. Before docs/report/0684 (#711) `atoi("7\r")` was 0 and the step
+# died on `Invalid memory access; address: 393216` — the player saw the selection screen stop
+# (docs/report/0688). RIGHT once and LEFT once pass on both builds; it is the third character.
+# Fixed = the result line reads "result":"PASS".
+OK:1.5 OK:1.5     # two notices
+WAIT:9            # logos
+OK:2              # 인증서 창 — 아니오 is the default
+OK:2              # PRESS ANY KEY
+OK:2              # 게임시작
+OK:2              # 새로하기
+OK:3              # SLOT 1 → 캐릭터 선택
+RIGHT:1.5 RIGHT:1.5
+OK:3              # 결정
+WAIT:5 WAIT:5 WAIT:5

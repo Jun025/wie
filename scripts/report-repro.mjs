@@ -81,6 +81,9 @@
 //               distinct colours, pixels off the dominant colour %, centre pixels off their own dominant colour %),
 //               and `plays` (a report filed as «다른 문제» may be about sound) — so a recipe that ends on the
 //               screen in question can say «고쳐졌으면 참» in `recipe.expect`
+// `run` carries, for every category, what the run counted whatever was reported — the result line's
+// verdict, paints, key steps, and `db` (record-store writes · reads · boots). A report with nothing
+// under `measured` is still told apart by them: a match that never ends writes no record at its end.
 // `shot_diff` compares the player's screenshot with the last frame and with the nearest frame of the
 // run on the census's 16×16 luminance grid; 8 cells apart is the census's «another screen».
 import { execFileSync } from 'node:child_process';
@@ -612,7 +615,7 @@ async function run(dir, o) {
     fix: null,
     note: null,
     // Not in §4.6's shape — what the run counted, for the lane that fills the two nulls above.
-    run: { file: r.file, match: fc.match, result: r.result ?? null, stop: r.stop ?? null, reason: r.reason ?? null, secs: Math.round(secs), paints: r.paints ?? 0, input_steps: r.input_steps ?? null, input_steps_total: r.input_steps_total ?? null, saves: r.saves ?? null, net_connects: r.net_connects, load1: Math.round(r.load1 * 10) / 10 },
+    run: { file: r.file, match: fc.match, result: r.result ?? null, stop: r.stop ?? null, reason: r.reason ?? null, secs: Math.round(secs), paints: r.paints ?? 0, input_steps: r.input_steps ?? null, input_steps_total: r.input_steps_total ?? null, saves: r.saves ?? null, db: r.db ?? null, net_connects: r.net_connects, load1: Math.round(r.load1 * 10) / 10 },
     measured: measure(category, r, shots, o.shotEvery),
     shot_diff: shotDiff(theirs && theirs.startsWith(resolve(dir) + '/') ? theirs : null, join(out, 'last.png'), shots),
   };
@@ -693,7 +696,7 @@ case "$f" in
   *wall*|*WALLSHA12*) i=0; while [ $i -lt 250 ]; do echo 'WARN stub MC_netConnect(0x1, 0xa)' >&2; i=$((i+1)); done
      echo '{"result":"PASS","stop":"deadline","paints":5}';;
   *) [ -n "$last" ] && cp "${join(tmp, 'frame.png')}" "$last" && cp "$last" "$shots/x__t005.0.png" && cp "$last" "$shots/x__t010.0.png" && printf WIESAV01 > "$blob"
-     echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1},"last_frame_content":true,"last_frame_center_nonuniform_pct":12.5}';;
+     echo '{"result":"PASS","stop":"deadline","paints":5,"content":true,"ticks":900,"audio":{"plays":3,"empty_plays":1},"db":{"writes":2,"reads":1,"resumed_reads":0,"boots":1},"last_frame_content":true,"last_frame_center_nonuniform_pct":12.5}';;
 esac
 `,
       { mode: 0o755 },
@@ -751,6 +754,7 @@ esac
       ['freeze counts the identical timed shots', rp?.measured?.still_longest_secs === 5 && rp.measured.still_tail_secs === 5],
       ['the player’s screenshot is compared with the frames', rp?.shot_diff?.last?.cells_apart === 0 && rp.shot_diff.nearest?.cells_apart === 0],
       ['the result line names the file by its sha', read(join(ran.out, 'validate.json')).file === `${same.slice(0, 12)}.zip`],
+      ['the record-store counters are in `run`, whatever the category', rp?.run.db?.writes === 2 && rp.run.db.boots === 1],
     );
     mkdirSync(join(corpus, 'recipes-progress'));
     writeFileSync(join(corpus, 'recipes-progress', `${same.slice(0, 12)}.keys`), `# a recipe written for a long run\n${'OK:1 '.repeat(100)}`);
