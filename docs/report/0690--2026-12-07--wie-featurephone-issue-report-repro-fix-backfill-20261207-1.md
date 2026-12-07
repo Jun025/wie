@@ -154,3 +154,8 @@ Fatal error: Unknown LGT WIPIC SVC id 239 (r0=0x4904dca4 r1=0x400fff7c r2=0x400f
 - `2a8a3dcd07eb` 묶음에는 서로 다른 두 문제가 한 묶음으로 묶여 있었다(게임 · 유형이 같아서). 이번에는 둘 다 고쳤고 묶음의 `recipe.expect` 가 둘을 함께 본다.
 - LGT `0xef` · `0xf0` 가운데 어느 쪽이 채움인지는 여전히 미결이다(둘 다 외곽선).
 - `de00506611a5` 는 그 마을 근처의 저장이 있어야 볼 수 있다.
+
+### 8. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`: 유입 9건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 9건은 전부 이 회차가 손댄 두 파일(`scripts/report-repro.mjs` 의 픽스처 이름 · `wie-lgt/src/runtime/svc_ids.rs` 의 기존 주석)에 **이미 있던 줄**이다 — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
+
