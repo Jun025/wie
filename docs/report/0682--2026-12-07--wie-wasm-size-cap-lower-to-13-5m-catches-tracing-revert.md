@@ -59,3 +59,5 @@ tracing 되돌림 · 상한 16,000,000(종전)
 - `tracing` 말고 14 MB 아래로 들어오는 되돌림(예: Java 클래스 크레이트 일부의 opt-level)은 이 상한으로도 못 잡는다 — 재지 않았다.
 - worklog 는 쓰지 않았다 — 새 제안도, 채택 · 거절할 제안도 없다.
 - 게임 파일명 유입: BOUNDED 0회 / 0쌍 · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 2파일.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=16fff684ccad093a B=0/0 P=5/1 S=0/0 -->
