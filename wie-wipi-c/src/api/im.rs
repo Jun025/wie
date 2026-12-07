@@ -1,10 +1,25 @@
-use wie_util::{Result, read_generic, write_generic, write_null_terminated_table};
+use alloc::{string::String, vec::Vec};
+
+use bytemuck::{Pod, Zeroable};
+use encoding_rs::EUC_KR;
+use wie_util::{
+    Result,
+    keypad::{self, MULTITAP_MS, Mode},
+    read_generic, write_generic, write_null_terminated_table,
+};
 
 use wipi_types::wipic::WIPICWord;
 
-use crate::{context::WIPICContext, globals::INPUT_MODES_PTR};
+use crate::{
+    context::WIPICContext,
+    globals::{IM_STATE, INPUT_MODES_PTR},
+};
 
-const INPUT_MODES: [&[u8]; 4] = [b"EN/L\0", b"EN/S\0", b"KO\0", b"N123\0"];
+// The order is the mode number `MC_imSetCurrentMode` takes, and only 3 is measured: 30c7bd6fb01b
+// sets 3 on its «한글 4자» name prompt, as the Java titles do on theirs (wie-wipi-java
+// `InputMethodHandler::MODES`, whose order this follows). ponytail: 0..2 are that table's assumption.
+const INPUT_MODES: [&[u8]; 4] = [b"EN/L\0", b"EN/S\0", b"N123\0", b"KO\0"];
+const MODES: [Mode; INPUT_MODES.len()] = [Mode::Upper, Mode::Lower, Mode::Digit, Mode::Hangul];
 
 pub async fn get_support_mode_count(_context: &mut dyn WIPICContext) -> Result<i32> {
     tracing::debug!("MC_imGetSurpportModeCount()");
@@ -34,16 +49,50 @@ pub async fn get_supported_modes(context: &mut dyn WIPICContext) -> Result<WIPIC
     Ok(modes)
 }
 
-pub async fn set_current_mode(_context: &mut dyn WIPICContext, mode: i32) -> Result<i32> {
-    tracing::warn!("stub MC_imSetCurrentMode({mode})");
-    Ok(-1)
+const KEY_PRESS: i32 = 2; // MH_KEY_PRESSEVENT (docs/reference/WIPIHeader.h)
+
+// The input method's state, in guest globals so each emulator has its own.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ImState {
+    mode: u32,
+    last_key: u32,
+    last_at: u64,
+    // The keys of the character still composing (wie_util::keypad tokens), zero-terminated.
+    tokens: [u32; 16],
 }
 
-pub async fn get_current_mode(_context: &mut dyn WIPICContext) -> Result<i32> {
-    tracing::warn!("stub MC_imGetCurrentMode()");
-    Ok(-1)
+pub async fn set_current_mode(context: &mut dyn WIPICContext, mode: i32) -> Result<i32> {
+    tracing::debug!("MC_imSetCurrentMode({mode})");
+
+    if !(0..MODES.len() as i32).contains(&mode) {
+        return Ok(-1);
+    }
+    // Changing the mode drops what was composing.
+    let state = ImState {
+        mode: mode as u32,
+        ..Zeroable::zeroed()
+    };
+    write_generic(context, IM_STATE, state)?;
+
+    Ok(0)
 }
 
+pub async fn get_current_mode(context: &mut dyn WIPICContext) -> Result<i32> {
+    tracing::debug!("MC_imGetCurrentMode()");
+
+    let state: ImState = read_generic(context, IM_STATE)?;
+    Ok(state.mode as i32)
+}
+
+// `MC_imHandleInput(key, type, buf1, *size1, buf2, *size2)` — the handset's keypad automaton
+// (wie_util::keypad), the same reading as wie-lgt's 0x130: buf1/*size1 is the text this key
+// COMMITTED, buf2/*size2 the character still COMPOSING, both EUC-KR. A digit key composes (and
+// commits what the composition can no longer change); any other key ends the composition, so what
+// was composing comes back committed — 30c7bd6fb01b sends 0x9d on OK, before it deletes on CLR, and
+// when a fifth character would not fit (then it drops what comes back). Returns 1 when either
+// buffer holds text.
+// ponytail: the mode before any MC_imSetCurrentMode is 0 — zeroed state, not a measured default.
 pub async fn handle_input(
     context: &mut dyn WIPICContext,
     key: WIPICWord,
@@ -53,24 +102,52 @@ pub async fn handle_input(
     ptr_composing: WIPICWord,
     ptr_composing_size: WIPICWord,
 ) -> Result<i32> {
-    tracing::warn!(
-        "stub MC_imHandleInput({key:#x}, {event_type}, {ptr_committed:#x}, {ptr_committed_size:#x}, {ptr_composing:#x}, {ptr_composing_size:#x})"
+    tracing::debug!(
+        "MC_imHandleInput({key:#x}, {event_type}, {ptr_committed:#x}, {ptr_committed_size:#x}, {ptr_composing:#x}, {ptr_composing_size:#x})"
     );
 
-    let capacity: i32 = read_generic(context, ptr_committed_size)?;
-    // shortcut: numeric key presses commit a placeholder until text input is implemented.
-    let size = if event_type == 2 && (u32::from(b'0')..=u32::from(b'9')).contains(&key) {
-        capacity.clamp(0, 4)
-    } else {
-        0
-    };
-    if size > 0 {
-        context.write_bytes(ptr_committed, &b"temp"[..size as usize])?;
-    }
-    write_generic(context, ptr_committed_size, size)?;
-    write_generic(context, ptr_composing_size, 0i32)?;
+    let mut state: ImState = read_generic(context, IM_STATE)?;
+    let mode = MODES[state.mode as usize % MODES.len()];
+    let mut tokens: Vec<char> = state.tokens.iter().map_while(|&c| char::from_u32(c).filter(|&c| c != '\0')).collect();
+    let key = key as u8; // the header's `char key`
 
-    Ok(i32::from(size > 0))
+    let (commit, compose) = if event_type != KEY_PRESS {
+        (Vec::new(), Vec::new()) // a release or a repeat types nothing
+    } else if key.is_ascii_digit() {
+        let now = context.system().platform().now().raw();
+        let again = state.last_key == key as u32 && now.saturating_sub(state.last_at) < MULTITAP_MS as u64;
+        (state.last_key, state.last_at) = (key as u32, now);
+        keypad::press(mode, &mut tokens, key - b'0', again);
+        keypad::settle(mode, &mut tokens)
+    } else {
+        state.last_key = 0;
+        (keypad::render(mode, &core::mem::take(&mut tokens)), Vec::new())
+    };
+
+    state.tokens = [0; 16];
+    for (slot, token) in state.tokens.iter_mut().zip(tokens) {
+        *slot = token as u32;
+    }
+    write_generic(context, IM_STATE, state)?;
+
+    let mut written = 0;
+    for (buf, size, text) in [
+        (ptr_committed, ptr_committed_size, &commit),
+        (ptr_composing, ptr_composing_size, &compose),
+    ] {
+        // On entry each size holds its buffer's (8 at both of 30c7bd6fb01b's call sites).
+        let capacity: i32 = read_generic(context, size)?;
+        let mut bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
+        bytes.truncate(capacity.max(0) as usize);
+        while EUC_KR.decode_without_bom_handling_and_without_replacement(&bytes).is_none() {
+            bytes.pop(); // the size cut a 2-byte character in half
+        }
+        context.write_bytes(buf, &bytes)?;
+        write_generic(context, size, bytes.len() as i32)?;
+        written += bytes.len();
+    }
+
+    Ok(i32::from(written > 0))
 }
 
 #[cfg(test)]
@@ -87,7 +164,7 @@ mod tests {
         let count = get_support_mode_count(&mut context).await?;
         let modes = get_supported_modes(&mut context).await?;
         let pointers = read_null_terminated_table(&context, modes)?;
-        let expected = [b"EN/L".as_slice(), b"EN/S", b"KO", b"N123"];
+        let expected = [b"EN/L".as_slice(), b"EN/S", b"N123", b"KO"];
         assert_eq!(count, expected.len() as i32);
         assert_eq!(pointers.len(), expected.len());
         for (pointer, name) in pointers.into_iter().zip(expected) {

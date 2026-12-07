@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-07",
+  "kind": "fix",
+  "titles": ["30c7bd6fb01bf5c6be831cdb482d35e7713128e89b53accb1153a3d51e366869"],
+  "summary_ko": "KTF 게임 하나의 이름 입력 화면에서 숫자 키를 눌러도 엉뚱한 영문만 들어가던 문제를 고쳤어요. 이제 숫자 키로 한글 이름을 지을 수 있어요.",
+  "pr": "https://github.com/Jun025/wie/pull/714"
+}

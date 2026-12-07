@@ -119,10 +119,10 @@ pub fn register_wipic_svc_handler(core: &mut ArmCore, system: &System, jvm: &Jvm
 
 #[cfg(test)]
 mod tests {
-    use alloc::{boxed::Box, sync::Arc};
+    use alloc::{boxed::Box, sync::Arc, vec::Vec};
     use core::sync::atomic::{AtomicUsize, Ordering};
 
-    use test_utils::{TestPlatform, run_jvm_test_with_system};
+    use test_utils::{TestClock, TestPlatform, run_jvm_test_with_system};
     use wipi_types::{
         ktf::wipic::{WIPICGraphicsInterface, WIPICInterface},
         wipic::WIPICFramebuffer,
@@ -134,56 +134,100 @@ mod tests {
 
     use super::{SVC_CATEGORY_WIPIC, WIPICKernelMethodId, WIPICTableId, register_wipic_svc_handler};
 
+    /// `MC_imSetCurrentMode` / `MC_imHandleInput` through both table slots a guest reaches them by,
+    /// as 30c7bd6fb01b's name prompt drives them (docs/report/0686): mode 3 is 한글, a digit composes
+    /// 천지인 in buf2, the character it finishes comes back in buf1, and 0x9d (that title's OK)
+    /// commits what is composing. Each size holds its buffer's on entry and the text's on return.
     #[test]
-    fn native_input_commits_placeholder_within_buffer_capacity() -> Result<()> {
-        run_jvm_test_with_system(Box::new([]), Box::new(TestPlatform::new()), |jvm, system| async move {
-            let mut core = ArmCore::new(Options {
-                enable_gdbserver: false,
-                aot: None,
-                profile: None,
-            })
-            .unwrap();
-            Allocator::init(&mut core).unwrap();
-            let mut registers = core.save_context();
-            registers.sp = Allocator::alloc(&mut core, 0x100).unwrap() + 0x100;
-            core.restore_context(&registers);
-            register_wipic_svc_handler(&mut core, &system, &jvm, false).unwrap();
-            let get_interfaces = core
-                .make_svc_stub(SVC_CATEGORY_WIPIC, WIPICTableId::Kernel.function_id(WIPICKernelMethodId::Reserved1))
+    fn native_input_composes_and_commits_keypad_text() -> Result<()> {
+        let clock = TestClock::new();
+        run_jvm_test_with_system(
+            Box::new([]),
+            Box::new(TestPlatform::with_clock(clock.clone())),
+            |jvm, system| async move {
+                let mut core = ArmCore::new(Options {
+                    enable_gdbserver: false,
+                    aot: None,
+                    profile: None,
+                })
                 .unwrap();
-            let interfaces: u32 = core.run_function(get_interfaces, &[]).await.unwrap();
-            let interfaces: WIPICInterface = read_generic(&core, interfaces).unwrap();
-            let handle_input: u32 = read_generic(&core, interfaces.interface_3).unwrap();
-            let graphics: WIPICGraphicsInterface = read_generic(&core, interfaces.graphics_interface).unwrap();
-            let buffer = Allocator::alloc(&mut core, 24).unwrap();
-            for function in [handle_input, graphics.handle_input] {
-                for (key, event, capacity, expected) in [
-                    (b'2', 2, 8i32, b"temp".as_slice()),
-                    (b'2', 2, 2, b"te"),
-                    (b'2', 2, 0, b""),
-                    (b'2', 3, 8, b""),
-                    (b'2', 4, 8, b""),
-                    (157, 2, 8, b""),
-                ] {
-                    write_generic(&mut core, buffer, [0xabu8; 8]).unwrap();
-                    write_generic(&mut core, buffer + 8, capacity).unwrap();
-                    write_generic(&mut core, buffer + 12, [0xcdu8; 8]).unwrap();
-                    write_generic(&mut core, buffer + 20, 8i32).unwrap();
-                    let handled: u32 = core
-                        .run_function(function, &[u32::from(key), event, buffer, buffer + 8, buffer + 12, buffer + 20])
-                        .await
-                        .unwrap();
-                    assert_eq!(handled, u32::from(!expected.is_empty()));
-                    assert_eq!(read_generic::<i32, _>(&core, buffer + 8).unwrap(), expected.len() as i32);
-                    assert_eq!(read_generic::<i32, _>(&core, buffer + 20).unwrap(), 0);
-                    let committed: [u8; 8] = read_generic(&core, buffer).unwrap();
-                    assert_eq!(&committed[..expected.len()], expected);
-                    assert!(committed[expected.len()..].iter().all(|byte| *byte == 0xab));
-                    assert_eq!(read_generic::<[u8; 8], _>(&core, buffer + 12).unwrap(), [0xcd; 8]);
+                Allocator::init(&mut core).unwrap();
+                let mut registers = core.save_context();
+                registers.sp = Allocator::alloc(&mut core, 0x100).unwrap() + 0x100;
+                core.restore_context(&registers);
+                register_wipic_svc_handler(&mut core, &system, &jvm, false).unwrap();
+                let get_interfaces = core
+                    .make_svc_stub(SVC_CATEGORY_WIPIC, WIPICTableId::Kernel.function_id(WIPICKernelMethodId::Reserved1))
+                    .unwrap();
+                let interfaces: u32 = core.run_function(get_interfaces, &[]).await.unwrap();
+                let interfaces: WIPICInterface = read_generic(&core, interfaces).unwrap();
+                let handle_input: u32 = read_generic(&core, interfaces.interface_3).unwrap();
+                let graphics: WIPICGraphicsInterface = read_generic(&core, interfaces.graphics_interface).unwrap();
+                let buffer = Allocator::alloc(&mut core, 24).unwrap();
+                for function in [handle_input, graphics.handle_input] {
+                    // (key, event, buf1 capacity) -> (committed, composing); bytes past the text stay the caller's.
+                    let press = async |core: &mut ArmCore, key: u8, event: u32, capacity: i32| -> (Vec<u8>, Vec<u8>) {
+                        write_generic(core, buffer, [0xabu8; 8]).unwrap();
+                        write_generic(core, buffer + 8, capacity).unwrap();
+                        write_generic(core, buffer + 12, [0xcdu8; 8]).unwrap();
+                        write_generic(core, buffer + 20, 8i32).unwrap();
+                        let handled: u32 = core
+                            .run_function(function, &[u32::from(key), event, buffer, buffer + 8, buffer + 12, buffer + 20])
+                            .await
+                            .unwrap();
+                        let (n1, n2) = (
+                            read_generic::<i32, _>(core, buffer + 8).unwrap() as usize,
+                            read_generic::<i32, _>(core, buffer + 20).unwrap() as usize,
+                        );
+                        let committed: [u8; 8] = read_generic(core, buffer).unwrap();
+                        let composing: [u8; 8] = read_generic(core, buffer + 12).unwrap();
+                        assert!(committed[n1..].iter().all(|byte| *byte == 0xab));
+                        assert!(composing[n2..].iter().all(|byte| *byte == 0xcd));
+                        assert_eq!(handled, u32::from(n1 + n2 > 0));
+                        (committed[..n1].to_vec(), composing[..n2].to_vec())
+                    };
+                    let text = |committed: &[u8], composing: &[u8]| (committed.to_vec(), composing.to_vec());
+
+                    assert_eq!(core.run_function::<u32>(graphics.set_current_mode, &[3]).await.unwrap(), 0); // 한글
+                    assert_eq!(core.run_function::<u32>(graphics.get_current_mode, &[]).await.unwrap(), 3);
+                    assert_eq!(press(&mut core, b'4', 2, 8).await, text(b"", &[0xa4, 0xa1])); // ㄱ
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(b"", &[0xb1, 0xe2])); // 기
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", &[0xb0, 0xa1])); // 가
+                    assert_eq!(press(&mut core, b'2', 3, 8).await, text(b"", b"")); // release
+                    assert_eq!(press(&mut core, b'2', 4, 8).await, text(b"", b"")); // repeat
+                    assert_eq!(press(&mut core, b'5', 2, 8).await, text(b"", &[0xb0, 0xa3])); // 간
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(&[0xb0, 0xa1], &[0xb4, 0xcf])); // 가 + 니
+                    assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(&[0xb4, 0xcf], b"")); // 니
+                    assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(b"", b""));
+
+                    // ㆍ is half a vowel: the character before it stays composing until the next stroke
+                    // joins them (거), or takes its final consonant along (간 ㆍ ㅣ → 가너).
+                    assert_eq!(press(&mut core, b'4', 2, 8).await, text(b"", &[0xa4, 0xa1])); // ㄱ
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", &[0xa4, 0xa1, 0xa4, 0xfd])); // ㄱㆍ
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(b"", &[0xb0, 0xc5])); // 거
+                    assert_eq!(press(&mut core, 0x9d, 2, 1).await, text(b"", b"")); // size 1: no half of 거
+                    for (key, composing) in [(b'4', [0xa4, 0xa1]), (b'1', [0xb1, 0xe2]), (b'2', [0xb0, 0xa1]), (b'5', [0xb0, 0xa3])] {
+                        assert_eq!(press(&mut core, key, 2, 8).await, text(b"", &composing)); // ㄱ 기 가 간
+                    }
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", &[0xb0, 0xa3, 0xa4, 0xfd])); // 간ㆍ
+                    assert_eq!(press(&mut core, b'1', 2, 8).await, text(&[0xb0, 0xa1], &[0xb3, 0xca])); // 가 + 너
+                    assert_eq!(press(&mut core, 0x9d, 2, 8).await, text(&[0xb3, 0xca], b"")); // 너
+
+                    assert_eq!(core.run_function::<u32>(graphics.set_current_mode, &[0]).await.unwrap(), 0); // EN/L
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", b"A"));
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"", b"B"));
+                    clock.advance(1500);
+                    assert_eq!(press(&mut core, b'2', 2, 8).await, text(b"B", b"A"));
+
+                    assert_eq!(core.run_function::<u32>(graphics.set_current_mode, &[2]).await.unwrap(), 0); // N123
+                    assert_eq!(press(&mut core, b'7', 2, 8).await, text(b"7", b""));
+                    assert_eq!(press(&mut core, b'7', 2, 0).await, text(b"", b""));
+                    assert_eq!(core.run_function::<u32>(graphics.set_current_mode, &[4]).await.unwrap(), u32::MAX);
+                    assert_eq!(core.run_function::<u32>(graphics.get_current_mode, &[]).await.unwrap(), 2);
                 }
-            }
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     #[test]

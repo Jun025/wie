@@ -574,7 +574,7 @@ async fn im_handle_input(
             let again = state.last_key == key && now.saturating_sub(state.last_at) < MULTITAP_MS as u64;
             (state.last_key, state.last_at) = (key, now);
             keypad::press(mode, &mut state.tokens, key - b'0', again);
-            im_settle(mode, &mut state.tokens)
+            keypad::settle(mode, &mut state.tokens)
         } else {
             // Any other key ends the composition: what is shown is committed.
             let shown = keypad::render(mode, &state.tokens);
@@ -590,42 +590,14 @@ async fn im_handle_input(
         if buf == 0 || size == 0 {
             continue;
         }
-        let bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
+        let mut bytes = EUC_KR.encode(&text.iter().collect::<String>().replace('ᆢ', "ㆍㆍ")).0.into_owned();
+        // The guest's buffers hold 4 bytes + NUL (docs/report/0474 §2); a character with ㆍㆍ after it is 6.
+        bytes.truncate(4);
         write_null_terminated_string_bytes(core, buf, &bytes)?;
         write_generic(core, size, bytes.len() as u32)?;
     }
 
     Ok(!(commit.is_empty() && compose.is_empty()) as u32)
-}
-
-/// Splits the composition into (committed, composing): everything but the last character is final
-/// (천지인 only ever rewrites the last syllable — 각 + ㅏ → 가가 rewrites 각 and adds 가), and the
-/// tokens are cut down to the last character's. Digits never compose.
-fn im_settle(mode: Mode, tokens: &mut Vec<char>) -> (Vec<char>, Vec<char>) {
-    let mut shown = keypad::render(mode, tokens);
-    if mode == Mode::Digit {
-        tokens.clear();
-        return (shown, Vec::new());
-    }
-    let Some(last) = shown.pop() else {
-        return (Vec::new(), Vec::new());
-    };
-    match (0..tokens.len())
-        .rev()
-        .find(|&j| keypad::render(mode, &tokens[j..]) == [last] && keypad::render(mode, &tokens[..j]) == shown)
-    {
-        Some(j) => {
-            tokens.drain(..j);
-            (shown, vec![last])
-        }
-        // ponytail: no split found commits it all — not reached by the 천지인 table, kept so a
-        // future layout cannot make a committed character come back.
-        None => {
-            tokens.clear();
-            shown.push(last);
-            (shown, Vec::new())
-        }
-    }
 }
 
 async fn unk5(_context: &mut dyn WIPICContext, a0: u32, a1: u32, a2: u32, a3: u32) -> Result<u32> {
@@ -1148,6 +1120,12 @@ mod tests {
             assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xb0, 0xa1])); // 가
             assert_eq!(press(&mut core, b'4' as u32).await?, (none.clone(), vec![0xb0, 0xa2])); // 각
             assert_eq!(press(&mut core, b'1' as u32).await?, (vec![0xb0, 0xa1], vec![0xb1, 0xe2])); // 가 + 기
+            assert_eq!(press(&mut core, 0xfc).await?, (vec![0xb1, 0xe2], none.clone()));
+            // ㆍ / ㆍㆍ is half a vowel: the consonant before it stays composing (ㅅ ㆍ ㆍ ㅣ → 셔).
+            assert_eq!(press(&mut core, b'8' as u32).await?, (none.clone(), vec![0xa4, 0xb5])); // ㅅ
+            assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xa4, 0xb5, 0xa4, 0xfd])); // ㅅㆍ
+            assert_eq!(press(&mut core, b'2' as u32).await?, (none.clone(), vec![0xa4, 0xb5, 0xa4, 0xfd])); // ㅅㆍㆍ, cut to 4 bytes
+            assert_eq!(press(&mut core, b'1' as u32).await?, (none.clone(), vec![0xbc, 0xc5])); // 셔
 
             done_clone.store(true, Ordering::Relaxed);
             Ok(())

@@ -101,6 +101,42 @@ pub fn render(mode: Mode, tokens: &[char]) -> Vec<char> {
     }
 }
 
+/// For an input method that hands text back in two parts (WIPI C `MC_imHandleInput`): splits the
+/// composition into (committed, composing): everything but the last character is final
+/// (천지인 only ever rewrites the last syllable — 각 + ㅏ → 가가 rewrites 각 and adds 가), and the
+/// tokens are cut down to the composing part's. A trailing ㆍ / ᆢ is half a vowel, not a
+/// character: the next stroke joins it to the one before it (ㄱ ㆍ + ㅣ → 거, 간 ㆍ + ㅣ → 가너), so
+/// that one stays composing with it. Digits never compose.
+pub fn settle(mode: Mode, tokens: &mut Vec<char>) -> (Vec<char>, Vec<char>) {
+    let mut shown = render(mode, tokens);
+    if mode == Mode::Digit {
+        tokens.clear();
+        return (shown, Vec::new());
+    }
+    let keep = match shown.as_slice() {
+        [] => return (Vec::new(), Vec::new()),
+        [.., _, 'ㆍ' | 'ᆢ'] => 2,
+        _ => 1,
+    };
+    let composing = shown.split_off(shown.len() - keep);
+    match (0..tokens.len())
+        .rev()
+        .find(|&j| render(mode, &tokens[j..]) == composing && render(mode, &tokens[..j]) == shown)
+    {
+        Some(j) => {
+            tokens.drain(..j);
+            (shown, composing)
+        }
+        // ponytail: no split found commits it all — not reached by the 천지인 table, kept so a
+        // future layout cannot make a committed character come back.
+        None => {
+            tokens.clear();
+            shown.extend(composing);
+            (shown, Vec::new())
+        }
+    }
+}
+
 fn diff(before: &[char], after: &[char]) -> Edit {
     let same = before.iter().zip(after).take_while(|(a, b)| a == b).count();
     Edit {
