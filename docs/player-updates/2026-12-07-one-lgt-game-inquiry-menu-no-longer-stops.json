@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-07",
+  "kind": "fix",
+  "titles": ["a23f3c9fc2cb84e931da79898c64651a7d0d21f578343cf87ca35baa74de440e"],
+  "summary_ko": "LGT 게임 하나가 첫 메뉴에서 게임문의를 누르면 멈추던 문제를 고쳤어요. 이제 그 화면이 열리고 게임이 계속 돼요.",
+  "pr": "https://github.com/Jun025/wie/pull/711"
+}
