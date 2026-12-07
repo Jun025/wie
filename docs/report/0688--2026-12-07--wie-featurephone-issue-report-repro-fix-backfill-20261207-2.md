@@ -8,7 +8,7 @@
 
 ### 1. 묶음별 판정
 
-엔진 = `ab7e8519f`(origin/main) · release `wie_validate` · `WIE_AOT=off` · 화면은 전부 직접 열어 보았다.
+엔진 = `ab7e8519f`(origin/main) · release `wie_validate` · `WIE_AOT=off` · 묶음마다 화면을 직접 열어 보았다(실행이 낸 화면 전부는 아니다 — 아래 수는 실행이 낸 장수다).
 
 | 묶음 | 다시 만들었나 | 분류 | 근거 |
 |---|---|---|---|
@@ -66,5 +66,3 @@
 - 묶음 · 화면 · 실행 줄은 전부 `~/.local/share/fp-report/<id>/` 에만 있다(git 밖). 게임 파일은 `game_lab/` 에서 읽기만 했다.
 
 **게임 파일명 유입**: BOUNDED 4쌍 · SUFFIX-ATTACHED 0쌍 — 넷 다 `scripts/report-repro.mjs` 파일 단위 스캔이 잡은 기존 자체 점검의 `test_data/` 고정물 이름(origin/main 에 이미 있다)이다. 이 회차가 더한 줄(`run.db` · 그 점검 · 키 파일 둘 · 이 문서)의 게임명은 0.
-
-<!-- corpus-name-inflow v1 subjects=4 tree=614e7cec711a5056 B=5/4 P=0/0 S=0/0 -->
