@@ -135,7 +135,7 @@ mod tests {
     use super::{SVC_CATEGORY_WIPIC, WIPICKernelMethodId, WIPICTableId, register_wipic_svc_handler};
 
     /// `MC_imSetCurrentMode` / `MC_imHandleInput` through both table slots a guest reaches them by,
-    /// as 30c7bd6fb01b's name prompt drives them (docs/report/0685): mode 3 is 한글, a digit composes
+    /// as 30c7bd6fb01b's name prompt drives them (docs/report/0686): mode 3 is 한글, a digit composes
     /// 천지인 in buf2, the character it finishes comes back in buf1, and 0x9d (that title's OK)
     /// commits what is composing. Each size holds its buffer's on entry and the text's on return.
     #[test]
