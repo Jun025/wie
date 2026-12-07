@@ -667,7 +667,7 @@ mod tests {
     }
 
     /// `atoi` reads a number the way C does — the digits in front, whatever follows. a23f3c9fc2cb hands
-    /// it "7\r", a line of a CRLF text resource; an all-or-nothing parse gave 0 and the title died in
+    /// it "7\r", a line of a CRLF text file; an all-or-nothing parse gave 0 and the title died in
     /// «게임문의» of `Invalid memory access; address: 393216`. Goes through the SVC table, like the tests above.
     #[test]
     fn atoi_reads_the_leading_number_through_the_svc_table() -> Result<()> {
