@@ -58,3 +58,4 @@ tracing 되돌림 · 상한 16,000,000(종전)
 - 이 변경은 릴리스를 세우지 않는다(`publish-artifact.yml` 의 경로에 `docs/contracts/**` 가 없다). 다음 릴리스 빌드부터 새 상한으로 판정된다.
 - `tracing` 말고 14 MB 아래로 들어오는 되돌림(예: Java 클래스 크레이트 일부의 opt-level)은 이 상한으로도 못 잡는다 — 재지 않았다.
 - worklog 는 쓰지 않았다 — 새 제안도, 채택 · 거절할 제안도 없다.
+- 게임 파일명 유입: BOUNDED 0회 / 0쌍 · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) — `node scripts/corpus-name-inflow.mjs` · 이 브랜치가 더하거나 고친 2파일.
