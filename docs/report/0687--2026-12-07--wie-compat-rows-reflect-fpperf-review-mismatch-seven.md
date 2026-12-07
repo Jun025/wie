@@ -93,3 +93,5 @@
 - 연번: 처음 받은 0685 를 #713 이 먼저 착지시켰고 0686 은 #714 가 잡고 있어 0687 로 옮겼다(`check-docs-report-serial.mjs --next-serial`).
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치 대 `origin/main` · 7파일): BOUNDED 1,066회 / 330쌍 + SUFFIX-ATTACHED 57회 / 18쌍. `compat.json` 의 기존 `title` · `fileTitle` 칸이 1,066 / 330 과 56 / 17 이고(0595 와 같은 수 — 이 회차가 그 파일에서 바꾼 것은 일곱 행의 등급 · 축 · 문장뿐이다), 남은 1 / 1 은 `playability-census.mjs` 의 기존 요령 문장 속 메뉴 이름이다(이 회차의 줄이 아니다). 이 문서 · worklog · 소식 2건 · 계약 문서는 파일별로 0 / 0 이다 — 판은 sha12 로만 적었고 인용한 것은 화면의 안내 글과 메뉴 이름이다.
 - ★재는 동안 원본 파일 링크를 `game_lab/` 안에 sha12 이름으로 뒀더니 그 이름이 이 도구의 모집단에 섞였다(BOUNDED 1,149 / 351 로 읽혔다). 링크를 코퍼스 밖으로 옮긴 뒤의 수가 위 값이다.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=94489121641c9c7f B=1066/330 P=0/0 S=57/18 -->
