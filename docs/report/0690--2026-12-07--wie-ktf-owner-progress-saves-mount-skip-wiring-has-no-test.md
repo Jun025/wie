@@ -22,10 +22,13 @@
 
 | 상태 | 결과 |
 |---|---|
-| 이 브랜치 | 70 passed / 0 failed (`origin/main` 은 69) |
+| 분기점 `ab7e8519f` — 원본 · 두 줄을 다 지운 것 | 둘 다 69 passed / 0 failed (지워도 green — 이것이 구멍이다) |
+| 이 브랜치 | 70 passed / 0 failed |
 | `drop_owner_files(&mut files, jar_md5, OWNER_PROGRESS_SAVES);` 삭제 | **red** 1 failed — `from_archive_does_not_mount_the_owner_saves` · `left: Some([0])  right: None`(`probe.progress` 가 마운트됐다) |
 | `drop_owner_files(&mut files, jar_md5, DEVICE_BOUND_SAVES);` 삭제 | **red** 1 failed — 같은 시험 · `left: Some([0])  right: None`(`probe.bound`) |
 | 원복 | 70 passed / 0 failed |
+| 이 브랜치 + `origin/main` `0783f6d83`(작업 중 #717 착지 · 커밋하지 않은 시험 병합 · 충돌 0) | 71 passed / 0 failed |
+| 그 병합 결과에서 `OWNER_PROGRESS_SAVES` 줄 삭제 | **red** 1 failed — 같은 시험 · 같은 값 |
 
 - 탐침 MD5 를 틀리게 적으면 어느 행도 그 jar 를 이름하지 못해 같은 시험이 red 다. 탐침 jar 의 MD5 자체는 `wie-backend` 의 `wiring_probe_rows_are_keyed_to_the_probe_jar` 가 고정한다.
 - 장부 대조(`the_ledger_lists_exactly_these_tables`)는 탐침 키만 거르고 나머지는 종전대로 표와 장부를 양방향으로 맞춘다. 탐침 행은 장부에 올리지 않는다 — 게임이 아니다(`wie-backend` 의 같은 시험과 같은 처리).
@@ -40,5 +43,3 @@
 - 네 게이트 + beta · 엔진 러너 · CI: 회신에 적었다.
 - 게임 파일 · 캡처 · 장부 · `compat.json` 변화 0. 소식 파일 없음(판이 도는 방식이 바뀌지 않는다). 후속 카드 0.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` 기본 — 이 브랜치가 고친 2파일): BOUNDED 0회 / 0쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 판은 sha12 로만 적었다.
-
-<!-- corpus-name-inflow v1 subjects=2 tree=27d9ee0ac1a1e1cf B=0/0 P=0/0 S=0/0 -->
