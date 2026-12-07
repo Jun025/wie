@@ -1,0 +1,26 @@
+{
+ "date": "2026-12-07",
+ "task": "wie-fpperf-f1-remeasure-items-segments-and-regression-recheck",
+ "title": "fpperf F1 — 캠페인 착지분을 담은 main 을 시작 핀과 다시 쟀다 · 전수 퇴행 점검 의심 0 · C1e 115 → 0 과 C1f 0 → 5판 그대로",
+ "summary": "시작 핀 ff11f27f0 과 main ff9b0a28d(착지 61건)를 기준선 시트의 명령으로 같은 순간에 3회 쟀다: 285행 가운데 좋아짐 100 · 그대로 171 · 못 잼 13 · 늘었지만 고치지 않음 1. 나빠진 쪽으로 문턱을 넘은 7행 가운데 6행은 측정 착시였고(A4 뒤로 소리 틱이 그림까지 그린다 · 합쳐진 심볼 이름이 소리 버킷에 걸린다 · 예산을 채우는 판의 양보 수), 하나(d1234e0ddb75 의 소리 버킷 — 모니터에서 자는 소리 스레드를 실행기가 걸음마다 poll)는 실제로 늘었지만 화면 수 · 총 CPU 가 같아 고치지 않았다. 시트가 못 보는 항목은 그 항목의 자로 다시 쟀다(A3 · A4 · B1 · E1 · 셸 조건의 브라우저). 회신과 어긋난 곳은 둘: E3b2 는 회신이 맞고(시트의 브라우저 축이 호스트 깨움을 켜지 않는다 — 셸 조건에서 d1234e0ddb75 점유 86.4 → 17.4%), A3 의 400 KB 내보내기는 +4 ~ 7 µs 가 E4(7bbad8412)에서 생겼다(4 MB 는 −12%). perf-watch 의 경보 2칸은 키가 다른 장면에 닿은 것이었고, 전수 퇴행 점검(429판)은 내림 후보 0 · 퇴행 의심 0 이다. 코드는 바꾸지 않았다.",
+ "report": "docs/report/0682--2026-12-07--wie-fpperf-f1-remeasure-items-segments-and-regression-recheck.md",
+ "changes": [
+  "docs/report/0682--2026-12-07--wie-fpperf-f1-remeasure-items-segments-and-regression-recheck.md — 회차 기록(개선율 표 · 처분 · 회신 대조 · 퇴행 점검 · C1 확인)",
+  "docs/worklog/2026-12-07-fpperf-f1-remeasure-and-regression-recheck.json"
+ ],
+ "verification": [
+  "node scripts/fpperf-sheet.mjs run ff11f27f0 ff9b0a28d <out> --reps 3 — 568행 · 항목 22 · 못 잰 항목 0",
+  "bash scripts/perf-watch.sh compare ff11f27f0 ff9b0a28d <out> — 경보 2(둘 다 --keys-from-paint 짝으로 같음) · 미측정 0/15",
+  "bash scripts/regression-census.sh(따로 둔 뿌리) — 429행 · 미측 0 · 내림 후보 0 · 의심 0 · WIE_REGRESSION_CLEAR pin=ff9b0a28",
+  "네 게이트 + beta clippy rc 0(cargo test --all 통과 1,173 · 실패 0 · 무시 1)"
+ ],
+ "limits": [
+  "시트의 네이티브 버킷은 5 ~ 20% 짜리 변화를 못 가른다 — A2 · E5 · P4 의 자체 자는 다시 돌리지 않았다",
+  "셸 조건 재측의 1회와 perf-watch 3회차는 호스트 load1 이 41 ~ 249 였다(같은 순간의 짝 · 두 회가 같은 쪽일 때만 판정)",
+  "전수 점검의 소리 축은 600초 장기 실행 7판과 2dbde9acca99 한 판만 봤다",
+  "A3 의 400 KB 증가를 E4 의 어느 줄이 냈는지는 가르지 않았다"
+ ],
+ "proposals": [],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
