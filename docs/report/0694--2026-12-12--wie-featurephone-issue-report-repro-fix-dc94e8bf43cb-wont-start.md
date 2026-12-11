@@ -78,4 +78,4 @@
 
 ### 6. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`: 유입 1건(BOUNDED · 8회) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1건은 이 회차가 손댄 `wie-skt/src/emulator.rs` 에 **이미 있던 줄**의 변수 이름(`resource` · 아이콘 읽기와 그 시험)이다 — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
+`node scripts/corpus-name-inflow.mjs`: 유입 1건(BOUNDED · 8회 / 1쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1쌍은 이 회차가 손댄 `wie-skt/src/emulator.rs` 에 **이미 있던 줄**의 지역 변수 이름 하나다(아이콘 읽기와 그 시험 · 흔한 영어 낱말이 코퍼스의 한 파일 이름과 겹친다) — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
