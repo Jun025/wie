@@ -140,36 +140,108 @@ fn display_size_for<'a>(names: &BTreeSet<&str>, references: impl Iterator<Item =
     held
 }
 
+/// A constant-pool slot, as far as this loader reads one.
+#[derive(Clone, Copy)]
+enum Constant<'a> {
+    Utf8(&'a [u8]),
+    /// CONSTANT_Class: the slot of its name.
+    Class(u16),
+    Other,
+}
+
+/// A class file's constant pool, by slot, as far as it parses — and where it ends, when it all does.
+fn constant_pool(class: &[u8]) -> (Vec<Constant<'_>>, Option<usize>) {
+    let mut pool = vec![Constant::Other];
+    let Some(&[high, low]) = class.get(8..10) else {
+        return (pool, None);
+    };
+    let (count, mut at) = (u16::from_be_bytes([high, low]) as usize, 10);
+    while pool.len() < count {
+        let Some(&tag) = class.get(at) else {
+            return (pool, None);
+        };
+        let pair = class.get(at + 1..at + 3).map(|x| u16::from_be_bytes([x[0], x[1]]));
+        let (constant, length) = match (tag, pair) {
+            (1, Some(length)) => {
+                let Some(string) = class.get(at + 3..at + 3 + length as usize) else {
+                    return (pool, None);
+                };
+                (Constant::Utf8(string), 2 + length as usize)
+            }
+            (7, Some(name)) => (Constant::Class(name), 2),
+            (8 | 16, _) => (Constant::Other, 2),
+            (15, _) => (Constant::Other, 3),
+            (3 | 4 | 9 | 10 | 11 | 12 | 18, _) => (Constant::Other, 4),
+            (5 | 6, _) => (Constant::Other, 8),
+            _ => return (pool, None),
+        };
+        pool.push(constant);
+        // A long or a double takes two slots.
+        if matches!(tag, 5 | 6) {
+            pool.push(Constant::Other);
+        }
+        at += 1 + length;
+    }
+    (pool, Some(at))
+}
+
 /// The CONSTANT_Utf8 strings of a class file's constant pool — where `ldc` string literals live.
 fn class_utf8_constants(class: &[u8]) -> Vec<&[u8]> {
-    let mut strings = Vec::new();
-    let Some(&[high, low]) = class.get(8..10) else {
-        return strings;
+    let strings = constant_pool(class).0.into_iter();
+    strings.filter_map(|x| if let Constant::Utf8(x) = x { Some(x) } else { None }).collect()
+}
+
+/// A class file's access flags, its name, and its superclass's.
+fn class_header(class: &[u8]) -> Option<(u16, &str, Option<&str>)> {
+    let (pool, end) = constant_pool(class);
+    let at = end?;
+    let field = |i: usize| class.get(at + i..at + i + 2).map(|x| u16::from_be_bytes([x[0], x[1]]));
+    let name = |class: u16| match pool.get(class as usize)? {
+        Constant::Class(name) => match pool.get(*name as usize)? {
+            Constant::Utf8(name) => str::from_utf8(name).ok(),
+            _ => None,
+        },
+        _ => None,
     };
-    let (count, mut at, mut index) = (u16::from_be_bytes([high, low]), 10, 1);
-    while index < count {
-        let Some(&tag) = class.get(at) else {
-            break;
-        };
-        let length = match tag {
-            1 => {
-                let Some(&[high, low]) = class.get(at + 1..at + 3) else {
-                    break;
-                };
-                let length = u16::from_be_bytes([high, low]) as usize;
-                strings.extend(class.get(at + 3..at + 3 + length));
-                2 + length
-            }
-            7 | 8 | 16 => 2,
-            15 => 3,
-            3 | 4 | 9 | 10 | 11 | 12 | 18 => 4,
-            5 | 6 => 8,
-            _ => break,
-        };
-        at += 1 + length;
-        index += if matches!(tag, 5 | 6) { 2 } else { 1 };
-    }
-    strings
+    Some((field(0)?, name(field(2)?)?, name(field(4)?)))
+}
+
+// What `do_start` can start: a MIDlet through the launcher, a Jlet through `org.kwis.msp.lcdui.Main`.
+const ENTRY_SUPERCLASSES: [&str; 2] = ["javax/microedition/midlet/MIDlet", "org/kwis/msp/lcdui/Jlet"];
+const ACC_INTERFACE_OR_ABSTRACT: u16 = 0x0200 | 0x0400;
+
+/// The class a jar is started from when no descriptor names one: the one class in it that can be
+/// instantiated and is a MIDlet or a Jlet, directly or through other classes of the jar. `None`
+/// when there is no such class or more than one — nothing in the jar says which to start.
+///
+/// The handset read the entry class from the `.msd` beside the jar, and the jar seldom repeats it:
+/// of the corpus's 84 SKT jars 8 name it in a manifest, 32 hold a manifest that names none and 44
+/// hold no manifest — so such a jar on its own (dc94e8bf43cb, as a player uploaded it) did not
+/// start. On those 84 this picks the class the `.msd` names for 82 and none for the two that hold
+/// two such classes — never another (2026-12-12, docs/report/0694).
+fn entry_class(jar: &[u8]) -> Option<String> {
+    let mut index = wie_backend::ZipIndex::new(jar).ok()?;
+    let names = index
+        .names()
+        .filter(|name| name.ends_with(".class"))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let classes = names.iter().filter_map(|name| index.read(name)).collect::<Vec<_>>();
+    entry_class_among(classes.iter().filter_map(|class| class_header(class))).map(str::to_owned)
+}
+
+fn entry_class_among<'a>(headers: impl Iterator<Item = (u16, &'a str, Option<&'a str>)>) -> Option<&'a str> {
+    let classes = headers.map(|(flags, name, parent)| (name, (flags, parent))).collect::<BTreeMap<_, _>>();
+    // A chain of superclasses inside the jar is no longer than the jar's classes; a longer walk is a cycle.
+    let startable = |name: &str| {
+        let ancestors = core::iter::successors(Some(name), |name| classes.get(name).and_then(|x| x.1));
+        ancestors.take(classes.len() + 1).any(|name| ENTRY_SUPERCLASSES.contains(&name))
+    };
+    let mut entries = classes
+        .iter()
+        .filter(|(name, (flags, _))| flags & ACC_INTERFACE_OR_ABSTRACT == 0 && startable(name))
+        .map(|(name, _)| *name);
+    entries.next().filter(|_| entries.next().is_none())
 }
 
 // The descriptor `from_archive` reads, and the jar beside it under the same name (`None` when the
@@ -208,20 +280,24 @@ impl SktEmulator {
     }
 
     pub fn from_jar(platform: Box<dyn Platform>, jar_filename: &str, jar: Vec<u8>, id: &str) -> Result<Self> {
-        // The manifest alone is inflated; the class loader reads the rest.
+        // The manifest alone is inflated — and the classes, when it names no entry class; the class
+        // loader reads the rest.
         let mut index = wie_backend::ZipIndex::new(&jar)?;
         let manifest = index
             .names()
             .find(|path| path.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
             .map(str::to_owned);
-        let manifest = manifest
-            .and_then(|path| index.read(&path))
-            .ok_or_else(|| WieError::FatalError("JAR manifest not found".into()))?;
+        let manifest = manifest.and_then(|path| index.read(&path)).unwrap_or_default();
         drop(index);
         // Manifest values wrap onto continuation lines that start with a space.
         let manifest = String::from_utf8_lossy(&manifest).replace("\r\n ", "").replace("\n ", "");
         let msd = SktMsd::parse(jar_filename, manifest.as_bytes());
-        let main_class_name = (!msd.main_class.is_empty()).then_some(msd.main_class);
+        // No manifest, or one that names no MIDlet: the jar's own classes say where it starts.
+        let main_class_name = if msd.main_class.is_empty() {
+            Some(entry_class(&jar).ok_or_else(|| WieError::FatalError("JAR entry class not found".into()))?)
+        } else {
+            Some(msd.main_class)
+        };
         let files = [(jar_filename.to_owned(), jar)].into_iter().collect();
 
         Self::load(platform, jar_filename, id, main_class_name, msd.properties, files)
@@ -559,6 +635,89 @@ mod tests {
             class.extend_from_slice(string.as_bytes());
         }
         class
+    }
+
+    // A whole class file's fixed part: a long first (two slots), then its name and its superclass's.
+    fn class_named(name: &str, parent: &str, flags: u16) -> Vec<u8> {
+        let mut class = class_with(&[]);
+        class[8..10].copy_from_slice(&7u16.to_be_bytes());
+        for (string, slot) in [(name, 3u16), (parent, 5)] {
+            class.push(1);
+            class.extend_from_slice(&(string.len() as u16).to_be_bytes());
+            class.extend_from_slice(string.as_bytes());
+            class.push(7);
+            class.extend_from_slice(&slot.to_be_bytes());
+        }
+        for field in [flags, 4, 6, 0] {
+            class.extend_from_slice(&field.to_be_bytes());
+        }
+        class
+    }
+
+    fn jar_of(classes: &[(&str, &str, u16)]) -> Vec<u8> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file("title", SimpleFileOptions::default()).unwrap();
+        writer.write_all(&[0]).unwrap();
+        for &(name, parent, flags) in classes {
+            writer.start_file(alloc::format!("{name}.class"), SimpleFileOptions::default()).unwrap();
+            writer.write_all(&class_named(name, parent, flags)).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    const MIDLET: &str = "javax/microedition/midlet/MIDlet";
+
+    #[test]
+    fn a_class_header_is_read_past_its_constant_pool() {
+        let class = class_named("w", MIDLET, 0x21);
+        assert_eq!(super::class_header(&class), Some((0x21, "w", Some(MIDLET))));
+        // Cut anywhere short of the three fields after the pool, there is no header to read.
+        for len in 0..class.len() - 2 {
+            assert_eq!(super::class_header(&class[..len]), None, "{len}");
+        }
+    }
+
+    // dc94e8bf43cb: five classes, no manifest and no `.msd` — a canvas, two threads, a runnable, and
+    // the one MIDlet the handset's descriptor named.
+    #[test]
+    fn a_jar_that_names_no_entry_class_starts_from_its_one_midlet() {
+        let canvas = "javax/microedition/lcdui/Canvas";
+        let lone = [
+            ("a", canvas, 0x20),
+            ("b", "java/lang/Thread", 0x20),
+            ("d", "java/lang/Object", 0x20),
+            ("w", MIDLET, 0x21),
+        ];
+        assert_eq!(super::entry_class(&jar_of(&lone)).as_deref(), Some("w"));
+
+        let among = |classes: &[(&'static str, &'static str, u16)]| {
+            super::entry_class_among(classes.iter().map(|&(name, parent, flags)| (flags, name, Some(parent))))
+        };
+        // Through a class of the jar, and past the abstract base it is cut from.
+        assert_eq!(
+            among(&[("Base", MIDLET, 0x0421), ("game/Main", "Base", 0x21), ("a", canvas, 0x20)]),
+            Some("game/Main")
+        );
+        assert_eq!(among(&[("Game", "org/kwis/msp/lcdui/Jlet", 0x21)]), Some("Game"));
+        // Two that could be started, or none: the jar does not say which.
+        assert_eq!(among(&[("One", MIDLET, 0x21), ("Two", MIDLET, 0x21)]), None);
+        assert_eq!(among(&[("a", canvas, 0x20), ("Base", MIDLET, 0x0421)]), None);
+        // Classes that name each other as superclass end the walk rather than hold it.
+        assert_eq!(among(&[("x", "y", 0x20), ("y", "x", 0x20), ("w", MIDLET, 0x21)]), Some("w"));
+    }
+
+    #[test]
+    fn from_jar_takes_a_jar_without_a_manifest() {
+        use alloc::boxed::Box;
+        use test_utils::TestPlatform;
+
+        let load = |jar: Vec<u8>| SktEmulator::from_jar(Box::new(TestPlatform::new()), "title.jar", jar, "title");
+        assert!(load(jar_of(&[("a", "java/lang/Thread", 0x20), ("w", MIDLET, 0x21)])).is_ok());
+        // Nothing to start it from is still said at load, not left to the first tick.
+        let error = load(jar_of(&[("a", "java/lang/Thread", 0x20)])).err().unwrap();
+        assert!(alloc::format!("{error}").contains("JAR entry class not found"), "{error}");
+        let error = load(jar_of(&[("One", MIDLET, 0x21), ("Two", MIDLET, 0x21)])).err().unwrap();
+        assert!(alloc::format!("{error}").contains("JAR entry class not found"), "{error}");
     }
 
     #[test]
