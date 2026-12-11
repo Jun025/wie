@@ -73,3 +73,5 @@
 `node scripts/corpus-name-inflow.mjs`: 유입 5건(BOUNDED · 8회 / 5쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 도구는 손댄 파일의 본문 전체를 센다 — 다섯 쌍은 전부
 `STATE.md` 와 `docs/state-next-history.md` 에 **이미 있던 줄**의 시험 픽스처 이름 넷이다(이 repo 의 `test_data/` 에 있는 자작 픽스처이고 코퍼스의 파일 이름과 겹친다).
 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에 그 넷은 0건이다. 접은 77줄은 판을 sha12 로만 적는다.
+
+<!-- corpus-name-inflow v1 subjects=3 tree=9d27e89a5956e79b B=8/5 P=1/1 S=0/0 -->
