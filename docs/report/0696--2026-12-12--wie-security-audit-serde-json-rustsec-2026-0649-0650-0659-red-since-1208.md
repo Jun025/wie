@@ -58,4 +58,4 @@ warning: 6 allowed warnings found
 
 **착지 때 알아 둘 것**: `Cargo.lock` 은 `publish-artifact.yml` 의 `on.push.paths` 에 있다 — 이 PR 이 `main` 에 닿으면 아티팩트를 다시 짓고 릴리스를 낸다. 착지 뒤 첫 schedule run 이 green 인지는 `-merge` 회차가 본다.
 
-**게임 파일명 유입**(`node scripts/corpus-name-inflow.mjs`): 수치는 아래 표식 줄 그대로다. `docs/project-kb/02_status.md` 는 이 회차 전부터 있던 언급을 본문 전체로 세고, 이 브랜치가 더한 줄에는 게임 제목이 없다.
+**게임 파일명 유입**(`node scripts/corpus-name-inflow.mjs` · 대상 3파일): BOUNDED 18회/12쌍 · SUFFIX-ATTACHED 2회/2쌍 — 전부 `docs/project-kb/02_status.md` 에 이 회차 전부터 있던 언급이다(도구는 고친 파일의 본문 전체를 읽는다 · 0606 회차와 같은 수). 이 브랜치가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 게임 제목이 없다.
