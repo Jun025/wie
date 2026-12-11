@@ -53,7 +53,7 @@
 
 상수 풀 읽기는 `constant_pool` 하나로 모았고 화면 크기 판정이 쓰던 `class_utf8_constants` 가 그 위에 선다. 그 길의 기존 시험 셋은 그대로 green 이다.
 
-게이트: `cargo fmt --all -- --check` 0 · `cargo clippy --all -- -D warnings` 0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` 0 · 같은 것 `-p wie_featurephone` 0 · `cargo +beta clippy --all -- -D warnings` 0 · `RUST_MIN_STACK=4194304 cargo test --all` 1183 passed · 0 failed · 1 ignored(85 묶음) · 엔진 러너 픽스처 여섯 `PASS` rc 0(`keydraw_ktf` 79 paints · `keydraw_lgt` 55).
+게이트: `cargo fmt --all -- --check` 0 · `cargo clippy --all -- -D warnings` 0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` 0 · 같은 것 `-p wie_featurephone` 0 · `cargo +beta clippy --all -- -D warnings` 0 · `RUST_MIN_STACK=4194304 cargo test --all` 1183 passed · 0 failed · 1 ignored(85 묶음) · 엔진 러너 픽스처 여섯 `PASS` rc 0(키로 그리는 둘은 79 · 55 paints).
 
 ### 4. 다른 판에 닿는 넓이
 
@@ -78,3 +78,4 @@
 
 ### 6. 게임 파일명 유입
 
+`node scripts/corpus-name-inflow.mjs`: 유입 1건(BOUNDED · 8회) · 판단 필요 0건(SUFFIX-ATTACHED). 그 1건은 이 회차가 손댄 `wie-skt/src/emulator.rs` 에 **이미 있던 줄**의 변수 이름(`resource` · 아이콘 읽기와 그 시험)이다 — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
