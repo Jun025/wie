@@ -425,3 +425,49 @@ KTF·LGT 의 그리기 경로는 여전히 왕복 검사의 단언 밖이다 ⑶
 - **무거운 장면의 ARM 해석기 처리량**(L · 열린 제안 `2026-11-13-lgt-cadence-verdict-and-frames-painted#p0`) — 0559 가 싼 것 둘만 넣었다.
   upstream 의 ARM AOT(#1415)는 S3(PR #617)으로 트리에 들어오지만 우리 두 호스트는 켜지 않는다(`Options.aot = None` · 0586 §0-2).
   AOT 를 켜는 조각을 먼저 재고 남는 몫만 여는 순서가 싸다. ★null 페이지 읽기 0 규칙은 AOT 로 컴파일된 코드에서 성립하지 않는다(0586 §9).
+
+## 2026-12-12 이관 — 2026-11-26 ~ 11-27 판의 위치 표 · `## 다음` 머리 · «상시»
+
+> `STATE.md` 의 머리 첫 줄 · 「fork 의 현재 위치」 표 · `## 다음` 의 머리 문단과 «브라우저 배선» 줄 · «상시» 를
+> **2026-12-12 이관 직전 그대로**(`origin/main` `dd2585d8`) 옮긴 것이다. 고치지 않았다 — 수치·판정은 기록 시점의 값이다.
+> 그 뒤의 값은 `STATE.md` 에 있다. 이관 회차: `docs/report/0695`.
+
+### (옛) 머리 첫 줄
+
+> 실측 기준일 **2026-11-26**(`wie-state-next-refresh-2026-11-26-all-listed-items-landed` · 위치 표와 `## 다음` 을 다시 쟀다 — «사람 몫»과 «보류»의 60Hz · #1260 · #1122 · P4/S5 줄은 2026-11-22 ~ 24 의 것이다).
+
+### (옛) fork 의 현재 위치 (2026-11-26 실측)
+
+| 축 | 값 |
+|---|---|
+| `git merge-base origin/main upstream/main` | `d5242bbf`(upstream 2026-11-23). 조각 S3 의 병합 커밋(PR #617 · `docs/report/0586`)이 착지하며 `44fbf265` 에서 옮겨 왔다 |
+| behind / ahead | **23** / 3,305 (`origin/main` `e0199943` ↔ `upstream/main` `0cf877c3` 2026-11-26) · 11-23 에는 252 / 3,196 |
+| upstream 쪽 델타 | 23커밋(병합 제외) · 100파일 **+5,988/−1,383** · `git merge-tree` 충돌 파일 **46** |
+| RustJava | 우리 = crates.io `jvm*` `=0.7.1`(정확 고정 · `docs/report/0651`) ↔ upstream = `^0.7.0` · `rustjava-runtime` `^0.7.1`(lock 0.7.1 로 같은 판 · `upstream/main` `5431c5ef6` 2026-12-02) |
+| compat (`docs/player-data/compat.json`) | 429행 · playable **425** · limited 2 · not-yet 2 · `progress=stuck` **89** · enginePin `4ac38566` |
+| GitHub Actions | push · PR run 은 돈다. `schedule` 이벤트는 2026-11-22T04:52Z 부터 다시 발화한다(11-04 ~ 11-21 은 0건 · `docs/report/0553`) — 11-26 까지 5건, 전부 일일 Security audit 이고 마지막 3건이 red 였다 — 원인(대장의 낡은 `chrono` 행)은 PR #638 이 고쳤고 `main` `780842ecb` 의 손 실행 `45776295074` 가 success 다(그 뒤의 schedule run 은 2026-11-26 조회에 아직 없다 · «상시») |
+
+### (옛) `## 다음` 머리 문단 · «브라우저 배선» 줄
+
+2026-11-22 ~ 27 판에 적혀 있던 일은 전부 끝나 «완료로 접은 항목»으로 갔다(마지막 둘 = 2026-11-27 판 ⑴ ⒜ 생성기의 예산 · `docs/report/0612` 와 ⑴ 검증 러너 기본 켬 · `docs/report/0613`).
+지금 **후보는 0건**이다. 네이티브 ARM AOT 줄기에 열려 있는 것은 하나(브라우저 배선)이고, 발권 여부의 정본은 `~/orchestrator/tasks/` 다.
+
+- **브라우저 배선** — 티켓 없음 · 후보로도 아직 아니다(범위 = 0607 §7 끝 · wasm 생성기에 예산을 한 번 더). 제품 기본값은 `aot: None` 그대로다.
+  그때까지 **제품의 엔진(해석기)을 재는 수는 `WIE_AOT=off` 로 잰다** — `perf-watch` 네이티브 축 · `playability-census.mjs` · `game-lab-recensus.sh`(0614) · `arm-interp-profile.sh` ·
+  `hook-shadow-sweep.sh` 는 스스로 고정한다(0613 §2). 브라우저에 AOT 가 붙는 PR 이 census 의 고정을 푼다.
+
+### (옛) 상시 · 정해진 날
+
+- **주간 퇴행 감시**(`scripts/regression-census.sh`) — launchd 가 매주 일요일 05:00 에 돌린다. 마지막 완주 = **2026-11-15**
+  (측정 핀 `2e66f9d6` · 퇴행 의심 0). 2026-11-22 회차는 census 잠금에 걸려 건너뛰었고(`~/logs/wie-regression-census.err` 끝줄
+  `skipped census-lock`) 그 뒤 손 실행도 없다(증거 디렉터리의 마지막 파일 `2026-11-15.md`). 그 핀 뒤의 착지 **53건**(first-parent ·
+  S3 병합과 0596 ~ 0604 의 엔진 수정 포함)은 이 감시를 아직 한 번도 안 거쳤다. 다음 정시 = **2026-11-29(일) 05:00**.
+  그 전에 손으로 1회 돌릴지는 총괄 판단이다(1회 약 2.8시간 · long 풀).
+- **CI 의 주 1회 축**(0553 · PR #586) — `rust.yml` 6다리 전부와 `coverage.yml` 은 schedule·수동 실행에서만 돈다(토 19:17Z · 19:47Z).
+  `schedule` 이벤트는 워크플로 넷을 disable → enable 한 뒤(`wie-schedule-events-stopped-since-1104-reregister`) **2026-11-22T04:52Z 부터 다시 발화한다**
+  (2026-11-26 조회 **5건** · `gh api 'repos/Jun025/wie/actions/runs?event=schedule&created=>=2026-11-05' --jq .total_count`).
+  - 5건은 전부 일일 Security audit 다: 11-22 · 11-23 success · 11-24 · 25 · 26 failure(낡은 `chrono` 행 — PR #638 로 고쳤다 · `docs/report/0606`).
+  - 토요일 cron 셋(`rust.yml` · `coverage.yml` · `doc-liveness` 20:35Z)은 재발화 뒤 첫 차례가 **2026-11-28** 이다. `rust.yml` · `coverage.yml` 의
+    schedule run 은 아직 0건이고 `main` 의 손 실행도 0건이다 — 주 1회 그물(6다리 · coverage)은 한 번도 안 돌았다. `doc-liveness` 의 마지막은 10-31 이다.
+  - 11-28 에도 안 뜨면 그 뒤 첫 게이트③ 회차가 `AGENTS.md` «A red weekly run has an owner» 의 ⑶(손으로 1회 + 운영자에게 올림)을 진다
+    (#586 착지 2026-11-21T18:41Z 에서 8일 = 11-29T18:41Z).
