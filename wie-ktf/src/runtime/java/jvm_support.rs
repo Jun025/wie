@@ -11,7 +11,7 @@ mod name;
 mod value;
 mod vtable;
 
-use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeSet, format, sync::Arc, vec};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeSet, format, string::String, sync::Arc, vec, vec::Vec};
 use core::mem::{offset_of, size_of};
 use jvm_implementation::KtfJvmImplementation;
 
@@ -19,7 +19,7 @@ use bytemuck::{Pod, Zeroable};
 use futures::TryFutureExt;
 
 use jvm::{ClassDefinition, ClassInstance, ClassInstanceRef, Field, JavaError, Jvm, Result as JvmResult, runtime::JavaLangString};
-use jvm_types::FieldAccessFlags;
+use jvm_types::{ClassAccessFlags, FieldAccessFlags};
 use rustjava_runtime::classes::java::lang::Throwable;
 use spin::Mutex;
 
@@ -27,7 +27,7 @@ use wie_backend::System;
 use wie_core_arm::ArmCore;
 use wie_jvm_support::JvmSupport;
 use wie_midp::classes::javax::microedition::midlet::MIDlet;
-use wie_util::{Result, WieError, read_generic, write_generic};
+use wie_util::{ByteRead, Result, WieError, read_generic, write_generic};
 
 use wipi_types::ktf::{ExeInterfaceFunctions, InitParam2, java::JavaClass as RawJavaClass};
 
@@ -37,7 +37,10 @@ use self::{
     name::JavaFullName,
 };
 use super::interface::register_java_interface_svc_handler;
-use crate::adf::{JarListing, list_jar};
+use crate::{
+    adf::{JarListing, list_jar},
+    emulator::IMAGE_BASE,
+};
 
 pub use self::{
     array_class_definition::JavaArrayClassDefinition,
@@ -212,6 +215,80 @@ impl KtfJvmSupport {
         list_jar(&jar[..read])
     }
 
+    /// The image's own test for «this address is one of my class records» (0 when it exports none).
+    async fn native_class_predicate(core: &ArmCore, jvm: &Jvm, class_loader: &dyn ClassInstance) -> Result<u32> {
+        let ptr_functions: i32 = jvm
+            .get_field(class_loader, "net/wie/KtfClassLoader", "nativeFunctions", "I")
+            .or_else(async |error| Err(JvmSupport::to_wie_err(jvm, error).await))
+            .await?;
+        let functions: ExeInterfaceFunctions = read_generic(core, ptr_functions as u32)?;
+
+        Ok(functions.fn_is_native_class_address)
+    }
+
+    /// Every class record of the image: they sit in one run, and `ptr_class` is one of them.
+    async fn native_classes(core: &mut ArmCore, predicate: u32, mut ptr_class: u32) -> Result<Vec<JavaClassDefinition>> {
+        let class_size = size_of::<RawJavaClass>() as u32;
+        while core.run_function::<u32>(predicate, &[ptr_class - class_size]).await? != 0 {
+            ptr_class -= class_size;
+        }
+        let mut classes = Vec::new();
+        while core.run_function::<u32>(predicate, &[ptr_class]).await? != 0 {
+            classes.push(JavaClassDefinition::from_raw(ptr_class, core));
+            ptr_class += class_size;
+        }
+
+        Ok(classes)
+    }
+
+    /// One class record of the image, found with no class name to ask for. A record's first word is
+    /// the address of its second (`ptr_next`), which few other words of an image are; the image's
+    /// predicate has the last say. Read a page at a time to the end of the mapping.
+    async fn find_native_class(core: &mut ArmCore, predicate: u32) -> Result<Option<u32>> {
+        let mut page = [0; 0x1000];
+        let mut address = IMAGE_BASE;
+        while core.read_bytes(address, &mut page).is_ok_and(|read| read == page.len()) {
+            for (index, word) in page.as_chunks::<4>().0.iter().enumerate() {
+                let ptr_class = address + (index * 4) as u32;
+                if u32::from_le_bytes(*word) == ptr_class + 4 && core.run_function::<u32>(predicate, &[ptr_class]).await? != 0 {
+                    return Ok(Some(ptr_class));
+                }
+            }
+            address += page.len() as u32;
+        }
+
+        Ok(None)
+    }
+
+    /// The class to start when nothing names one — a jar loaded by itself has no ADF, and the ADF is
+    /// where `MClass` is. The handset started a `Jlet`, so it is the image's one class that extends
+    /// `org/kwis/msp/lcdui/Jlet` and can be instantiated (a C title's is `Clet`). Read off the class
+    /// records the image's init has linked; nothing is loaded or initialized for it. `None` when no
+    /// class qualifies, or more than one does: nothing in the jar says which.
+    pub(crate) async fn entry_class(core: &mut ArmCore, jvm: &Jvm, class_loader: &dyn ClassInstance) -> Result<Option<String>> {
+        let predicate = Self::native_class_predicate(core, jvm, class_loader).await?;
+        if predicate == 0 {
+            return Ok(None);
+        }
+        let Some(ptr_class) = Self::find_native_class(core, predicate).await? else {
+            return Ok(None);
+        };
+
+        let mut entries = Vec::new();
+        for class in Self::native_classes(core, predicate, ptr_class).await? {
+            let instantiable = !class.access_flags().intersects(ClassAccessFlags::ABSTRACT | ClassAccessFlags::INTERFACE);
+            if instantiable && class.extends("org/kwis/msp/lcdui/Jlet")? {
+                entries.push(class.name()?);
+            }
+        }
+        tracing::info!("Entry class candidates: {entries:?}");
+
+        Ok(match entries.len() {
+            1 => entries.pop(),
+            _ => None,
+        })
+    }
+
     // Native initialization must have linked the class catalog before registration.
     pub(crate) async fn register_static_classes(
         core: &mut ArmCore,
@@ -219,12 +296,7 @@ impl KtfJvmSupport {
         class_loader: Box<dyn ClassInstance>,
         main_class_name: &str,
     ) -> Result<()> {
-        let ptr_functions: i32 = jvm
-            .get_field(&class_loader, "net/wie/KtfClassLoader", "nativeFunctions", "I")
-            .or_else(async |error| Err(JvmSupport::to_wie_err(jvm, error).await))
-            .await?;
-        let functions: ExeInterfaceFunctions = read_generic(core, ptr_functions as u32)?;
-        let predicate = functions.fn_is_native_class_address;
+        let predicate = Self::native_class_predicate(core, jvm, &*class_loader).await?;
         if predicate == 0 {
             return Ok(());
         }
@@ -233,24 +305,18 @@ impl KtfJvmSupport {
             .resolve_class(main_class_name)
             .or_else(async |error| Err(JvmSupport::to_wie_err(jvm, error).await))
             .await?;
-        let mut ptr_class = Self::class_definition_raw(&*main_class.definition)?;
+        let ptr_class = Self::class_definition_raw(&*main_class.definition)?;
         if core.run_function::<u32>(predicate, &[ptr_class]).await? == 0 {
             return Ok(());
         }
 
-        let class_size = size_of::<RawJavaClass>() as u32;
-        while core.run_function::<u32>(predicate, &[ptr_class - class_size]).await? != 0 {
-            ptr_class -= class_size;
-        }
-        while core.run_function::<u32>(predicate, &[ptr_class]).await? != 0 {
-            let class = JavaClassDefinition::from_raw(ptr_class, core);
+        for class in Self::native_classes(core, predicate, ptr_class).await? {
             let name = class.name()?;
             if !jvm.has_class(&name) && class.fields()?.any(|field| field.access_flags().contains(FieldAccessFlags::STATIC)) {
                 jvm.register_class(Box::new(class), Some(class_loader.clone()))
                     .or_else(async |error| Err(JvmSupport::to_wie_err(jvm, error).await))
                     .await?;
             }
-            ptr_class += class_size;
         }
 
         Ok(())
@@ -445,7 +511,7 @@ impl KtfJvmSupport {
 
 #[cfg(test)]
 mod test {
-    use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
+    use alloc::{boxed::Box, string::String, sync::Arc, vec, vec::Vec};
     use core::{
         mem::{offset_of, size_of},
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -474,6 +540,7 @@ mod test {
     use wie_midp::classes::javax::microedition::{lcdui::Display as MidpDisplay, midlet::MIDlet};
     use wie_util::{ByteWrite, Result, WieError, read_generic, write_generic, write_null_terminated_string_bytes, write_null_terminated_table};
 
+    use crate::emulator::IMAGE_BASE;
     use crate::runtime::java::{
         JavaSvcFunctions, handle_java_svc,
         interface::{self, get_wipi_jb_interface},
@@ -508,12 +575,139 @@ mod test {
         Ok((jvm, core))
     }
 
+    /// A `KtfClassLoader` over an image that exports nothing yet: `nativeFunctions` points at a zeroed
+    /// table, the caller's to fill.
+    async fn native_loader(
+        core: &mut ArmCore,
+        jvm: &Jvm,
+        system: &System,
+        java_functions: &JavaSvcFunctions,
+    ) -> Result<(Box<dyn ClassInstance>, u32)> {
+        core.register_svc_handler(5, handle_java_svc, java_functions)?;
+        let loader_class = JavaClassDefinition::new(
+            &mut core.clone(),
+            jvm,
+            KtfClassLoader::as_proto(),
+            Box::new(ClassLoaderContext {
+                core: core.clone(),
+                system: system.clone(),
+                jar_classes: Default::default(),
+                client_bin: Default::default(),
+            }),
+            java_functions.clone(),
+        )
+        .await?;
+        for method in loader_class.methods()? {
+            let mut raw: RawJavaMethod = read_generic(core, method.ptr_raw)?;
+            raw.fn_body = core.make_svc_stub(5, method.ptr_raw)?;
+            write_generic(core, method.ptr_raw, raw)?;
+        }
+        jvm.register_class(Box::new(loader_class), None).await.unwrap();
+        let mut loader = jvm.instantiate_class("net/wie/KtfClassLoader").await.unwrap();
+        let ptr_functions = Allocator::alloc(core, size_of::<ExeInterfaceFunctions>() as u32)?;
+        write_generic(core, ptr_functions, ExeInterfaceFunctions::zeroed())?;
+        jvm.put_field(&mut loader, "net/wie/KtfClassLoader", "nativeFunctions", "I", ptr_functions as i32)
+            .await
+            .unwrap();
+
+        Ok((loader, ptr_functions))
+    }
+
+    async fn is_native_class(_core: &mut ArmCore, range: &mut core::ops::Range<u32>, address: u32) -> Result<u32> {
+        Ok(u32::from(range.contains(&address)))
+    }
+
+    // A jar loaded by itself has no ADF, so nothing names the class to start (docs/report/0697): it is
+    // the image's one instantiable `Jlet`, read off the class records. Take the walk through the
+    // parents out of `extends` and a title whose Jlet extends its own base class does not start; take
+    // the instantiable check out and that abstract base makes two.
+    #[test]
+    fn test_entry_class_is_the_images_one_instantiable_jlet() -> Result<()> {
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = done.clone();
+        let mut system_clone = system.clone();
+        system.spawn(async move || {
+            let (jvm, mut core) = init_jvm(&mut system_clone).await?;
+            let java_functions = JavaSvcFunctions::default();
+            let (loader, ptr_functions) = native_loader(&mut core, &jvm, &system_clone, &java_functions).await?;
+
+            // No predicate (the image exports none): nothing to walk.
+            assert_eq!(KtfJvmSupport::entry_class(&mut core, &jvm, &*loader).await?, None);
+
+            // The catalog: three records in the image, after a word that only looks like one.
+            let class_size = size_of::<RawJavaClass>() as u32;
+            core.map(IMAGE_BASE, 0x2000)?;
+            let decoy = IMAGE_BASE + 0x10;
+            write_generic(&mut core, decoy, decoy + 4)?;
+            let begin = IMAGE_BASE + 0x1004;
+            core.register_svc_handler(6, is_native_class, &(begin..begin + class_size * 3))?;
+            let mut functions = ExeInterfaceFunctions::zeroed();
+            functions.fn_is_native_class_address = core.make_svc_stub(6, 0u32)?;
+            write_generic(&mut core, ptr_functions, functions)?;
+
+            let mut classes = Vec::new();
+            for (name, parent, access_flags) in [
+                ("test/Plain", "java/lang/Object", ClassAccessFlags::PUBLIC),
+                (
+                    "test/Base",
+                    "org/kwis/msp/lcdui/Jlet",
+                    ClassAccessFlags::PUBLIC | ClassAccessFlags::ABSTRACT,
+                ),
+                ("test/Game", "test/Base", ClassAccessFlags::PUBLIC),
+                ("test/Other", "org/kwis/msp/lcdui/Jlet", ClassAccessFlags::PUBLIC),
+            ] {
+                let proto = JavaClassProto {
+                    name,
+                    parent_class: Some(parent),
+                    interfaces: vec![],
+                    methods: vec![],
+                    fields: vec![],
+                    access_flags,
+                };
+                let class = JavaClassDefinition::new(&mut core, &jvm, proto, Box::new(()), java_functions.clone()).await?;
+                jvm.register_class(Box::new(class.clone()), Some(loader.clone())).await.unwrap();
+                classes.push(class);
+            }
+            let [plain, base, game, other] = [0, 1, 2, 3].map(|index| classes[index].ptr_raw);
+            // The image keeps its records in one run: the headers are copied into it, as the image's own lie there.
+            let mut memory = core.clone();
+            let mut entry_class_of = async |records: [u32; 3]| -> Result<Option<String>> {
+                for (index, ptr_record) in records.into_iter().enumerate() {
+                    let ptr_class = begin + index as u32 * class_size;
+                    let mut raw: RawJavaClass = read_generic(&core, ptr_record)?;
+                    raw.ptr_next = ptr_class + 4;
+                    write_generic(&mut core, ptr_class, raw)?;
+                }
+                KtfJvmSupport::entry_class(&mut core, &jvm, &*loader).await
+            };
+
+            assert_eq!(entry_class_of([plain, base, game]).await?.as_deref(), Some("test/Game"));
+            assert_eq!(entry_class_of([game, plain, plain]).await?.as_deref(), Some("test/Game"));
+            // Two that could start: nothing in the jar says which.
+            assert_eq!(entry_class_of([plain, game, other]).await?, None);
+            // None that could: the only Jlet cannot be instantiated.
+            assert_eq!(entry_class_of([plain, base, plain]).await?, None);
+
+            // A parent slot still holding a name index (odd) is not a record to follow.
+            let raw: RawJavaClass = read_generic(&memory, game)?;
+            let mut descriptor: RawJavaClassDescriptor = read_generic(&memory, raw.ptr_descriptor)?;
+            descriptor.ptr_parent_class = 0x5b;
+            write_generic(&mut memory, raw.ptr_descriptor, descriptor)?;
+            assert_eq!(entry_class_of([plain, base, game]).await?, None);
+
+            done_clone.store(true, Ordering::Relaxed);
+            Ok(())
+        });
+
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn test_register_static_classes_keeps_live_guest_roots_without_initializing() -> Result<()> {
-        async fn is_native_class(_core: &mut ArmCore, range: &mut core::ops::Range<u32>, address: u32) -> Result<u32> {
-            Ok(u32::from(range.contains(&address)))
-        }
-
         async fn count_initialization(_jvm: &Jvm, count: &mut Arc<AtomicUsize>) -> jvm::Result<()> {
             count.fetch_add(1, Ordering::Relaxed);
             Ok(())
@@ -526,33 +720,8 @@ mod test {
         system.spawn(async move || {
             let (jvm, mut core) = init_jvm(&mut system_clone).await?;
             let java_functions = JavaSvcFunctions::default();
-            core.register_svc_handler(5, handle_java_svc, &java_functions)?;
-            let loader_class = JavaClassDefinition::new(
-                &mut core.clone(),
-                &jvm,
-                KtfClassLoader::as_proto(),
-                Box::new(ClassLoaderContext {
-                    core: core.clone(),
-                    system: system_clone.clone(),
-                    jar_classes: Default::default(),
-                    client_bin: Default::default(),
-                }),
-                java_functions.clone(),
-            )
-            .await?;
-            for method in loader_class.methods()? {
-                let mut raw: RawJavaMethod = read_generic(&core, method.ptr_raw)?;
-                raw.fn_body = core.make_svc_stub(5, method.ptr_raw)?;
-                write_generic(&mut core, method.ptr_raw, raw)?;
-            }
-            jvm.register_class(Box::new(loader_class), None).await.unwrap();
-            let mut loader = jvm.instantiate_class("net/wie/KtfClassLoader").await.unwrap();
-            let ptr_functions = Allocator::alloc(&mut core, size_of::<ExeInterfaceFunctions>() as u32)?;
+            let (loader, ptr_functions) = native_loader(&mut core, &jvm, &system_clone, &java_functions).await?;
             let mut functions = ExeInterfaceFunctions::zeroed();
-            write_generic(&mut core, ptr_functions, functions)?;
-            jvm.put_field(&mut loader, "net/wie/KtfClassLoader", "nativeFunctions", "I", ptr_functions as i32)
-                .await
-                .unwrap();
 
             let missing_name = JavaLangString::from_rust_string(&jvm, "test/Missing").await.unwrap();
             let missing: ClassInstanceRef<Class> = jvm
