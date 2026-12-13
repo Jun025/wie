@@ -376,13 +376,16 @@ impl KtfEmulator {
     async fn start(core: &mut ArmCore, system: &mut System, jar_filename: String, adf: KtfAdf) -> Result<()> {
         let properties = adf.slvl.iter().map(|x| ("wie.slvl", x.as_str())).collect::<Vec<_>>();
         let (jvm, class_loader) = KtfJvmSupport::init(core, system, Some(&jar_filename), &properties).await?;
-        let clet_mode = is_clet_mode(&adf.mclass);
 
-        if adf.mclass.is_empty() {
-            return Err(WieError::FatalError("Main class not found".into()));
-        }
-
-        let main_class_name = adf.mclass.replace('.', "/");
+        // A jar loaded by itself has no ADF to name the class: the image's own Jlet is started.
+        let main_class_name = if adf.mclass.is_empty() {
+            KtfJvmSupport::entry_class(core, &jvm, &*class_loader)
+                .await?
+                .ok_or_else(|| WieError::FatalError("Main class not found".into()))?
+        } else {
+            adf.mclass.replace('.', "/")
+        };
+        let clet_mode = is_clet_mode(&main_class_name);
 
         let main_class_name_java = JavaLangString::from_rust_string(&jvm, &main_class_name).await.unwrap();
         let _main_class: Box<dyn ClassInstance> = jvm

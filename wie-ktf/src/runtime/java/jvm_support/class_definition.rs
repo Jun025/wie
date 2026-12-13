@@ -244,6 +244,35 @@ impl JavaClassDefinition {
         }
     }
 
+    /// Whether this class, or a class it extends, is `ancestor`. Read off the records alone — nothing is
+    /// loaded or initialized. A parent slot the image has not linked still holds its odd name index, not
+    /// a record: the walk ends there, as it does at the root and after `MAX_DEPTH` records (a loop).
+    pub fn extends(&self, ancestor: &str) -> Result<bool> {
+        const MAX_DEPTH: usize = 64;
+
+        let mut class = self.clone();
+        for _ in 0..MAX_DEPTH {
+            if class.name_is(ancestor)? {
+                return Ok(true);
+            }
+            let raw: RawJavaClass = read_generic(&class.core, class.ptr_raw)?;
+            let descriptor: RawJavaClassDescriptor = read_generic(&class.core, raw.ptr_descriptor)?;
+            if descriptor.ptr_parent_class == 0 || descriptor.ptr_parent_class & 1 != 0 {
+                break;
+            }
+            class = JavaClassDefinition::from_raw(descriptor.ptr_parent_class, &class.core);
+        }
+
+        Ok(false)
+    }
+
+    fn name_is(&self, name: &str) -> Result<bool> {
+        let raw: RawJavaClass = read_generic(&self.core, self.ptr_raw)?;
+        let descriptor: RawJavaClassDescriptor = read_generic(&self.core, raw.ptr_descriptor)?;
+
+        Ok(read_null_terminated_string_bytes(&self.core, descriptor.ptr_name)? == name.as_bytes())
+    }
+
     pub fn method(&self, name: &str, descriptor: &str, is_static: bool) -> Result<Option<JavaMethod>> {
         let raw: RawJavaClass = read_generic(&self.core, self.ptr_raw)?;
         let class: RawJavaClassDescriptor = read_generic(&self.core, raw.ptr_descriptor)?;
