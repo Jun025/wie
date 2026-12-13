@@ -104,3 +104,5 @@ ADF 가 있는 KTF 꾸러미 281개(`working/` 186 · `broken/` 95)에서 «규�
 
 ### 8. 게임 파일명 유입
 
+`node scripts/corpus-name-inflow.mjs`: 유입 2건(BOUNDED · 2회 / 2쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 그 2쌍은 ⑴ 이 회차 기록이 적은 저장소 픽스처 이름 `helloworld_ktf`(게임이 아니라 `test_data/` 의 커밋된 픽스처이고 코퍼스에 같은 이름의 사본이 있다) ⑵ 이 회차가 손댄 `wie-ktf/src/runtime/java/jvm_support.rs` 에 **이미 있던** 주석 한 줄의 판 이름이다(`origin/main` 에 같은 줄이 있다) — 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다.
+
