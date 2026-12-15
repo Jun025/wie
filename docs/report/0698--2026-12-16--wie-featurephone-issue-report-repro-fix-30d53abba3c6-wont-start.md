@@ -85,3 +85,4 @@
 
 `node scripts/corpus-name-inflow.mjs`: 유입 16쌍(BOUNDED · 27회 / 16쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 그 16쌍은 게임 이름이 아니다 — ⑴ 저장소 픽스처 이름 아홉(게임이 아니라 `test_data/` 의 커밋된 픽스처이고 코퍼스에 같은 이름의 사본이 있다)이 이 회차가 손댄 `AGENTS.md` · `wie-j2me/src/emulator.rs` 에 **이미 있던** 줄과 이 회차 기록 §6 의 한 줄에 나온다 ⑵ 흔한 영어 낱말 하나가 `AGENTS.md` · `wie-midp` 의 `image.rs` 에 이미 있던 줄에 나온다. 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄) 가운데 걸리는 것은 §6 의 그 픽스처 이름 한 줄뿐이다.
 
+<!-- corpus-name-inflow v1 subjects=25 tree=e6cc88ead88df10b B=27/16 P=0/0 S=0/0 -->
