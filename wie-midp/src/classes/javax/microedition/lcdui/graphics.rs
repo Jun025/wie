@@ -141,9 +141,27 @@ impl Graphics {
                 // drawing shows through it. Kept this way round so that a field nobody set — 0 — draws as MIDP does.
                 JavaFieldProto::new("transparency", "I", FieldAccessFlags::PRIVATE),
                 JavaFieldProto::new("font", "Ljavax/microedition/lcdui/Font;", FieldAccessFlags::PRIVATE),
+                // The class this handset's `Graphics` objects are, when it is not this one (see `for_image`).
+                JavaFieldProto::new("handsetClass", "Ljava/lang/String;", FieldAccessFlags::STATIC),
             ],
             access_flags: ClassAccessFlags::PUBLIC,
         }
+    }
+
+    /// The `Graphics` a title is handed for `image` — the screen's, which `paint` receives, and what
+    /// `Image.getGraphics` answers. It is this class unless the host named a subclass in `handsetClass`: on an
+    /// LG handset every one is a `GraphicsX`, and a title casts `paint`'s argument to it (wie-j2me names it).
+    /// The subclass takes the same `<init>(Image)`.
+    pub async fn for_image(jvm: &Jvm, image: ClassInstanceRef<Image>) -> JvmResult<ClassInstanceRef<Graphics>> {
+        const GRAPHICS: &str = "javax/microedition/lcdui/Graphics";
+        let handset_class: ClassInstanceRef<String> = jvm.get_static_field(GRAPHICS, "handsetClass", "Ljava/lang/String;").await?;
+        let class = if handset_class.is_null() {
+            GRAPHICS.into()
+        } else {
+            JavaLangString::to_rust_string(jvm, &handset_class).await?
+        };
+
+        Ok(jvm.new_class(&class, "(Ljavax/microedition/lcdui/Image;)V", (image,)).await?.into())
     }
 
     async fn init_with_image(jvm: &Jvm, _: &mut WieJvmContext, mut this: ClassInstanceRef<Self>, image: ClassInstanceRef<Image>) -> JvmResult<()> {

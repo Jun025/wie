@@ -12,9 +12,12 @@ tracing = { workspace = true }
 jvm = { workspace = true }
 jvm-class-proto = { workspace = true }
 jvm-types = { workspace = true }
+rustjava-runtime = { workspace = true }
 
 wie-jvm-support = { workspace = true }
 wie-midp = { workspace = true }
 
 [dev-dependencies]
 test-utils = { workspace = true }
+wie-backend = { workspace = true }
+wie-util = { workspace = true }
