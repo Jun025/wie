@@ -5550,10 +5550,13 @@ dependencies = [
  "jvm",
  "jvm-class-proto",
  "jvm-types",
+ "rustjava-runtime",
  "test-utils",
  "tracing",
+ "wie-backend",
  "wie-jvm-support",
  "wie-midp",
+ "wie-util",
 ]
 
 [[package]]

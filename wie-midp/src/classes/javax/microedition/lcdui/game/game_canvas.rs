@@ -86,15 +86,7 @@ impl GameCanvas {
                 "Ljavax/microedition/lcdui/Image;",
             )
             .await?;
-        let graphics = jvm
-            .new_class(
-                "javax/microedition/lcdui/Graphics",
-                "(Ljavax/microedition/lcdui/Image;)V",
-                (offscreen_image,),
-            )
-            .await?;
-
-        Ok(graphics.into())
+        Graphics::for_image(jvm, offscreen_image).await
     }
 
     async fn flush_graphics(jvm: &Jvm, _context: &mut WieJvmContext, this: ClassInstanceRef<Self>) -> JvmResult<()> {

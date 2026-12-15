@@ -128,7 +128,7 @@ your diff.
 `NOT-RUN: test_data/<name> — <why>` inside this marked region. That keeps the classification in the
 same document as the list instead of in the checker, which is the one thing the proposal behind this
 check warned about: a checker that knows which fixtures are "runner fixtures" becomes a second source
-of truth and drifts from this block. There are three today; the first two are the same exclusion
+of truth and drifts from this block. There are four today; the first two are the same exclusion
 for the same reason — `wie_validate` has no real canvas to resize:
 
 NOT-RUN: test_data/resize_ktf.zip — it exists to prove `Screen::resize` reaches a real screen, and
@@ -155,6 +155,11 @@ host ticks, GCs per paint), and `wie_validate` runs on the wall clock, where loa
 `wie-j2me/tests/test_pacing.rs` runs it inside `cargo test --all` on a clock that steps 1ms per read,
 so every CI leg gets the same numbers — an upstream-sync PR included, which is how #291's regression
 arrived. Built by `node scripts/make-pace-fixture.mjs`, byte-stable on regeneration.
+
+NOT-RUN: test_data/mmpp_j2me.zip — an LG handset title (it calls `mmpp.*` at `startApp` and casts
+`paint`'s `Graphics` to `GraphicsX`); its claim is a marker `paint` prints at its end, which
+`wie-j2me/tests/test_mmpp.rs` reads inside `cargo test --all`, on every leg. Built by
+`node scripts/make-mmpp-fixture.mjs`, byte-stable on regeneration.
 
 <!-- ENGINE-RUNNER:END -->
 

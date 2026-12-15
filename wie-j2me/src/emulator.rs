@@ -127,6 +127,16 @@ impl J2MEEmulator {
             return Err(JvmSupport::to_wie_err(&jvm, error).await);
         }
 
+        // Every `Graphics` this handset hands out is LG's `GraphicsX`: a title written for an LG phone casts the
+        // one `paint` receives to it. (SKVM shares wie-midp and has no such class.)
+        let graphics_class = JavaLangString::from_rust_string(&jvm, wie_midp_vendor::GRAPHICS_CLASS).await.unwrap();
+        if let Err(error) = jvm
+            .put_static_field("javax/microedition/lcdui/Graphics", "handsetClass", "Ljava/lang/String;", graphics_class)
+            .await
+        {
+            return Err(JvmSupport::to_wie_err(&jvm, error).await);
+        }
+
         let main_class_name = main_class_name.replace('.', "/");
 
         // Resolve with the system loader before entering the rustjar-loaded Launcher.
