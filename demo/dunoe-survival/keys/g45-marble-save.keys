@@ -1,0 +1,24 @@
+# wie_validate --keys: 구슬 아끼기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand, all of it inside the 20 s there are to pick (the last 5 is 12.6 s in):
+# two marbles more (four in all), 말 걸기 (*, the next seat of my side, 5, the second offer 「이번엔 내가 4개
+# 낼게요」, 5) and its answer, the score board (# twice), the rumours (0 twice), and 5 puts the marbles in. The
+# three short waits after it are the six seats opening (1.2 s) and the losing jar being counted out.
+# If a bot's offer is up when the round begins, the keys up to the first 5 are the window's: that 5 takes the
+# offer, the 8 after it takes one marble off the cursor and the second 5 puts the marbles in early; the last 5
+# then falls on the showing. Either way no 5 comes later than 20 s into the game, and the game cannot be over
+# before 55 s: three rounds at the least, and after the first each is 20 s of picking by its clock, 1.2 s of
+# opening and at least 4 s of showing.
+# After that only keys the result card does not hear: # (score board), * (말 걸기 open and shut), 0 (rumours),
+# 2 8 (the cursor). The rounds end by their clocks. A round is 20 s of picking, 1.2 s of opening and 4 s of
+# showing plus 0.2 s for every marble in the losing jar; the two sides have sixty marbles between them, so five
+# rounds are 138 s at the most (100 + 6 + 20 + 12). The waits cover that with room to spare.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(45), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM5:1 NUM5:2
+UP:0.6 UP:0.6 STAR:1 RIGHT:0.8 NUM5:1 DOWN:0.8 NUM5:3 HASH:1.5 HASH:0.8 NUM0:1.5 NUM0:0.8 NUM5:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:4
+HASH:2 HASH:2 UP:3 STAR:2 STAR:2 DOWN:4 NUM0:2 NUM0:2 WAIT:8
+STAR:2 RIGHT:1.5 RIGHT:1.5 STAR:2 HASH:2 HASH:2 WAIT:15
+UP:5 DOWN:5 HASH:3 HASH:3 WAIT:10
+WAIT:30 WAIT:30 WAIT:15
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

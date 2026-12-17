@@ -72,4 +72,23 @@ final class Pieces {
         g.setColor(Ui.INK);
         g.fillRect(cx - 1, cy - 1, 3, 3);
     }
+
+    /** A hand of 가위바위보 within {@code r} of (cx, cy), in the colour set: 0 scissors (two fingers), 1 rock (a fist), 2 paper (an open hand). */
+    static void hand(Graphics g, int kind, int cx, int cy, int r) {
+        if (kind == 1) {
+            g.fillArc(cx - r, cy - r, 2 * r + 1, 2 * r + 1, 0, 360);
+            return;
+        }
+        int h = r / 2 + 1;
+        g.fillArc(cx - h, cy + r - 2 * h, 2 * h + 1, 2 * h + 1, 0, 360); // the palm, low
+        if (kind == 0) {
+            g.fillTriangle(cx - 2, cy + r - h, cx + 2, cy + r - h, cx - r, cy - r);
+            g.fillTriangle(cx - 2, cy + r - h, cx + 2, cy + r - h, cx + r, cy - r);
+            g.fillRect(cx - r, cy - r, 2, 2);
+            g.fillRect(cx + r - 1, cy - r, 2, 2);
+        } else {
+            g.fillRoundRect(cx - r, cy - r / 4, 2 * r + 1, r + r / 4, 4, 4);
+            for (int i = 0; i < 4; i++) g.fillRect(cx - r + i * (2 * r + 1) / 4, cy - r, Math.max(1, (2 * r + 1) / 4 - 1), r);
+        }
+    }
 }

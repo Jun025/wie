@@ -1,0 +1,21 @@
+# wie_validate --keys: 큰손과 구두쇠 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand, all of it inside the 20 s there are to pay (the 5 is 15 s in): three 1s and
+# a 5 into 넣기 (6 three times, 8, 6), the other box (*), a 5 and two 1s into 베풀기 (6, 2, 6 twice), the score
+# board (# twice), the rounds so far (0 twice), and 5 pays. The sums are counted out for 1.2 s, then the two
+# names come up for 1.5 s and 2.5 s: the three short waits after the 5 are that showing.
+# The second round is paid by hand too: a 10 into 넣기 (8 twice, 6), a 5 into 베풀기 (*, 2, 6), and 5.
+# That 5 is 25 s into the game. No 5 can land on the result card: nine rounds take 47 s at the very least
+# (5.2 s of showing each), and no 5 comes after this one.
+# After that only keys the result card does not hear: 6 (one more note), * (the other box), 8 (the next kind of
+# note), 4, # (the score board). The rounds end by their clock, 25.2 s each at the most (20 s to pay, 5.2 s of
+# showing); the keys and the waits cover seven of them (58 + 150 s against 177 s).
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(43), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM3:1 NUM5:2
+RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 DOWN:0.8 RIGHT:0.8 STAR:1 RIGHT:0.8 UP:0.8 RIGHT:0.8 RIGHT:0.8 HASH:1.5 HASH:0.8 NUM0:1.5 NUM0:0.8 NUM5:0.6 WAIT:0.6 WAIT:0.6 WAIT:4
+DOWN:0.8 DOWN:0.8 RIGHT:0.8 STAR:0.8 UP:0.8 RIGHT:0.8 NUM5:0.6 WAIT:0.6 WAIT:0.6 WAIT:4
+RIGHT:3 RIGHT:3 STAR:3 RIGHT:3 DOWN:4 HASH:2 HASH:2 LEFT:4 WAIT:10
+RIGHT:3 DOWN:3 RIGHT:3 STAR:3 RIGHT:3 HASH:2 HASH:2 WAIT:5
+WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
