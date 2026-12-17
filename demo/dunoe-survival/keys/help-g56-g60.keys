@@ -1,9 +1,9 @@
 # wie_validate --keys: 게임 방법, every page of the five games G56 ~ G60 (약속 틀로 하는 대결과 윷놀이).
 # Main menu -> 게임 방법 (the fifth line) -> down the topics to 이어 이기기 (the DOWN count is the game's place on the
-# list: thirty-four games stand before it) -> each page (a game has six at most; a press past the last page does
+# list: thirty-nine games stand before it) -> each page (a game has six at most; a press past the last page does
 # nothing) -> CLR back to the topics -> the next game, five times.
 WAIT:3 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1
-DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
