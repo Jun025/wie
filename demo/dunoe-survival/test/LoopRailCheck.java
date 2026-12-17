@@ -46,11 +46,11 @@ public class LoopRailCheck {
         g.face = m == 5 || m == 10 ? 0 : 1;
         g.rot = m == 10 ? 0 : m == 5 ? 1 : m == 3 ? 0 : m == 6 ? 1 : m == 12 ? 2 : 3;
         g.cur = c;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
     }
 
     static void until(LoopRail g, int phase) {
-        for (int i = 0; i < 20000 && g.phase != phase && !g.over; i++) g.turn();
+        for (int i = 0; i < 20000 && g.phase != phase && !g.over; i++) PlayCheck.turn(g);
     }
 
     static String tiles(int[] m) {
@@ -77,12 +77,12 @@ public class LoopRailCheck {
             int t = 0;
             for (; t < 100000 && !g.over; t++) {
                 if (!g.busy) {
-                    g.tick();
+                    PlayCheck.tick(g);
                     continue;
                 }
                 for (boolean done = false; !done;) {
                     int w = g.work, v = g.verdict;
-                    done = g.think();
+                    done = PlayCheck.think(g);
                     most = Math.max(most, g.work - w);
                     if (v == LoopRail.STALE && g.verdict != LoopRail.STALE) asks++;
                     if (v == LoopRail.STALE && g.verdict == LoopRail.UNKNOWN) unknown++;
@@ -160,9 +160,9 @@ public class LoopRailCheck {
         // (3) 불가능: who wins after it.
         g = at(-1, Game.NORMAL, 0);
         g.startTurn();
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean armed = g.phase == LoopRail.P_TURN && g.arm > 0;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean called = g.phase == LoopRail.P_CALL && g.caller == 0;
         until(g, LoopRail.P_END);
         ok(armed && called && g.winner == 1 && g.why == LoopRail.W_PROVED && LoopRail.complete(g.mask, 14, 15) && g.laid[1] == 6,
@@ -170,8 +170,8 @@ public class LoopRailCheck {
         g = at(-1, Game.NORMAL, 0);
         down(g, 16, 5); // beside the 역 with its blind side to it: the 역's way out is shut for good
         g.startTurn();
-        g.key('0', 0);
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
+        PlayCheck.key(g, '0', 0);
         until(g, LoopRail.P_END);
         ok(g.caller == 0 && g.winner == 0 && g.why == LoopRail.W_FAILED && g.laid[1] == 0, "    못 닫는 판에서 내가 불가능을 말하면 상대가 닫지 못하고 내가 이긴다");
         g = at(-1, Game.NORMAL, 1);
@@ -181,19 +181,19 @@ public class LoopRailCheck {
         boolean botCalls = g.caller == 1 && g.phase == LoopRail.P_PROVE && g.full == LoopRail.PROVE_T;
         press(g, 22, 9);
         boolean proofTile = g.mask[22] == 9 && g.proof[22] && g.left == 14 && g.phase == LoopRail.P_PROVE;
-        g.key('5', Game.FIRE); // 5 on a tile of the proof takes it back
+        PlayCheck.key(g, '5', Game.FIRE); // 5 on a tile of the proof takes it back
         boolean tookBack = g.mask[22] == 0 && g.left == 15;
-        g.key('0', 0);
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean gaveUp = g.phase == LoopRail.P_DONE && g.winner == 1 && g.why == LoopRail.W_FAILED;
         ok(botCalls && proofTile && tookBack && gaveUp, "    못 닫는 판에서 상대가 불가능을 말하면 내가 닫아 보여야 한다: 놓은 타일은 5 로 다시 집고, 0 두 번으로 포기하면 상대가 이긴다");
         g = at(-1, Game.NORMAL, 1);
         down(g, 16, 5);
         g.startTurn();
         until(g, LoopRail.P_PROVE);
-        for (int i = 0; i < LoopRail.PROVE_T - 1; i++) g.turn();
+        for (int i = 0; i < LoopRail.PROVE_T - 1; i++) PlayCheck.turn(g);
         boolean still = g.phase == LoopRail.P_PROVE;
-        g.turn();
+        PlayCheck.turn(g);
         ok(still && g.phase == LoopRail.P_DONE && g.winner == 1 && g.why == LoopRail.W_FAILED, "    닫아 보이는 시간 120초가 지나면 말한 쪽이 이긴다");
         g = at(-1, Game.NORMAL, 0);
         g.call(1); // as if the bot had called a board that can be closed
@@ -203,8 +203,8 @@ public class LoopRailCheck {
         g = at(-1, Game.NORMAL, 0);
         g.startTurn();
         press(g, 16, 12);
-        g.key('0', 0);
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
+        PlayCheck.key(g, '0', 0);
         ok(g.phase == LoopRail.P_TURN && g.caller < 0 && g.msg == LoopRail.M_LATE, "    타일을 놓은 차례에는 불가능을 말할 수 없다 (차례 처음에만)");
         g = at(-1, Game.NORMAL, 0);
         g.left = 1; // the fifteen others are down somewhere: only the count matters here
@@ -256,11 +256,11 @@ public class LoopRailCheck {
             g = game(seed, Game.EASY, Game.EASY);
             for (int t = 0; t < 100000 && !g.over && ran == 0; t++) {
                 if (!g.busy) {
-                    g.tick();
+                    PlayCheck.tick(g);
                     continue;
                 }
                 int was = g.left;
-                while (!g.think()) {}
+                while (!PlayCheck.think(g)) {}
                 g.busy = false;
                 if (g.verdict != LoopRail.UNKNOWN) continue;
                 ran = seed;
@@ -277,14 +277,14 @@ public class LoopRailCheck {
         // The clock, and the keys of the key list.
         g = at(-1, Game.EASY, 0);
         g.startTurn();
-        for (int i = 0; i < LoopRail.TURN_T - 1; i++) g.turn();
+        for (int i = 0; i < LoopRail.TURN_T - 1; i++) PlayCheck.turn(g);
         boolean before = g.turn == 0 && g.left == 16;
-        g.turn();
+        PlayCheck.turn(g);
         boolean auto = g.turn == 1 && g.left == 15 && g.mask[8] == 10; // 8 is the first empty square beside a tile (over the 역), and the tile in hand lies flat
         g = at(-1, Game.EASY, 0);
         g.startTurn();
         press(g, 16, 12);
-        for (int i = 0; i < LoopRail.TURN_T; i++) g.turn();
+        for (int i = 0; i < LoopRail.TURN_T; i++) PlayCheck.turn(g);
         ok(before && auto && g.turn == 1 && g.left == 15, "    차례 60초: 아무것도 안 놓았으면 든 타일 하나가 맞닿는 첫 빈칸(8번)에 놓이고, 놓은 것이 있으면 차례만 넘어간다");
         int longest = 0;
         boolean ended = true;
@@ -292,8 +292,8 @@ public class LoopRailCheck {
             g = game(seed, -1, Game.NORMAL);
             int t = 0;
             for (; t < 20000 && !g.over; t++) {
-                if (!g.busy && t % 15 == 0) g.key('0', 0);
-                g.turn();
+                if (!g.busy && t % 15 == 0) PlayCheck.key(g, '0', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);

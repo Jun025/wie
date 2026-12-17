@@ -71,7 +71,7 @@ public class PassAuctionCheck {
             PassAuction g = game(seed, me, others, preset);
             while (!g.over) {
                 if (g.phase == PassAuction.P_TURN && g.wait == 1 && g.chips[g.turn] == 0) forced++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (g.place(0) == 1) first++;
             places += g.place(0);
@@ -101,7 +101,7 @@ public class PassAuctionCheck {
         boolean same = true;
         String places = "";
         PassAuction g = game(7, Game.NORMAL, Game.NORMAL, 0);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         for (int s = 0; s < P; s++) {
             same &= g.total(s) == byHand(g, s);
             int p = 1;
@@ -113,18 +113,18 @@ public class PassAuctionCheck {
 
         // ---- (2) no chips: taking only ----
         g = game(2, -1, Game.NORMAL, 0);
-        while (!myTurn(g)) g.turn();
-        g.key('#', 0);
+        while (!myTurn(g)) PlayCheck.turn(g);
+        PlayCheck.key(g, '#', 0);
         boolean passed = g.chips[0] == PassAuction.CHIPS - 1 && g.pot >= 1 && g.turn == 1;
         g.pot += g.chips[0]; // the person's chips onto the cube: none left
         g.chips[0] = 0;
-        while (!myTurn(g) && !g.over) g.turn();
+        while (!myTurn(g) && !g.over) PlayCheck.turn(g);
         int cube = g.cube, pot = g.pot;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         boolean deaf = myTurn(g) && g.cube == cube && g.pot == pot && g.time == 0;
         int beats = 0;
         while (g.cube == cube) {
-            g.turn();
+            PlayCheck.turn(g);
             beats++;
         }
         boolean took = g.owner[cube] == 0 && g.chips[0] == pot && beats == PassAuction.FORCED_T;
@@ -146,7 +146,7 @@ public class PassAuctionCheck {
             g = game(seed, new int[] {Game.HARD, Game.EASY, Game.NORMAL, Game.HARD, Game.EASY, Game.NORMAL}, seed % 2);
             int was = g.phase;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 ticks++;
                 if (chipsOut(g) != ALL) lost++;
                 if (was == PassAuction.P_GOT && g.phase == PassAuction.P_TURN && g.lastBy >= 0) {
@@ -165,14 +165,14 @@ public class PassAuctionCheck {
             int[] seats = {seed % 3 == 0 ? -1 : Game.HARD, Game.HARD, Game.NORMAL, Game.HARD, Game.EASY, Game.NORMAL};
             PassAuction a = game(seed, seats, 0), b = game(seed, seats, 0);
             while (a.phase == PassAuction.P_MODE) { // the person lets the first screen of 어려움 run out: the plain round is dealt then
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             b.hidden = a.hidden == 20 ? 21 : 20; // another cube is the one put away: nothing that comes out changes
             boolean eq = true;
             while (!a.over && !b.over) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (!a.over) eq &= painted(a).equals(painted(b));
             }
             eq &= a.over && b.over;
@@ -189,9 +189,9 @@ public class PassAuctionCheck {
         g = game(3, -1, Game.HARD, 0);
         boolean asked = g.phase == PassAuction.P_MODE && game(3, -1, Game.NORMAL, 0).phase == PassAuction.P_TURN && game(3, Game.HARD, Game.HARD, 0).phase == PassAuction.P_TURN;
         PassAuction plain = game(3, -1, Game.HARD, 0);
-        for (int t = 0; t < PassAuction.MODE_T; t++) plain.turn();
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        for (int t = 0; t < PassAuction.MODE_T; t++) PlayCheck.turn(plain);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean apart = g.hidden != g.hidden2 && g.hidden2 > 0;
         for (int i = 0; i < g.npile; i++) apart &= g.pile[i] != g.hidden && g.pile[i] != g.hidden2;
         ok(asked && g.variant && g.npile == 31 && apart && !plain.variant && plain.npile == 32 && plain.hidden2 == 0 && plain.phase == PassAuction.P_TURN,
@@ -199,29 +199,29 @@ public class PassAuctionCheck {
         ok(PassAuction.winner(new int[] {0, 2, 2, 1, 0, 0}, 2) == 2 && PassAuction.winner(new int[] {0, 2, 2, 1, 0, 0}, 3) == 1 && PassAuction.winner(new int[] {1, 0, 0, 0, 0, 3}, 0) == 5
             && PassAuction.winner(new int[P], 4) == -1, "    숨긴 큐브 보기: 칩을 가장 많이 쓴 자리가 보고, 같으면 다음 차례에 가까운 자리가 본다. 모두 0 이면 아무도 못 본다");
         while (g.phase != PassAuction.P_BID) { // the person takes every cube that comes to it: it keeps its chips
-            if (myTurn(g) && g.wait == 0) g.key('5', Game.FIRE);
-            g.turn();
+            if (myTurn(g) && g.wait == 0) PlayCheck.key(g, '5', Game.FIRE);
+            PlayCheck.turn(g);
         }
         int[] before = (int[]) g.chips.clone();
         boolean sealed = g.taken == PassAuction.BID_AFTER && g.table.sealed(1) && g.cube == 0;
-        for (int i = 0; i < 3; i++) g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        for (int i = 0; i < 3; i++) PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean paid = g.phase == PassAuction.P_LOOK && g.saw == 0 && g.chips[0] == before[0] - 3 && g.spent == 3;
         for (int s = 1; s < P; s++) paid &= g.chips[s] == before[s] && g.wrote[s] < 3;
         int second = g.hidden2;
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean in = g.putIn && g.npile == 32;
         while (!g.over) {
-            if (myTurn(g) && g.wait == 0) g.key('#', 0);
-            g.turn();
+            if (myTurn(g) && g.wait == 0) PlayCheck.key(g, '#', 0);
+            PlayCheck.turn(g);
         }
         ok(sealed && paid && in && g.taken == 32 && g.owner[second] >= 0 && g.owner[g.hidden] < 0 && chipsOut(g) == ALL,
             "    판에서: 열일곱째 큐브 뒤에 모두 칩을 몰래 쓴다. 3개를 쓴 내가 혼자 보고 3개를 낸다(다른 자리의 칩은 그대로). 다시 넣은 큐브(-" + second + ")는 뒤에 나와 주인이 생기고 큐브는 서른둘이 된다");
         int kept = 0, unseen = 0, tried = 0;
         for (int seed = 1; seed <= 60 && tried < 8; seed++) {
             PassAuction a = game(seed, Game.NORMAL, Game.NORMAL, 1);
-            while (!a.bidDone) a.turn();
+            while (!a.bidDone) PlayCheck.turn(a);
             int w = a.saw, y = -1;
             if (w < 1 || a.putIn) continue; // the look was sold to a seat other than the one the screen belongs to, and the cube stayed out
             for (int v = PassAuction.LOW; v <= PassAuction.HIGH && y < 0; v++) if (v != a.hidden2 && a.owner[v - 1] != w && a.owner[v + 1] != w) y = v;
@@ -231,8 +231,8 @@ public class PassAuctionCheck {
             b.hidden2 = y; // what the one who looked saw is another cube it would also leave out
             boolean eq = true;
             while (!a.over && !b.over) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (!a.over) eq &= painted(a).equals(painted(b));
             }
             for (int v = 0; v < a.owner.length; v++) eq &= a.owner[v] == b.owner[v];

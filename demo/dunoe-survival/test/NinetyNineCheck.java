@@ -24,7 +24,7 @@ public class NinetyNineCheck {
 
     /** On until a seat played by hand has to move, or the game is over. */
     static void toMove(NinetyNine g) {
-        while (!g.over && (g.busy || g.phase != NinetyNine.P_LEAD && g.phase != NinetyNine.P_REPLY)) g.turn();
+        while (!g.over && (g.busy || g.phase != NinetyNine.P_LEAD && g.phase != NinetyNine.P_REPLY)) PlayCheck.turn(g);
     }
 
     /** One round by hand: what the leader spends, then the other, then on to the next move. */
@@ -39,7 +39,7 @@ public class NinetyNineCheck {
     static void type(NinetyNine g, String keys) {
         for (int i = 0; i < keys.length(); i++) {
             char c = keys.charAt(i);
-            g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+            PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
         }
     }
 
@@ -56,7 +56,7 @@ public class NinetyNineCheck {
         int win = 0, lose = 0, extra = 0, five = 0, left = 0;
         for (int seed = 1; seed <= 100; seed++) {
             NinetyNine g = game(seed, a, b, -1);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(1) == 2) win++;
             else if (g.place(0) == 2) lose++;
             if (g.extra) extra++;
@@ -122,14 +122,14 @@ public class NinetyNineCheck {
         boolean typed = g.entry == 49 && g.why == 0;
         type(g, "7"); // a third digit is not taken
         typed &= g.entry == 49;
-        g.key(0, Game.SOFT);
+        PlayCheck.key(g, 0, Game.SOFT);
         ok(spent && refused && typed && g.spend[0] == 49 && g.pts[0] == 0 && !g.submit(1, 40), "(5) 남은 점수보다 많이는 못 쓴다: 49점이 남았을 때 50 은 거절되고(판 그대로) 지우고 넣은 49 는 받는다. 숫자는 두 자리까지다");
 
         // ---- out of time ----
         g = game(5, -1, -1, 0);
         int t = 0;
         while (g.phase == NinetyNine.P_LEAD) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == NinetyNine.MOVE_T && g.spend[0] == 0 && g.pts[0] == 99, "    시간 초과: " + NinetyNine.MOVE_T + "틱 뒤 0 점을 쓴다");
@@ -149,8 +149,8 @@ public class NinetyNineCheck {
                 if (painted(x).equals(painted(y))) same++;
             }
             while (x.phase != NinetyNine.P_SHOW) {
-                x.turn();
-                y.turn();
+                PlayCheck.turn(x);
+                PlayCheck.turn(y);
             }
             looked++;
             if (painted(x).equals(painted(y))) same++;
@@ -177,7 +177,7 @@ public class NinetyNineCheck {
                     // a: what the person spends. b: another number of that colour, with the same lamps after it, that wins or loses as a's does.
                     int va = pick.nextInt(Math.min(a.pts[0], 30) + 1), lampA = NinetyNine.lamps(a.pts[0] - va);
                     a.submit(0, va);
-                    while (a.busy) a.turn(); // the bot's answer, if the person led
+                    while (a.busy) PlayCheck.turn(a); // the bot's answer, if the person led
                     int botSpent = a.spend[1], vb = -1;
                     toMove(a);
                     for (int v = 0; v <= b.pts[0]; v++) {
@@ -187,7 +187,7 @@ public class NinetyNineCheck {
                     }
                     if (vb < 0) break; // the person in b has no such number: this seed ends here
                     b.submit(0, vb);
-                    while (b.busy) b.turn();
+                    while (b.busy) PlayCheck.turn(b);
                     boolean answered = b.spend[1] == botSpent;
                     toMove(b);
                     rounds++;

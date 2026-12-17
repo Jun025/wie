@@ -25,7 +25,7 @@ public class SevenBoxesCheck {
         int win = 0, lose = 0, sets = 0, most = 0;
         for (int seed = 1; seed <= 100; seed++) {
             SevenBoxes g = game(seed, a, b);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.score[0] > g.score[1]) win++;
             else if (g.score[0] < g.score[1]) lose++;
             sets += g.set;
@@ -39,29 +39,29 @@ public class SevenBoxesCheck {
     public static void main(String[] args) {
         SevenBoxes g = game(1, -1, Game.EASY);
         set(g.val[0], 1, 2, 3, 4, 6, 7, 8);
-        g.key(0, Game.FIRE);
+        PlayCheck.key(g, 0, Game.FIRE);
         ok(!g.placed[0] && g.why == 2, "(1) 합 31 배치 거부: 1 2 3 4 6 7 8 은 확정되지 않고 「" + SevenBoxes.WHY[g.why] + "」");
         set(g.val[0], 1, 2, 3, 4, 5, 7, 8);
-        g.key(0, Game.FIRE);
+        PlayCheck.key(g, 0, Game.FIRE);
         ok(g.placed[0], "    합 30 배치는 확정: 1 2 3 4 5 7 8");
 
         g = game(1, -1, Game.EASY);
         set(g.val[0], 0, 1, 3, 2, 4, 5, 6);
-        g.key(0, Game.FIRE);
+        PlayCheck.key(g, 0, Game.FIRE);
         ok(!g.placed[0] && g.why == 1, "(2) 내림 배치 거부: 0 1 3 2 4 5 6 은 확정되지 않고 「" + SevenBoxes.WHY[g.why] + "」");
         ok(SevenBoxes.validate(new int[] {0, 2, 2, 2, 4, 5, 6}) == 3, "    같은 숫자 셋 거부: 0 2 2 2 4 5 6");
 
         // (3) Both sides hold the same number everywhere, so whatever goes out ties.
         g = game(3, -1, Game.EASY);
-        g.key(0, Game.FIRE);
-        while (g.busy) g.turn(); // the bot places (and, if it leads, puts a box out)
+        PlayCheck.key(g, 0, Game.FIRE);
+        while (g.busy) PlayCheck.turn(g); // the bot places (and, if it leads, puts a box out)
         ok(SevenBoxes.NW == 2123, "    규칙에 맞는 배치는 모두 " + SevenBoxes.NW + "가지");
         set(g.val[0], 5, 5, 5, 5, 5, 5, 5);
         set(g.val[1], 5, 5, 5, 5, 5, 5, 5);
         int lead = g.lead;
         while (g.turn == 0) {
-            if (!g.busy && g.out[0] < 0 && g.phase == (lead == 0 ? SevenBoxes.P_LEAD : SevenBoxes.P_REPLY)) g.key(0, Game.FIRE);
-            g.turn();
+            if (!g.busy && g.out[0] < 0 && g.phase == (lead == 0 ? SevenBoxes.P_LEAD : SevenBoxes.P_REPLY)) PlayCheck.key(g, 0, Game.FIRE);
+            PlayCheck.turn(g);
         }
         ok(g.score[0] == 0 && g.score[1] == 0 && g.lead == lead && g.histWin[0] == -1,
             "(3) 같은 수 무득점, 선 유지: 5 대 5 뒤 점수 " + g.score[0] + " 대 " + g.score[1] + ", 선 " + (g.lead == lead ? "그대로" : "바뀜"));

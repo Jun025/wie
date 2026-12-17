@@ -23,11 +23,11 @@ public class BreadVillagesCheck {
 
     /** On to the person's pick of the next round (or the end). */
     static void toPick(BreadVillages g) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != BreadVillages.P_PICK));
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != BreadVillages.P_PICK));
     }
 
     static void toShow(BreadVillages g) {
-        while (!g.over && g.phase != BreadVillages.P_SHOW) g.turn();
+        while (!g.over && g.phase != BreadVillages.P_SHOW) PlayCheck.turn(g);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -44,7 +44,7 @@ public class BreadVillagesCheck {
         int first = 0, places = 0, bread = 0, all = 0, made = 0, broken = 0, none = 0;
         for (int seed = 1; seed <= 100; seed++) {
             BreadVillages g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             bread += g.total[0];
@@ -70,7 +70,7 @@ public class BreadVillagesCheck {
         BreadVillages g = game(seed, -1, Game.NORMAL);
         Pact p = g.pact;
         toPick(g);
-        if (p.ui == Pact.U_IN) g.key('#', 0);
+        if (p.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
         p.temper[4] = Pact.CALC;
         p.trust[4][0] = -1; // what telling is worth (1) + 2 x -1 = -1: it answers later
         if (p.ask(0, 4, Pact.offer(Pact.TELL, 0, 0)) != Pact.LATER) return "시드 " + seed + ": 답을 미루지 않았다";
@@ -83,7 +83,7 @@ public class BreadVillagesCheck {
         g.open(LEAN);
         int mind = -9, told = -9;
         try {
-            while (!g.over && g.phase != BreadVillages.P_DEAL) g.turn(); // the turn the next round begins in: the answer is given there
+            while (!g.over && g.phase != BreadVillages.P_DEAL) PlayCheck.turn(g); // the turn the next round begins in: the answer is given there
             mind = g.plan[4];
             told = g.toldWhat;
             boolean alone = true;
@@ -169,8 +169,8 @@ public class BreadVillagesCheck {
             a.open(LEAN);
             b.open(LEAN);
             for (int k = 0; k < 7; k++) { // while the picks are counted out: the counts so far and nobody's pick
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             samePaint &= a.phase == BreadVillages.P_OPEN && painted(a).equals(painted(b));
             toShow(a);
@@ -206,7 +206,7 @@ public class BreadVillagesCheck {
 
         // ---- (3) the ranking ----
         g = game(4, Game.EASY, Game.EASY);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         int[] total = {5, 5, 4, 5, 2, 2, 0, 7, 4}, gave = {1, 0, 1, 1, 0, 0, 0, 0, 3};
         System.arraycopy(total, 0, g.total, 0, P);
         System.arraycopy(gave, 0, g.gave, 0, P);
@@ -219,17 +219,17 @@ public class BreadVillagesCheck {
         toPick(g);
         int ticks = 0;
         while (g.phase == BreadVillages.P_PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean lean = ticks == BreadVillages.PICK_T && g.choice[0] == LEAN;
         toPick(g);
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0); // a bot's offer is up: turned down, so that 5 is the pick
-        g.key('4', Game.LEFT);
-        g.key('5', Game.FIRE); // the plenty village this round
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0); // a bot's offer is up: turned down, so that 5 is the pick
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE); // the plenty village this round
         boolean picked = g.choice[0] == PLENTY;
         toPick(g);
-        while (g.phase == BreadVillages.P_PICK) g.turn();
+        while (g.phase == BreadVillages.P_PICK) PlayCheck.turn(g);
         ok(lean && picked && g.choice[0] == PLENTY, "(4) 시간 초과: 첫 판은 " + BreadVillages.PICK_T + "틱 뒤 모자란 마을로 가고, 그 뒤로는 지난 판에 간 마을로 간다");
 
         // ---- (5) an answer put off to the next round ----

@@ -92,7 +92,7 @@ public class EquationLightsCheck {
             EquationLights g = game(seed, a, b);
             while (!g.over) {
                 int before = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == EquationLights.P_HIDE && before != EquationLights.P_HIDE) inspect(g);
             }
             for (int s = 0; s < 2; s++, secrets++) if (EquationLights.check(g.secret[s]) != 0) badSecrets++;
@@ -160,10 +160,10 @@ public class EquationLightsCheck {
 
         // The hub uses one game object for every round: a second round on it is the round a new object plays.
         EquationLights used = game(7, Game.HARD, Game.NORMAL), fresh = game(5, Game.HARD, Game.NORMAL);
-        while (!used.over) used.turn();
+        while (!used.over) PlayCheck.turn(used);
         used.start(5, new int[] {Game.HARD, Game.NORMAL});
-        while (!used.over) used.turn();
-        while (!fresh.over) fresh.turn();
+        while (!used.over) PlayCheck.turn(used);
+        while (!fresh.over) PlayCheck.turn(fresh);
         boolean same = used.turn == fresh.turn && used.greens[0] == fresh.greens[0] && used.greens[1] == fresh.greens[1];
         for (int t = 0; t < fresh.turn; t++) same &= str(used.guess[0][t]).equals(str(fresh.guess[0][t])) && str(used.guess[1][t]).equals(str(fresh.guess[1][t]));
         ok(same, "    한 판을 끝낸 객체로 다시 시작해도 새 객체와 같은 판: " + fresh.turn + "차례, 마지막 추측 " + str(used.guess[0][fresh.turn - 1]));

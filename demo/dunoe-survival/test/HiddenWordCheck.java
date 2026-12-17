@@ -107,22 +107,22 @@ public class HiddenWordCheck {
         HiddenWord g = new HiddenWord();
         g.only = only;
         g.start(seed, bots);
-        while (g.phase == HiddenWord.P_LOAD) g.turn();
+        while (g.phase == HiddenWord.P_LOAD) PlayCheck.turn(g);
         return g;
     }
 
     /** A person's game, the way of playing chosen on the first screen, left at the first hint or the first pick. */
     static HiddenWord person(long seed, int level, int mode) {
         HiddenWord g = game(seed, new int[] {-1, level, level, level}, -1);
-        if (mode == HiddenWord.HOST) g.key(0, Game.DOWN);
-        g.key(0, Game.FIRE);
+        if (mode == HiddenWord.HOST) PlayCheck.key(g, 0, Game.DOWN);
+        PlayCheck.key(g, 0, Game.FIRE);
         return g;
     }
 
     static int turnsUntil(HiddenWord g, int phase, int cap) {
         int n = 0;
         while (g.phase != phase && !g.over && n < cap) {
-            g.turn();
+            PlayCheck.turn(g);
             n++;
         }
         return n;
@@ -264,12 +264,12 @@ public class HiddenWordCheck {
         }
         ok(agree, "초성 검색: 키 한두 개의 조합 " + tried + "가지 모두, 글자를 자모로 풀어 직접 고른 낱말들과 같다");
         HiddenWord g = person(7, Game.NORMAL, HiddenWord.GUESS);
-        g.key('3', 0);
-        g.key('1', 0);
+        PlayCheck.key(g, '3', 0);
+        PlayCheck.key(g, '1', 0);
         boolean typed = g.nKeys == 2 && g.nFound == 1 && HiddenWord.word[g.found[0]].equals("바다");
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         typed &= g.nKeys == 1 && g.nFound > 1;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         typed &= g.nKeys == 0 && g.nFound == HiddenWord.word.length;
         ok(typed, "초성 검색: 3 1 을 누르면 바다 하나, * 은 한 칸을, # 은 전부를 지운다");
 
@@ -278,17 +278,17 @@ public class HiddenWordCheck {
         ok(g.phase == HiddenWord.P_GUESS && g.shown == 1 && g.full == HiddenWord.HINT_T, "맞히기를 고르면 첫 힌트가 나오고 " + HiddenWord.HINT_T / 10 + "초가 간다");
         int right = 0;
         while (g.found[right] != g.answer) right++;
-        for (int i = 0; i < right; i++) g.key(0, Game.DOWN);
-        g.key(0, Game.FIRE);
+        for (int i = 0; i < right; i++) PlayCheck.key(g, 0, Game.DOWN);
+        PlayCheck.key(g, 0, Game.FIRE);
         ok(g.phase == HiddenWord.P_SHOW && g.gain[0] == HiddenWord.points(1) && g.points[0] == 80 && g.solved, "첫 힌트에 정답을 내면 80점이고 그 문제가 끝난다");
         g = person(11, Game.EASY, HiddenWord.GUESS);
-        g.key(0, right == 0 ? Game.DOWN : Game.UP); // a word that is not the answer
-        if (g.found[g.cur] == g.answer) g.key(0, Game.DOWN);
-        g.key(0, Game.FIRE);
+        PlayCheck.key(g, 0, right == 0 ? Game.DOWN : Game.UP); // a word that is not the answer
+        if (g.found[g.cur] == g.answer) PlayCheck.key(g, 0, Game.DOWN);
+        PlayCheck.key(g, 0, Game.FIRE);
         boolean miss = g.gain[0] == 0 && g.rest[0] && !g.solved;
         turnsUntil(g, HiddenWord.P_GUESS, 1000);
         miss &= g.shown == 2 && g.full == HiddenWord.REST_T && g.soft() == null;
-        g.key(0, Game.FIRE); // sitting out: the key does nothing
+        PlayCheck.key(g, 0, Game.FIRE); // sitting out: the key does nothing
         miss &= g.phase == HiddenWord.P_GUESS;
         turnsUntil(g, HiddenWord.P_SHOW, 1000);
         miss &= g.said[0] == HiddenWord.SAT && !g.rest[0];
@@ -299,7 +299,7 @@ public class HiddenWordCheck {
         boolean timed = g.phase == HiddenWord.P_MODE && turnsUntil(g, HiddenWord.P_GUESS, 1000) == HiddenWord.MODE_T && g.mode == HiddenWord.GUESS;
         timed &= turnsUntil(g, HiddenWord.P_SHOW, 1000) == HiddenWord.HINT_T && g.said[0] == HiddenWord.PASS && !g.rest[0];
         int turns = 0;
-        while (!g.over && turns++ < 20000) g.turn();
+        while (!g.over && turns++ < 20000) PlayCheck.turn(g);
         timed &= g.over && g.points[0] == 0;
         ok(timed, "시간 초과: 고르지 않으면 " + HiddenWord.MODE_T / 10 + "초 뒤 맞히기로 시작하고, 힌트마다 " + HiddenWord.HINT_T / 10 + "초가 지나면 넘긴 것이 되며, 아무 키 없이도 판이 끝난다 (내 점수 0)");
         g = person(5, Game.EASY, HiddenWord.HOST);
@@ -307,7 +307,7 @@ public class HiddenWordCheck {
         int q = g.q, was = 0;
         while (!g.over && g.q == q && g.phase != HiddenWord.P_END) {
             int before = g.shown;
-            g.turn();
+            PlayCheck.turn(g);
             if (g.shown > before) {
                 far &= g.linePct[g.shown - 1] > was && g.said[0] == HiddenWord.GAVE;
                 was = g.linePct[g.shown - 1];
@@ -316,16 +316,16 @@ public class HiddenWordCheck {
         far &= g.linePct[0] == HiddenWord.BAND[2][0];
         ok(far, "출제 시간 초과: " + HiddenWord.PICK_T / 10 + "초 안에 고르지 않으면 커서가 놓인 가장 먼 힌트(20%)부터 차례로 나간다");
         g = person(5, Game.HARD, HiddenWord.HOST);
-        g.key(0, Game.UP); // from the farthest, round to the nearest
-        g.key(0, Game.FIRE);
+        PlayCheck.key(g, 0, Game.UP); // from the farthest, round to the nearest
+        PlayCheck.key(g, 0, Game.FIRE);
         ok(g.shown == 1 && g.linePct[0] == 95 && g.pot == 60 && g.nLeft == HiddenWord.hint[g.answer].length - 1, "출제: 고른 힌트가 나가고 목록에서 빠지며 값을 치른다 (가장 가까운 95%, 80점에서 20점)");
         // near hints until an animal names the word: the person gets what is left, the animal the usual points
         while (g.phase != HiddenWord.P_END && !g.over) {
             if (g.phase == HiddenWord.P_PICK) {
-                g.key(0, Game.UP);
-                g.key(0, Game.FIRE);
+                PlayCheck.key(g, 0, Game.UP);
+                PlayCheck.key(g, 0, Game.FIRE);
             } else {
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         int namer = -1, paid = 0;
@@ -334,7 +334,7 @@ public class HiddenWordCheck {
         ok(g.solved && namer > 0 && g.gain[namer] == HiddenWord.points(g.shown) && g.gain[0] == Math.max(0, 80 - paid) && g.points[0] == g.gain[0],
             "출제: 동물이 맞히면 그 동물은 힌트 수만큼의 점수를, 나는 남은 점수를 얻는다 (가까운 힌트 " + g.shown + "개에 " + paid + "점을 쓰고 " + g.gain[0] + "점)");
         g = person(9, Game.EASY, HiddenWord.HOST);
-        while (g.q == 0 && !g.over && g.phase != HiddenWord.P_END) g.turn(); // the farthest eight by the clock: 20 ~ 44%
+        while (g.q == 0 && !g.over && g.phase != HiddenWord.P_END) PlayCheck.turn(g); // the farthest eight by the clock: 20 ~ 44%
         ok(g.shown == 8 && !g.solved && g.pot == 40 && g.points[0] == 0, "출제: 여덟 개를 다 줘도 아무도 못 맞히면 남은 점수(" + g.pot + ")와 상관없이 0점이다");
 
         // ---- bots against bots ----
@@ -346,7 +346,7 @@ public class HiddenWordCheck {
             for (int seed = 1; seed <= 100; seed++) {
                 HiddenWord b = game(seed * 31 + level, new int[] {level, level, level, level}, HiddenWord.GUESS);
                 turns = 0;
-                while (!b.over && turns++ < 5000) b.turn();
+                while (!b.over && turns++ < 5000) PlayCheck.turn(b);
                 ended &= b.over;
                 used += b.hintsUsed;
                 int top = 0;
@@ -363,7 +363,7 @@ public class HiddenWordCheck {
         for (int seed = 1; seed <= 100; seed++) {
             HiddenWord b = game(seed * 17, new int[] {seed % 3, seed % 3, seed % 3, seed % 3}, HiddenWord.HOST);
             turns = 0;
-            while (!b.over && turns++ < 5000) b.turn();
+            while (!b.over && turns++ < 5000) PlayCheck.turn(b);
             ended &= b.over && b.said[0] == HiddenWord.GAVE;
             if (b.place(0) == 1) hostWins++;
             if (b.points[0] == 0) zero++;

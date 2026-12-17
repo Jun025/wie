@@ -24,7 +24,7 @@ public class EitherOrCheck {
 
     /** Turns until the phase is {@code phase} (or the round is over). */
     static void until(EitherOr g, int phase) {
-        while (!g.over && g.phase != phase) g.turn();
+        while (!g.over && g.phase != phase) PlayCheck.turn(g);
     }
 
     static String gains(int c, int a, int b) {
@@ -44,10 +44,10 @@ public class EitherOrCheck {
             int t = 0;
             for (; !g.over; t++) {
                 if (side >= 0 && g.phase == EitherOr.P_ASK) {
-                    g.key(0, side == 0 ? Game.LEFT : Game.RIGHT);
-                    g.key('*', 0);
+                    PlayCheck.key(g, 0, side == 0 ? Game.LEFT : Game.RIGHT);
+                    PlayCheck.key(g, '*', 0);
                 }
-                g.turn();
+                PlayCheck.turn(g);
             }
             ticks += t;
             longest = Math.max(longest, t);
@@ -97,7 +97,7 @@ public class EitherOrCheck {
             while (!g.over) {
                 int phase = g.phase;
                 for (int s = 0; s < P; s++) before[s] = g.total[s];
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == phase) continue;
                 if (g.phase == EitherOr.P_OPEN) {
                     opens++;
@@ -178,18 +178,18 @@ public class EitherOrCheck {
         g = game(11, -1, Game.HARD);
         boolean none = g.phase == EitherOr.P_ASK;
         for (int s = 1; s < P; s++) none &= g.pick[s] < 0 && g.shown(s) < 0;
-        g.key(0, Game.RIGHT);
+        PlayCheck.key(g, 0, Game.RIGHT);
         none &= g.pick[0] < 0 && g.shown(0) < 0; // moving the cursor hands nothing in
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean mine = g.pick[0] == 1 && g.shown(0) == 1 && g.phase == EitherOr.P_BOTS;
-        g.turn();
+        PlayCheck.turn(g);
         boolean shut = g.phase == EitherOr.P_SHUT;
         for (int s = 1; s < P; s++) shut &= g.pick[s] >= 0 && g.shown(s) < 0;
         for (int i = 0; i < EitherOr.SHUT_T - 1; i++) {
-            g.turn();
+            PlayCheck.turn(g);
             for (int s = 1; s < P; s++) shut &= g.shown(s) < 0;
         }
-        g.turn();
+        PlayCheck.turn(g);
         boolean open = g.phase == EitherOr.P_OPEN;
         for (int s = 0; s < P; s++) open &= g.shown(s) == g.pick[s];
         ok(none, "(5) 내가 내기 전에는 봇이 아직 고르지 않았다 (열다섯 자리 모두 빈칸)");
@@ -200,8 +200,8 @@ public class EitherOrCheck {
             g = game(11, -1, Game.HARD);
             for (int c = 0; c < 2; c++) {
                 until(g, EitherOr.P_ASK);
-                g.key(0, side == 0 ? Game.LEFT : Game.RIGHT);
-                g.key('*', 0);
+                PlayCheck.key(g, 0, side == 0 ? Game.LEFT : Game.RIGHT);
+                PlayCheck.key(g, '*', 0);
                 until(g, EitherOr.P_OPEN);
                 for (int s = 1; s < P; s++) {
                     if (c == 0 && side == 0) a += g.pick[s];
@@ -213,21 +213,21 @@ public class EitherOrCheck {
 
         // keys and time
         g = game(3, -1, Game.NORMAL);
-        g.key(0, Game.RIGHT);
-        for (int i = 0; i < EitherOr.ASK_T - 1; i++) g.turn();
+        PlayCheck.key(g, 0, Game.RIGHT);
+        for (int i = 0; i < EitherOr.ASK_T - 1; i++) PlayCheck.turn(g);
         boolean waiting = g.phase == EitherOr.P_ASK && g.pick[0] < 0;
-        g.turn();
+        PlayCheck.turn(g);
         ok(waiting && g.pick[0] == 1 && g.phase == EitherOr.P_BOTS, "    15초(150틱)가 지나면 표시된 쪽(오른쪽)으로 낸다");
         until(g, EitherOr.P_ASK);
         int total = g.total[0];
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         boolean view = g.board && g.phase == EitherOr.P_ASK && g.pick[0] < 0;
-        g.key('*', 0);
-        g.key('#', 0);
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '#', 0);
         ok(view && !g.board && g.pick[0] == 0 && g.total[0] == total, "    # 은 순위만 펴고 접는다 (펴 둔 채로도 * 는 표시된 쪽을 낸다)");
         g = game(4, -1, Game.NORMAL);
         int ticks = 0;
-        for (; !g.over; ticks++) g.turn();
+        for (; !g.over; ticks++) PlayCheck.turn(g);
         ok(ticks < 9000 && g.phase == EitherOr.P_END, "    아무 키도 안 눌러도 판이 끝난다: " + ticks + "틱 (" + ticks / 600 + "분 " + ticks % 600 / 10 + "초)");
         ok(EitherOr.edge(0, 50) < 0 && EitherOr.edge(0, 5) > 0 && EitherOr.edge(2, 10) > 0 && EitherOr.edge(2, 60) < 0 && EitherOr.edge(3, 20) < 0 && EitherOr.edge(1, 20) > 0,
             "    어려움 봇의 셈: 장작이 딱 모일 듯하면 넣고 넉넉하면 쬐기만 한다, 다리가 한산하면 건너고 붐비면 돌아간다, 많은 쪽과 적은 쪽을 따라간다");

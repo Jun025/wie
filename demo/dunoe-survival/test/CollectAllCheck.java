@@ -38,13 +38,13 @@ public class CollectAllCheck {
     /** On to the person's next turn (or the end). False if it never came. */
     static boolean toMine(CollectAll g) {
         int n = 0;
-        do g.turn(); while (!g.over && (g.busy || g.phase != CollectAll.P_MINE) && n++ < CAP);
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != CollectAll.P_MINE) && n++ < CAP);
         return n < CAP;
     }
 
     static boolean toEnd(CollectAll g) {
         int n = 0;
-        while (!g.over && n++ < CAP) g.turn();
+        while (!g.over && n++ < CAP) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -116,13 +116,13 @@ public class CollectAllCheck {
 
     /** The person's offer by keys: the {@code down}th pile it holds after the first, {@code n} cards, the seat {@code right} after the bear, the kind {@code up} before the one first shown. */
     static void offer(CollectAll g, int down, int n, int right, int up) {
-        for (int i = 0; i < down; i++) g.key('8', Game.DOWN);
-        for (int i = 1; i < n; i++) g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        for (int i = 0; i < right; i++) g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        for (int i = 0; i < up; i++) g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        for (int i = 0; i < down; i++) PlayCheck.key(g, '8', Game.DOWN);
+        for (int i = 1; i < n; i++) PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < right; i++) PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < up; i++) PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
     }
 
     /** The hands of every seat but {@code keep} (and but the person's, with {@code mine} false) handed round one seat: what each holds is another's. */
@@ -138,7 +138,7 @@ public class CollectAllCheck {
     /** A round of 보통 in which the person passes every turn, stopped on the person's turn after {@code laps} times round. */
     static CollectAll passing(long seed, int laps) {
         CollectAll g = game(seed, -1, Game.NORMAL);
-        while (toMine(g) && !g.over && g.turnNo / P < laps) g.key('1', 0);
+        while (toMine(g) && !g.over && g.turnNo / P < laps) PlayCheck.key(g, '1', 0);
         return g;
     }
 
@@ -151,7 +151,7 @@ public class CollectAllCheck {
             CollectAll g = game(seed, me, others, muted);
             int n = 0;
             while (!g.over && n++ < CAP) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (seed <= 10) whole &= sound(g);
             }
             whole &= sound(g);
@@ -186,10 +186,10 @@ public class CollectAllCheck {
         CollectAll g = game(seed, -1, Game.NORMAL);
         int turns = 0;
         while (toMine(g) && !g.over && turns++ < 20) {
-            g.key('*', 0);
-            for (int i = 0; i < turns % 7; i++) g.key('6', Game.RIGHT);
-            g.key('5', Game.FIRE);
-            g.key('5', Game.FIRE);
+            PlayCheck.key(g, '*', 0);
+            for (int i = 0; i < turns % 7; i++) PlayCheck.key(g, '6', Game.RIGHT);
+            PlayCheck.key(g, '5', Game.FIRE);
+            PlayCheck.key(g, '5', Game.FIRE);
             offer(g, turns % 3, 1, turns % 7, turns % 5);
         }
         toEnd(g);
@@ -208,16 +208,16 @@ public class CollectAllCheck {
         boolean came = toMine(g);
         lay(g, ONE_SHORT);
         boolean laid = sound(g);
-        for (int i = 0; i < 12; i++) g.key('6', Game.RIGHT); // more than it holds cannot be held out: the count goes round within the pile
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '6', Game.RIGHT); // more than it holds cannot be held out: the count goes round within the pile
         boolean within = g.cN >= 1 && g.cN <= g.have[0][g.cGive];
-        while (g.cN != 1) g.key('6', Game.RIGHT);
+        while (g.cN != 1) PlayCheck.key(g, '6', Game.RIGHT);
         int turn = g.turnNo, swapped = g.pub[0] + g.pub[1];
         offer(g, 0, 1, 0, 6); // one 연 to the bear for one 북
         ok(came && laid && within && g.oRes == CollectAll.R_YES && hands(g).equals("100700000 420000101 332000000 033020000 003032000 000023300 000002231 000000143") && g.pub[0] + g.pub[1] == swapped + 2 && sound(g),
             "(1) 같은 장수만: 가진 것보다 많이는 못 내밀고, 연 한 장을 주고 북 한 장을 받으면 두 사람의 그 두 가지만 한 장씩 바뀐다: " + hands(g));
         boolean atOnce = g.done[0] && !g.over && g.phase == CollectAll.P_SHOW;
         int ticks = 0;
-        while (!g.over && ticks++ < 100) g.turn();
+        while (!g.over && ticks++ < 100) PlayCheck.turn(g);
         ok(atOnce && g.over && ticks == CollectAll.END_T && g.turnNo == turn && g.ended == CollectAll.E_ALL && g.place(0) == 1 && g.table.said(0).equals("북7장"),
             "(2) 다 모으면 바로 끝: 일곱 장짜리 북을 일곱 장째 받는 순간 몽땅 모은 것이고, 다음 차례 없이 " + ticks + "틱 뒤 판이 끝나 내가 1등이다");
         ok(places(g).equals("12333378"), "(3) 한 가지를 모아 끝나면 꽝이 가장 많은 자리(꽝 석 장)가 꼴찌다. 사이는 한 가지를 많이 가진 순, 같으면 꽝이 적은 쪽: " + places(g));
@@ -228,7 +228,7 @@ public class CollectAllCheck {
         turn = g.turnNo;
         offer(g, 1, 1, 0, 0); // one 북 to the bear for one 연: seven of the eight
         boolean seven = sound(g) && g.oRes == CollectAll.R_YES && g.have[0][0] == 7 && !g.done[0];
-        for (int i = 0; i < 40 && !g.over; i++) g.turn();
+        for (int i = 0; i < 40 && !g.over; i++) PlayCheck.turn(g);
         ok(seven && !g.over && g.turnNo > turn, "(2) 여덟 장짜리 연은 일곱 장으로는 다 모은 것이 아니다: 판이 이어진다");
 
         g = game(7, -1, Game.EASY);
@@ -237,7 +237,7 @@ public class CollectAllCheck {
         offer(g, 0, 1, 0, 1); // one 연 to the bear for its 꽝: all five
         boolean five = sound(g) && g.oRes == CollectAll.R_YES && g.have[0][BLANK] == 5 && g.done[0];
         ticks = 0;
-        while (!g.over && ticks++ < 100) g.turn();
+        while (!g.over && ticks++ < 100) PlayCheck.turn(g);
         ok(five && g.over && g.place(0) == 1 && places(g).equals("12558252"),
             "(2)(3) 꽝 다섯 장을 몽땅 모아도 1등으로 끝나고, 그때는 가진 가짓수가 가장 많은 자리(네 가지)가 꼴찌다: " + places(g));
 
@@ -269,7 +269,7 @@ public class CollectAllCheck {
         turn = g.turnNo;
         ticks = 0;
         while (g.phase == CollectAll.P_MINE && ticks < 1000) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(ticks == CollectAll.MINE_T && g.oRes == CollectAll.R_PASS && hands(g).equals(before) && g.turnNo == turn, "    시간 초과: 내 차례 " + CollectAll.MINE_T + "틱이 지나면 아무것도 안 내밀고 넘어간다");
@@ -301,12 +301,12 @@ public class CollectAllCheck {
             shuffleOthers(b, -1, false);
             samePaint &= painted(a).equals(painted(b)); // my turn: my own hand and nothing of anyone else's
             screens++;
-            a.key('1', 0);
+            PlayCheck.key(a, '1', 0);
             b = passing(seed, 2);
-            b.key('1', 0);
+            PlayCheck.key(b, '1', 0);
             for (int seen = 0, n = 0; seen < 4 && !a.over && n < 400; n++) { // the next offers between two others: held out, then answered
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (a.busy || a.oFrom <= 0 || a.oTo <= 0 || a.phase != CollectAll.P_OFFER && a.phase != CollectAll.P_SHOW || a.wait != 2) continue;
                 int give = b.oGive, get = b.oGet;
                 b.oGive = (give + 3) % TYPES; // other cards altogether
@@ -347,25 +347,25 @@ public class CollectAllCheck {
                 for (int t = 1; t < P; t++) g.lack[s][t][k] = true;
             }
         }
-        g.key('1', 0);
+        PlayCheck.key(g, '1', 0);
         int asked3 = -1, asked4 = -1, waited = -1;
         for (int n = 0; n < 4000 && !g.over && (p.state[p3] == Pact.LIVE || p.state[p4] == Pact.LIVE || g.phase != CollectAll.P_SHOW); n++) {
-            if (g.phase == CollectAll.P_MINE) g.key('1', 0);
+            if (g.phase == CollectAll.P_MINE) PlayCheck.key(g, '1', 0);
             if (g.phase == CollectAll.P_ASKME) {
                 if (g.oFrom == 3) asked3 = g.oGet;
                 if (g.oFrom == 4) asked4 = g.oGet;
                 if (waited < 0) { // the first is left to run out of time, the others are turned down by key
                     waited = 0;
                     while (g.phase == CollectAll.P_ASKME && waited < 1000) {
-                        g.turn();
+                        PlayCheck.turn(g);
                         waited++;
                     }
                     if (g.oRes != CollectAll.R_NO) waited = -2;
                     continue;
                 }
-                g.key('1', 0);
+                PlayCheck.key(g, '1', 0);
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(asked3 == 2 && p.state[p3] == Pact.KEPT && p.trust[0][3] == 1 && !g.lied[3] && asked4 == 3 && p.state[p4] == Pact.BROKEN && p.trust[0][4] == -2 && g.lied[4] && sound(g),
             "    약속의 뜻: 그 자리가 나한테 카드를 달라고 내밀 때 말이 가려진다. 고양이는 말한 종을 달라고 해서 지킨 약속(내 믿음 +1), 여우는 말한 것과 다른 북을 달라고 해서 들킨 거짓말(내 믿음 -2, 화면에 거짓말 표시)");

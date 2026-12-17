@@ -32,24 +32,24 @@ public class PriceMarketCheck {
         int[] b = new int[P];
         for (int i = 0; i < P; i++) b[i] = i == 0 ? -1 : others;
         g.start(seed, b);
-        if (mode == STOCK) g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        if (mode == STOCK) PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         to(g, mode == STOCK ? STOCKING : PICK);
         return g;
     }
 
     static void to(PriceMarket g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     /** On to the next time the game stands at {@code phase}. */
     static void next(PriceMarket g, int phase) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != phase));
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != phase));
     }
 
     /** No offer up, no bot hiding anything: what follows is the check's own round. */
     static void quiet(PriceMarket g) {
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
         for (int s = 1; s < P; s++) g.veil[s] = -1;
     }
 
@@ -100,7 +100,7 @@ public class PriceMarketCheck {
         int first = 0, places = 0, money = 0, all = 0, made = 0, broken = 0, hidden = 0, special = 0, ones = 0, fives = 0, more = 0, pieces = 0, sales = 0, price = 0;
         for (int seed = 1; seed <= 100; seed++) {
             PriceMarket g = bots(seed, me, others, mode);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             money += g.total[0];
@@ -168,7 +168,7 @@ public class PriceMarketCheck {
         k2 = g.item[0][1];
         quiet(g);
         g.cg = 0;
-        g.key('7', 0);
+        PlayCheck.key(g, '7', 0);
         boolean marked = g.veil[0] == k && !g.used[0];
         others(g, k, 1, 5);
         others(g, k2, 5, 5);
@@ -186,9 +186,9 @@ public class PriceMarketCheck {
         next(g, PICK);
         String after = painted(g);
         g.cg = 0;
-        g.key('7', 0);
+        PlayCheck.key(g, '7', 0);
         boolean again = g.veil[0] < 0;
-        g.key('9', 0);
+        PlayCheck.key(g, '9', 0);
         again &= !g.swapping;
         ok(marked && only && kept && again && shownOther && count(scr, "가렸어요") == 1 && count(scr, "값 2  +6냥") >= 1 && count(after, "지난 값 가림") == 1, "(3) 가리기는 한 번, 그 물건만: 7 로 「" + GOODS[k]
             + "」 값을 가리면 그 판의 그 줄만 「가렸어요」이고, 그것을 1 에 판 " + g.seat(seller) + " 자리의 3냥은 돈에 들어가되 점수판과 자리 띠에는 안 보인다. 「" + GOODS[k2]
@@ -199,46 +199,46 @@ public class PriceMarketCheck {
         quiet(g);
         g.cg = 1;
         int old = g.item[0][1], heard = g.table.rumours();
-        g.key('9', 0);
+        PlayCheck.key(g, '9', 0);
         boolean asked = g.swapping && g.slot(0, g.swapTo) < 0;
         int to = g.swapTo;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean told = g.item[0][1] == to && g.used[0] && !g.swapping && g.table.rumours() == heard + 1
             && g.table.rumour(heard).equals("내가 " + GOODS[old] + " 대신 " + GOODS[to] + " 팔아요") && g.phase == PICK && g.sellers(to) == 4 && g.sellers(old) == 2;
         String said = g.table.rumour(heard);
-        g.key('9', 0);
-        g.key('7', 0);
+        PlayCheck.key(g, '9', 0);
+        PlayCheck.key(g, '7', 0);
         boolean once = !g.swapping && g.veil[0] < 0;
         others(g, to, 5, 5, 5);
         g.cp[1] = 1;
         g.open();
         to(g, SHOW);
         boolean four = g.each[0][to] == 4 && g.heads[0][to] == 4 && g.heads[0][old] == 2;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(asked && told && once && four && g.item[0][1] == to, "(4) 바꾸기는 바로 알려지고 끝까지 간다: 9 와 5 로 「" + GOODS[old] + "」 대신 「" + GOODS[to] + "」 쪽을 고르면 값을 내기 전에 소문에 「" + said
             + "」가 뜨고, 그 물건은 넷이 팔게 되어 혼자 1 에 팔면 4냥이다. 판이 끝날 때까지 그 물건을 팔고, 가리기도 바꾸기도 다시 못 한다");
 
         // ---- (5) all level: one more round ----
         g = bots(5, Game.EASY, Game.EASY, BASIC);
-        while (g.round < ROUNDS - 1 || g.phase != SHOW) g.turn();
+        while (g.round < ROUNDS - 1 || g.phase != SHOW) PlayCheck.turn(g);
         for (int s = 0; s < P; s++) g.total[s] = 7;
-        while (g.phase == SHOW) g.turn();
+        while (g.phase == SHOW) PlayCheck.turn(g);
         boolean more = !g.over && g.round == ROUNDS && g.round().equals("연장 1");
         to(g, SHOW);
         for (int s = 0; s < P; s++) g.total[s] = s == 4 ? 9 : 7;
-        while (!g.over && g.phase == SHOW) g.turn();
+        while (!g.over && g.phase == SHOW) PlayCheck.turn(g);
         boolean ends = g.over && g.round == ROUNDS && g.place(4) == 1 && g.place(0) == 2 && g.round().equals("연장 1");
         PriceMarket e = bots(6, Game.EASY, Game.EASY, BASIC);
         int rounds = 0;
         while (!e.over) {
-            e.turn();
+            PlayCheck.turn(e);
             if (e.phase == SHOW && e.wait == 1) {
                 rounds++;
                 for (int s = 0; s < P; s++) e.total[s] = 7;
             }
         }
         PriceMarket plain = bots(7, Game.EASY, Game.EASY, BASIC);
-        while (!plain.over) plain.turn();
+        while (!plain.over) PlayCheck.turn(plain);
         ok(more && ends && rounds == PriceMarket.ALL && e.place(0) == 1 && e.place(8) == 1 && plain.round == ROUNDS - 1 && plain.round().equals("4/4"),
             "(5) 네 판 뒤 아홉이 모두 같으면 한 판을 더 한다 (머리의 판 수 「연장 1」). 그 판 뒤 한 자리라도 다르면 끝난다. 계속 같아도 더 하는 판은 셋까지다 (모두 " + rounds
                 + "판, 모두 1등). 여느 판은 「4/4」에서 끝난다");
@@ -261,9 +261,9 @@ public class PriceMarketCheck {
             boolean differed = !java.util.Arrays.deepEquals(a.price, b.price);
             sameShow = true;
             while (a.phase != PICK && !a.over) {
-                a.turn();
-                b.turn();
-                c.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
+                PlayCheck.turn(c);
                 if (!a.busy && a.phase != PriceMarket.P_DEAL) {
                     looked++;
                     sameShow &= painted(a).equals(painted(b));
@@ -293,8 +293,8 @@ public class PriceMarketCheck {
             b.open();
             hidShow = true;
             while (a.phase != PICK && !a.over) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (!a.busy && a.phase != PriceMarket.P_DEAL) {
                     looked++;
                     hidShow &= painted(a).equals(painted(b));
@@ -303,8 +303,8 @@ public class PriceMarketCheck {
             hidBlind = plans(a).equals(plans(b)) && a.hid[0][h] && a.each[0][h] == 6 && b.each[0][h] == 3 && a.total[hider] == b.total[hider] + 3 && a.seen[hider] == b.seen[hider]
                 && count(painted(a), "지난 값 가림") == 1;
             while (!a.over) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             hidEnd = !a.note(hider).equals(b.note(hider)) && !painted(a).equals(painted(b)) && a.table.said(hider).equals(a.total[hider] + "냥");
         }
@@ -397,7 +397,7 @@ public class PriceMarketCheck {
         g.start(11, seats);
         int ticks = 0;
         while (g.phase == PriceMarket.P_MODE) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean plainMode = ticks == PriceMarket.MODE_T && g.mode == BASIC;
@@ -405,7 +405,7 @@ public class PriceMarketCheck {
         quiet(g);
         ticks = 0;
         while (g.phase == PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(plainMode && ticks == PriceMarket.PICK_T && g.price[0][0] == 3 && g.price[0][1] == 3, "    시간 초과: 장터 고르기는 " + PriceMarket.MODE_T + "틱 뒤 기본 장터가 되고, 값 쓰기는 " + PriceMarket.PICK_T
@@ -423,13 +423,13 @@ public class PriceMarketCheck {
         boolean unseen = painted(g).equals(painted(g2)) && g.mode == STOCK && g.goods() == 3 && g.rights[0] == PriceMarket.RIGHTS && g.su == 2;
         g.sg = 0;
         g.su = 3;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean listing = g.phase == LIST && g.rights[0] == 3 && g.rights[1] == 4 && g.rights[2] == 5 && g.rights[3] == 6;
-        g.turn();
-        g.turn();
+        PlayCheck.turn(g);
+        PlayCheck.turn(g);
         String one = painted(g);
-        g.turn();
-        g.turn();
+        PlayCheck.turn(g);
+        PlayCheck.turn(g);
         listing &= !one.equals(painted(g)); // the seats are shown one after another
         to(g, PICK);
         listing &= g.table.said(1).equals("양초2") && g.table.said(2).equals("양초1") && g.table.said(3).equals("쉬어요") && g.table.said(0).equals("양초3") && g.mult(0) == 6 && g.sellers(0) == 3;
@@ -448,21 +448,21 @@ public class PriceMarketCheck {
             g.wantN[s] = 1;
         }
         g.su = 0;
-        g.key('5', Game.FIRE);
-        while (!g.over && g.phase != SHOW) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE);
+        while (!g.over && g.phase != SHOW) PlayCheck.turn(g);
         boolean rest = g.qty[0] == 0 && g.got[0] == 0 && g.rights[0] == 3 && g.table.said(0).equals("12냥") && g.heads[1][1] == 8;
         boolean split = g.each[1][1] == PriceMarket.payout(8, g.sold[1][1], Integer.bitCount(g.wins[1][1]));
         g = person(13, Game.EASY, STOCK);
         ticks = 0;
         while (g.phase == STOCKING) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         PriceMarket all = bots(14, Game.NORMAL, Game.EASY, STOCK);
         boolean spent = true;
         int[] sum = new int[P];
         while (!all.over) {
-            all.turn();
+            PlayCheck.turn(all);
             for (int s = 0; s < P; s++) spent &= all.rights[s] >= 0;
             if (all.phase == SHOW && all.wait == 1) for (int s = 0; s < P; s++) sum[s] += all.qty[s];
         }

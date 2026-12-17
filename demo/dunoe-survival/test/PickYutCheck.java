@@ -27,7 +27,7 @@ public class PickYutCheck {
     }
 
     static void to(PickYut g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     /** The person's turn to put a stick down: the other three are made to show {@code flat} flat sides between the four, and the person's stick goes down. */
@@ -35,8 +35,8 @@ public class PickYutCheck {
         to(g, PickYut.P_THROW);
         g.cur = flat > 3 ? 1 : 0;
         for (int s = 1; s < 4; s++) g.pick[s] = s <= flat - g.cur ? 1 : 0;
-        g.key('5', Game.FIRE);
-        while (g.busy || g.phase == PickYut.P_SHOW) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE);
+        while (g.busy || g.phase == PickYut.P_SHOW) PlayCheck.turn(g);
     }
 
     static String painted(PickYut g) {
@@ -61,7 +61,7 @@ public class PickYutCheck {
             g.start(seed, (int[]) lv.clone());
             int seen = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != PickYut.P_REST || g.turn == seen) continue;
                 seen = g.turn;
                 t[5]++;
@@ -116,7 +116,7 @@ public class PickYutCheck {
         g.mover = 0;
         cast(g, 2); // 개: the piece on 20 goes home, or the one that waits comes on; the cursor is on the better
         boolean choose = g.phase == PickYut.P_MOVE && g.nopt == 2 && g.optPiece[g.sel] == 0;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(steps[1] == 0 && stand[1] == Yut.WAIT && "움직일 말이 없어요".equals(none) && back && lap && choose && g.at(0, 0) == Yut.OUT && g.home(0) == 1,
             "(2) 배 하나는 뒷도, 뒤로 한 칸: 3 에 선 말이 2 로 가고, 판에 말이 없으면 못 쓴다. 첫 자리에서 뒷도면 20 에 서고 한 바퀴를 돈 것이라 다음 개로 집에 든다");
 
@@ -126,13 +126,13 @@ public class PickYutCheck {
         put(g, 0, 0, 1, 2, 3, 4, 5);
         cast(g, 3);
         boolean three = g.phase == PickYut.P_MOVE && g.nopt == 3 && g.optPiece[g.sel] == 0 && g.optTurn[g.sel] && g.landing(0, 0, 3, true) == Yut.CENTRE && g.landing(0, 0, 3, false) == 8;
-        g.key('4', Game.LEFT); // the same piece, the other way: round the ring
+        PlayCheck.key(g, '4', Game.LEFT); // the same piece, the other way: round the ring
         boolean ring = g.optPiece[g.sel] == 0 && !g.optTurn[g.sel];
-        g.key('8', Game.DOWN); // the other piece
+        PlayCheck.key(g, '8', Game.DOWN); // the other piece
         boolean other = g.optPiece[g.sel] == 1;
-        g.key('2', Game.UP);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean across = g.at(0, 0) == Yut.CENTRE && g.len[0][0] == 8;
         g = game(3, -1, Game.NORMAL, Game.NORMAL, Game.NORMAL);
         to(g, PickYut.P_THROW);
@@ -154,10 +154,10 @@ public class PickYutCheck {
         put(g, 0, 0, 1, 2, 3);
         cast(g, 3);
         boolean prefers = g.phase == PickYut.P_MOVE && g.nopt == 2 && g.optPiece[g.sel] == 1; // the cursor is on the piece that waits: it comes on to 3, where the other stands
-        g.key('8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
         prefers &= g.optPiece[g.sel] == 0;
-        g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean met = prefers && g.stacked(0) && g.at(0, 1) == 3;
         to(g, PickYut.P_THROW);
         g.mover = 0;
@@ -184,7 +184,7 @@ public class PickYutCheck {
         boolean on = !g.over && g.turn == 1 && g.at(0, 1) == 19;
         g.mover = 0;
         cast(g, 2);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(on && g.winner == 0 && g.home(0) == 2 && g.place(0) == 1 && g.place(2) == 1 && g.place(1) == 2 && g.place(3) == 2,
             "(5) 겨루는 둘의 말만 승패를 가른다: 두 짝이 말을 모두 집에 들여도 판은 이어지고, 내 말 둘이 다 들어온 차례에 끝나 우리 편이 1등, 맞수 편이 2등이다");
 
@@ -195,14 +195,14 @@ public class PickYutCheck {
         for (int s = 1; s < 4; s++) g.pick[s] = s < 3 ? 1 : 0;
         int t = 0;
         while (g.phase == PickYut.P_THROW) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         boolean flat = t == PickYut.THROW_T && g.pick[0] == PickYut.FLAT;
         to(g, PickYut.P_MOVE);
         t = 0;
         while (g.phase == PickYut.P_MOVE) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(flat && t == PickYut.MOVE_T && g.at(0, 0) == Yut.CENTRE, "    시간 초과: 가락은 " + PickYut.THROW_T + "틱 뒤 커서에 있던 것(처음에는 배)을 내고, 말은 " + PickYut.MOVE_T + "틱 뒤 봇이 고를 수(지름길로 23)를 둔다");
@@ -212,7 +212,7 @@ public class PickYutCheck {
         put(g, 0, 0, 1, 2, 3);
         put(g, 1, 0, 1, 2, 3, 4);
         cast(g, 1);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         boolean less = g.winner == 1 && g.place(0) == 2 && g.place(3) == 1;
         g = game(6, -1, Game.NORMAL, Game.NORMAL, Game.NORMAL);
         to(g, PickYut.P_THROW);
@@ -221,13 +221,13 @@ public class PickYutCheck {
         put(g, 0, 0, 1, 2, 3, 4, 5, 21, 22, 23, 28, 29, 20);
         put(g, 0, 1, 1, 2, 3, 4, 5, 21, 22, 23, 28, 29, 20);
         cast(g, 1);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         boolean homeFirst = g.winner == 1;
         g = game(6, -1, Game.NORMAL, Game.NORMAL, Game.NORMAL);
         to(g, PickYut.P_THROW);
         g.turn = PickYut.CAP - 1;
         cast(g, 1);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(less && homeFirst && g.winner < 0 && g.place(0) == 1 && g.place(1) == 1, "    " + PickYut.CAP + "차례를 채우면 끝난다: 집에 든 말이 많은 쪽, 같으면 남은 길이 짧은 쪽이 이기고(두 걸음 앞선 맞수), 그것도 같으면 비긴다");
 
         // ---- promises ----
@@ -236,7 +236,7 @@ public class PickYutCheck {
         int was = g.pick[2];
         boolean yes = g.pact.ask(0, 2, Pact.offer(Pact.TOGETHER, 1 - was, 0)) == Pact.YES && g.pick[2] == 1 - was && g.offers(0, 2, new int[6]) == 0;
         int p = g.pact.last;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         yes &= g.pact.state[p] == Pact.KEPT && g.pact.kept[2] == 1 && g.pact.trust[0][2] == 1;
         to(g, PickYut.P_THROW);
         ok(yes && g.offers(0, 2, new int[6]) == 2 && g.pact.talks == 1 && g.pact.temper[2] == Pact.LOYAL && g.pact.temper[3] == Pact.LOYAL,
@@ -266,7 +266,7 @@ public class PickYutCheck {
             else broke++;
             if (keeps && g.pick[2] == PickYut.FLAT) same++;
             if (!keeps && g.pick[2] == PickYut.ROUND) opposite++;
-            g.key('5', Game.FIRE);
+            PlayCheck.key(g, '5', Game.FIRE);
             if (!keeps && g.pact.state[p] == Pact.BROKEN && g.pact.trust[0][2] == -2 && g.pact.broke[2] == 1) lost++;
         }
         ok(kept > 5 && broke > 5 && same == kept && opposite == broke && lost == broke, "    깨기로 한 약속이면 부탁과 반대 가락을 낸다: 짝을 변덕형으로 바꾼 판에서 지킨 " + kept + "번은 부탁한 배를, 깬 " + broke
@@ -285,11 +285,11 @@ public class PickYutCheck {
                 if (x.pick[2] == y.pick[2] && x.pick[3] == y.pick[3]) sameSticks++;
                 if (painted(x).equals(painted(y))) sameScreen++;
                 y.pick[1] = x.pick[1];
-                x.key('5', Game.FIRE);
-                y.key('5', Game.FIRE);
+                PlayCheck.key(x, '5', Game.FIRE);
+                PlayCheck.key(y, '5', Game.FIRE);
                 while (x.phase == PickYut.P_SHOW && !x.busy) {
-                    x.turn();
-                    y.turn();
+                    PlayCheck.turn(x);
+                    PlayCheck.turn(y);
                 }
                 y.pick[1] = 1 - y.pick[1];
                 if (!painted(x).equals(painted(y))) apart++;
@@ -310,7 +310,7 @@ public class PickYutCheck {
         int[][] drawn = new int[2][3];
         int flatAlone = 0, lowest = 99, turnsSeen = 0;
         for (int k = 0; k < 40 && !g.over; k++) {
-            while (!g.over && !(g.phase == PickYut.P_REST && g.turn == k)) g.turn();
+            while (!g.over && !(g.phase == PickYut.P_REST && g.turn == k)) PlayCheck.turn(g);
             lowest = Math.min(lowest, Math.min(g.mix[0][0] + g.mix[0][1] + g.mix[0][2], g.mix[1][0] + g.mix[1][1] + g.mix[1][2]));
             turnsSeen++;
         }
@@ -366,17 +366,17 @@ public class PickYutCheck {
 
     /** The bots' sticks of a new turn, with the rival's turned over between its own choice and the partners' if {@code flip}. */
     static void plan(PickYut g, boolean flip) {
-        while (g.jobAt < PickYut.J_PARTNERS) g.think();
+        while (g.jobAt < PickYut.J_PARTNERS) PlayCheck.think(g);
         if (flip) g.pick[1] = 1 - g.pick[1];
-        while (!g.think()) {}
+        while (!PlayCheck.think(g)) {}
         g.busy = false;
     }
 
     /** From the open sticks to the next turn's first slice of work (not yet done). */
     static void step(PickYut g) {
         while (!g.over && !(g.phase == PickYut.P_PLAN && g.busy)) {
-            if (g.phase == PickYut.P_MOVE) g.key('5', Game.FIRE);
-            else g.turn();
+            if (g.phase == PickYut.P_MOVE) PlayCheck.key(g, '5', Game.FIRE);
+            else PlayCheck.turn(g);
         }
     }
 
@@ -386,17 +386,17 @@ public class PickYutCheck {
         StringBuffer s = new StringBuffer(), board = new StringBuffer();
         for (int k = 0; k < 20 && !g.over; k++) {
             to(g, PickYut.P_THROW);
-            g.key('*', 0);
-            g.key('5', Game.FIRE);
-            if (k % 3 == 1) g.key('8', Game.DOWN);
-            g.key('5', Game.FIRE);
+            PlayCheck.key(g, '*', 0);
+            PlayCheck.key(g, '5', Game.FIRE);
+            if (k % 3 == 1) PlayCheck.key(g, '8', Game.DOWN);
+            PlayCheck.key(g, '5', Game.FIRE);
             int p = g.pact.np - 1;
-            g.turn();
-            g.key('#', 0);
+            PlayCheck.turn(g);
+            PlayCheck.key(g, '#', 0);
             s.append(g.pact.state[p] == Pact.KEPT ? "K" : g.pact.state[p] == Pact.OFF ? "x" : "?").append(g.pick[2]);
             while (!g.over && g.phase != PickYut.P_REST) {
-                if (g.phase == PickYut.P_MOVE) g.key('#', 0);
-                else g.turn();
+                if (g.phase == PickYut.P_MOVE) PlayCheck.key(g, '#', 0);
+                else PlayCheck.turn(g);
             }
         }
         for (int q = 0; q < 4; q++) board.append(' ').append(g.at(q, 0)).append('/').append(g.at(q, 1));

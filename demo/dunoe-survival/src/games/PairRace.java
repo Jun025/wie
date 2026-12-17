@@ -7,7 +7,14 @@
  * thinks hides the picture just ahead of it (both see what is opened; it covers again after a second).
  * Right: one step on, and it goes again. Wrong: its lane slides back one step (the finish is one further,
  * the slack one less, the picture ahead stays the one it was looking for) and the turn passes. Whoever
- * reaches the finish first wins; whoever runs out of slack loses.
+ * reaches the finish first wins.
+ *
+ * The slack is judged where a lap ends (a lap is a turn each: the side that began, then the other). The side
+ * that began may use up its slack and the other still has its turn. At the end of that lap a side with no slack
+ * left loses to one that has some; when neither has any, the side with fewer steps left to the finish wins, and
+ * with as many steps left it is a draw. (Every turn ends on a miss, so in a round as played both run out on the
+ * same lap: the rule is the second case. Judged on the spot instead, the side that began lost its eighth miss
+ * one turn before the other could: of 100 rounds between 쉬움 bots it won one.)
  *
  * The bot keeps a memory of its own (mem): every cell that is opened, by either side, it remembers with a
  * chance by level (RECALL). Looking for a picture it does not remember, it opens a cell nobody has opened
@@ -28,6 +35,8 @@ final class PairRace extends Game {
     /** Per level: a bot opens a cell after from + [0, spread) ticks. */
     static final int[][] BOT_T = {{12, 10}, {10, 8}, {8, 6}};
     static final int P_PICK = 0, P_SHOW = 1, P_END = 2;
+    /** winner when both ran out of slack with as many steps left. */
+    static final int DRAW = 2;
 
     /** The picture under each cell: the sixteen, once each. */
     final int[] board = new int[CELLS];
@@ -38,8 +47,8 @@ final class PairRace extends Game {
     final int[][] mem = new int[2][CELLS];
     /** Cells that have been opened at least once: everyone saw that. */
     final boolean[] seen = new boolean[CELLS];
-    /** The cell that is open now (-1 = none), whether it was the right one, and who has won (-1 = nobody yet). */
-    int turn, phase, open, wait, cur, botAt, winner;
+    /** Who began the round, the cell that is open now (-1 = none), whether it was the right one, and who has won (-1 = nobody yet, DRAW = both). */
+    int first, turn, phase, open, wait, cur, botAt, winner;
     boolean hit;
 
     int id() {
@@ -92,7 +101,7 @@ final class PairRace extends Game {
             slack[s] = SLACK;
             for (int c = 0; c < CELLS; c++) mem[s][c] = -1;
         }
-        turn = rnd.nextInt(2);
+        turn = first = rnd.nextInt(2);
         open = winner = -1;
         hit = false;
         cur = 5;
@@ -127,7 +136,10 @@ final class PairRace extends Game {
         return 0;
     }
 
-    /** Seat opens a cell: right is a step on and another go, wrong slides its lane back a step and passes the turn. */
+    /**
+     * Seat opens a cell: right is a step on and another go, wrong slides its lane back a step and passes the turn.
+     * A miss of the side that began second ends a lap, and there the slack is judged.
+     */
     void pick(int seat, int cell) {
         if (phase != P_PICK || seat != turn || cell < 0 || cell >= CELLS) return;
         open = cell;
@@ -139,7 +151,11 @@ final class PairRace extends Game {
             if (--steps[seat] == 0) winner = seat;
         } else {
             steps[seat]++;
-            if (--slack[seat] == 0) winner = 1 - seat;
+            slack[seat]--;
+            if (seat != first && (slack[0] == 0 || slack[1] == 0)) {
+                if (slack[0] != slack[1]) winner = slack[0] > 0 ? 0 : 1;
+                else winner = steps[0] == steps[1] ? DRAW : steps[0] < steps[1] ? 0 : 1;
+            }
         }
         phase = P_SHOW;
         wait = SHOW_T;
@@ -184,11 +200,11 @@ final class PairRace extends Game {
 
     // ---- result ----
     int place(int seat) {
-        return seat == winner ? 1 : 2;
+        return seat == winner || winner == DRAW ? 1 : 2;
     }
 
     String note(int seat) {
-        return steps[seat] == 0 ? "결승 도착" : slack[seat] == 0 ? "여유 0칸" : "결승까지 " + steps[seat] + "칸";
+        return steps[seat] == 0 ? "결승 도착" : slack[seat] == 0 && slack[1 - seat] > 0 ? "여유 0칸" : "결승까지 " + steps[seat] + "칸";
     }
 
     int score() {
@@ -314,17 +330,19 @@ final class PairRace extends Game {
         String s;
         int color = Ui.SUB;
         if (phase == P_END) {
-            s = steps[winner] == 0 ? who(winner) + " 결승에 닿았어요" : who(1 - winner) + " 여유를 다 썼어요";
+            if (winner == DRAW) s = "남은 칸이 같아 비겼어요";
+            else if (steps[winner] == 0) s = who(winner) + " 결승에 닿았어요";
+            else s = slack[winner] > 0 ? who(1 - winner) + " 여유를 다 썼어요" : who(winner) + " 결승에 더 가까워요";
             color = winner == 0 ? GOOD : Ui.TEXT;
         } else if (phase == P_SHOW) {
             boolean mine = me && turn == 0;
             s = hit ? (mine ? "맞아요. 한 칸 나아가요" : who(turn) + " 맞혔어요") : (mine ? "틀렸어요. 길이 한 칸 밀려요" : who(turn) + " 틀렸어요");
             color = !mine ? Ui.TEXT : hit ? GOOD : BAD;
         } else if (picking) {
-            s = "2 4 6 8 옮기고 5 로 열어요";
+            s = slack[1] == 0 ? "마지막 차례예요. 5 로 열어요" : "2 4 6 8 옮기고 5 로 열어요";
             color = Ui.ACCENT;
         } else {
-            s = "상대가 고르고 있어요";
+            s = slack[1 - turn] == 0 ? "상대의 마지막 차례예요" : "상대가 고르고 있어요";
         }
         status(g, s, w, bottom, color);
     }
@@ -333,7 +351,8 @@ final class PairRace extends Game {
         return new String[][] {
             {"놀이 방법", "그림 열여섯 장이 엎어져 있어요", "내 길 맨 앞 그림과 같은 그림을", "판에서 찾아 열어요", "맞으면 한 칸 나아가고", "이어서 또 열어요"},
             {"틀리면", "길이 한 칸 뒤로 밀려요", "결승이 한 칸 멀어지고", "여유가 한 칸 줄어요", "찾던 그림은 그대로 남고", "차례가 넘어가요"},
-            {"이기는 법", "결승까지 열 칸이에요", "먼저 닿으면 이겨요", "여유는 여덟 칸이에요", "여유가 0 이 되면 져요"},
+            {"이기는 법", "결승까지 열 칸이에요", "먼저 닿으면 이겨요", "여유는 여덟 칸이에요", "한 바퀴 끝에 여유가 0 이면 져요"},
+            {"여유를 다 쓰면", "먼저 한 쪽이 여유를 다 써도", "나중 쪽이 제 차례를 마저 해요", "둘 다 0 이면", "결승까지 남은 칸이 적은 쪽이 이겨요", "남은 칸도 같으면 비겨요"},
             {"기억하기", "연 그림은 둘 다 봐요", "1초 뒤에 다시 덮여요", "상대가 연 그림도 외워 둬요", "길에는 그림 열여섯 가지가", "세 번씩 섞여 있어요"},
             {"키와 시간", "2 4 6 8 로 칸을 옮겨요", "5 나 # 으로 열어요", "한 번 고르는 데 10초예요", "시간이 다 되면", "커서가 있는 칸이 열려요"},
         };

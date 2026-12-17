@@ -43,7 +43,7 @@ public class CardJanggiCheck {
      */
     static CardJanggi at(int card, int[] mine, int[] theirs) {
         CardJanggi g = game(7, -1, Game.EASY);
-        g.key('#', 0); // the order offered is laid
+        PlayCheck.key(g, '#', 0); // the order offered is laid
         for (int i = 0; i < CardJanggi.N; i++) g.board[i] = 0;
         for (int s = 0; s < 2; s++) {
             int[] at = s == 0 ? mine : theirs;
@@ -60,7 +60,7 @@ public class CardJanggiCheck {
     }
 
     static void until(CardJanggi g, int phase) {
-        for (int i = 0; i < 2000 && g.phase != phase && !g.over; i++) g.turn();
+        for (int i = 0; i < 2000 && g.phase != phase && !g.over; i++) PlayCheck.turn(g);
     }
 
     static int sets, firstWins, secondWins, drawn, cardsAll;
@@ -75,7 +75,7 @@ public class CardJanggiCheck {
             CardJanggi g = game(seed, a, b);
             while (!g.over) {
                 int before = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != CardJanggi.P_ROUND || before == CardJanggi.P_ROUND) continue;
                 int w = g.roundWin;
                 sets++;
@@ -118,10 +118,10 @@ public class CardJanggiCheck {
 
         // (2) The person's big piece one square under the other side's start: 쥐, up, and the round is won.
         CardJanggi g = at(CardJanggi.MOUSE, new int[] {7}, new int[] {29});
-        g.key('#', 0);
-        g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
-        for (int i = 0; i < CardJanggi.MOVED_T; i++) g.turn();
+        PlayCheck.key(g, '#', 0);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < CardJanggi.MOVED_T; i++) PlayCheck.turn(g);
         boolean wonIt = g.phase == CardJanggi.P_ROUND && g.roundWin == 0 && g.wins[0] == 1;
         ok(g.pos[0][0] == CardJanggi.HOME[1] && wonIt && g.pos[1][0] == 29,
             "(2) 큰 말 시작 칸 도착 승: 쥐 카드로 내 큰 말이 " + g.pos[0][0] + "번 칸(상대 큰 말의 처음 자리)에 선 뒤 " + (wonIt ? "판을 이겼다" : "판이 이어진다")
@@ -138,7 +138,7 @@ public class CardJanggiCheck {
         g = at(CardJanggi.MOUSE, new int[] {27, 22}, new int[] {2, 7});
         g.cards = 58;
         g.play(0, 22 | 21 << 5);
-        for (int i = 0; i < CardJanggi.MOVED_T; i++) g.turn();
+        for (int i = 0; i < CardJanggi.MOVED_T; i++) PlayCheck.turn(g);
         boolean on = g.cards == 59 && g.phase != CardJanggi.P_ROUND;
         until(g, CardJanggi.P_ROUND);
         ok(on && g.cards == 60 && g.roundWin == -1 && g.wins[0] == 0 && g.wins[1] == 0,
@@ -150,7 +150,7 @@ public class CardJanggiCheck {
         // (4) 기린 in the corner with both squares it would pass taken: the card is passed over.
         g = at(CardJanggi.GIRAFFE, new int[] {0}, new int[] {29, 1, 5});
         boolean skip = g.phase == CardJanggi.P_SKIP && g.nlm == 0;
-        for (int i = 0; i < CardJanggi.SKIP_T; i++) g.turn();
+        for (int i = 0; i < CardJanggi.SKIP_T; i++) PlayCheck.turn(g);
         ok(skip && g.used[0] == 1 && g.cards == 1 && g.turn == 1 && g.pos[0][0] == 0 && g.board[1] == 6 && g.board[5] == 7,
             "(4) 둘 수 없는 장 넘김: 기린 카드가 쓰인 것으로 넘어가고 (" + g.cards + "장째) 말은 그대로, 차례는 상대");
 
@@ -163,8 +163,8 @@ public class CardJanggiCheck {
             g = game(seed, -1, Game.NORMAL);
             int t = 0;
             for (; t < 20000 && !g.over; t++) {
-                if (!g.busy && t % 4 == 0) g.key('#', 0);
-                g.turn();
+                if (!g.busy && t % 4 == 0) PlayCheck.key(g, '#', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);

@@ -24,7 +24,7 @@ public class NineTilesCheck {
 
     /** On until a seat played by hand has to move, or the game is over. */
     static void toMove(NineTiles g) {
-        while (!g.over && (g.busy || g.phase != NineTiles.P_LEAD && g.phase != NineTiles.P_REPLY)) g.turn();
+        while (!g.over && (g.busy || g.phase != NineTiles.P_LEAD && g.phase != NineTiles.P_REPLY)) PlayCheck.turn(g);
     }
 
     /** One round by hand: the leader's tile, then the other's, then on to the next move. */
@@ -48,7 +48,7 @@ public class NineTilesCheck {
         int win = 0, lose = 0, sets = 0, early = 0, points = 0;
         for (int seed = 1; seed <= 100; seed++) {
             NineTiles g = game(seed, a, b, -1);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.score[0] > g.score[1]) win++;
             else if (g.score[0] < g.score[1]) lose++;
             sets += g.set;
@@ -114,7 +114,7 @@ public class NineTilesCheck {
         g.play(1, 3);
         int t = 0;
         while (g.phase == NineTiles.P_REPLY) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == NineTiles.MOVE_T && g.out[0] == 1, "    시간 초과: " + NineTiles.MOVE_T + "틱 뒤 가장 작은 타일(남은 것 가운데 1)이 나간다");
@@ -134,8 +134,8 @@ public class NineTilesCheck {
                 if (painted(x).equals(painted(y))) same++;
             }
             while (x.phase != NineTiles.P_SHOW) {
-                x.turn();
-                y.turn();
+                PlayCheck.turn(x);
+                PlayCheck.turn(y);
             }
             looked++;
             if (painted(x).equals(painted(y))) same++;
@@ -164,7 +164,7 @@ public class NineTilesCheck {
                     int k = pick.nextInt(NineTiles.N - a.turn), va = 0;
                     for (; a.used[0][va] || k-- > 0; va++) {}
                     a.play(0, va);
-                    while (a.busy) a.turn(); // the bot's answer, if the person led
+                    while (a.busy) PlayCheck.turn(a); // the bot's answer, if the person led
                     int botTile = a.out[1], vb = -1;
                     toMove(a); // on to the person's next move: the bot's next lead is out by then
                     for (int v = 0; v < NineTiles.N; v++) {
@@ -173,7 +173,7 @@ public class NineTilesCheck {
                     }
                     if (vb < 0) break; // the person in b has no such tile left: this seed ends here
                     b.play(0, vb);
-                    while (b.busy) b.turn();
+                    while (b.busy) PlayCheck.turn(b);
                     boolean answered = b.out[1] == botTile;
                     toMove(b);
                     rounds++;

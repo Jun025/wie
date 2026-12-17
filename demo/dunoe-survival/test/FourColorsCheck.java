@@ -29,7 +29,7 @@ public class FourColorsCheck {
     /** One step: a seat played by hand keeps its hand, opens its first unopened card, and lets its turn go when it may (else the first swap it may make). */
     static void step(FourColors g) {
         if (g.busy || g.over) {
-            g.turn();
+            PlayCheck.turn(g);
         } else if (g.phase == FourColors.P_REDEAL && g.bot[g.turn] < 0) {
             g.keep(g.turn);
         } else if (g.phase == FourColors.P_OPEN && (g.bot[0] < 0 && g.pick[0] < 0 || g.bot[1] < 0 && g.pick[1] < 0)) {
@@ -37,7 +37,7 @@ public class FourColorsCheck {
         } else if (g.phase == FourColors.P_SWAP && g.hold == 0 && g.bot[g.turn] < 0) {
             if (!g.pass(g.turn)) g.swap(g.turn, g.hidden(g.turn), g.unused(g.turn, 0, 1));
         } else {
-            g.turn();
+            PlayCheck.turn(g);
         }
     }
 
@@ -67,7 +67,7 @@ public class FourColorsCheck {
         for (int seed = 1; seed <= 100; seed++) {
             FourColors g = game(seed, me, rival);
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 ticks++;
             }
             if (g.place(0) == 1 && g.place(1) == 2) win++;
@@ -118,7 +118,7 @@ public class FourColorsCheck {
         boolean held = g.opened == 3 && g.owed(d) == 5 && !g.pass(d) && g.phase == FourColors.P_SWAP && g.turn == d;
         int waited = 0, was = g.owed(d);
         while (g.owed(d) == was) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         boolean clock = waited == FourColors.SWAP_T && g.owed(d) == 4;
@@ -185,9 +185,9 @@ public class FourColorsCheck {
             z.held[p1][s1] = z.hand[0][mineH];
             z.hand[0][mineH] = t;
             if (painted(x).equals(painted(y))) sameScreen++;
-            x.turn();
-            y.turn();
-            z.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
+            PlayCheck.turn(z);
             if (x.lastPass == y.lastPass && x.lastBy == 1 && y.lastBy == 1 && (x.lastPass || x.lastTo == y.lastTo && x.lastSlot == y.lastSlot && x.lastGave == y.lastGave)
                 && x.lastPass == z.lastPass && z.lastBy == 1 && (x.lastPass || x.lastTo == z.lastTo && x.lastSlot == z.lastSlot && x.lastGave == z.lastGave)) sameChoice++;
             if (!x.lastPass && x.hand[1][x.lastSlot] != y.hand[1][y.lastSlot]) shifted++; // the same choice, and another card came of it
@@ -218,6 +218,7 @@ public class FourColorsCheck {
         System.out.println("     " + series(Game.EASY, Game.EASY));
         System.out.println("     " + series(Game.NORMAL, Game.NORMAL));
         System.out.println("     " + series(Game.HARD, Game.HARD));
+        System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
 

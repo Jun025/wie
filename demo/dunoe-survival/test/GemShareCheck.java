@@ -28,19 +28,19 @@ public class GemShareCheck {
 
     /** On until it is the person's turn to pick. */
     static void toMine(GemShare g) {
-        while (!g.over && !(g.phase == GemShare.P_TURN && !g.busy && g.order(g.at) == 0)) g.turn();
+        while (!g.over && !(g.phase == GemShare.P_TURN && !g.busy && g.order(g.at) == 0)) PlayCheck.turn(g);
     }
 
     static void to(GemShare g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     /** The person picks {@code pick} and says {@code said}, with the keys. */
     static void speak(GemShare g, int pick, int said) {
-        while (g.cv != pick) g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
-        while (g.cs != said) g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
+        while (g.cv != pick) PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
+        while (g.cs != said) PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
     }
 
     /** A round in which every seat picks and says what the check tells it to: on to the sharing. */
@@ -87,7 +87,7 @@ public class GemShareCheck {
         for (int seed = 1; seed <= 100; seed++) {
             GemShare g = game(seed, me, others);
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != GemShare.P_SHOW || g.wait != GemShare.SHOW_T) continue;
                 int[] n = new int[GemShare.ROLES]; // a round has just been shared out
                 int given = 0;
@@ -166,7 +166,7 @@ public class GemShareCheck {
         for (int s = 0; s < P; s++) shut[s] = g.table.sealed(s);
         int steps = 0;
         while (g.phase == GemShare.P_OPEN) {
-            g.turn();
+            PlayCheck.turn(g);
             int opened = 0;
             for (int s = 0; s < P; s++) {
                 if (!shut[s] || g.table.sealed(s)) continue;
@@ -188,7 +188,7 @@ public class GemShareCheck {
                 leads += h.order(0);
                 led[h.order(0)] = true;
             }
-            h.turn();
+            PlayCheck.turn(h);
         }
         boolean once = leads.length() == P;
         for (int s = 0; s < P; s++) once &= led[s];
@@ -212,8 +212,8 @@ public class GemShareCheck {
             speak(a, BIG, BIG);
             speak(b, BIG, BIG);
             while (a.phase == GemShare.P_TURN) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 eq &= painted(a).equals(painted(b));
             }
             for (int i = at + 1; i < P; i++) {
@@ -237,7 +237,7 @@ public class GemShareCheck {
                 g = game(seed, Game.NORMAL, Game.NORMAL);
                 for (int s = 0; s < P; s++) g.temper[s] = t;
                 while (!g.over) {
-                    g.turn();
+                    PlayCheck.turn(g);
                     if (g.phase != GemShare.P_SHOW || g.wait != GemShare.SHOW_T) continue;
                     int[] heard = new int[GemShare.ROLES];
                     for (int i = 0; i < P; i++) { // in the order they spoke
@@ -265,16 +265,16 @@ public class GemShareCheck {
         toMine(g);
         int ticks = 0, at = g.at;
         while (g.at == at && g.phase == GemShare.P_TURN) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean truth = ticks == GemShare.TURN_T && g.choice[0] == BIG && g.claim[0] == BIG;
         toMine(g);
-        g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
-        g.key('8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '8', Game.DOWN);
         at = g.at;
-        while (g.at == at && g.phase == GemShare.P_TURN) g.turn();
+        while (g.at == at && g.phase == GemShare.P_TURN) PlayCheck.turn(g);
         ok(truth && g.choice[0] == SMALL && g.cs == GUARD && g.claim[0] == SMALL, "    시간 초과: 내 차례는 " + GemShare.TURN_T
             + "틱 뒤 가리키던 것(큰 패)을 고르고 그대로 말한다. 고른 뒤 말할 것을 정하다 시간이 다 돼도 고른 대로(작은 패) 말한다");
 

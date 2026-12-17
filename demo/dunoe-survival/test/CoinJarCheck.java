@@ -19,7 +19,7 @@ public class CoinJarCheck {
 
     /** Ticks through the pauses (the put shown, the jar opening, the rest between turns), until a seat has to decide. */
     static void on(CoinJar g) {
-        while (!g.over && (g.phase == CoinJar.P_SHOW || g.phase == CoinJar.P_OPEN || g.phase == CoinJar.P_REST)) g.turn();
+        while (!g.over && (g.phase == CoinJar.P_SHOW || g.phase == CoinJar.P_OPEN || g.phase == CoinJar.P_REST)) PlayCheck.turn(g);
     }
 
     /** A turn of four persons up to the number said: b and w go in, the next seat gets the jar and says {@code off} more than is true. */
@@ -38,7 +38,7 @@ public class CoinJarCheck {
         int first = 0, places = 0, turns = 0, capped = 0, jars = 0;
         for (int seed = 1; seed <= 100; seed++) {
             CoinJar g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             turns += g.turns;
@@ -140,7 +140,7 @@ public class CoinJarCheck {
         g.score[doubter] = 4;
         g.doubt(doubter);
         int turns = g.turns;
-        while (g.phase == CoinJar.P_OPEN) g.turn();
+        while (g.phase == CoinJar.P_OPEN) PlayCheck.turn(g);
         ok(g.over && g.score[doubter] == 5 && g.place(doubter) == 1 && g.turns == turns + 1 && !g.put(1, 0, (g.turn + 1) % P),
             "(4) 5점 즉시 종료: 4점인 자리가 의심에 이겨 5점이 되면 항아리를 연 그 차례로 끝난다 (다음 차례 없음)");
 

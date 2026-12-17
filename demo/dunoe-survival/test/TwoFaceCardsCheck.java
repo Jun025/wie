@@ -40,7 +40,7 @@ public class TwoFaceCardsCheck {
         g.raise(0, 1);
         g.pick(1, b);
         g.call(1);
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
         return g;
     }
 
@@ -61,7 +61,7 @@ public class TwoFaceCardsCheck {
             TwoFaceCards g = game(seed, a, b);
             int was = 0;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 moved++;
                 if (g.chips[0] + g.chips[1] + g.pot == 60) kept++;
                 if (g.phase == BetDuel.P_REST && g.hand != was) {
@@ -107,7 +107,7 @@ public class TwoFaceCardsCheck {
             g.raise(g.mover, 1);
             g.pick(g.mover, FRONT);
             g.fold(g.mover);
-            while (g.hand == h && !g.over) g.turn();
+            while (g.hand == h && !g.over) PlayCheck.turn(g);
         }
         ok(cards && oddFront == 25 && once && g.hand == 26 && g.at == 2, "(1) 카드 50장은 서로 다르고 앞뒤가 홀수와 짝수다 (홀수 다섯 x 짝수 다섯 x 앞뒤 두 가지, 수는 1 ~ 10). 스물다섯 판에 50장이 한 번씩 나오고 그다음 판에 다시 섞는다");
 
@@ -132,7 +132,7 @@ public class TwoFaceCardsCheck {
         boolean twice = g.weight[0] == 2 && g.raise(0, 2) && g.chips[0] == 25 && g.pot == 6 && g.paid[0] == 5;
         g.pick(1, FRONT);
         g.call(1);
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
         boolean won = g.winner == 0 && g.took == 8 && g.fine == 10 && g.chips[0] == 43 && g.chips[1] == 17;
         g = shown(7, 10, BOTH, 6, 7, BACK);
         boolean same = g.winner == 1 && g.fine == 0 && g.chips[0] == 27 && g.chips[1] == 33;
@@ -165,7 +165,7 @@ public class TwoFaceCardsCheck {
         g = hand(4, 0, 3, 8, 9, 4);
         int t = 0;
         while (g.phase == BetDuel.P_PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == BetDuel.PICK_T && g.pick[0] == FRONT && g.phase == BetDuel.P_BET, "    시간 초과: 면 고르기는 " + BetDuel.PICK_T + "틱 뒤 앞면이 된다");
@@ -179,8 +179,8 @@ public class TwoFaceCardsCheck {
                 Random keys = new Random(seed * 13 + lvl);
                 hands++;
                 while (a.hand == 1 && b.hand == 1 && a.phase != BetDuel.P_REST && b.phase != BetDuel.P_REST) {
-                    while (a.busy) a.turn();
-                    while (b.busy) b.turn();
+                    while (a.busy) PlayCheck.turn(a);
+                    while (b.busy) PlayCheck.turn(b);
                     looked++;
                     if (a.said == b.said && a.saidN == b.saidN && a.saidBy == b.saidBy && a.bet[1] == b.bet[1] && a.pick[1] == b.pick[1] && a.phase == b.phase && a.mover == b.mover) alike++;
                     if (a.phase == BetDuel.P_PICK && b.phase == BetDuel.P_PICK) { // the person: one face in a, the other in b
@@ -231,8 +231,8 @@ public class TwoFaceCardsCheck {
             }
         }
         while (x.phase == BetDuel.P_OPEN) {
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
         }
         ok(sameShots == shots && !painted(x).equals(painted(y)) && x.winner == 1 && y.winner == 1, "    상대 뒷면과 상대가 고른 면은 열리기 전에 내 화면에 없다: 상대 뒷면이 4 인 판(앞면을 고름)과 10 인 판(뒷면을 고름)의 화면이 걸기 내내 "
             + shots + "번 모두 글자와 칠까지 같고, 열리면 달라진다");

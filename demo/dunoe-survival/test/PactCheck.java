@@ -265,12 +265,12 @@ public class PactCheck {
             int before = v.pact.np;
             if (v.busy) {
                 int n = 0;
-                while (!v.think()) n++;
+                while (!PlayCheck.think(v)) n++;
                 v.busy = false;
                 slices += n + 1;
                 made += v.pact.np - before;
             } else {
-                v.tick();
+                PlayCheck.tick(v);
                 ticks++;
                 madeInTick += v.pact.np - before;
             }
@@ -312,11 +312,11 @@ public class PactCheck {
         int[] b = new int[BreadVillages.P];
         for (int i = 0; i < b.length; i++) b[i] = i == 0 ? -1 : Game.NORMAL;
         g.start(1, b);
-        do g.turn(); while (g.busy || g.phase != BreadVillages.P_PICK);
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
-        g.key('*', 0);
-        if (row >= 0) g.key('5', Game.FIRE);
-        for (int i = 0; i < row; i++) g.key('8', Game.DOWN);
+        do PlayCheck.turn(g); while (g.busy || g.phase != BreadVillages.P_PICK);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
+        PlayCheck.key(g, '*', 0);
+        if (row >= 0) PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < row; i++) PlayCheck.key(g, '8', Game.DOWN);
         int top = 30, bottom = 298; // Hub.paintPlay: under the header, over the soft key bar
         Graphics gr = new Graphics();
         g.paint(gr, top, Table.WIDTH, bottom);
@@ -348,9 +348,9 @@ public class PactCheck {
             if (!g.busy && turn % 7 == 3 && at < script.length) {
                 int k = script[at++];
                 if (swap > 0 && at == 3) k = '4';
-                g.key(k, k == '5' ? Game.FIRE : k == '4' ? Game.LEFT : k == '6' ? Game.RIGHT : k == '2' ? Game.UP : k == '8' ? Game.DOWN : 0);
+                PlayCheck.key(g, k, k == '5' ? Game.FIRE : k == '4' ? Game.LEFT : k == '6' ? Game.RIGHT : k == '2' ? Game.UP : k == '8' ? Game.DOWN : 0);
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         Pact p = g.pact;
         StringBuffer s = new StringBuffer(p.np + " ");

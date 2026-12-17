@@ -28,16 +28,16 @@ public class MarbleSaveCheck {
     }
 
     static void to(MarbleSave g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     static void next(MarbleSave g, int phase) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != phase));
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != phase));
     }
 
     /** No offer up: what follows is the check's own round. */
     static void quiet(MarbleSave g) {
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
     }
 
     /** One round with these marbles put in, seat by seat, on to its showing. */
@@ -76,7 +76,7 @@ public class MarbleSaveCheck {
         int mine = 0, theirs = 0, level = 0, first = 0, places = 0, left = 0, all = 0, rounds = 0, voids = 0, early = 0, made = 0, broken = 0;
         for (int seed = 1; seed <= 100; seed++) {
             MarbleSave g = game(seed, (int[]) bots.clone());
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             int w = g.winSide();
             if (w == 0) mine++;
             else if (w == 1) theirs++;
@@ -107,7 +107,7 @@ public class MarbleSaveCheck {
         next(g, PICK);
         two &= !g.over && g.round == 2;
         round(g, 0, 0, 1, 0, 0, 0);
-        while (!g.over && g.phase == SHOW) g.turn();
+        while (!g.over && g.phase == SHOW) PlayCheck.turn(g);
         ok(two && g.over && g.won[0] == 3 && g.round == 2 && g.round().equals("3/5") && g.winSide() == 0, "(1) 세 번 먼저 이기면 끝난다: 두 번 이긴 뒤에는 이어 가고, 세 번째로 이기면 남은 두 판을 하지 않는다 (머리의 판 수 3/5)");
         g = person(2, E);
         round(g, 2, 2, 2, 1, 1, 1);
@@ -116,7 +116,7 @@ public class MarbleSaveCheck {
         round(g, 0, 0, 0, 1, 0, 0);
         boolean four = !g.over && g.won[0] == 2 && g.won[1] == 2;
         round(g, 0, 0, 0, 0, 0, 0);
-        while (!g.over && g.phase == SHOW) g.turn();
+        while (!g.over && g.phase == SHOW) PlayCheck.turn(g);
         ok(four && g.over && g.round == ROUNDS - 1 && g.round().equals("5/5") && g.won[0] == 2 && g.won[1] == 2 && g.winner[4] == MarbleSave.VOID && g.sum(0, g.left) == 21 && g.sum(1, g.left) == 23
             && g.winSide() == 1, "    많아도 다섯 판이다: 2 대 2 에서 다섯째 판이 없던 일이 되면 거기서 끝나고, 이긴 판 수가 같으면 구슬을 더 남긴 편(21개 대 23개)이 이긴다 (머리의 판 수 5/5)");
 
@@ -124,22 +124,22 @@ public class MarbleSaveCheck {
         g = person(3, E);
         round(g, 1, 2, 0, 3, 3, 1);
         String scr = painted(g);
-        for (int i = 0; i < 20; i++) g.turn();
+        for (int i = 0; i < 20; i++) PlayCheck.turn(g);
         String counted = painted(g);
         boolean gone = g.left[0] == 9 && g.left[1] == 8 && g.left[2] == 10 && g.left[3] == 7 && g.left[4] == 7 && g.left[5] == 9;
         boolean lostOnly = g.winner[0] == 1 && g.lost[0] == 3 && !scr.equals(counted) && counted.indexOf("3개@") >= 0 && counted.indexOf("7개") < 0 && counted.indexOf("졌어요") >= 0
             && counted.indexOf("이겼어요") >= 0;
         round(g, 2, 1, 1, 2, 1, 1);
-        for (int i = 0; i < 20; i++) g.turn();
+        for (int i = 0; i < 20; i++) PlayCheck.turn(g);
         String level = painted(g);
         boolean voided = g.winner[1] == MarbleSave.VOID && g.lost[1] == -1 && g.won[0] == 0 && g.won[1] == 1 && g.left[0] == 7 && g.left[3] == 5 && level.indexOf("같아요") >= 0
             && level.indexOf("없던 일") >= 0 && level.indexOf("4개@") < 0;
         next(g, PICK);
         voided &= g.round == 2;
         quiet(g);
-        for (int i = 0; i < 20; i++) g.key('2', Game.UP);
+        for (int i = 0; i < 20; i++) PlayCheck.key(g, '2', Game.UP);
         boolean capped = g.cv == 7;
-        for (int i = 0; i < 20; i++) g.key('8', Game.DOWN);
+        for (int i = 0; i < 20; i++) PlayCheck.key(g, '8', Game.DOWN);
         capped &= g.cv == 0;
         g.plan[1] = 99; // more than it has: all it has goes in, no more
         g.open(99);
@@ -149,7 +149,7 @@ public class MarbleSaveCheck {
 
         // ---- (3) the ranking ----
         g = game(4, E, E, E, E, E, E);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         String a = places(g, new int[] {3, 1}, new int[] {4, 7, 4, 9, 2, 9}), b = places(g, new int[] {1, 3}, new int[] {4, 7, 4, 9, 2, 9});
         String c = places(g, new int[] {2, 2}, new int[] {6, 5, 4, 6, 5, 4}), d = places(g, new int[] {2, 2}, new int[] {4, 7, 4, 9, 2, 9});
         ok(a.equals("212464") && b.equals("545131") && c.equals("135135") && d.equals("545131"), "(3) 순위는 이긴 편의 구슬 많은 순, 그다음 진 편의 구슬 많은 순이다: 우리 편이 이기면 " + a + ", 상대 편이 이기면 " + b
@@ -169,9 +169,9 @@ public class MarbleSaveCheck {
         y.open(1);
         z.open(1);
         while (x.phase != PICK && !x.over) {
-            x.turn();
-            y.turn();
-            z.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
+            PlayCheck.turn(z);
             if (x.busy) continue;
             looked++;
             same &= painted(x).equals(painted(y));
@@ -184,8 +184,8 @@ public class MarbleSaveCheck {
             same &= painted(x).equals(painted(y));
         }
         while (!x.over) {
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
         }
         opened = x.table.said(4).equals("9개") && y.table.said(4).equals("2개") && !painted(x).equals(painted(y)) && x.table.said(1).equals("9개");
         ok(same && blind && bites && opened, "    각자 넣은 수와 이긴 편이 넣은 수와 남의 남은 구슬은 숨은 값이다: 이긴 편의 한 봇이 1개를 넣은 판과 8개를 넣은 판(이긴 병은 4개와 11개)의 화면이 " + looked
@@ -256,7 +256,7 @@ public class MarbleSaveCheck {
         quiet(g);
         int ticks = 0;
         while (g.phase == PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(ticks == MarbleSave.PICK_T && g.put[0] == 2 && g.left[0] == START - 2, "    시간 초과: " + MarbleSave.PICK_T + "틱 뒤 보이는 수(처음에는 2개)만큼 넣는다");

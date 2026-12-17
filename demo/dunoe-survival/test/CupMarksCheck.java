@@ -22,11 +22,11 @@ public class CupMarksCheck {
 
     /** On until someone the check plays by hand has to bet, or the round is over. */
     static void toBet(CupMarks g) {
-        while (!g.over && (g.busy || g.phase != CupMarks.P_LEAD && g.phase != CupMarks.P_FOLLOW)) g.turn();
+        while (!g.over && (g.busy || g.phase != CupMarks.P_LEAD && g.phase != CupMarks.P_FOLLOW)) PlayCheck.turn(g);
     }
 
     static void toRest(CupMarks g) {
-        while (!g.over && g.phase != CupMarks.P_REST) g.turn();
+        while (!g.over && g.phase != CupMarks.P_REST) PlayCheck.turn(g);
     }
 
     static String painted(CupMarks g) {
@@ -42,7 +42,7 @@ public class CupMarksCheck {
         int win = 0, draw = 0, chips = 0, broke = 0, more = 0, lies = 0, told = 0;
         for (int seed = 1; seed <= 100; seed++) {
             CupMarks g = game(seed, me, rival, -1);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1 && g.place(1) == 2) win++;
             if (g.place(0) == 1 && g.place(1) == 1) draw++;
             chips += g.chips[0];
@@ -78,7 +78,7 @@ public class CupMarksCheck {
         ok(CupMarks.settle(4, 2, true) == 8 && CupMarks.settle(4, 2, false) == 2 && CupMarks.settle(4, 0, true) == 4, "(3) 맞히면 건 칩의 3배를 받고(4개에서 2개를 걸어 맞히면 8개) 틀리면 건 칩을 잃는다");
         toRest(g);
         boolean paid = g.chips[0] == 8 && g.chips[1] == 0 && g.right[0] && !g.right[1] && g.lifted[0];
-        while (!g.over && g.phase == CupMarks.P_REST) g.turn();
+        while (!g.over && g.phase == CupMarks.P_REST) PlayCheck.turn(g);
         ok(all && paid && g.over && g.round == 1 && g.place(0) == 1 && g.place(1) == 2, "(2)(3)(4) 판에서: 3개뿐인 쪽은 4개 대신 3개를 다 걸고, 틀려서 0개가 되자 첫 판에서 바로 진다 (맞힌 쪽은 4 + 4 = 8개)");
         String first = g.round(); // the header of a game that ended with its first cup
 
@@ -98,7 +98,7 @@ public class CupMarksCheck {
             g.lead(0, 0);
             g.follow(1);
             toRest(g);
-            while (!g.over && g.phase == CupMarks.P_REST) g.turn();
+            while (!g.over && g.phase == CupMarks.P_REST) PlayCheck.turn(g);
         }
         ok(leads.equals("10101010101") && again >= 0 && hidden == 1 && rounds.equals("한 판 더") && g.place(0) == 1 && g.place(1) == 1 && g.chips[0] == 4,
             "    선은 판마다 바뀌고(" + leads + "), 여덟 판 뒤에 칩이 같으면 한 친구가 새 무늬를 숨겨 한 판 더 한다. 세 번을 더 하고도 같으면 비긴다");
@@ -107,7 +107,7 @@ public class CupMarksCheck {
         String eighth = "(여덟 판으로 끝난 판이 없다)"; // of a bot game that ends with the eighth cup, neither side out of chips
         for (int seed = 1; seed <= 100; seed++) {
             CupMarks e = game(seed, Game.NORMAL, Game.NORMAL, -1);
-            while (!e.over) e.turn();
+            while (!e.over) PlayCheck.turn(e);
             if (e.round != CupMarks.CUPS || e.chips[0] == 0 || e.chips[1] == 0) continue;
             eighth = e.round();
             break;
@@ -120,7 +120,7 @@ public class CupMarksCheck {
         toBet(g);
         int t = 0;
         while (g.phase == CupMarks.P_LEAD) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         boolean nothing = t == CupMarks.LEAD_T && g.bet[0] == 0;
@@ -129,7 +129,7 @@ public class CupMarksCheck {
         g.lead(2, 1);
         t = 0;
         while (g.phase == CupMarks.P_FOLLOW) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(nothing && t == CupMarks.FOLLOW_T && g.on[0] == 2 && g.bet[0] == 2, "    시간 초과: 먼저 거는 차례면 " + CupMarks.LEAD_T + "틱 뒤 0개를 걸고, 나중 차례면 " + CupMarks.FOLLOW_T + "틱 뒤 상대와 같은 무늬에 건다");

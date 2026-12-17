@@ -24,13 +24,13 @@ public class TargetNumberCheck {
 
     /** On to the next race (a target is up and nobody has pressed), or the end. */
     static void toRace(TargetNumber g) {
-        while (!g.over && (g.busy || g.phase != TargetNumber.P_RACE)) g.turn();
+        while (!g.over && (g.busy || g.phase != TargetNumber.P_RACE)) PlayCheck.turn(g);
     }
 
     /** On until the three picked have been turned over and judged. */
     static void toVerdict(TargetNumber g) {
-        while (g.phase == TargetNumber.P_FLIP) g.turn();
-        while (g.busy) g.turn();
+        while (g.phase == TargetNumber.P_FLIP) PlayCheck.turn(g);
+        while (g.busy) PlayCheck.turn(g);
     }
 
     static int where(TargetNumber g, int v) {
@@ -77,7 +77,7 @@ public class TargetNumberCheck {
             int t = 0;
             while (!g.over) {
                 int before = g.phase, flipped = g.flipped;
-                g.turn();
+                PlayCheck.turn(g);
                 t++;
                 if (before == TargetNumber.P_PLAN && g.phase == TargetNumber.P_RACE) {
                     for (int s = 0; s < 2; s++) {
@@ -176,11 +176,11 @@ public class TargetNumberCheck {
         int was = g2.target, t = 0;
         g2.press(1);
         while (g2.phase == TargetNumber.P_PICK && g2.presser == 1) {
-            g2.turn();
+            PlayCheck.turn(g2);
             t++;
         }
         boolean late = t == TargetNumber.PICK_T && g2.presser == 0 && g2.chance && g2.time == TargetNumber.CHANCE_T;
-        g2.key('*', 0);
+        PlayCheck.key(g2, '*', 0);
         boolean gaveUp = g2.phase == TargetNumber.P_REST && g2.points[0] == 0 && g2.points[1] == 1;
         toRace(g2);
         ok(wrong && late && gaveUp && g2.target != was && g2.targets == 3, "(4) 틀리면 상대에게 기회가 간다(20초 = " + TargetNumber.CHANCE_T + "틱, 맞히면 그쪽 1점). 5초(" + TargetNumber.PICK_T
@@ -189,7 +189,7 @@ public class TargetNumberCheck {
         toRace(g2);
         t = 0;
         while (g2.phase == TargetNumber.P_RACE) {
-            g2.turn();
+            PlayCheck.turn(g2);
             t++;
         }
         ok(t == TargetNumber.RACE_T && g2.phase == TargetNumber.P_REST && g2.first < 0, "    아무도 안 누르면 20초(" + TargetNumber.RACE_T + "틱) 뒤에 그 목표는 넘어간다");
@@ -203,7 +203,7 @@ public class TargetNumberCheck {
                 boolean[] seen = new boolean[TargetNumber.MOST + 1];
                 int at = 0;
                 while (!g.over) {
-                    g.turn();
+                    PlayCheck.turn(g);
                     if (g.targets == at) continue;
                     at = g.targets;
                     fresh &= !seen[g.target];
@@ -220,13 +220,13 @@ public class TargetNumberCheck {
 
         // ---- the showing: five seconds, and nothing is heard ----
         g = game(4, -1, Game.NORMAL);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         boolean showing = g.phase == TargetNumber.P_SHOW && g.time == TargetNumber.SHOW_T;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.press(0);
         t = 0;
         while (g.phase == TargetNumber.P_SHOW) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(showing && t == TargetNumber.SHOW_T && g.presser < 0, "    처음 5초(" + TargetNumber.SHOW_T + "틱) 동안 열여섯 칸을 모두 보여 주고, 그동안에는 누를 수 없다");
@@ -238,7 +238,7 @@ public class TargetNumberCheck {
         g.botPress[1] = 100000;
         g.press(0);
         pick(g, 0, 3, 7, 11);
-        while (g.phase == TargetNumber.P_FLIP) g.turn();
+        while (g.phase == TargetNumber.P_FLIP) PlayCheck.turn(g);
         boolean learnt = g.at[1][g.cell[3]] == 3 && g.at[1][g.cell[7]] == 7 && g.at[1][g.cell[11]] == 11;
         int knows = 0;
         for (int v = 1; v <= DIVIDE; v++) if (g.at[1][v] >= 0) knows++;
@@ -271,8 +271,8 @@ public class TargetNumberCheck {
             toRace(x);
             toRace(y);
             boolean alike = painted(x).equals(painted(y)) && x.target == y.target && x.botPress[1] == y.botPress[1];
-            while (x.phase != TargetNumber.P_FLIP) x.turn();
-            while (y.phase != TargetNumber.P_FLIP) y.turn();
+            while (x.phase != TargetNumber.P_FLIP) PlayCheck.turn(x);
+            while (y.phase != TargetNumber.P_FLIP) PlayCheck.turn(y);
             alike &= x.firstAt == y.firstAt && x.sel[0] == y.sel[0] && x.sel[1] == y.sel[1] && x.sel[2] == y.sel[2];
             if (alike) same++;
             for (int i = 0; i < 3; i++) if (x.sel[i] == p || x.sel[i] == q) moved++;

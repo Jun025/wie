@@ -23,12 +23,12 @@ public class SpenderMiserCheck {
 
     /** On to the person's paying of the next round (or the end). */
     static void toPick(SpenderMiser g) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != SpenderMiser.P_PICK));
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != SpenderMiser.P_PICK));
     }
 
     /** On to the last showing of the round: both names are up. */
     static void toShow(SpenderMiser g) {
-        while (!g.over && g.phase != SpenderMiser.P_SMALL) g.turn();
+        while (!g.over && g.phase != SpenderMiser.P_SMALL) PlayCheck.turn(g);
     }
 
     /** Seat {@code s} pays these amounts, in whatever notes make them. */
@@ -63,7 +63,7 @@ public class SpenderMiserCheck {
         for (int seed = 1; seed <= 100; seed++) {
             SpenderMiser g = game(seed, me, others);
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 for (int s = 0; s < P; s++) for (int k = 0; k < NOTES; k++) sound &= g.held[s][k] >= 0;
                 if (g.phase == SpenderMiser.P_SMALL) sound &= money(g) == 150 * P;
             }
@@ -93,14 +93,14 @@ public class SpenderMiserCheck {
         toPick(g);
         boolean refused = !g.hand(0, new int[] {0, 0, 0, 2}, new int[NOTES]) && !g.hand(0, new int[] {6, 0, 0, 0}, new int[] {5, 0, 0, 0}) && !g.hand(0, new int[] {-1, 0, 0, 0}, new int[NOTES])
             && SpenderMiser.worth(g.plan[0][PUT]) == 0 && SpenderMiser.worth(g.plan[0][GIVE]) == 0 && SpenderMiser.worth(g.held[0]) == 150 && g.phase == SpenderMiser.P_PICK;
-        for (int i = 0; i < 12; i++) g.key('6', Game.RIGHT); // twelve 1s asked for: ten there are
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '6', Game.RIGHT); // twelve 1s asked for: ten there are
         boolean ten = g.sel[PUT][0] == 10;
-        g.key('*', 0);
-        g.key('6', Game.RIGHT); // and none is left for the other box
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '6', Game.RIGHT); // and none is left for the other box
         ten &= g.sel[GIVE][0] == 0;
-        g.key('8', Game.DOWN);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(refused && ten && g.phase == SpenderMiser.P_OPEN && SpenderMiser.worth(g.plan[0][PUT]) == 10 && SpenderMiser.worth(g.plan[0][GIVE]) == 5 && SpenderMiser.worth(g.held[0]) == 135,
             "(1) 가진 돈으로 만들 수 없는 금액은 거부된다: 50 두 장, 1 열한 장, 음수는 거절되고 판이 그대로다. 키로는 1 을 열 장까지만 넣을 수 있고 낸 돈(10 과 5)은 사라진다 (남은 돈 135)");
 
@@ -128,7 +128,7 @@ public class SpenderMiserCheck {
 
         // ---- (4) most 구두쇠 marks is last, whatever else ----
         g = game(3, Game.EASY, Game.EASY);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         System.arraycopy(new int[] {5, 2, 2, 1, 0, 0}, 0, g.spender, 0, P);
         System.arraycopy(new int[] {4, 1, 0, 4, 2, 3}, 0, g.miser, 0, P);
         String places = "";
@@ -166,8 +166,8 @@ public class SpenderMiserCheck {
                 while (a.phase != SpenderMiser.P_DEAL) { // the sums counted out, the two names, to the next round
                     if (painted(a).equals(painted(b))) same++;
                     shots++;
-                    a.turn();
-                    b.turn();
+                    PlayCheck.turn(a);
+                    PlayCheck.turn(b);
                 }
                 toPick(a);
                 toPick(b);
@@ -199,9 +199,9 @@ public class SpenderMiserCheck {
         ok(levels >= 15 && alike == levels, "    같은 시드의 첫 판에 쉬움 봇들이 앉은 판과 어려움 봇들이 앉은 판(낸 돈이 다르다)의 내는 화면이 " + levels + "판 모두 글자와 칠까지 같다 (" + alike + "판)");
         g = game(4, -1, Game.NORMAL);
         toPick(g);
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         String mine = painted(g);
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         ok(!mine.equals(painted(g)), "    내 금액은 내 화면에 있다: 한 장을 더 넣으면 화면이 달라진다");
 
         // ---- out of time ----
@@ -209,21 +209,21 @@ public class SpenderMiserCheck {
         toPick(g);
         int ticks = 0;
         while (g.phase == SpenderMiser.P_PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean one = ticks == SpenderMiser.PICK_T && SpenderMiser.worth(g.plan[0][PUT]) == 0 && SpenderMiser.worth(g.plan[0][GIVE]) == 1;
         toPick(g);
-        g.key('8', Game.DOWN);
-        g.key('8', Game.DOWN);
-        g.key('6', Game.RIGHT); // one 10 into 넣기, nothing given
-        while (g.phase == SpenderMiser.P_PICK) g.turn();
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '6', Game.RIGHT); // one 10 into 넣기, nothing given
+        while (g.phase == SpenderMiser.P_PICK) PlayCheck.turn(g);
         boolean set = SpenderMiser.worth(g.plan[0][PUT]) == 10 && SpenderMiser.worth(g.plan[0][GIVE]) == 1;
         toPick(g);
-        g.key('*', 0);
-        g.key('8', Game.DOWN);
-        g.key('6', Game.RIGHT); // one 5 given
-        while (g.phase == SpenderMiser.P_PICK) g.turn();
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '6', Game.RIGHT); // one 5 given
+        while (g.phase == SpenderMiser.P_PICK) PlayCheck.turn(g);
         ok(one && set && SpenderMiser.worth(g.plan[0][PUT]) == 0 && SpenderMiser.worth(g.plan[0][GIVE]) == 5, "    시간 초과: " + SpenderMiser.PICK_T
             + "틱 뒤 고른 대로 낸다. 베풀기가 비어 있으면 가장 작은 돈 한 장(1)을 베풀기에 넣는다 (베풀기에 5 를 골라 뒀으면 그대로 5)");
 
@@ -231,7 +231,7 @@ public class SpenderMiserCheck {
         g = game(6, Game.NORMAL, Game.NORMAL);
         int rounds = 0, last = -1;
         while (!g.over) {
-            g.turn();
+            PlayCheck.turn(g);
             if (g.phase == SpenderMiser.P_SMALL && g.round != last) {
                 last = g.round;
                 rounds++;

@@ -32,8 +32,8 @@ public class TwoArmDuelCheck {
      */
     static TwoArmDuel at(int[][] arms, int cap0, int cap1, int side) {
         TwoArmDuel g = game(7, -1, Game.NORMAL, Game.NORMAL);
-        g.key('5', Game.FIRE);
-        g.key('5', Game.FIRE); // two picked: the weapons are dealt
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE); // two picked: the weapons are dealt
         for (int s = 0; s < P; s++) for (int a = 0; a < 2; a++) g.arm[s][a] = arms[s][a];
         g.captain[0] = cap0;
         g.captain[1] = cap1;
@@ -53,7 +53,7 @@ public class TwoArmDuelCheck {
     }
 
     static void ticks(TwoArmDuel g, int n) {
-        for (int i = 0; i < n; i++) g.turn();
+        for (int i = 0; i < n; i++) PlayCheck.turn(g);
     }
 
     /** Arms that make everybody's word easy to set: every seat a 칼 on the right and a 방패 on the left, unless given. */
@@ -159,7 +159,7 @@ public class TwoArmDuelCheck {
                     }
                 }
                 before = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (g.winner == 0) win++;
             else if (g.winner == 1) lose++;
@@ -175,14 +175,14 @@ public class TwoArmDuelCheck {
         boolean sums = true;
         for (int seed = 1; seed <= 100; seed++) sums &= counted(game(seed, Game.EASY, Game.EASY, Game.EASY)).equals("4 1 3 2 / 4 1 3 2");
         TwoArmDuel g = game(3, -1, Game.NORMAL, Game.NORMAL);
-        g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE); // 쌍칼 on the right arm: none is left, the cursor goes on to 방패
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE); // 쌍칼 on the right arm: none is left, the cursor goes on to 방패
         boolean one = g.phase == TwoArmDuel.P_PICK && g.picked == TWIN && g.left[TWIN] == 0 && g.cur == SHIELD;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(sums && one && g.arm[0][0] == TWIN && g.arm[0][1] == SHIELD && counted(g).equals("4 1 3 2 / 4 1 3 2") && g.phase != TwoArmDuel.P_PICK,
             "(5) 편 무기 합계: 시드 100개 모두 편마다 칼 4 쌍칼 1 방패 3 맨손 2 이고 대장은 제 편에 한 명이다. 내가 쌍칼(오른팔)과 방패(왼팔)를 먼저 고르면 그 둘이 내 팔에 붙고 나머지 여덟 장을 친구 넷이 나눈다: " + counted(g));
         g = game(3, -1, Game.NORMAL, Game.NORMAL);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ticks(g, TwoArmDuel.PICK_T - 1);
         boolean waits = g.phase == TwoArmDuel.P_PICK;
         ticks(g, 1);
@@ -194,7 +194,7 @@ public class TwoArmDuelCheck {
         // ---- (1) a doubt, both ways, of a strike and of a block ----
         g = at(arms(new int[] {0, BARE, SHIELD}), 1, 6, 0);
         boolean choices = g.phase == TwoArmDuel.P_TURN && g.actor == 0 && g.nopts == 4;
-        g.key('5', Game.FIRE); // no 칼 on either arm: the first word offered is 오른팔 칼, a lie
+        PlayCheck.key(g, '5', Game.FIRE); // no 칼 on either arm: the first word offered is 오른팔 칼, a lie
         boolean said = g.phase == TwoArmDuel.P_SAID && g.target == 5 && g.aArm == 0 && g.aWeapon == BLADE && g.claimed[0][0] == BLADE;
         g.doubt(5);
         boolean lie = g.lied && g.loser == 0 && g.gone[0] && !g.gone[5] && g.open[0][0] && !g.open[0][1] && g.table.isOut(0);
@@ -202,7 +202,7 @@ public class TwoArmDuelCheck {
         ok(choices && said && lie && g.turns == 2 && g.side == 1 && g.winner < 0,
             "(1) 의심, 말이 거짓일 때: 맨손인 오른팔을 칼이라고 한 나를 5번 자리가 의심하자 그 팔이 열리고 말한 내가 빠진다 (의심한 자리는 남고, 치기는 없던 일이 되고 차례가 넘어간다)");
         g = at(arms(), 1, 6, 0);
-        g.key('5', Game.FIRE); // 오른팔 칼, true
+        PlayCheck.key(g, '5', Game.FIRE); // 오른팔 칼, true
         g.doubt(7);
         boolean truth = !g.lied && g.loser == 7 && g.gone[7] && !g.gone[0] && g.open[0][0];
         ticks(g, TwoArmDuel.SHOW_T);
@@ -212,7 +212,7 @@ public class TwoArmDuelCheck {
         g.strike(5, 0, 0, BLADE);
         g.stands();
         boolean mine = g.phase == TwoArmDuel.P_BLOCK && g.nopts == 3 && g.opts[g.ocur] == 2; // the cursor is on my 방패, the left arm
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.doubt(5);
         boolean kept = !g.lied && g.gone[5] && !g.gone[0] && g.open[0][1];
         ticks(g, TwoArmDuel.SHOW_T);
@@ -221,8 +221,8 @@ public class TwoArmDuelCheck {
         g.strike(5, 0, 0, BLADE);
         g.stands();
         boolean none = g.opts[g.ocur] == 0; // no 방패 of mine: the cursor is on 막지 않아요
-        g.key('2', Game.UP); // the left arm, a 맨손, said to be a 방패
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '2', Game.UP); // the left arm, a 맨손, said to be a 방패
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean feint = g.phase == TwoArmDuel.P_BSAID && g.bArm == 1 && g.claimed[0][1] == SHIELD;
         g.doubt(5);
         ok(mine && kept && worn && none && feint && g.lied && g.gone[0] && !g.gone[5] && g.hits[0][1] == 0,
@@ -231,12 +231,12 @@ public class TwoArmDuelCheck {
         g.strike(5, 0, 0, BLADE);
         ticks(g, TwoArmDuel.SAY_T);
         boolean asked = g.phase == TwoArmDuel.P_ASK && g.full == TwoArmDuel.ASK_T;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean wrong = g.doubter == 0 && g.gone[0] && !g.lied;
         g = at(arms(new int[] {5, BARE, BARE}), 1, 6, 1);
         g.strike(5, 0, 0, BLADE);
         ticks(g, TwoArmDuel.SAY_T);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean caught = g.doubter == 0 && g.gone[5] && g.lied;
         ticks(g, TwoArmDuel.SHOW_T);
         ok(asked && wrong && caught && g.turns == 2 && g.side == 0,
@@ -249,7 +249,7 @@ public class TwoArmDuelCheck {
             if (k > 0) turn(g, 1);
             g.strike(5, 0, 0, BLADE);
             g.stands();
-            g.key('5', Game.FIRE);
+            PlayCheck.key(g, '5', Game.FIRE);
             g.stands();
             took += " " + g.hits[0][1] + (g.gone[0] ? "(빠짐)" : "");
         }
@@ -258,7 +258,7 @@ public class TwoArmDuelCheck {
         g.strike(5, 0, 0, BLADE);
         g.stands();
         boolean spent = g.nopts == 2 && g.opts[0] == 1 && g.opts[g.ocur] == 0; // the worn arm is not offered: the right arm (a lie) or nothing
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(three && spent && g.gone[0] && g.phase == TwoArmDuel.P_HIT,
             "(2) 방패 세 번: 왼팔 방패로 칼을 세 번 막으면 맞은 횟수가" + took + " 이 되고 자리 띠에 「? ?3」이 뜬다. 네 번째에는 그 팔을 말할 수 없어서(고를 것은 오른팔 또는 막지 않기) 막지 못하고 빠진다");
 
@@ -266,27 +266,27 @@ public class TwoArmDuelCheck {
         g = at(arms(new int[] {0, BARE, SHIELD}, new int[] {5, TWIN, BARE}), 1, 6, 1);
         g.strike(5, 0, 0, TWIN);
         g.stands();
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.stands();
         boolean two = g.hits[0][1] == 2 && !g.gone[0];
         turn(g, 1);
         g.strike(5, 0, 0, TWIN);
         g.stands();
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.stands();
         boolean last = g.hits[0][1] == 3 && !g.gone[0];
         turn(g, 1);
         g.strike(5, 0, 0, TWIN);
         g.stands();
         boolean bare = g.opts[g.ocur] == 0;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(two && last && bare && g.gone[0],
             "(3) 쌍칼 두 번: 쌍칼 한 번에 방패가 두 번 맞는다(0 에서 2). 한 번 남은 방패는 쌍칼을 막고 다 닳는다(2 에서 3). 그다음 쌍칼은 막을 방패가 없어 빠진다");
 
         // ---- (4) the 대장 leaves: the round is over at once ----
         g = at(arms(new int[] {5, BARE, BARE}), 1, 5, 0);
         g.gone[3] = true;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.stands();
         g.busy = false;
         g.guard(5, -1);
@@ -297,7 +297,7 @@ public class TwoArmDuelCheck {
         ok(atOnce && shown && g.over && g.place(0) == 1 && g.place(1) == 1 && g.place(3) == 5 && g.place(5) == 6 && g.place(9) == 6 && g.score() == 5 && g.note(5).equals("대장, 빠짐"),
             "(4) 대장이 빠지면 바로 끝: 상대 대장(5번)이 못 막고 빠지자 다음 차례 없이 숨긴 팔이 모두 열리고 판이 끝난다. 순위는 이긴 편의 남은 넷이 1등, 빠진 하나가 5등, 진 편 다섯이 6등");
         g = at(arms(new int[] {5, BARE, BARE}), 1, 6, 0);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.stands();
         g.busy = false;
         g.guard(5, -1);
@@ -306,7 +306,7 @@ public class TwoArmDuelCheck {
         g = at(arms(), 0, 6, 1);
         g.strike(5, 0, 0, BLADE);
         ticks(g, TwoArmDuel.SAY_T);
-        g.key('5', Game.FIRE); // the person, its side's 대장, doubts a true word
+        PlayCheck.key(g, '5', Game.FIRE); // the person, its side's 대장, doubts a true word
         ticks(g, TwoArmDuel.SHOW_T + TwoArmDuel.END_T);
         ok(goesOn && g.over && g.winner == 1 && g.place(0) == 6 && g.place(5) == 1 && g.score() == 0,
             "    대장이 아닌 자리가 빠지면 판이 이어진다(다음 차례는 그 편의 다음 자리). 대장인 내가 참말을 의심했다가 빠지면 그 자리에서 우리 편이 진다");
@@ -317,7 +317,7 @@ public class TwoArmDuelCheck {
         g.turns = TwoArmDuel.LIMIT - 1;
         turn(g, 0);
         boolean sixty = g.turns == TwoArmDuel.LIMIT && g.winner < 0;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         ticks(g, TwoArmDuel.PASS_T);
         boolean more = g.winner == 0 && g.phase == TwoArmDuel.P_REVEAL;
         g = at(arms(), 1, 6, 0);
@@ -343,12 +343,12 @@ public class TwoArmDuelCheck {
         ok(mineStill && passed && real && g.gone[0] && g.bArm < 0,
             "    시간 초과: 내 차례 20초가 지나면 차례를 넘긴다. 막는 시간 10초가 지나면 방패인 팔을 말하고, 방패가 없으면 막지 못하고 빠진다");
         g = at(arms(), 1, 6, 0);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.doubt(7); // my right arm is open now: a 칼
         ticks(g, TwoArmDuel.SHOW_T);
         turn(g, 0);
         boolean only = g.nopts == 3 && g.opts[0] == 0 && g.opts[1] == 2 && g.opts[2] == 3; // the open arm only as a 칼, the other either way
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ticks(g, TwoArmDuel.SAY_T);
         ok(only && g.phase == TwoArmDuel.P_BLOCK && g.doubter < 0 && g.likely(5, 0, 0, BLADE) == 1000 && g.likely(5, 0, 0, TWIN) == 0,
             "    열린 팔은 그 무기로만 말할 수 있고(오른팔은 칼만, 왼팔은 칼이나 쌍칼) 의심 없이 바로 맞은 자리의 차례가 된다");
@@ -435,9 +435,9 @@ public class TwoArmDuelCheck {
             for (int t = 0; t < 4000 && !g.over; t++) {
                 if (!g.busy && t % 7 == 0) {
                     int k = keys.nextInt(CODES.length);
-                    g.key(CODES[k], ACTS[k]);
+                    PlayCheck.key(g, CODES[k], ACTS[k]);
                 }
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == TwoArmDuel.P_PICK || g.winner >= 0 || t % 5 != 0) continue; // while the round is open
                 int[][] arm = new int[P][];
                 for (int s = 0; s < P; s++) arm[s] = (int[]) g.arm[s].clone();
@@ -478,8 +478,8 @@ public class TwoArmDuelCheck {
             g = game(seed, -1, Game.NORMAL, Game.NORMAL);
             int t = 0;
             for (; t < 20000 && !g.over; t++) {
-                if (!g.busy && t % 5 == 0) g.key(t % 10 == 0 ? '9' : '*', 0);
-                g.turn();
+                if (!g.busy && t % 5 == 0) PlayCheck.key(g, t % 10 == 0 ? '9' : '*', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);

@@ -71,7 +71,7 @@ public class SeasonCheck {
             int[] bots = new int[g.id() == 10 ? 2 : g.seats()];
             for (int i = 0; i < bots.length; i++) bots[i] = level;
             g.start(seed * 1000 + n, bots);
-            for (int guard = 0; !g.over && guard < 2000000; guard++) g.turn();
+            for (int guard = 0; !g.over && guard < 2000000; guard++) PlayCheck.turn(g);
             int day = s.day;
             if (s.result(g.place(0), g.seats(), g.place(1)) == Season.OUT) lost[day]++;
             n++;
