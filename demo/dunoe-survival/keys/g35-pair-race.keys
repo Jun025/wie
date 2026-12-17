@@ -1,0 +1,75 @@
+# wie_validate --keys: 그림 짝 달리기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# Who begins is drawn from the seed, so the round is played blind: # opens the cell under the cursor when it
+# is the person's turn (as 5 does) and does nothing at any other moment, on the result card as well; RIGHT
+# and DOWN walk the cursor over the board. An opened cell stays open for a second: in the first five lines
+# the two waits after a # are two screenshots of the same reveal, after that the list only presses.
+# A cell opened blind is nearly always the wrong one, so both sides' slack runs down a step a turn: whoever
+# began runs out first, unless the bot reaches the finish before that. Either way the round ends.
+# 400 seeded rounds played this way ended within 72 s of game time with the loop at ten turns a second and
+# within 143 s at five turns a second (39 s and 69 s on average); the presses cover 192 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(35), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM3:0.6 NUM5:1 NUM5:2
+WAIT:1 RIGHT:0.4 DOWN:0.4
+HASH:0.4 WAIT:0.4 WAIT:0.4 RIGHT:0.4 HASH:0.4 WAIT:0.4 WAIT:0.4 DOWN:0.4
+HASH:0.4 WAIT:0.4 WAIT:0.4 RIGHT:0.4 HASH:0.4 WAIT:0.4 WAIT:0.4 DOWN:0.4
+HASH:0.4 WAIT:0.4 WAIT:0.4 RIGHT:0.4 HASH:0.4 WAIT:0.4 WAIT:0.4 DOWN:0.4
+HASH:0.4 WAIT:0.4 WAIT:0.4 RIGHT:0.4 HASH:0.4 WAIT:0.4 WAIT:0.4 DOWN:0.4
+HASH:0.4 WAIT:0.4 WAIT:0.4 RIGHT:0.4 HASH:0.4 WAIT:0.4 WAIT:0.4 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+HASH:1.2 RIGHT:0.4 HASH:1.2 DOWN:0.4
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
