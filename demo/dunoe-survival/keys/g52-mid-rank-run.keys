@@ -1,0 +1,40 @@
+# wie_validate --keys: 가운데 등수 달리기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The second line is the first screen: the cursor goes to the second mode and back, and 5 takes the first
+# (가운데 등수). No 5 is pressed after it: the result card hears 5.
+# The third line is the picking of abilities: 8 moves the cursor down the list when it is the person's pick
+# (nothing otherwise), and * takes the ability under the cursor. The fourth is the first card by hand: 6 moves
+# to the next card, # puts the placings up and # takes them down again, * plays.
+# From there only * is pressed, every 1.5 s: it sets whatever is being asked (the card under the cursor, the
+# seat and the side offered) and does nothing at any other moment, on the result card either. 20 seeded rounds
+# played with * alone ended within 136 s of game time; the presses cover 330 s, and a question left alone is
+# answered by its clock (a card 20 s, an ability 10 s).
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(52), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM5:0.6 NUM2:1 NUM5:2
+WAIT:1.5 RIGHT:0.8 LEFT:0.8 NUM5:1.5
+DOWN:1 DOWN:1 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+RIGHT:1 HASH:1.5 HASH:1 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5 STAR:1.5
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
