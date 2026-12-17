@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-18",
+  "task": "wie-featurephone-brain-survival-g21-deferred-tell-aioobe-and-pact-paint-overlap-fix",
+  "title": "두뇌 서바이벌: 미룬 답이 다음 판에 나올 때 판이 멈추던 것과 말 걸기 창 맨 아래 줄 겹침을 고친다",
+  "summary": "「두 마을 빵 나누기」에서 「조금 있다 답할게요」라고 한 봇이 다음 판 첫머리에 답할 때 갈 곳을 그 자리에서 정하게 했고, 말 걸기 창의 높이를 든 것의 합으로 고쳤다. 앞선 회차(여럿이 함께 고르는 여섯 게임)의 worklog 가 올린 제안 둘을 이 회차가 고쳐서 닫는다 — 그 worklog 는 아직 열려 있는 PR #732 에 있으므로, 그 PR 이 착지해야 아래 ref 가 가리키는 파일이 생긴다.",
+  "report": "docs/report/0706--2026-12-18--wie-featurephone-brain-survival-g21-deferred-tell-aioobe-and-pact-paint-overlap-fix.md",
+  "proposals": [],
+  "adoptedProposals": [
+    "2026-12-17-brain-survival-many-choose-at-once-six-games#p0",
+    "2026-12-17-brain-survival-many-choose-at-once-six-games#p1"
+  ],
+  "declinedProposals": []
+}
