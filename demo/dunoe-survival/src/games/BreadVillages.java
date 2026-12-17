@@ -22,6 +22,10 @@
  * go to the plenty village as last round's count says) and picks a village as often as its share of that: always
  * taking the better one sends every such bot to the same village, where they all get nothing
  * (../../test/BreadVillagesCheck has the numbers).
+ *
+ * A bot that said 「조금 있다 답할게요」 to 「어디 가는지 알려 줘요」 answers as the next round begins, which is
+ * before the deal: it makes up its mind in that answer (tell()), and the deal leaves that mind alone unless a
+ * promise made in it binds the bot.
  */
 
 import javax.microedition.lcdui.Graphics;
@@ -177,6 +181,7 @@ final class BreadVillages extends Game implements Pact.Host {
             if (pact.state[p] != Pact.LIVE || !binds(pact.offer[p]) || pact.from[p] != s && pact.to[p] != s) continue;
             return pact.keeps(p, s) ? bound(p, s) : 1 - bound(p, s);
         }
+        if (plan[s] >= 0) return plan[s]; // no promise binds it and its mind was made up when it answered (tell()): it keeps that mind
         if (lvl == EASY) return r % 2;
         int a = round == 0 ? 1 : heads[round - 1][PLENTY], b = round == 0 ? 1 : heads[round - 1][LEAN];
         if (lvl == NORMAL) {
@@ -240,6 +245,7 @@ final class BreadVillages extends Game implements Pact.Host {
     }
 
     public int tell(int seat, int offer, boolean truth, int r) {
+        if (plan[seat] < 0) plan[seat] = decide(seat); // asked last round, 「조금 있다 답할게요」, and answering as this one begins, before the deal: it makes up its mind here
         return truth ? plan[seat] : 1 - plan[seat];
     }
 
