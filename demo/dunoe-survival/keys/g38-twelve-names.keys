@@ -1,0 +1,15 @@
+# wie_validate --keys: 열두 이름 외우기 from the list to the result card. 보통.
+# The twelve cards are shown for 45 s (보통): the three long waits are that, and end about 5 s into the answering.
+# Then the cursor is moved (down, across) and 5 picks a name for the first card: one in twelve is right, so most
+# often the person's run ends there and the card's name is shown (the short steps after the 5). That 5 cannot
+# fall on the result card: the round is over only when all four have stopped, and until its first answer the
+# person has 15 s. No key comes after it. The bots answer a card every 2 ~ 4.4 s, so the last of them stops
+# within 53 s of the start of the answering (a person who was right is out of time 15 s later), the board
+# stands 4 s, and the two waits of 30 s cover it.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(38), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM3:0.6 NUM8:1 NUM5:2
+WAIT:20 WAIT:20 WAIT:8
+DOWN:0.6 RIGHT:0.6 NUM5:0.6 WAIT:0.6 WAIT:3
+WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
