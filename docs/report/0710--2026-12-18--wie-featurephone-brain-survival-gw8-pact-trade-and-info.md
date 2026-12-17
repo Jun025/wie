@@ -164,3 +164,7 @@ jar sha256 `3e6ca806898eeff2a82f5abf1a31598e547212f47c813e681accd2ef84abc119`(�
 ### 10. 게이트
 
 `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · 같은 것 `-p wie_featurephone` · `RUST_MIN_STACK=4194304 cargo test --all`(86묶음 · 1193 passed · 0 failed · 1 ignored) · `cargo +beta clippy --all -- -D warnings`(1.101.0-beta.6) 모두 rc 0. 이 회차는 Rust 를 건드리지 않았다.
+
+### 11. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 25파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
