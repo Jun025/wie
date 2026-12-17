@@ -1,0 +1,14 @@
+# wie_validate --keys: 셋 묶음 찾기 from the list to the result card, 혼자 하기. 보통.
+# On the round's first screen two steps down is 「혼자 하기」, and 5 takes it. The board is looked at for four
+# seconds, then 1 2 3 calls those three cards. Alone one wrong call ends the run, and three cards picked blind
+# are a set once in 25: the frames turn red (the short steps after the call), three seconds later the result
+# card is up, and the 0 after it is not heard there (the result card hears 5, the left soft key and CLR only).
+# If 1 2 3 was a set the run goes on, and that 0 says 「더 없다」: wrong with a set left, right with none, and
+# either way the run is over. No key after it; the two waits cover both ways.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(34), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM3:0.6 NUM4:1 NUM5:2
+DOWN:0.8 DOWN:0.8 NUM5:1.5
+WAIT:4 NUM1:0.5 NUM2:0.5 NUM3:0.6 WAIT:0.6 WAIT:0.6 NUM0:1
+WAIT:5 WAIT:5
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
