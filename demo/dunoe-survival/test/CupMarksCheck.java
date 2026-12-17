@@ -80,6 +80,7 @@ public class CupMarksCheck {
         boolean paid = g.chips[0] == 8 && g.chips[1] == 0 && g.right[0] && !g.right[1] && g.lifted[0];
         while (!g.over && g.phase == CupMarks.P_REST) g.turn();
         ok(all && paid && g.over && g.round == 1 && g.place(0) == 1 && g.place(1) == 2, "(2)(3)(4) 판에서: 3개뿐인 쪽은 4개 대신 3개를 다 걸고, 틀려서 0개가 되자 첫 판에서 바로 진다 (맞힌 쪽은 4 + 4 = 8개)");
+        String first = g.round(); // the header of a game that ended with its first cup
 
         // ---- the lead changes, level after eight goes on, three times at the most ----
         g = game(2, -1, -1, 1);
@@ -101,6 +102,18 @@ public class CupMarksCheck {
         }
         ok(leads.equals("10101010101") && again >= 0 && hidden == 1 && rounds.equals("한 판 더") && g.place(0) == 1 && g.place(1) == 1 && g.chips[0] == 4,
             "    선은 판마다 바뀌고(" + leads + "), 여덟 판 뒤에 칩이 같으면 한 친구가 새 무늬를 숨겨 한 판 더 한다. 세 번을 더 하고도 같으면 비긴다");
+
+        // ---- the header's round once the game is over: the last one that was played ----
+        String eighth = "(여덟 판으로 끝난 판이 없다)"; // of a bot game that ends with the eighth cup, neither side out of chips
+        for (int seed = 1; seed <= 100; seed++) {
+            CupMarks e = game(seed, Game.NORMAL, Game.NORMAL, -1);
+            while (!e.over) e.turn();
+            if (e.round != CupMarks.CUPS || e.chips[0] == 0 || e.chips[1] == 0) continue;
+            eighth = e.round();
+            break;
+        }
+        ok(first.equals("1/8") && eighth.equals("8/8") && g.round().equals("한 판 더"),
+            "    끝난 판의 머리글 판 수는 마지막으로 한 판이다: 첫 판에서 끝나면 " + first + ", 여덟 판으로 끝나면 " + eighth + ", 세 번을 더 하고 끝나면 " + g.round());
 
         // ---- out of time ----
         g = game(3, -1, Game.NORMAL, 0);

@@ -336,8 +336,10 @@ final class CupMarks extends Game implements Pact.Host {
     }
 
     // ---- result ----
+    /** The round being played, or once the game is over the last one that was. */
     String round() {
-        return round < CUPS ? Math.min(round + 1, CUPS) + "/" + CUPS : "한 판 더";
+        int r = over ? round - 1 : round;
+        return r < CUPS ? r + 1 + "/" + CUPS : "한 판 더";
     }
 
     int place(int seat) {
