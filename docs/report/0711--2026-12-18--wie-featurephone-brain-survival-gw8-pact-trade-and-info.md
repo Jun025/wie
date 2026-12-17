@@ -168,3 +168,5 @@ jar sha256 `0e9492243f34d0489846aff3ec5b96676c420da99c924eaa0abbf2557d72b60f`(ma
 ### 11. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 25파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
+
+<!-- corpus-name-inflow v1 subjects=25 tree=fc24f723f65965d3 B=0/0 P=0/0 S=0/0 -->
