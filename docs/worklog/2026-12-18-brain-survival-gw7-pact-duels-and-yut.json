@@ -1,0 +1,38 @@
+{
+ "date": "2026-12-18",
+ "task": "wie-featurephone-brain-survival-gw7-pact-duels-and-yut",
+ "title": "두뇌 서바이벌: 약속으로 하는 대결과 윷놀이 다섯 게임 G56 ~ G60 · 윷판 한 벌 · 모음 서른아홉 가지",
+ "summary": "demo/dunoe-survival 에 G56 이어 이기기 · G57 가위바위보 내기 · G58 거짓말 자물쇠 · G59 고르는 윷놀이 · G60 못 믿을 윷놀이를 붙였다. 약속이 판에 보탬이 되는지를 같은 수준끼리 100판으로 쟀더니 G56 은 보통과 어려움 모두 보탬이 되고, G57 과 G59 는 어려움에서만 보탬이 되고 보통에서는 0 에 가깝다.",
+ "report": "docs/report/0710--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md",
+ "changes": [
+  "demo/dunoe-survival/src/games/{LongRun,HandBets,LiarLock,PickYut,BluffYut}.java — 게임 다섯",
+  "demo/dunoe-survival/src/Yut.java · test/YutCheck.java — 두 윷놀이 게임이 함께 쓰는 윷판",
+  "demo/dunoe-survival/src/{Games,Pieces}.java · test/HubCheck.java · MANIFEST.MF(1.13.0) · README.md · DESIGN.md",
+  "demo/dunoe-survival/test/*Check.java 다섯 · keys/g56 ~ g60-*.keys · keys/help-g56-g60.keys",
+  "docs/report/0710--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md · docs/worklog/2026-12-18-brain-survival-gw7-pact-duels-and-yut.json"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 859 · FAIL 0 (앞선 751)",
+  "돌연변이 양방향 23건 — 바꾸면 빨강 · 되돌리면 초록 · 같은 jar sha",
+  "wie_validate: --timeout 1 PASS · 키 목록 여섯 PASS · 예외 0 · 가장 긴 틱 200ms 아래",
+  "네 게이트 + beta clippy rc 0"
+ ],
+ "limits": [
+  "약속의 값은 봇끼리 잰 수다 — 사람이 쓸 때의 값은 재지 않았다",
+  "G58 은 세부기획 문서와 승패 조건 두 군데가 다르다(답 보기 · 서른 차례 뒤의 판정). 회차 기록 7절의 ★ 줄"
+ ],
+ "proposals": [
+  {
+   "title": "보통 봇에서도 약속이 값이 있게 — 가위바위보 내기와 고르는 윷놀이",
+   "plainSummary": "두 게임에서 보통 수준의 봇끼리 겨루면 약속을 쓰는 쪽과 안 쓰는 쪽의 승률이 거의 같다. 가위바위보 내기는 보통 봇도 큰 걸기가 걸리면 일부러 지게 하고, 고르는 윷놀이는 보통 봇이 맞수 편일 때 배 하나를 노리는 수를 섞게 한다.",
+   "userBenefit": "보통 난이도에서 말 걸기를 쓴 판과 안 쓴 판의 결과가 달라져, 말 걸기가 장식이 아니라 수가 된다.",
+   "why": "시드 고정 100판: 가위바위보 내기 보통은 약속을 쓰는 쪽이 50승 50패 · 52승 47패(어려움은 61승 37패 · 66승 31패). 고르는 윷놀이 보통은 부탁하는 편이 −1판 · +4판(어려움은 +6판 · +25판). 가위바위보 내기는 누가 물었는지가 보여 묻지 않은 쪽이 따라 걸고, 고르는 윷놀이는 보통이 맞추려는 수가 거의 늘 배 둘이나 없음이라 부탁 없이도 맞는다.",
+   "tradeoff": "두 게임의 봇 100판 고정 줄과 수준별 승률이 바뀐다(다시 박아야 한다). 보통이 세지면 보통 대 쉬움의 차가 더 벌어진다. 규칙을 바꾸면 MIDlet-Version 을 올려야 한다.",
+   "effort": "S — 게임 파일 둘의 봇 판단 몇 줄과 시험의 고정 줄",
+   "target": "demo/dunoe-survival/src/games/HandBets.java · PickYut.java",
+   "kind": "product"
+  }
+ ],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
