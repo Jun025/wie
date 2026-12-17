@@ -1,0 +1,46 @@
+{
+ "date": "2026-12-17",
+ "task": "wie-featurephone-brain-survival-gw4-many-simultaneous-choice",
+ "title": "두뇌 서바이벌: 여럿이 함께 고르는 여섯 게임(G40 ~ G45) — 틀에서 본 것 둘",
+ "summary": "여럿이 판 위에서 도는 게임 여섯을 붙였다(약속 틀은 셋이 쓴다). 틀과 앞선 게임은 고치지 않았고, 붙이는 동안 앞 차수의 것에서 본 결함 둘을 제안으로 남긴다: 두 마을 빵 나누기에서 미뤄 둔 물음이 다음 판 첫머리에 답해지면 그리기가 예외를 내는 것, 말 걸기 창의 맨 아래 제안 줄이 키 안내 줄과 겹치는 것.",
+ "report": "docs/report/0704--2026-12-17--wie-featurephone-brain-survival-gw4-many-simultaneous-choice.md",
+ "changes": [
+  "demo/dunoe-survival/src/games/{PriceMarket,SamePick,StarGather,SpenderMiser,GemShare,MarbleSave}.java — 새 게임 여섯",
+  "demo/dunoe-survival/test/*Check.java 여섯 · keys/g40 ~ g45 · help-g40-g45",
+  "demo/dunoe-survival/src/Games.java · test/HubCheck.java · MANIFEST.MF · README.md · DESIGN.md — 목록 여섯 줄 · 기대값 · 1.11.0 · 새 절 · 게임 수"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 758 · FAIL 0 (전 652)",
+  "wie_validate 키 목록 열둘 PASS · 예외 0 · 가장 긴 틱 17ms",
+  "돌연변이 양방향 27건 — 바꾸면 rc 1 · 되돌리면 ok 758 · 같은 sha",
+  "네 게이트 + beta clippy rc 0 (cargo test --all 1193 passed · 0 failed · 1 ignored)"
+ ],
+ "limits": [
+  "재미는 재지 않았다 — 시험이 본 것은 규칙 · 숨은 값 · 결정론이다",
+  "제안 ⑴은 믿음 값을 손으로 세운 스크래치 판에서 재현했다(실제 판에서 그 상태가 얼마나 자주 나오는지는 재지 않았다)"
+ ],
+ "proposals": [
+  {
+   "kind": "product",
+   "title": "두 마을 빵 나누기: 미뤄 둔 물음이 다음 판에 답해지면 화면 그리기가 예외를 낸다",
+   "plainSummary": "「어디 가는지 알려 줘요」에 친구가 「조금 있다 답할게요」라고 한 뒤, 다음 판이 시작될 때 그 친구가 답하기로 마음을 바꾸면 아직 갈 곳을 정하지 않은 채로 답합니다. 그러면 화면에 적을 마을이 없어 게임이 예외를 냅니다.",
+   "userBenefit": "말 걸기를 자주 쓰는 이용자가 드물게 만나는 멈춤이 사라집니다.",
+   "why": "약속 틀은 미뤄 둔 답을 다음 말 걸기 단계 첫머리에 내는데, 그 게임은 그보다 먼저 봇들의 갈 곳을 비워 둡니다. 스크래치 판에서 재현했습니다(믿음이 -1 인 계산형에게 묻고, 다음 판 전에 믿음이 0 이 되면 그리기에서 ArrayIndexOutOfBoundsException). 같은 틀을 쓰는 「같은 것 몇 명」은 답하는 자리에서 마음을 정하게 해 피했습니다.",
+   "tradeoff": "그 게임의 답하는 자리에 두세 줄이 늘고 판정식 한 줄이 붙습니다. 규칙과 봇의 판단은 그대로입니다.",
+   "effort": "작음 — 게임 파일 하나와 그 시험. 버전을 올려야 합니다(멈춰 둔 판이 한 번 사라집니다).",
+   "target": "demo/dunoe-survival/src/games/BreadVillages.java (tell) · test/BreadVillagesCheck.java"
+  },
+  {
+   "kind": "product",
+   "title": "말 걸기 창: 맨 아래 제안 줄이 창 아래의 키 안내 줄과 겹친다",
+   "plainSummary": "말 걸기 창에서 제안 목록의 마지막 줄과 그 아래 「2 8 무엇  5 말하기  * 닫기」 안내가 2픽셀 겹쳐 보입니다. 마지막 줄을 고르면 고른 줄의 바탕이 안내 글자 위로 올라옵니다.",
+   "userBenefit": "약속을 쓰는 게임 넷(두 마을 빵 나누기 · 값 내리기 장터 · 같은 것 몇 명 · 구슬 아끼기)의 말 걸기 창이 깔끔하게 읽힙니다.",
+   "why": "창 높이 식이 제안 줄 수만큼만 늘어 마지막 줄과 안내 줄 사이가 10픽셀이고 글자 높이는 12픽셀입니다. 이 회차의 에뮬 캡처에서 봤습니다. 틀의 그리기라 이 회차에서는 고치지 않았습니다.",
+   "tradeoff": "창이 8픽셀쯤 길어집니다. 제안이 여섯 줄인 창은 지금도 판 높이를 넘으므로 그 경우의 자리도 함께 봐야 합니다.",
+   "effort": "작음 — 약속 틀의 그리기 한두 줄과 화면 확인.",
+   "target": "demo/dunoe-survival/src/Pact.java (paint)"
+  }
+ ],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
