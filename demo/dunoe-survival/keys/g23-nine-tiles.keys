@@ -1,0 +1,22 @@
+# wie_validate --keys: 아홉 타일 from the list to the result card. 보통.
+# The first tile is chosen by hand (6 twice, then 5: the game cannot be over in its first seconds, so that 5 is safe).
+# After it only # puts a tile out (the game takes # as it takes 5) with 4 and 6 moving the cursor now and then:
+# on the person's move the tile under the cursor goes out, at any other time nothing happens, and the result card
+# does not hear #. A round is over 2.2 s after the second tile, so nine rounds take about half a minute; the list
+# goes on for three sets, which is the most a level game runs to.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(23), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM2:0.6 NUM3:1 NUM5:2
+RIGHT:0.6 RIGHT:0.6 NUM5:1.5
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+RIGHT:0.5 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+LEFT:0.5 LEFT:0.5 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

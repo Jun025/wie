@@ -1,0 +1,20 @@
+# wie_validate --keys: 아흔아홉 점 from the list to the result card. 보통.
+# The first round is written by hand: 25, one digit rubbed out with *, 7, and # sets 27 (5 is a digit in this game, and
+# safe only while the game cannot be over). After it the list writes 9 and sets it with # again and again: 9 is
+# always within what is left (nine rounds of it are 81, the three rounds more 27), digits and # do nothing while the
+# other side sets or a round is shown, and the result card hears neither. Twelve rounds at the most.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(24), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM2:0.6 NUM4:1 NUM5:2
+NUM2:0.5 NUM5:0.5 STAR:0.5 NUM7:0.5 HASH:3
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6 NUM9:0.4 HASH:1.6
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

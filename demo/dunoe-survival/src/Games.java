@@ -100,6 +100,12 @@ final class Games {
             new Row(h, 20, "둘 중 하나", 16, Game.SENSE, 0, Game.BUNDLE1),
             new Row(h, 21, "두 마을 빵 나누기", 9, Game.SENSE, 0, Game.BUNDLE2),
             new Row(h, 22, "컵 속 무늬", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 23, "아홉 타일", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 24, "아흔아홉 점", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 25, "이마 카드", 2, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 26, "이마 족보", 2, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 27, "앞뒤 카드", 2, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 28, "열 타일 내기", 2, Game.MIND, 0, Game.BUNDLE2),
         };
     }
 
@@ -128,6 +134,12 @@ final class Games {
             case 20: return new EitherOr();
             case 21: return new BreadVillages();
             case 22: return new CupMarks();
+            case 23: return new NineTiles();
+            case 24: return new NinetyNine();
+            case 25: return new ForeheadCard();
+            case 26: return new ForeheadHands();
+            case 27: return new TwoFaceCards();
+            case 28: return new TenTileBets();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }

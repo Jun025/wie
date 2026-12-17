@@ -86,7 +86,7 @@ public class HubCheck {
         ok(ids, "게임 " + n + "가지의 id 가 서로 다르다 (기록과 이어하기가 id 로 찾는다)");
         String list = "";
         for (int i = 0; i < n; i++) list += " " + Games.all()[i].id();
-        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
+        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
         for (int i = 0; i < n; i++) {
             int back = 0, tried = 0, keysKept = 0;
             String first = null;
@@ -151,7 +151,7 @@ public class HubCheck {
         return s;
     }
 
-    /** 자유 대전: every game has a kind, 전체 has every game, the tabs stand in one order for good, and a game is three keys away. */
+    /** 자유 대전: every game has a kind, 전체 has every game, the tabs stand in one order for good, and a game opens within four keys. */
     static void finding(int n) {
         Game[] all = Games.all();
         String none = "";
@@ -208,23 +208,35 @@ public class HubCheck {
         }
         ok(keys.length() == 0, "갈래 화면의 숫자키 1 ~ 9, 0 은 그 갈래를, * 는 즐겨찾기를, # 은 최근을 연다 (게임이 없는 갈래는 안 열린다)"
             + (keys.length() == 0 ? "" : " — 다른 키:" + keys));
-        int far = 0;
+        // From the kinds' screen every game opens within four keys. A kind of five games or fewer: its number key, up or
+        // down at most twice (the list runs on from its end to its start), 5. A longer kind: its number key, then 0 and the
+        // game's two digits, which opens it without a 5. (Until a kind had six games the first way alone held this.)
+        int far = 0, byCode = 0;
         String late = "";
         for (int i = 0; i < n; i++) {
             Hub k = kinds();
-            int kind = all[i].kind();
+            int kind = all[i].kind(), id = all[i].id(), pressed = 1;
             k.keyPressed(kind == 10 ? '0' : '0' + kind);
             int at = -1;
             for (int r = 0; r < k.shown.length; r++) if (k.shown[r] == i) at = r;
             int down = at, up = k.shown.length - at, steps = Math.min(down, up);
-            for (int s = 0; s < steps; s++) k.keyPressed(down <= up ? '8' : '2');
-            if (at < 0 || k.state != Hub.GAMES || k.shown[k.row] != i || 1 + steps > 3) late += " " + all[i].name();
-            far = Math.max(far, 1 + steps);
-            k.keyPressed('5');
-            if (k.state != Hub.LEVEL || k.pick != i) late += " " + all[i].name() + "(안 열림)";
+            if (at >= 0 && steps <= 2) {
+                for (int s = 0; s < steps; s++) k.keyPressed(down <= up ? '8' : '2');
+                if (k.state != Hub.GAMES || k.shown[k.row] != i) late += " " + all[i].name() + "(커서)";
+                k.keyPressed('5');
+                pressed += steps + 1;
+            } else {
+                k.keyPressed('0');
+                k.keyPressed('0' + id / 10);
+                k.keyPressed('0' + id % 10);
+                pressed += 3;
+                byCode++;
+            }
+            if (at < 0 || k.state != Hub.LEVEL || k.pick != i || pressed > 4) late += " " + all[i].name();
+            far = Math.max(far, pressed);
         }
-        ok(late.length() == 0, "갈래 화면에서 어느 게임이든 키 세 번 안에 닿는다 (갈래 숫자 한 번 + 위아래, 가장 먼 게임이 " + far + "번) 그리고 5 로 열린다"
-            + (late.length() == 0 ? "" : " — 못 닿은 게임:" + late));
+        ok(late.length() == 0, "갈래 화면에서 어느 게임이든 키 네 번 안에 열린다 (갈래 숫자 + 위아래 두 번까지 + 5, 그보다 먼 " + byCode + "가지는 갈래 숫자 + 0 과 번호 두 자리. 가장 먼 게임이 " + far + "번)"
+            + (late.length() == 0 ? "" : " — 못 연 게임:" + late));
     }
 
     /** What the list keeps (the second record), and that the first record is still what every earlier jar wrote and reads. */
