@@ -416,4 +416,4 @@ ok       봇 100판이 빌드마다 같다: 어려움 셋 대 쉬움 셋 100판:
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 27파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
 
-<!-- corpus-name-inflow v1 subjects=27 tree=61c38d5eedc598e4 B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=28 tree=9653a902ddb50383 B=0/0 P=0/0 S=0/0 -->
