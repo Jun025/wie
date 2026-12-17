@@ -1,0 +1,23 @@
+# wie_validate --keys: 보석 나눠 먹기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# Who speaks first is drawn from the seed, so the person's turn of the first round begins anywhere from 0 s to
+# about 5 s in (seven bots before it at the most, 0.6 s each and a moment to think) and lasts 15 s: 6 s to 14 s
+# in is inside it wherever it began. Before that the score board goes up and down (# twice). Then the round is
+# played by hand: 8 (the next pick), 5 (picked, 7 s in), 8 (something else to say: a lie), 5 (said, 9 s in).
+# No 5 comes after that, and eight rounds cannot be over before then (the first one alone opens for 5 s).
+# The short waits after it are the rest of the table speaking and the picks being opened from the last one back
+# (that begins 9 s to 14 s in and takes 5 s): nothing is put over the board meanwhile.
+# After that only keys the result card does not hear: 0 (what went round), # (score board), 2 4 6 8 (the
+# cursor). The person's later turns end by their clock, picking what the cursor points at and telling the truth.
+# A round is 28.2 s at the most (seven bots 4.2 s, the person 15 s, opening 5 s, sharing 4 s) and a little more
+# for the bots' thinking: eight are about 235 s, and the waits run to 275 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(44), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM4:1 NUM5:2
+HASH:1.5 HASH:2.5 DOWN:1 NUM5:1 DOWN:1 NUM5:1
+WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6
+NUM0:2 NUM0:2 HASH:2 HASH:2 WAIT:3
+DOWN:5 UP:5 LEFT:5 RIGHT:5 WAIT:20
+DOWN:10 NUM0:3 NUM0:3 WAIT:24
+WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:15
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

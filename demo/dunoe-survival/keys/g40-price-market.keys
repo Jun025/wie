@@ -1,0 +1,27 @@
+# wie_validate --keys: 값 내리기 장터 (기본 장터) from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The second line is the game's first screen: 5 takes the plain market, the one the cursor starts on.
+# The first round is played by hand, all of it inside the 25 s there are to write prices (the last 5 is 18 s
+# in): the first good's price up to 5, the second good's price down, 바꾸기 opened and left again (9, another
+# good, 9), 가리기 on the second good (7), 말 걸기 (*, the next seat that sells one of my goods, 5, the second
+# offer, 5) and its answer, the score board (# twice), the rumours (0 twice), and 5 hands the prices in. The
+# five short waits after it are the six goods opening one after another (0.5 s each), the long one the round
+# being read.
+# If a bot's offer is up when the round begins, the keys up to the first 5 are the window's: that 5 takes the
+# offer and the second 5 hands the prices in early; the last 5 then falls on the showing, or on the second
+# round's prices. Either way no 5 comes later than 30 s into the game, and four rounds cannot be over before
+# 50 s: after the first, each is 25 s of writing by its clock, then 3 s of opening and 4 s of showing.
+# After that only keys the result card does not hear: # (score board), * (말 걸기 open and shut), 0 (rumours),
+# 2 4 6 8 (the cursor and the price). The rounds end by their clocks, 32.5 s each at the most; the waits cover
+# the three that are left (97.5 s) with room to spare. (A fifth round is only played when all nine seats are
+# level after the fourth.)
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(40), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM0:1 NUM5:2
+NUM5:1.5
+UP:0.6 UP:0.6 RIGHT:0.8 DOWN:0.8 NUM9:1 RIGHT:1 NUM9:1 NUM7:1 STAR:1 RIGHT:0.8 NUM5:1 DOWN:0.8 NUM5:3 HASH:1.5 HASH:0.8 NUM0:1.5 NUM0:0.8 NUM5:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:5
+HASH:2 HASH:2 RIGHT:3 STAR:2 STAR:2 UP:4 NUM0:2 NUM0:2 WAIT:8
+STAR:2 RIGHT:1.5 RIGHT:1.5 STAR:2 HASH:2 HASH:2 WAIT:15
+LEFT:5 DOWN:5 HASH:3 HASH:3 WAIT:10
+WAIT:30 WAIT:15
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
