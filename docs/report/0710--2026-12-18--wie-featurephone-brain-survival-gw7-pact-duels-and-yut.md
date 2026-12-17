@@ -368,3 +368,4 @@ ok       봇 100판이 빌드마다 같다: 어려움 하나와 쉬움 둘 100�
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치의 변경 대 `origin/main`): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) · 왼쪽이 붙은 것 0건.
 
+<!-- corpus-name-inflow v1 subjects=26 tree=a0a46394339f690e B=0/0 P=0/0 S=0/0 -->
