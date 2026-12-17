@@ -1,0 +1,40 @@
+# wie_validate --keys: 덤 카드 내기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand. Whoever deals, the person's first say comes within 3.6 s (six bots, 0.6 s each)
+# and lasts 15 s: the score board (* twice) and the log (0 twice) fill the first seconds, then 8 and 2 move the
+# cursor, 5 takes one more card (9 s in), 6 and 4 move between the two cards and 5 keeps one. The person is then asked
+# whether to contend between 13.5 s and 21 s in, again for 15 s: after a wait 6 6 raises the stake (if the person is
+# the first to contend) and 5 contends, 23.5 s in. Seven rounds cannot be over before 70 s (a round has twelve bot
+# moves of 0.6 s and its result stands for 3 s), so no 5 falls on the result card, which hears 5.
+# After that only #, which the result card does not hear: on the person's say it turns up a 덤 card or drops out,
+# otherwise it does nothing. With a # every second a round is at most 2 s of the person, 7.2 s of the bots, 6.6 s of
+# opening (seven cards, three 덤 cards, the pot, 0.6 s each) and 3 s of result, about 19 s: six more rounds are over
+# within 115 s, and the list presses # for 240 s. The waits at the end would even cover every say running out its
+# clock. A person without chips sits out and the bots finish the rounds.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(48), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM8:1 NUM5:2
+STAR:1.5 STAR:1 NUM0:1.5 NUM0:1 NUM8:1 NUM2:1 NUM5:1.5 NUM6:1 NUM4:1 NUM5:1
+WAIT:8 NUM6:1 NUM6:1 NUM5:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+WAIT:30 WAIT:30 WAIT:20
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

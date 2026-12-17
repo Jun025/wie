@@ -106,6 +106,11 @@ final class Games {
             new Row(h, 26, "이마 족보", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 27, "앞뒤 카드", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 28, "열 타일 내기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 46, "떠넘기기 경매", 6, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 47, "열 만들기 경매", 5, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 48, "덤 카드 내기", 7, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 49, "주머니 캐기", 9, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 50, "열까 넘길까", 7, Game.CALC, 0, Game.BUNDLE2),
         };
     }
 
@@ -140,6 +145,11 @@ final class Games {
             case 26: return new ForeheadHands();
             case 27: return new TwoFaceCards();
             case 28: return new TenTileBets();
+            case 46: return new PassAuction();
+            case 47: return new TenAuction();
+            case 48: return new BonusCards();
+            case 49: return new PouchDig();
+            case 50: return new OpenOrPass();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }
