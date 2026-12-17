@@ -111,6 +111,12 @@ final class Games {
             new Row(h, 31, "빛줄기 거울", 2, Game.SPACE, 0, Game.BUNDLE2),
             new Row(h, 32, "한 바퀴 철길", 2, Game.SPACE, 0, Game.BUNDLE2),
             new Row(h, 33, "안 보이는 벽", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 34, "셋 묶음 찾기", 2, Game.CALC, 0, Game.BUNDLE2),
+            new Row(h, 35, "그림 짝 달리기", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 36, "목표 수 만들기", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 37, "모르는 기호", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 38, "열두 이름 외우기", 4, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 39, "네 색 네 수", 2, Game.DEDUCE, 0, Game.BUNDLE2),
         };
     }
 
@@ -150,6 +156,12 @@ final class Games {
             case 31: return new BeamMirrors();
             case 32: return new LoopRail();
             case 33: return new UnseenWalls();
+            case 34: return new TripleSets();
+            case 35: return new PairRace();
+            case 36: return new TargetNumber();
+            case 37: return new UnknownSymbol();
+            case 38: return new TwelveNames();
+            case 39: return new FourColors();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }
