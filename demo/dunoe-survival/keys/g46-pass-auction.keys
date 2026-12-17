@@ -1,0 +1,43 @@
+# wie_validate --keys: 떠넘기기 경매 from the list to the result card. 보통 (so the first screen of 어려움, 숨긴 큐브 둘, does not come up).
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# By hand, all of it in the round's first 13 s: the score board (* twice), what has happened so far (0 twice), and three
+# times 5, which takes the cube if it is the person's turn just then and is not heard otherwise. A round cannot be over
+# before 41 s: thirty-two cubes, each at least a bot's beat (0.5 s) and the beat after a cube is taken (0.8 s).
+# After that only #, once a second: it passes the cube on with a chip when it is the person's turn, and does nothing
+# otherwise, nor on the result card (which hears 5, the left soft key and CLR). Once the person's chips are gone
+# the cubes that come to it are taken by themselves after a second. So the round ends without another key: bots at
+# 보통 take a cube once the chips on it are a share of what it costs them, at the latest when they have no chip.
+# Played with these very keys on the build JDK, 400 seeds: a round is 97 ~ 136 s long. The # below go on for 336 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(46), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM6:1 NUM5:2
+WAIT:1 STAR:1.5 STAR:1 NUM0:1.5 NUM0:1 NUM5:2 NUM5:3 NUM5:3
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

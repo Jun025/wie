@@ -1,10 +1,10 @@
 # wie_validate --keys: 게임 방법, every page of the six games G61 ~ G66 (약속 틀로 하는 거래와 정보).
 # Main menu -> 게임 방법 (the fifth line) -> down the topics to 세 숫자 맞대결 (the DOWN count is the game's place on the
-# list: fifty-five games stand before it, so fifty-six presses; when games with lower codes join the list this
+# list: sixty games stand before it, so sixty-one presses; when games with lower codes join the list this
 # count goes up by as many) -> each page (a game has six at most; a press past the last page does nothing) -> CLR
 # back to the topics -> the next game, six times.
 WAIT:3 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1
-DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8

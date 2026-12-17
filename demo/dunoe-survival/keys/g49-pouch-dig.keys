@@ -1,0 +1,29 @@
+# wie_validate --keys: 주머니 캐기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first dig is the person's team's and the person digs first: two more, one fewer (2 2 8), 5 draws the two, the
+# score board (* twice), what was said (0 twice), 5 draws one more if the turn has come round again, and # says 그만
+# (15 s a turn). The third line is the first number: 1, 2, and # hands 12 in (20 s to write). If a bot ended the
+# first dig early these keys fall elsewhere and do no harm: a 5 while writing is a number, and # hands in.
+# Every 5 comes within 11 s of the round's start, and nine digs cannot be over before 52 s: each is opened for
+# 1.8 s and shown for 4 s.
+# After that only #, which says 그만 on the person's turn, hands in 1 while writing, and is not heard by the
+# result card. Worst case from there: a dig of bots is 26 pouches at the most (every bot stops once 24 are out),
+# a turn 0.6 s and a pouch 0.3 s, so 23.4 s, with 1.5 s to hand in and 5.8 s of opening and showing 30.7 s;
+# a dig of the person's team ends at its first turn there, 10.3 s. Six and three of them are 215 s; the list
+# presses # for 300 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(49), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM9:1 NUM5:2
+UP:0.8 UP:0.8 DOWN:0.8 NUM5:1.5 STAR:1.5 STAR:1 NUM0:1.5 NUM0:1 NUM5:4 HASH:8
+NUM1:1 NUM2:1 HASH:2
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5 HASH:1.5
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

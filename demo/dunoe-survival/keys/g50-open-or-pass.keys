@@ -1,0 +1,21 @@
+# wie_validate --keys: 열까 넘길까 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# By hand: the next pack down (8), 5 takes it, the pile is shuffled once more (*), 5 starts, and two cards are
+# opened (5 5). Those are all the 5s there are: the round needs ten cells of the person's, and two keys and two
+# seconds cannot fill them (a card left alone opens after 8 s), so no 5 can fall on the result card. Then the score
+# board (* twice) and the log (0 twice).
+# After that only #, which the result card does not hear: it passes while a pass is left (ten at the most), and
+# does nothing once the cards left are as many as the cells left; those open by themselves, half a second each.
+# So with the keys heard the round is over about 20 s into the # run (ten passes, eight cards opening, the values
+# opening seat by seat for 2.8 s, the result held 3 s; the bots need 8 s for their own piles).
+# If no key were heard at all the clocks end it: 15 s for the pack, 15 s for the shuffle, ten cards opening at
+# 8 s each, and 6 s to open and hold: 116 s (a # that is heard only shortens that: a pass is at once). The # run
+# and the waits after the hand part cover 200 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(50), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM5:0.6 NUM0:1 NUM5:2
+NUM8:1 NUM5:1.5 STAR:1.5 NUM5:1 NUM5:1 NUM5:1 STAR:1.5 STAR:1 NUM0:1.5 NUM0:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1 HASH:1
+WAIT:30 WAIT:30 HASH:15 STAR:2 STAR:13 WAIT:30 WAIT:30 HASH:15
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
