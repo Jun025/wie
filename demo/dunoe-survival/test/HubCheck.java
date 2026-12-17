@@ -9,6 +9,7 @@
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.IdentityHashMap;
 import java.util.Random;
 
 public class HubCheck {
@@ -40,6 +41,16 @@ public class HubCheck {
 
     /** Every field of the two games that is not static, by value; null if equal, else the first that differs. */
     static String differ(Object a, Object b) throws Exception {
+        return differ(a, b, new IdentityHashMap<Object, Object>());
+    }
+
+    /** What a game is made of besides numbers: another game, or a part the games share (its table of many, its promises). Those are compared field by field too. */
+    static boolean part(Object x) {
+        return x instanceof Game || x instanceof Table || x instanceof Pact;
+    }
+
+    static String differ(Object a, Object b, IdentityHashMap<Object, Object> seen) throws Exception {
+        if (seen.put(a, b) != null) return null; // a part that points back at its game: already being compared
         for (Class<?> c = a.getClass(); c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getName().equals("hub")) continue;
@@ -49,8 +60,8 @@ public class HubCheck {
                     x = ((Random) x).nextLong();
                     y = ((Random) y).nextLong();
                 }
-                if (x instanceof Game && y instanceof Game) { // a game played inside the game (둘 중 하나): by its fields too
-                    String d = differ(x, y);
+                if (part(x) && y != null && x.getClass() == y.getClass()) { // a game played inside the game (둘 중 하나), a table, promises: by its fields too
+                    String d = differ(x, y, seen);
                     if (d != null) return c.getName() + "." + f.getName() + " > " + d;
                 } else if (!same(x, y)) {
                     return c.getName() + "." + f.getName();
@@ -75,17 +86,19 @@ public class HubCheck {
         ok(ids, "게임 " + n + "가지의 id 가 서로 다르다 (기록과 이어하기가 id 로 찾는다)");
         String list = "";
         for (int i = 0; i < n; i++) list += " " + Games.all()[i].id();
-        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
+        ok(list.equals(" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22"), "목록은 코드 순이고 빠진 게임이 없다:" + list + " (키 목록의 DOWN 수가 이 순서에 기댄다)");
         for (int i = 0; i < n; i++) {
             int back = 0, tried = 0, keysKept = 0;
             String first = null;
-            for (int seed = 1; seed <= 12; seed++) {
+            // Twelve seeds, each paused a little later than the one before. A game whose rounds are often over before the pause
+            // (컵 속 무늬 ends the moment one side has no chips) gets more seeds, the same twelve pauses again, until six were paused.
+            for (int seed = 1; seed <= 12 || tried < 6 && seed <= 60; seed++) {
                 Hub a = new Hub(null);
                 a.pick = i;
                 a.level = seed % 3;
                 a.start(1000 + seed);
                 Random keys = new Random(seed);
-                play(a, keys, 60 + seed * 70);
+                play(a, keys, 60 + ((seed - 1) % 12 + 1) * 70);
                 if (a.state != Hub.PLAY) continue; // the round ended before the pause: nothing to bring back
                 tried++;
                 a.keyPressed(-7); // the right soft key: pause, and the record is written
@@ -118,6 +131,8 @@ public class HubCheck {
         ok(h.state == Hub.MENU && h.resume == null, "깨진 이어하기 레코드는 버리고 메뉴에 남는다");
         finding(n);
         keeping(n);
+        rows(n);
+        byCode(n);
         if (bad > 0) System.exit(1);
     }
 
@@ -295,6 +310,76 @@ public class HubCheck {
         later.unpackLists(new byte[] {1, 2, 99, (byte) junk.games[2].id(), 2, 98, (byte) junk.games[5].id()}); // ids no game has: a list written by a later jar
         ok(same(junk.packLists(), before) && later.fav[2] && ids(later, later.list(Hub.RECENT, 0)).equals(" " + later.games[5].id()),
             "둘째 레코드가 깨졌으면 아무것도 바꾸지 않고, 모르는 게임 번호는 건너뛴다");
+    }
+
+    /** The list is a table of rows: each says of its game what the game says of itself, and no game is made until one is picked. */
+    static void rows(int n) {
+        Hub h = new Hub(null);
+        Game[] all = Games.all();
+        String off = "";
+        int made = 0;
+        for (int i = 0; i < n; i++) {
+            Games.Row r = h.games[i];
+            Game g = all[i];
+            if (r.id() != g.id() || !r.name().equals(g.name()) || r.seats() != g.seats() || r.kind() != g.kind() || r.also() != g.also() || r.bundle() != g.bundle()
+                || r.tint() != g.tint()) off += " " + g.name();
+        }
+        ok(h.games.length == n && off.length() == 0, "목록 표 " + n + "줄의 번호, 이름, 인원, 갈래, 묶음이 그 게임이 말하는 것과 같다" + (off.length() == 0 ? "" : " — 다른 줄:" + off));
+        h.keyPressed('5');
+        h.keyPressed('5');
+        h.keyPressed('5'); // 자유 대전: the kinds
+        h.keyPressed(-6); // 전체
+        for (int i = 0; i < n; i++) h.keyPressed('8');
+        h.keyPressed('#');
+        h.keyPressed('6');
+        h.pack();
+        h.packLists();
+        for (int i = 0; i < n; i++) if (h.games[i].made()) made++;
+        h.pick = 6;
+        h.start(5);
+        int after = 0;
+        for (int i = 0; i < n; i++) if (h.games[i].made()) after++;
+        ok(made == 0 && after == 1 && h.games[6].made() && h.game == h.games[6].game(), "허브를 열고 갈래와 목록을 오가고 저장을 해도 만들어진 게임은 " + made
+            + "개이고, 한 게임을 시작하면 그 게임 " + after + "개만 만들어진다");
+    }
+
+    /** The list's 0 and two digits: to the game of that code from any tab, whatever its place on the list. */
+    static void byCode(int n) {
+        Game[] all = Games.all();
+        String miss = "";
+        for (int i = 0; i < n; i++) {
+            Hub k = kinds();
+            int id = all[i].id(), other = all[(i + 7) % n].kind();
+            k.keyPressed(other == 10 ? '0' : '0' + other); // some kind's list: most often not this game's
+            k.keyPressed('0');
+            k.keyPressed('0' + id / 10);
+            boolean typing = k.state == Hub.GAMES && k.findN == 1;
+            k.keyPressed('0' + id % 10);
+            boolean there = typing && k.state == Hub.LEVEL && k.pick == i && k.findN < 0;
+            k.keyPressed(-7); // back: the list it lands on has the game under the cursor
+            there &= k.state == Hub.GAMES && k.shown.length > 0 && k.shown[k.row] == i;
+            if (!there) miss += " " + all[i].name();
+        }
+        ok(miss.length() == 0, "번호로 찾기: 어느 탭의 목록에서든 0 과 번호 두 자리로 그 게임이 열리고(" + n + "가지 모두), 뒤로 가면 그 게임에 커서가 있는 목록이다"
+            + (miss.length() == 0 ? "" : " — 안 열린 게임:" + miss));
+        Hub k = kinds();
+        k.keyPressed(-6);
+        k.keyPressed('0');
+        k.keyPressed('9');
+        k.keyPressed('9');
+        boolean none = k.state == Hub.GAMES && k.findN < 0 && k.toast != null;
+        k.keyPressed('0');
+        k.keyPressed('0');
+        k.keyPressed('0');
+        none &= k.state == Hub.GAMES && k.findN < 0;
+        int row = k.row, tab = k.tab;
+        k.keyPressed('0');
+        k.keyPressed('2');
+        k.keyPressed('#'); // not a digit: the typing ends, and # does what # does
+        boolean ended = k.findN < 0 && k.state == Hub.GAMES && k.seatF == 1;
+        k.keyPressed('8'); // and 8 is 8 again
+        ended &= k.state == Hub.GAMES && k.tab == tab && (k.shown.length < 2 || k.row == 1);
+        ok(none && ended && row == 0, "번호로 찾기: 없는 번호(99, 00)는 목록에 남아 알림을 띄우고, 번호를 치다가 다른 키를 누르면 그 키가 제 일을 한다");
     }
 
     static String a(int i) {

@@ -1,0 +1,17 @@
+# wie_validate --keys: 컵 속 무늬 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand: 말 걸기 (*, 5 takes the first hider, 5 asks 「무늬 알려 줘요」) and its
+# answer, one chip more (2, which counts when the person leads), and 5 bets. The three short waits after it are
+# the cup being lifted. That last 5 is 6.6 s in; a round takes 5.5 s from the second bet to its end, so the
+# game cannot be over before it. No 5 comes after it: the result card hears nothing else these keys press.
+# From then on the person's turns end by their clocks (20 s to lead: nothing is bet; 15 s to follow: twice the
+# lead's bet on the lead's mark), while 4 6 and 2 8 move the cursors. Eight rounds and three more at the most
+# are 11 x 25.5 s; the round is often over long before, the moment one side has no chips.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(22), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM2:0.6 NUM2:1 NUM5:2
+STAR:0.8 NUM5:0.8 NUM5:2.4 UP:0.6 NUM5:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:3
+RIGHT:4 UP:4 STAR:2 STAR:2 LEFT:6 WAIT:10
+RIGHT:8 UP:8 LEFT:8 WAIT:20
+WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

@@ -158,6 +158,10 @@ public class LookCheck {
             for (int f = 0; f < 3; f++, h.keyPressed('#')) for (int r = 0; r < Math.max(1, h.shown.length); r++, h.keyPressed('8')) shot(h, "게임 목록 " + Hub.tabName(h.tab));
             h.keyPressed('*');
             shot(h, "게임 목록 별표");
+            h.keyPressed('0');
+            shot(h, "게임 목록 번호로 찾기");
+            h.keyPressed('2');
+            shot(h, "게임 목록 번호로 찾기");
             h.keyPressed(-7);
         }
         h.keyPressed(-6); // 최근: nothing played yet
