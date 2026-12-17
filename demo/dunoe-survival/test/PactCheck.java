@@ -289,7 +289,54 @@ public class PactCheck {
             if (busy && h.ticks != before) tickedWhileBusy++;
         }
         ok(h.games[20].id() == 21 && tickedWhileBusy == 0 && h.ticks > 0, "(5) 허브에서: 일이 열려 있는 루프 바퀴에는 틱이 오지 않고(" + tickedWhileBusy + "번), 일이 끝나면 틱이 그대로 간다 (" + h.ticks + "틱)");
+        // ---- (6) the 말 걸기 window ----
+        String seatOnly = window(-1), lines = "";
+        boolean clear = seatOnly.length() == 0;
+        for (int row = 0; row < 5; row++) {
+            String w = window(row);
+            clear &= w.length() == 0;
+            if (w.length() > 0 && lines.length() == 0) lines = w;
+        }
+        ok(clear, "(6) 말 걸기 창: 누구에게 걸지 고를 때와 제안 다섯 줄의 어느 줄을 고를 때나, 고른 줄의 바탕과 창의 글이 맨 아래 키 안내 줄과 겹치지 않고 창이 판 아래로 넘치지 않는다 (두 마을 빵 나누기의 창, 허브가 그리는 자리): "
+            + (clear ? "겹침 0" : seatOnly + lines));
         if (bad > 0) System.exit(1);
+    }
+
+    /**
+     * 두 마을 빵 나누기's 말 걸기 window where the hub paints it, with offer line {@code row} chosen ({@code row} < 0: still
+     * choosing whom). What of it reaches the key line or leaves the board, "" if nothing: the chosen line's floor and every
+     * other text of the window end at or above the key line's top, and the window's rim ends at or above the board's bottom.
+     */
+    static String window(int row) {
+        BreadVillages g = new BreadVillages();
+        int[] b = new int[BreadVillages.P];
+        for (int i = 0; i < b.length; i++) b[i] = i == 0 ? -1 : Game.NORMAL;
+        g.start(1, b);
+        do g.turn(); while (g.busy || g.phase != BreadVillages.P_PICK);
+        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+        g.key('*', 0);
+        if (row >= 0) g.key('5', Game.FIRE);
+        for (int i = 0; i < row; i++) g.key('8', Game.DOWN);
+        int top = 30, bottom = 298; // Hub.paintPlay: under the header, over the soft key bar
+        Graphics gr = new Graphics();
+        g.paint(gr, top, Table.WIDTH, bottom);
+        int rim = -1, keys = -1;
+        for (int i = 0; i < gr.fills.size(); i++) if (gr.fills.get(i)[1] == Ui.LINE && gr.fills.get(i)[4] == Table.WIDTH - 12) rim = i; // Pact.paint's first shape
+        for (int i = 0; i < gr.texts.size(); i++) if (((String) gr.texts.get(i)[0]).endsWith("* 닫기")) keys = i;
+        if (rim < 0 || keys < 0 || g.pact.ui != (row < 0 ? Pact.U_SEAT : Pact.U_OFFER) || g.pact.uRow != Math.max(0, row)) return "창이 안 떴다 (줄 " + row + ")";
+        int keyTop = ((int[]) gr.texts.get(keys)[1])[1], floor = -1, text = -1;
+        for (int i = rim; i < gr.fills.size(); i++) {
+            int[] f = gr.fills.get(i);
+            if (f[0] == 0 && f[1] == Ui.RAISED && f[4] == Table.WIDTH - 32) floor = f[3] + f[5]; // the chosen line's floor
+        }
+        for (int i = 0; i < gr.texts.size(); i++) {
+            int[] box = (int[]) gr.texts.get(i)[1];
+            if (i != keys && ((Integer) gr.texts.get(i)[3]).intValue() > rim) text = Math.max(text, box[1] + box[3]);
+        }
+        int[] r = gr.fills.get(rim);
+        if ((row >= 0) != (floor >= 0)) return "고른 줄의 바탕을 못 찾았다 (줄 " + row + ")";
+        return floor <= keyTop && text <= keyTop && r[3] + r[5] <= bottom ? ""
+            : (row < 0 ? "누구" : "줄 " + (row + 1)) + ": 안내 줄 위 " + keyTop + ", 고른 줄 바탕 아래 " + floor + ", 창의 글 아래 " + text + ", 창 아래 " + (r[3] + r[5]) + " (판 아래 " + bottom + ") ";
     }
 
     /** 두 마을 빵 나누기 with the person's keys from {@code script} (one swapped when {@code swap} > 0): every promise of the round as text. */

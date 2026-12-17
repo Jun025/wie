@@ -60,6 +60,74 @@ public class BreadVillagesCheck {
             + broken + "건, 아무도 못 받은 마을 " + none + "번";
     }
 
+    /**
+     * 「어디 가는지 알려 줘요」 answered 「조금 있다 답할게요」, and for good as the next round begins: before the deal, so
+     * before any bot has made up its mind. Seat 4's doubt, its coming round and (for a seat that does not keep its word,
+     * {@code honest} false) its temperament and number are set by hand. What is wrong, "" if nothing; {@code seen} counts
+     * the rounds in which a promise made during the deal bound the seat afterwards.
+     */
+    static String putOff(long seed, boolean honest, int[] seen) {
+        BreadVillages g = game(seed, -1, Game.NORMAL);
+        Pact p = g.pact;
+        toPick(g);
+        if (p.ui == Pact.U_IN) g.key('#', 0);
+        p.temper[4] = Pact.CALC;
+        p.trust[4][0] = -1; // what telling is worth (1) + 2 x -1 = -1: it answers later
+        if (p.ask(0, 4, Pact.offer(Pact.TELL, 0, 0)) != Pact.LATER) return "시드 " + seed + ": 답을 미루지 않았다";
+        int q = p.last, trusted = p.trust[0][4];
+        p.trust[4][0] = 0; // by the next round it has come round
+        if (!honest) { // a fickle seat whose number has it break its word (4 < 40) and lean neither way (4 % 3 - 1 = 0)
+            p.temper[4] = Pact.FICKLE;
+            p.roll[q] = 4;
+        }
+        g.open(LEAN);
+        int mind = -9, told = -9;
+        try {
+            while (!g.over && g.phase != BreadVillages.P_DEAL) g.turn(); // the turn the next round begins in: the answer is given there
+            mind = g.plan[4];
+            told = g.toldWhat;
+            boolean alone = true;
+            for (int s = 1; s < P; s++) alone &= s == 4 || g.plan[s] < 0;
+            String said = p.ui == Pact.U_SAY && p.uWho == 4 ? p.uText : "";
+            toPick(g);
+            String screen = painted(g);
+            int bind = -1; // the seat's latest standing promise to go somewhere: made in the deal, after it answered
+            for (int i = 0; i < p.np; i++)
+                if (p.state[i] == Pact.LIVE && Pact.kind(p.offer[i]) != Pact.TELL && (p.from[i] == 4 || p.to[i] == 4)) bind = i;
+            int there = bind < 0 ? mind : p.from[bind] == 4 ? Pact.a(p.offer[bind]) : Pact.b(p.offer[bind]);
+            if (bind >= 0) {
+                seen[0]++;
+                if (!p.keeps(bind, 4)) there = 1 - there;
+            }
+            int plan = g.plan[4];
+            g.open(LEAN);
+            toShow(g);
+            boolean went = g.choice[4] == told;
+            if (g.toldBy != 4 || mind != PLENTY && mind != LEAN || !alone) return "시드 " + seed + ": 답하는 순간 갈 곳 " + mind + " (다른 봇은 아직 안 정함 " + alone + ")";
+            if (told != (honest ? mind : 1 - mind)) return "시드 " + seed + ": 정한 곳 " + mind + ", 들은 곳 " + told;
+            if (!said.equals(BreadVillages.VILLAGE[told] + "에 가요") || screen.indexOf(g.seat(4) + ": " + BreadVillages.VILLAGE[told] + "에 가요@") < 0) return "시드 " + seed + ": 화면에 답이 없다";
+            if (plan != there || g.choice[4] != plan) return "시드 " + seed + ": 정한 곳 " + mind + " 이 고를 때 " + plan + " (약속 " + bind + ")";
+            if (p.state[q] != (went ? Pact.KEPT : Pact.BROKEN) || p.trust[0][4] != trusted + (went ? 1 : -2) || !g.table.said(4).equals(BreadVillages.SHORT[g.choice[4]]))
+                return "시드 " + seed + ": 판이 열린 뒤 약속 " + p.state[q] + ", 믿음 " + p.trust[0][4] + ", 자리 띠 " + g.table.said(4);
+            return bind < 0 && went != honest ? "시드 " + seed + ": 다른 약속이 없는데 참말 " + honest + ", 간 곳이 들은 곳 " + went : "";
+        } catch (RuntimeException e) {
+            return "시드 " + seed + ": 정한 곳 " + mind + ", 들은 곳 " + told + ", " + e;
+        }
+    }
+
+    static void putOffs(boolean honest) {
+        int[] seen = new int[1];
+        String wrong = "";
+        int reds = 0;
+        for (int seed = 1; seed <= 40; seed++) {
+            String w = putOff(seed, honest, seen);
+            if (w.length() == 0) continue;
+            if (reds++ == 0) wrong = w;
+        }
+        ok(reds == 0, "(5) 미룬 답: 「조금 있다 답할게요」라고 한 자리가 다음 판 첫머리에 답하는 순간 갈 곳이 정해져 있다 (" + (honest ? "말을 지키는 자리: 들은 곳이 정한 곳" : "말을 안 지키는 자리: 들은 곳이 정한 곳의 반대")
+            + ", 다른 약속에 묶이지 않으면 고를 때까지 그 마음 그대로, 40 시드 가운데 뒤에 맺은 약속에 묶인 판 " + seen[0] + "): " + (reds == 0 ? "어긋난 판 0" : "어긋난 판 " + reds + ", 첫 판 " + wrong));
+    }
+
     public static void main(String[] args) {
         // ---- (1) sharing, at its edges ----
         ok(BreadVillages.share(PLENTY, 5) == 1 && BreadVillages.share(PLENTY, 6) == 0 && BreadVillages.share(LEAN, 3) == 1 && BreadVillages.share(LEAN, 4) == 0
@@ -163,6 +231,10 @@ public class BreadVillagesCheck {
         toPick(g);
         while (g.phase == BreadVillages.P_PICK) g.turn();
         ok(lean && picked && g.choice[0] == PLENTY, "(4) 시간 초과: 첫 판은 " + BreadVillages.PICK_T + "틱 뒤 모자란 마을로 가고, 그 뒤로는 지난 판에 간 마을로 간다");
+
+        // ---- (5) an answer put off to the next round ----
+        putOffs(true);
+        putOffs(false);
 
         // ---- the bots ----
         long many = BreadVillages.expect(PLENTY, 0, 8, 1, 1), few = BreadVillages.expect(LEAN, 0, 8, 1, 1);

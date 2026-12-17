@@ -329,7 +329,7 @@ abstract class BetDuel extends Game {
     }
 
     /** The help pages the games of this kind share: how a hand is bet, and the keys. */
-    static final String[] HELP_BET = {"걸기", "둘 다 먼저 칩 1개를 내요", "더 걸기는 상대보다 더 거는 거예요", "맞추기는 같게 걸고 카드를 열어요", "접기는 그 판을 내주는 거예요", "먼저 거는 쪽은 걸거나 접어야 해요", "먼저 거는 쪽은 판마다 바뀌어요"};
+    static final String[] HELP_BET = {"걸기", "둘 다 먼저 칩 1개를 내요", "더 걸기는 상대보다 더 거는 거예요", "맞추기는 같게 걸고 카드를 열어요", "접기는 그 판을 내주는 거예요", "접어도 두 카드는 열어요", "먼저 거는 쪽은 걸거나 접어야 해요", "먼저 거는 쪽은 판마다 바뀌어요"};
     static final String[] HELP_END = {"판의 끝", "한쪽 칩이 다 떨어지면 끝나요", "서른 판을 하면", "칩이 많은 쪽이 이겨요", "칩이 적은 쪽이 낼 수 있는 만큼만", "걸 수 있어요"};
     static final String[] HELP_KEYS = {"키와 시간", "2 8 로 할 일을 골라요", "4 6 으로 더 걸 칩 수를 바꿔요", "5 로 정해요", "한 번에 20초예요", "시간이 다 되면 맞추거나", "칩 1개를 걸어요"};
 
