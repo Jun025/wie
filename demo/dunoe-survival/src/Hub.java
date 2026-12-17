@@ -11,8 +11,11 @@
  *
  * Finding a game (자유 대전): first the kinds, laid out as the keypad is, a number key opening
  * each (CATS); then that kind's games as a list under a strip of tabs (GAMES), where 4 6 walk
- * the tabs, # filters by how many play and * stars a game. What is starred and what was played
- * last are kept in a second record, so the first one is still what every earlier jar wrote.
+ * the tabs, # filters by how many play, * stars a game, and 0 with two digits goes to the game of
+ * that code. What is starred and what was played last are kept in a second record, so the first
+ * one is still what every earlier jar wrote. The list is rows, not games (Games.java): a game is
+ * made when it is picked or when its row first comes on screen, so the collection starts as fast
+ * with eighty games as with twenty.
  *
  * 이어하기 keeps no board: a round is its seed and the keys it got, each stamped with the tick
  * it arrived on, and coming back plays them into a fresh game (replay()). Game.java says what
@@ -63,7 +66,7 @@ final class Hub extends Canvas implements Runnable {
     static final String[] MOTION_NOTES = {"움직임을 다 보여 줘요", "짧게 보여 줘요", "움직임 없이 바로 바뀌어요"};
     static final String[][] HELP_HUB = {
         {"모음 안내", "두뇌 게임을 골라서 해요", "자유 대전에서 게임을 고르고", "난이도를 정하면 시작해요", "", "봇은 동물 친구들이에요", "난이도가 높을수록", "봇이 더 꼼꼼해져요"},
-        {"게임 찾기", "자유 대전은 갈래부터 골라요", "갈래에 적힌 숫자를 누르면", "그 갈래의 게임이 나와요", "", "목록에서 4 6 은 옆 갈래예요", "* 는 즐겨찾기에 넣고 빼요", "# 은 인원으로 걸러요", "",
+        {"게임 찾기", "자유 대전은 갈래부터 골라요", "갈래에 적힌 숫자를 누르면", "그 갈래의 게임이 나와요", "", "목록에서 4 6 은 옆 갈래예요", "* 는 즐겨찾기에 넣고 빼요", "# 은 인원으로 걸러요", "0 과 번호 두 자리는 그 게임이에요", "",
             "별표한 게임은 * 갈래에", "요즘 한 게임은 # 갈래에 모여요"},
         {"키", "2 4 6 8 로 움직여요", "5 로 골라요", "", "오른쪽 키와 CLR 은 메뉴예요", "왼쪽 키는 화면 아래에", "적힌 일을 해요", "", "메뉴를 열면 시간이 멈추고", "그 판은 이어하기로 남아요"},
         {"생존 모드", "일곱 날을 버티는 모드예요", "날마다 메인 매치를 해요", "순위가 낮으면 감옥 매치로 가고", "거기서도 밀리면 탈락이에요", "탈락하면 그날부터 다시 해요", "",
@@ -78,7 +81,10 @@ final class Hub extends Canvas implements Runnable {
 
     final Sound sound = new Sound();
     final int lineH = Font.getDefaultFont().getHeight();
-    final Game[] games = Games.all();
+    /** The list: one row a game, and no game behind a row until it is picked or drawn (Games.java). How long making it took, for the emulator log. */
+    private final long listAt = System.currentTimeMillis();
+    final Games.Row[] games = Games.rows(this);
+    private final int listMs = (int) (System.currentTimeMillis() - listAt);
     final MIDlet midlet;
     Display display;
 
@@ -88,6 +94,8 @@ final class Hub extends Canvas implements Runnable {
     int[] items = new int[0];
     /** Finding a game: the tab open, the filter by seats (SEATS), the games the list shows (indexes into games), the kinds' cursor. */
     int tab, seatF, cell;
+    /** Finding a game by its code, on the list: -1 = not typing, else how many of the two digits are in, and their value. */
+    int findN = -1, findV;
     int[] shown = new int[0];
     String toast;
     long toastUntil;
@@ -132,7 +140,6 @@ final class Hub extends Canvas implements Runnable {
     Hub(MIDlet midlet) {
         this.midlet = midlet;
         setFullScreenMode(true);
-        for (int i = 0; i < games.length; i++) games[i].hub = this;
         load();
         logoLeft = seen ? LOGO_AGAIN : LOGO_FIRST;
     }
@@ -159,7 +166,7 @@ final class Hub extends Canvas implements Runnable {
 
     /** {@code match}: the round is the season's match of the day. Any new round drops the paused one, a season's match too. */
     private void start(long seed, boolean match) {
-        game = games[pick];
+        game = games[pick].game();
         this.seed = seed;
         ticks = npend = worstTurn = worstThink = worstPaint = 0;
         log = new ByteArrayOutputStream();
@@ -276,7 +283,7 @@ final class Hub extends Canvas implements Runnable {
         }
         pick = at;
         level = r[1];
-        game = games[pick];
+        game = games[pick].game();
         seed = ((long) Arcade.getInt(r, 6) << 32) | (Arcade.getInt(r, 10) & 0xFFFFFFFFL);
         rticks = Arcade.getInt(r, 14);
         rlog = r;
@@ -396,6 +403,9 @@ final class Hub extends Canvas implements Runnable {
     }
 
     public void run() {
+        // One line for the emulator log: how long the list took to make, and the font's numbers the seat strip is laid out by (Table.java).
+        if (display != null)
+            System.out.println("dunoe list " + games.length + " rows " + listMs + " ms line " + lineH + " widest-seat-text " + Font.getDefaultFont().stringWidth(Table.WIDEST));
         while (running) {
             long t0 = turnAt = System.currentTimeMillis();
             synchronized (this) {
@@ -474,7 +484,7 @@ final class Hub extends Canvas implements Runnable {
                     for (int j = 0; j < games.length; j++) if (games[j].id() == recent[k]) i = j;
                     if (i < 0) continue;
                 }
-                Game gm = games[i];
+                Games.Row gm = games[i];
                 boolean in = t == ALL || t == RECENT ? pass == 0 : t == FAVS ? pass == 0 && fav[i] : (pass == 0 ? gm.kind() : gm.also()) == t - KIND0 + 1;
                 if (in && (seats == 0 || seats == 1 == (gm.seats() == 2))) out[n++] = i;
             }
@@ -486,11 +496,33 @@ final class Hub extends Canvas implements Runnable {
 
     /** The list of tab {@code t}, the cursor on the game last picked if it is there. */
     private void toList(int t) {
+        findN = -1;
         tab = t;
         shown = list(tab, seatF);
         row = 0;
         for (int i = 0; i < shown.length; i++) if (shown[i] == pick) row = i;
         state = GAMES;
+    }
+
+    /** The list's 0 and two digits: straight to the game of that code, wherever it stands on the list. */
+    private void find(int id) {
+        findN = -1;
+        int at = -1;
+        for (int i = 0; i < games.length; i++) if (games[i].id() == id) at = i;
+        if (at < 0) {
+            toast("그 번호의 게임이 없어요");
+            return;
+        }
+        pick = at;
+        boolean here = false;
+        for (int i = 0; i < shown.length; i++) here |= shown[i] == at;
+        if (!here) { // coming back from the game lands on a list that has it
+            tab = ALL;
+            seatF = 0;
+        }
+        row = level;
+        state = LEVEL;
+        sound.play(Sound.MOVE);
     }
 
     /** From the kinds' screen: a kind with no game yet stays shut. */
@@ -505,7 +537,7 @@ final class Hub extends Canvas implements Runnable {
     }
 
     private String[] helpPages(int t) {
-        String[][] h = t == 0 ? HELP_HUB : games[t - 1].help();
+        String[][] h = t == 0 ? HELP_HUB : games[t - 1].game().help();
         String[] titles = new String[h.length];
         for (int i = 0; i < h.length; i++) titles[i] = h[i][0];
         return titles;
@@ -572,7 +604,16 @@ final class Hub extends Canvas implements Runnable {
                 break;
             }
             case GAMES:
-                if (upDown && shown.length > 0) {
+                if (findN >= 0 && key >= KEY_NUM0 && key <= KEY_NUM9) { // a code being typed: every digit is a digit here
+                    findV = findV * 10 + key - KEY_NUM0;
+                    if (++findN == 2) find(findV);
+                    break;
+                }
+                findN = -1; // any other key ends the typing, and does what it does
+                if (key == KEY_NUM0) {
+                    findN = findV = 0;
+                    sound.play(Sound.MOVE);
+                } else if (upDown && shown.length > 0) {
                     row = (row + (action == UP ? shown.length - 1 : 1)) % shown.length;
                     sound.play(Sound.MOVE);
                 } else if (action == LEFT || action == RIGHT) {
@@ -1086,16 +1127,16 @@ final class Hub extends Canvas implements Runnable {
         g.drawString("숫자를 누르면 바로 열려요", w / 2, h - lineH - 4, TC);
     }
 
-    private static String seatsText(Game gm) {
+    private static String seatsText(Games.Row gm) {
         return gm.seats() == 2 ? "둘이서" : gm.seats() + "명";
     }
 
     /** A game's mark on its tile: the tile is the floor's colour, with a line of the game's kind under the mark. */
-    private void tile(Graphics g, Game gm, int x, int y, int d, int under) {
+    private void tile(Graphics g, Games.Row gm, int x, int y, int d, int under) {
         Ui.pill(g, x, y, d, d, under);
         g.setColor(gm.tint());
         g.fillRect(x + 4, y + d - 3, d - 8, 2);
-        gm.icon(g, x + d / 2, y + d / 2 - 1);
+        gm.game().icon(g, x + d / 2, y + d / 2 - 1); // the game draws its own mark: a row first on screen makes its game
     }
 
     /**
@@ -1144,13 +1185,13 @@ final class Hub extends Canvas implements Runnable {
             Ui.block(g, at[0], at[1], at[2], at[3], Ui.RAISED, Ui.LIP);
         }
         for (int i = top; i < n && i < top + fit; i++, y += rh) {
-            Game gm = games[shown[i]];
+            Games.Row gm = games[shown[i]];
             tile(g, gm, 14, y + 4, 24, i == sel ? Ui.BG : Ui.CARD);
             g.setColor(Ui.TEXT);
             if (i == sel) Arcade.bold(g, gm.name(), 46, y + 3, TL);
             else g.drawString(gm.name(), 46, y + 3, TL);
             g.setColor(Ui.SUB);
-            g.drawString(seatsText(gm) + "  " + Game.KINDS[gm.kind() - 1] + (gm.also() > 0 ? " " + Game.KINDS[gm.also() - 1] : ""), 46, y + 16, TL);
+            g.drawString((gm.id() < 10 ? "0" : "") + gm.id() + "  " + seatsText(gm) + "  " + Game.KINDS[gm.kind() - 1] + (gm.also() > 0 ? " " + Game.KINDS[gm.also() - 1] : ""), 46, y + 16, TL);
             if (fav[shown[i]]) Ui.star(g, w - 26 - (n > fit ? 4 : 0), y + 16, Ui.ACCENT);
         }
         if (n > fit) { // where the list stands
@@ -1160,13 +1201,18 @@ final class Hub extends Canvas implements Runnable {
             g.setColor(Ui.SUB);
             g.fillRect(w - 6, 52 + track * top / n, 3, Math.max(8, track * fit / n));
         }
-        g.setColor(Ui.SUB);
-        g.drawString("* 즐겨찾기  # 인원  4 6 갈래", w / 2, h - lineH - 4, TC);
+        if (findN >= 0) { // a code being typed: the two digits, the ones still to come as bars
+            g.setColor(Ui.ACCENT);
+            Arcade.bold(g, "번호 " + (findN == 1 ? findV + "_" : "__") + "  두 자리를 눌러요", w / 2, h - lineH - 4, TC);
+        } else {
+            g.setColor(Ui.SUB);
+            g.drawString("* 즐겨찾기  # 인원  4 6 갈래  0 번호", w / 2, h - lineH - 4, TC);
+        }
     }
 
     /** The picked game's own screen: its colour, what it is, how the person has done at it, and the level to play it at. */
     private void paintLevel(Graphics g, int w, int h) {
-        Game gm = games[pick];
+        Games.Row gm = games[pick];
         int k = gm.kind() - 1, y = header(g, w, MAIN[FREE], Game.BUNDLES[Math.max(0, Math.min(Game.BUNDLES.length, gm.bundle()) - 1)]) + 6;
         Ui.block(g, 10, y, w - 20, 60, Ui.KIND[k], Ui.KIND_LIP[k]);
         tile(g, gm, 20, y + 12, 36, Ui.BG);
@@ -1179,7 +1225,7 @@ final class Hub extends Canvas implements Runnable {
         g.drawString(plays[pick] == 0 ? "아직 안 해 봤어요" : plays[pick] + "판 가운데 1등 " + wins[pick] + "번", 14, y, TL);
         if (plays[pick] > 0) {
             g.setColor(Ui.ACCENT);
-            Arcade.bold(g, gm.scoreText(best[pick]), w - 14, y, TR);
+            Arcade.bold(g, gm.game().scoreText(best[pick]), w - 14, y, TR);
         }
         y += lineH + 16;
         g.setColor(Ui.SUB);
@@ -1251,11 +1297,11 @@ final class Hub extends Canvas implements Runnable {
     }
 
     private void paintHelpPage(Graphics g, int w, int h) {
-        String[][] pages = topic == 0 ? HELP_HUB : games[topic - 1].help();
+        String[][] pages = topic == 0 ? HELP_HUB : games[topic - 1].game().help();
         int n = pages.length, y = header(g, w, pages[page][0], (page + 1) + "/" + n) + 10;
         int bottom = h - lineH - 14;
         if (topic > 0) {
-            int art = games[topic - 1].helpArt(g, page, w / 2, y);
+            int art = games[topic - 1].game().helpArt(g, page, w / 2, y);
             if (art > 0) y += art + 8;
         }
         g.setColor(Ui.TEXT);
@@ -1284,7 +1330,7 @@ final class Hub extends Canvas implements Runnable {
             } else {
                 g.drawString(plays[i] + "판 가운데 1등 " + wins[i] + "번", 20, y + lineH + 7, TL);
                 g.setColor(Ui.ACCENT);
-                g.drawString(games[i].scoreText(best[i]), w - 22, y + 5, TR);
+                g.drawString(games[i].game().scoreText(best[i]), w - 22, y + 5, TR);
             }
         }
         int track = fit * (rh + 5) - 5;

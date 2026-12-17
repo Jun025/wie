@@ -1,32 +1,142 @@
 /*
  * 두뇌 서바이벌 — Copyright (c) 2026 otterpebble. MIT License (see ../LICENSE).
- * The games of the collection, in the order the list shows them. A new game is one file
- * under games/ and one line here (../README.md).
+ *
+ * The games of the collection, in the order of their codes. A new game is one file under games/ and two lines
+ * here, each in its place by code: its row in rows() and its case in make() (../README.md).
+ *
+ * The list is a table, not the games: a row is what the hub shows of a game before anyone picks it (its code,
+ * name, seats and where it is filed), and the game itself is only made when it is picked or when its row first
+ * comes on screen (its mark is drawn by the game's own pieces). Starting the collection therefore makes no game
+ * at all, however many there are: loading a game's class is what took the time (the engine reads the jar's
+ * directory for each one). ../test/HubCheck.java holds every row to what its game says of itself.
  */
 
 final class Games {
-    static Game[] all() {
-        return new Game[] {
-            new SevenBoxes(),
-            new ThirteenScale(),
-            new MemoryHands(),
-            new SumRects(),
-            new DudWheel(),
-            new LimitCards(),
-            new ShapeAuction(),
-            new CoinJar(),
-            new CardJanggi(),
-            new FenceLand(),
-            new BidOmok(),
-            new EquationLights(),
-            new BlockCount(),
-            new GemSwap(),
-            new FormulaTower(),
-            new SecretTicker(),
-            new TurfTiles(),
-            new LinkPairs(),
-            new HiddenWord(),
-            new EitherOr(),
+    private Games() {}
+
+    /** One line of the list. */
+    static final class Row {
+        private final int id, seats, tags;
+        private final String name;
+        private final Hub hub;
+        private Game game;
+
+        Row(Hub hub, int id, String name, int seats, int kind, int also, int bundle) {
+            this.hub = hub;
+            this.id = id;
+            this.name = name;
+            this.seats = seats;
+            tags = Game.tags(kind, also, bundle);
+        }
+
+        int id() {
+            return id;
+        }
+
+        String name() {
+            return name;
+        }
+
+        /** How many play: the game's own word once it is made (울타리 땅따먹기 sits two or three), the table's before. */
+        int seats() {
+            return game == null ? seats : game.seats();
+        }
+
+        int kind() {
+            return tags & 15;
+        }
+
+        int also() {
+            return tags >> 4 & 15;
+        }
+
+        int bundle() {
+            return tags >> 8;
+        }
+
+        int tint() {
+            return Ui.KIND[kind() - 1];
+        }
+
+        boolean made() {
+            return game != null;
+        }
+
+        /** The game, made on the first call. */
+        Game game() {
+            if (game == null) {
+                game = make(id);
+                game.hub = hub;
+            }
+            return game;
+        }
+    }
+
+    /**
+     * The list for a hub: every row, no game made yet. A row is the game's code, name, seats (the person included),
+     * kind, one more kind it is also found under (0 = none) and the bundle it came in.
+     */
+    static Row[] rows(Hub h) {
+        return new Row[] {
+            new Row(h, 1, "일곱 상자", 2, Game.MIND, 0, Game.BUNDLE1),
+            new Row(h, 2, "열셋 저울", 7, Game.SENSE, 0, Game.BUNDLE1),
+            new Row(h, 3, "기억 족보", 4, Game.MEMORY, 0, Game.BUNDLE1),
+            new Row(h, 4, "합 네모 찾기", 4, Game.CALC, 0, Game.BUNDLE1),
+            new Row(h, 5, "꽝 회전판", 6, Game.DEDUCE, Game.SENSE, Game.BUNDLE1),
+            new Row(h, 6, "한계 카드", 5, Game.BET, Game.AUCTION, Game.BUNDLE1),
+            new Row(h, 7, "모양 경매 빙고", 8, Game.AUCTION, 0, Game.BUNDLE1),
+            new Row(h, 8, "동전 항아리", 4, Game.MEMORY, Game.MIND, Game.BUNDLE1),
+            new Row(h, 9, "동물 카드 장기", 2, Game.SPACE, 0, Game.BUNDLE1),
+            new Row(h, 10, "울타리 땅따먹기", 2, Game.SPACE, 0, Game.BUNDLE1),
+            new Row(h, 11, "입찰 오목", 2, Game.SPACE, Game.AUCTION, Game.BUNDLE1),
+            new Row(h, 12, "수식 신호등", 2, Game.CALC, Game.DEDUCE, Game.BUNDLE1),
+            new Row(h, 13, "블록 세기", 4, Game.CALC, 0, Game.BUNDLE1),
+            new Row(h, 14, "보석 바꿔치기", 9, Game.DEDUCE, Game.SENSE, Game.BUNDLE1),
+            new Row(h, 15, "수식 쌓기", 3, Game.CALC, 0, Game.BUNDLE1),
+            new Row(h, 16, "비밀 규칙 시세판", 8, Game.AUCTION, Game.DEDUCE, Game.BUNDLE1),
+            new Row(h, 17, "잔디 조각 깔기", 8, Game.SPACE, 0, Game.BUNDLE1),
+            new Row(h, 18, "짝 잇기", 2, Game.SPACE, 0, Game.BUNDLE1),
+            new Row(h, 19, "숨은 낱말", 4, Game.DEDUCE, 0, Game.BUNDLE1),
+            new Row(h, 20, "둘 중 하나", 16, Game.SENSE, 0, Game.BUNDLE1),
+            new Row(h, 21, "두 마을 빵 나누기", 9, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 22, "컵 속 무늬", 2, Game.MIND, 0, Game.BUNDLE2),
         };
+    }
+
+    /** The game of a code. The one place a game's class is named, so nothing else loads it. */
+    static Game make(int id) {
+        switch (id) {
+            case 1: return new SevenBoxes();
+            case 2: return new ThirteenScale();
+            case 3: return new MemoryHands();
+            case 4: return new SumRects();
+            case 5: return new DudWheel();
+            case 6: return new LimitCards();
+            case 7: return new ShapeAuction();
+            case 8: return new CoinJar();
+            case 9: return new CardJanggi();
+            case 10: return new FenceLand();
+            case 11: return new BidOmok();
+            case 12: return new EquationLights();
+            case 13: return new BlockCount();
+            case 14: return new GemSwap();
+            case 15: return new FormulaTower();
+            case 16: return new SecretTicker();
+            case 17: return new TurfTiles();
+            case 18: return new LinkPairs();
+            case 19: return new HiddenWord();
+            case 20: return new EitherOr();
+            case 21: return new BreadVillages();
+            case 22: return new CupMarks();
+            default: throw new IllegalArgumentException("no game " + id);
+        }
+    }
+
+    /** Every game, made now: for the checks under ../test. The hub never calls this. */
+    static Game[] all() {
+        Row[] rows = rows(null);
+        Game[] out = new Game[rows.length];
+        for (int i = 0; i < out.length; i++) out[i] = make(rows[i].id());
+        return out;
     }
 }

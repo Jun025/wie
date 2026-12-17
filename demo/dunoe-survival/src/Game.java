@@ -45,8 +45,8 @@ abstract class Game {
     static final int CALC = 1, MEMORY = 2, MIND = 3, BET = 4, AUCTION = 5, SPACE = 6, DEDUCE = 7, ROLE = 8, SENSE = 9, PACT = 10;
     static final String[] KINDS = {"계산", "기억", "심리", "베팅", "경매", "공간", "추리", "정체", "눈치", "연합"};
     /** The bundles games came in, from 1. On screen a bundle is only ever its number in words. */
-    static final int BUNDLE1 = 1;
-    static final String[] BUNDLES = {"첫째 묶음"};
+    static final int BUNDLE1 = 1, BUNDLE2 = 2;
+    static final String[] BUNDLES = {"첫째 묶음", "둘째 묶음"};
     static final int TL = Graphics.TOP | Graphics.LEFT, TC = Graphics.TOP | Graphics.HCENTER, TR = Graphics.TOP | Graphics.RIGHT;
 
     /** Null under ../test: then nothing sounds and nothing moves. */

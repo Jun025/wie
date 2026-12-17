@@ -5,8 +5,8 @@
 # next key leaves). Seven rounds take 49 s at the very least, so none of these can land on the
 # result card. Then # twice: the next seats' boards. The rest plays itself by the clock (naming
 # 10 s, bidding 15 s: the smallest coin goes), which the last waits cover.
-# 자유 대전에서 게임까지: 갈래 화면의 숫자키 5(경매) 뒤 목록에서 첫 줄, 그리고 5.
-WAIT:3 NUM5:1 NUM5:1 NUM5:1 NUM5:1 NUM5:2
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(07), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM0:0.6 NUM7:1 NUM5:2
 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5 NUM5:1.5 RIGHT:0.5 NUM5:0.5 LSOFT:1.5
