@@ -1,0 +1,24 @@
+# wie_validate --keys: 네 색 네 수 from the list to the result card. 보통.
+# By hand: * takes a new hand once and # keeps it; RIGHT moves to the next card and 5 opens it; then DOWN moves to
+# the next of the six and 5 swaps (the two short waits after it are the card received, lit, and the rival's turn).
+# Five more 5s four seconds apart swap with the rest of the six while one card is open, and one more opens the
+# second card.
+# ★5 is pressed eight times in the round and no more. A round needs nine things of the person that only 5 or a
+# clock can do (three cards opened, six swaps; the fourth card opens itself), so at least one is left to a clock
+# after the last 5 and the round cannot be over while a 5 is still to come. A 5 that falls on the rival's turn
+# is lost, which only leaves more to the clocks.
+# After that only # is pressed, which the result card does not hear: it lets a turn go at once where the clock
+# would take 20 s, and is refused once three cards are open (a swap owed is then made by the clock, 20 s each).
+# When every 5 lands the round is over about 40 s after the last one; the # steps run 3 minutes for the rounds
+# where some did not.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(39), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM3:0.6 NUM9:1 NUM5:2
+WAIT:1 STAR:1.5 HASH:2
+RIGHT:0.8 NUM5:2.5 WAIT:1
+DOWN:0.8 NUM5:0.8 WAIT:0.8 WAIT:2.4
+NUM5:4 NUM5:4 NUM5:4 NUM5:4 NUM5:4
+NUM5:4
+HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10
+HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10 HASH:10
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

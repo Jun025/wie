@@ -1,0 +1,37 @@
+# wie_validate --keys: 색 맞춰 나누기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Who hosts first and which deals the person is in come from the seed, so the list is played blind:
+# - the round's first screen (1판), then 말 걸기 (*, 5 picks the seat, 5 says the first line) and its answer, the
+#   score board (9 twice: # refuses a plan in this game, so the board is on 9) and the rumours (0 twice). If a
+#   bot's offer is up as the round begins, * is not heard and the first 5 takes that offer instead;
+# - then, for a minute and a half, 5 every three seconds or so with 6, 2 and 8 between: where the person has joined
+#   a deal 5 takes the plan, and where the person is the host the same keys put in another seat, walk to the plan,
+#   change it (6 the next way of sharing, 2 and 8 five points) and hand it in. The two short waits after each 5 are
+#   there for the answers being opened one by one (1.6 s), when that 5 was an answer or a plan handed in;
+# - twenty-four deals cannot be over before 100 s (a deal is opened and shown for 3.8 s at the least, and the 5s
+#   are three seconds apart), so the last 5 is 95 s into the round. After it only waits: every deal runs out by its
+#   clock (the host's 20 s, an answer's 8 s), 6 minutes at the most for the whole round. The waits are 3 s each
+#   until 5 minutes in, so that at least two screenshots in a row fall in the 7 s in which the pairs are shown one
+#   by one at the end (a round played like this is over between 3 and 4 minutes in); then longer ones.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(64), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM4:1 NUM5:2
+WAIT:1 STAR:1 NUM5:1 NUM5:2.5 NUM9:1.5 NUM9:1 NUM0:1.5 NUM0:1
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM2:0.9 NUM5:0.6 WAIT:0.5 WAIT:0.5 NUM6:0.9 NUM8:0.9
+# From here on no 5: the result card would hear it.
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:10 WAIT:10 WAIT:10 WAIT:10 WAIT:10 WAIT:10 WAIT:10 WAIT:10 WAIT:10
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

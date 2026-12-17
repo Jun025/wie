@@ -106,11 +106,44 @@ final class Games {
             new Row(h, 26, "이마 족보", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 27, "앞뒤 카드", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 28, "열 타일 내기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 29, "꼬마 장기", 2, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 30, "숫자 병정", 2, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 31, "빛줄기 거울", 2, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 32, "한 바퀴 철길", 2, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 33, "안 보이는 벽", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 34, "셋 묶음 찾기", 2, Game.CALC, 0, Game.BUNDLE2),
+            new Row(h, 35, "그림 짝 달리기", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 36, "목표 수 만들기", 2, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 37, "모르는 기호", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 38, "열두 이름 외우기", 4, Game.MEMORY, 0, Game.BUNDLE2),
+            new Row(h, 39, "네 색 네 수", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 40, "값 내리기 장터", 9, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 41, "같은 것 몇 명", 10, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 42, "별 모으기", 7, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 43, "큰손과 구두쇠", 6, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 44, "보석 나눠 먹기", 8, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 45, "구슬 아끼기", 6, Game.SENSE, 0, Game.BUNDLE2),
             new Row(h, 46, "떠넘기기 경매", 6, Game.AUCTION, 0, Game.BUNDLE2),
             new Row(h, 47, "열 만들기 경매", 5, Game.AUCTION, 0, Game.BUNDLE2),
             new Row(h, 48, "덤 카드 내기", 7, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 49, "주머니 캐기", 9, Game.SENSE, 0, Game.BUNDLE2),
             new Row(h, 50, "열까 넘길까", 7, Game.CALC, 0, Game.BUNDLE2),
+            new Row(h, 51, "몰래 응원 달리기", 10, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 52, "가운데 등수 달리기", 10, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 53, "백 칸 오르기", 6, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 54, "양팔 대결", 10, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 55, "주사위 짜 맞추기", 7, Game.CALC, 0, Game.BUNDLE2),
+            new Row(h, 56, "이어 이기기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 57, "가위바위보 내기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 58, "거짓말 자물쇠", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 59, "고르는 윷놀이", 4, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 60, "못 믿을 윷놀이", 3, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 61, "세 숫자 맞대결", 9, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 62, "몽땅 모으기", 8, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 63, "먼저 고르기 경매", 6, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 64, "색 맞춰 나누기", 8, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 65, "귀띔 시세판", 8, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 66, "단서 경주", 9, Game.DEDUCE, 0, Game.BUNDLE2),
         };
     }
 
@@ -145,11 +178,44 @@ final class Games {
             case 26: return new ForeheadHands();
             case 27: return new TwoFaceCards();
             case 28: return new TenTileBets();
+            case 29: return new TinyJanggi();
+            case 30: return new NumberTroops();
+            case 31: return new BeamMirrors();
+            case 32: return new LoopRail();
+            case 33: return new UnseenWalls();
+            case 34: return new TripleSets();
+            case 35: return new PairRace();
+            case 36: return new TargetNumber();
+            case 37: return new UnknownSymbol();
+            case 38: return new TwelveNames();
+            case 39: return new FourColors();
+            case 40: return new PriceMarket();
+            case 41: return new SamePick();
+            case 42: return new StarGather();
+            case 43: return new SpenderMiser();
+            case 44: return new GemShare();
+            case 45: return new MarbleSave();
             case 46: return new PassAuction();
             case 47: return new TenAuction();
             case 48: return new BonusCards();
             case 49: return new PouchDig();
             case 50: return new OpenOrPass();
+            case 51: return new CheerRace();
+            case 52: return new MidRankRun();
+            case 53: return new HundredClimb();
+            case 54: return new TwoArmDuel();
+            case 55: return new DiceHalves();
+            case 56: return new LongRun();
+            case 57: return new HandBets();
+            case 58: return new LiarLock();
+            case 59: return new PickYut();
+            case 60: return new BluffYut();
+            case 61: return new ThreeNumberDuels();
+            case 62: return new CollectAll();
+            case 63: return new FirstPickAuction();
+            case 64: return new ColorShares();
+            case 65: return new TipTicker();
+            case 66: return new ClueRace();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }

@@ -1,0 +1,27 @@
+# wie_validate --keys: 별 모으기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand: the score board (# twice), the rumours (0 twice), the trade (* with no three
+# stars to trade: a line says so), then card 3, 8 s into the 12 s there are to play one. The cards open for
+# 1.4 s and the clashes are shown for 1.5 s; the three short waits are that showing. The smaller lone cards take
+# for 1.2 s at the most, so 4.8 s after the card the person's turn has begun if card 3 stands alone: 6 moves the
+# cursor on, and 5 takes four times (three stars, and once more if a white star asks for its colour).
+# No 5 can land on the result card: the game cannot end before its third round (a seat needs three duds, one a
+# round), and the last 5 is 8 s after the card, when the second round has at the most just begun (there a 5
+# only plays card 5).
+# After that only keys the result card does not hear: the cards 1 ~ 4 and 6, one every 3 s for 216 s. A card
+# pressed while one may be played is played; anywhere else it does nothing, and the person's taking is then done
+# by its clock (10 s). A round lasts 21 s at the most that way and 20.1 s by its clocks alone (12 s to play,
+# 2.9 s of opening, 3.2 s of taking, 2 s of rest); twenty rounds are the most there are, so the waits after the
+# keys cover the whole game: 18 + 216 + 210 s against 420 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(42), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM2:1 NUM5:2
+HASH:1.5 HASH:0.8 NUM0:1.5 NUM0:0.8 STAR:1.5 NUM3:0.6 WAIT:0.6 WAIT:0.6 WAIT:3 RIGHT:0.8 NUM5:0.8 NUM5:0.8 NUM5:0.8 NUM5:0.8 WAIT:3
+NUM2:3 NUM3:3 NUM1:3 NUM4:3 RIGHT:3 NUM3:3 NUM2:3 NUM4:3 NUM1:3 RIGHT:3 NUM2:3 NUM3:3
+NUM1:3 NUM4:3 NUM3:3 RIGHT:3 NUM2:3 NUM3:3 NUM4:3 NUM1:3 NUM2:3 RIGHT:3 NUM3:3 NUM2:3
+NUM4:3 NUM3:3 NUM1:3 NUM2:3 RIGHT:3 NUM3:3 NUM4:3 NUM2:3 NUM1:3 RIGHT:3 NUM3:3 NUM2:3
+NUM3:3 NUM1:3 NUM2:3 NUM4:3 RIGHT:3 NUM2:3 NUM3:3 NUM1:3 NUM4:3 RIGHT:3 NUM3:3 NUM2:3
+NUM2:3 NUM4:3 NUM3:3 NUM1:3 RIGHT:3 NUM3:3 NUM2:3 NUM4:3 NUM1:3 RIGHT:3 NUM2:3 NUM3:3
+NUM1:3 NUM3:3 NUM2:3 NUM4:3 RIGHT:3 NUM3:3 NUM1:3 NUM2:3 NUM4:3 RIGHT:3 NUM3:3 NUM2:3
+WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

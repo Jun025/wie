@@ -1,0 +1,44 @@
+# wie_validate --keys: 가위바위보 내기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The game always waits on the person as soon as a round begins (the rival's choices are bot jobs), whichever
+# of the three choices it is: 겨루기 or 걸기 (the person leads), a hand (the person plays), or a bet.
+# The first round is played by hand: 말 걸기 (*, 5 takes the first keeper, 5 asks 「무슨 손 냈어요」) and its answer,
+# then the upper key (leading: the cursor goes to 걸기; betting: to 비김; playing: nothing) and # to settle it.
+# If that was the lead's choice the second # settles the bet; if not, it falls on the hands being shown and
+# does nothing. The three short waits after it are the hands being turned over (the round's, then the one put
+# down against it, 1.2 s each) and the long one is the outcome. The last 5 is 5.2 s into the game and a round
+# takes 5.4 s from its last choice to its end, so the game cannot be over before it. No 5 comes after it: the
+# result card hears nothing else these keys press.
+# From then on # settles every choice where the cursor stands, and the upper and the right key move the cursors
+# (the hand, the outcome, the chips). A round takes ten seconds at the most that way, and there are thirteen at
+# the most (eleven, and two more when the chips are level), so the 150 s below are more than the twelve left need.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(57), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM5:0.6 NUM7:1 NUM5:2
+STAR:0.8 NUM5:0.8 NUM5:2.6 UP:0.6 HASH:1 HASH:0.6 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:3
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+UP:1 HASH:1 HASH:1 RIGHT:1 HASH:1 HASH:1
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

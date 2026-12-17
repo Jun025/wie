@@ -1,0 +1,21 @@
+# wie_validate --keys: 꼬마 장기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The second line is a move by hand: 5 picks up the 앞 말 under the cursor, 2 goes one square up, 5 puts it
+# there (if the bot moved first and took that piece, the keys only move the cursor). That last 5 is 5.7 s into
+# the round: no round can be over before the person has moved at all, so no 5 falls on the result card.
+# From there only # and * are pressed, with a cursor key now and then. # picks up the first piece that can move
+# (one that takes a piece before any other) and the next # puts it on the first square it can go to; * picks up
+# a piece taken earlier, and the # after it lays it down. # and * do nothing when it is not the person's turn
+# and nothing on the result card.
+# Then nothing is pressed: a turn left alone for 30 s loses its round, so the rounds still to play (three at
+# the most, each a bot's move, 30 s and the pauses around them, about 37 s) end by the clock within the waits.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(29), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM2:0.6 NUM9:1 NUM5:2
+WAIT:2.5 NUM5:0.6 UP:0.6 NUM5:1.5
+HASH:0.8 HASH:1.5 STAR:0.8 HASH:1.5 HASH:0.8 HASH:1.5 STAR:0.8 HASH:1.5
+LEFT:0.5 HASH:0.8 HASH:1.5 STAR:0.8 HASH:1.5 HASH:0.8 HASH:1.5 RIGHT:0.5
+HASH:0.8 HASH:1.5 STAR:0.8 HASH:1.5 HASH:0.8 HASH:1.5 HASH:0.8 HASH:1.5
+HASH:0.8 HASH:1.5 STAR:0.8 HASH:1.5 HASH:0.8 HASH:1.5 HASH:0.8 HASH:1.5
+WAIT:30 WAIT:30 WAIT:30 WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
