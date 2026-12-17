@@ -364,3 +364,7 @@ ok       봇 100판이 빌드마다 같다: 어려움 하나와 쉬움 둘 100�
 - 이용자 소식(player-updates) 0 — 이 묶음을 알리는 글은 이 회차의 범위가 아니다.
 - 체험 쪽 jar 등재는 다른 저장소의 다른 티켓이다.
 
+### 13. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치의 변경 대 `origin/main`): 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) · 왼쪽이 붙은 것 0건.
+
