@@ -1,0 +1,21 @@
+# wie_validate --keys: 같은 것 몇 명 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The first round is played by hand, inside the 20 s there are to pick: the next picture and the band above,
+# then 말 걸기 (*, the next seat, 5, the third offer: the same picture together, 5) and its answer, the score board (# twice), the rumours
+# (0 twice), and 5 hands the pick in, 15.2 s in. Then the bands' counts are up for 15 s: 8 moves the marker and
+# 5, 18.2 s in, leaves it there, and the pictures are opened (2 s) and shown (4 s).
+# If a bot's offer is up when the round begins, the first 5 takes that offer, the second hands the pick in and
+# the third leaves the marker: the round then ends about 21 s in, and the 5 at 18.2 s falls while the pictures
+# are shown, where it does nothing. Either way no 5 comes after 18.2 s, and four rounds cannot be over before
+# 24 s (a round takes two 5s and 6 s of opening).
+# After that only keys the result card does not hear: # (score board), * (말 걸기 open and shut), 0 (rumours),
+# 2 4 6 8 (the cursors). The rounds end by their clocks, 41 s each at the most (20 to pick, 15 to move the
+# marker, 6 to open): three of them are 123 s on top of the first, and the waits run to 183 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(41), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM4:0.6 NUM1:1 NUM5:2
+RIGHT:1 UP:1 STAR:1 RIGHT:0.8 NUM5:1 DOWN:0.4 DOWN:0.4 NUM5:3 HASH:1.5 HASH:0.8 NUM0:1.5 NUM0:0.8 NUM5:1.5 DOWN:1.5 NUM5:1 WAIT:0.6 WAIT:0.6 WAIT:0.6 WAIT:3
+HASH:2 HASH:2 STAR:2 STAR:2 RIGHT:3 UP:3 NUM0:2 NUM0:2 WAIT:5.2
+LEFT:5 DOWN:5 HASH:3 HASH:3 WAIT:15
+WAIT:30 WAIT:30 WAIT:30 WAIT:15
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

@@ -106,6 +106,12 @@ final class Games {
             new Row(h, 26, "이마 족보", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 27, "앞뒤 카드", 2, Game.BET, 0, Game.BUNDLE2),
             new Row(h, 28, "열 타일 내기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 40, "값 내리기 장터", 9, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 41, "같은 것 몇 명", 10, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 42, "별 모으기", 7, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 43, "큰손과 구두쇠", 6, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 44, "보석 나눠 먹기", 8, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 45, "구슬 아끼기", 6, Game.SENSE, 0, Game.BUNDLE2),
         };
     }
 
@@ -140,6 +146,12 @@ final class Games {
             case 26: return new ForeheadHands();
             case 27: return new TwoFaceCards();
             case 28: return new TenTileBets();
+            case 40: return new PriceMarket();
+            case 41: return new SamePick();
+            case 42: return new StarGather();
+            case 43: return new SpenderMiser();
+            case 44: return new GemShare();
+            case 45: return new MarbleSave();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }
