@@ -1,0 +1,30 @@
+# wie_validate --keys: 몰래 응원 달리기 from the list to the result card. 보통, 곧은 길.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The second line is the first screen (the other way to play is looked at and left: 6 then 4, and 5 takes 곧은 길) and
+# the two colours to cheer for (5 on 빨강, 6 twice, 5 on 초록).
+# The third line plays the person's first turn by hand if it comes within these ten seconds: 5 draws three coins, then
+# 6 and 5 lay them zone by zone. Where it is not the person's turn 5 and 6 do nothing. No 5 comes later than about
+# 11 s into the race, and a race cannot be over before its second round is (a round moves a flag 7 squares at the
+# most, and takes ten seconds and more): no 5 falls on the result card. 0 opens what happened so far and shuts it.
+# After that only * is pressed, once a second: before drawing it gives the turn up (one seat a round may; the bots of
+# 보통 never do), anywhere else it does nothing, on the result card as well. 100 seeded races played this way were
+# over within 148 s of game time; the presses cover 240 s and the waits 60 more.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(51), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM5:0.6 NUM1:1 NUM5:2
+RIGHT:1 LEFT:1 NUM5:1.5 NUM5:0.8 RIGHT:0.6 RIGHT:0.6 NUM5:1.5
+NUM5:1 RIGHT:0.8 NUM5:0.8 RIGHT:0.8 NUM5:0.8 NUM5:1 RIGHT:0.8 NUM5:0.8 RIGHT:0.8 NUM5:0.8 NUM5:1 NUM0:1.5 NUM0:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1 STAR:1
+WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
