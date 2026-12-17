@@ -117,6 +117,11 @@ final class Games {
             new Row(h, 37, "모르는 기호", 2, Game.DEDUCE, 0, Game.BUNDLE2),
             new Row(h, 38, "열두 이름 외우기", 4, Game.MEMORY, 0, Game.BUNDLE2),
             new Row(h, 39, "네 색 네 수", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 51, "몰래 응원 달리기", 10, Game.SENSE, 0, Game.BUNDLE2),
+            new Row(h, 52, "가운데 등수 달리기", 10, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 53, "백 칸 오르기", 6, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 54, "양팔 대결", 10, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 55, "주사위 짜 맞추기", 7, Game.CALC, 0, Game.BUNDLE2),
             new Row(h, 61, "세 숫자 맞대결", 9, Game.PACT, 0, Game.BUNDLE2),
             new Row(h, 62, "몽땅 모으기", 8, Game.AUCTION, 0, Game.BUNDLE2),
             new Row(h, 63, "먼저 고르기 경매", 6, Game.AUCTION, 0, Game.BUNDLE2),
@@ -168,6 +173,11 @@ final class Games {
             case 37: return new UnknownSymbol();
             case 38: return new TwelveNames();
             case 39: return new FourColors();
+            case 51: return new CheerRace();
+            case 52: return new MidRankRun();
+            case 53: return new HundredClimb();
+            case 54: return new TwoArmDuel();
+            case 55: return new DiceHalves();
             case 61: return new ThreeNumberDuels();
             case 62: return new CollectAll();
             case 63: return new FirstPickAuction();
