@@ -424,8 +424,11 @@ final class Pact {
             g.drawString(uText, x + 28, y + 5, Game.TL);
             return;
         }
-        int rows = ui == U_OFFER ? uN : ui == U_IN ? 2 : 0;
-        int ch = 3 * lineH + 46 + rows * (lineH + 6), x = 8, cw = w - 16, y = top + Math.max(4, (bottom - top - ch) / 2);
+        // The 말 걸기 window's height is what is in it: the title, the faces and the name (2 lines and 48), the offer lines
+        // (the chosen one's floor ends 3 px above where the next would begin), then the key line 2 px under that floor
+        // and 6 px over the card's end. An offer to the person keeps the height it had: two lines' worth of answer.
+        int rows = ui == U_OFFER ? uN : 0;
+        int ch = ui == U_IN ? 5 * lineH + 58 : 3 * lineH + 53 + rows * (lineH + 6), x = 8, cw = w - 16, y = top + Math.max(4, (bottom - top - ch) / 2);
         Ui.pill(g, x - 2, y - 2, cw + 4, ch + 7, Ui.LINE);
         Ui.card(g, x, y, cw, ch);
         if (ui == U_IN) { // an offer to the person

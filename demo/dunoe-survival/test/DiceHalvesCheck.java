@@ -179,6 +179,9 @@ public class DiceHalvesCheck {
                 + ", 1 2 3 둘과 4 5 6 둘이면 합 5 ~ 9 가 " + s3 + " (가장 잘 나오는 두 합은 36 가운데 " + w1 + ", " + w2 + ", 20번)");
         ok(DiceHalves.scores(3, 4, 0, 7, 9) && !DiceHalves.scores(3, 5, 0, 7, 9) && DiceHalves.scores(3, 5, 4, 7, 9) && DiceHalves.scores(5, 5, 4, 7, 9) && !DiceHalves.scores(5, 5, 3, 7, 9),
             "    점수: 두 눈의 합이 표식 수(7, 9)면 맞고(3 + 4), 아니면 빗나간다(3 + 5). 덤 주사위가 있으면 세 눈 중 어느 둘의 합이든 된다(3 5 4 는 3 + 4, 5 5 4 는 5 + 4, 5 5 3 은 빗나감)");
+        // the second face with the extra one, alone: 1 4 5 makes 9 only as 4 + 5 (1 + 4 and 1 + 5 make neither mark)
+        ok(DiceHalves.scores(1, 4, 5, 9, 2) && DiceHalves.scores(1, 4, 5, 2, 9) && !DiceHalves.scores(1, 4, 5, 7, 2) && !DiceHalves.scores(1, 4, 0, 9, 2),
+            "    점수: 덤 주사위는 둘째 눈과의 합으로도 맞는다 (1 4 5 에 표식 9 와 2 면 4 + 5 로만 맞고, 표식이 7 과 2 면 빗나간다. 덤 주사위가 없으면 1 4 는 9 가 아니다)");
 
         // ---- (3) the ten throws come from the seed ----
         int[] per = new int[P], per2 = new int[P];

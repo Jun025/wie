@@ -47,6 +47,20 @@ public class MidRankRunCheck {
         g.whole(h, ch, false);
     }
 
+    /**
+     * turn(), and whether its script ran to the end. A chain that fires in the wrong order hands the script's answers to
+     * abilities they were not written for, and one of those may name a seat that is not there: that is a FAIL of the
+     * line that asked, with its name, not a stack trace.
+     */
+    static boolean runs(MidRankRun g, int h, int ch, int... script) {
+        try {
+            turn(g, h, ch, script);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     static String at(MidRankRun g) {
         String s = "";
         for (int i = 0; i < P; i++) s += (i > 0 ? " " : "") + g.pos[i];
@@ -175,17 +189,20 @@ public class MidRankRunCheck {
         // (2) the order of a chain
         MidRankRun g = bare(0, STD);
         put(g, 7, 6, 2, 7, 9, 12, 6, 3);
-        turn(g, 7, enc(1, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 9, 0, 0), enc(0, NONE, 0, 0));
-        ok(seq(g).equals("3 8 7") && at(g).equals("0 0 7 0 0 0 4 8 0 11"),
-            "(2) 잇달아 터질 때: 거울(8번)이 1 을 내서 밀기(3번)의 칸에 서면 밀기와 하나(7번)가 함께 불리고 번호 순으로 밀기가 먼저다. 밀기가 불러낸 거울은 기다리던 하나보다 먼저 터진다: " + seq(g));
+        boolean ran = runs(g, 7, enc(1, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 9, 0, 0), enc(0, NONE, 0, 0));
+        ok(ran && seq(g).equals("3 8 7") && at(g).equals("0 0 7 0 0 0 4 8 0 11"),
+            "(2) 잇달아 터질 때: 거울(8번)이 1 을 내서 밀기(3번)의 칸에 서면 밀기와 하나(7번)가 함께 불리고 번호 순으로 밀기가 먼저다. 밀기가 불러낸 거울은 기다리던 하나보다 먼저 터진다: " + seq(g)
+                + (ran ? "" : " (터지는 순서가 달라 대본이 끝까지 못 갔다)"));
         g = bare(0, STD);
         put(g, 5, 5, 2, 8, 3, 8, 7, 8, 9, 20);
-        turn(g, 5, enc(2, NONE, 0, 0), enc(0, 3, 0, 0), enc(0, 9, 0, 0), enc(0, 9, 0, 0));
-        ok(seq(g).equals("6 3 4 8"), "(2) 한 번에 여럿이 불리면 번호 순이다: 모으기(6번)가 밀기, 지우기, 거울을 한 칸으로 부르자 3번, 4번, 8번 순으로 터졌다: " + seq(g));
+        ran = runs(g, 5, enc(2, NONE, 0, 0), enc(0, 3, 0, 0), enc(0, 9, 0, 0), enc(0, 9, 0, 0));
+        ok(ran && seq(g).equals("6 3 4 8"), "(2) 한 번에 여럿이 불리면 번호 순이다: 모으기(6번)가 밀기, 지우기, 거울을 한 칸으로 부르자 3번, 4번, 8번 순으로 터졌다: " + seq(g)
+            + (ran ? "" : " (터지는 순서가 달라 대본이 끝까지 못 갔다)"));
         g = bare(0, STD);
         put(g, 2, 6, 7, 8, 9, 7);
-        turn(g, 2, enc(2, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 2, 0, 0));
-        ok(seq(g).equals("3 8") && g.pos[2] == 7, "    능력 하나는 카드 한 장에 한 번만 터진다: 거울에 밀려 다른 말의 칸에 선 밀기는 다시 밀지 않는다 (" + seq(g) + ")");
+        ran = runs(g, 2, enc(2, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 2, 0, 0));
+        ok(ran && seq(g).equals("3 8") && g.pos[2] == 7, "    능력 하나는 카드 한 장에 한 번만 터진다: 거울에 밀려 다른 말의 칸에 선 밀기는 다시 밀지 않는다 (" + seq(g) + ")"
+            + (ran ? "" : " (터지는 순서가 달라 대본이 끝까지 못 갔다)"));
 
         // (3) the same seat is not named twice running
         g = bare(0, STD);
