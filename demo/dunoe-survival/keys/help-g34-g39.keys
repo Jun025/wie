@@ -1,9 +1,9 @@
 # wie_validate --keys: 게임 방법, every page of the six games G34 ~ G39 (찾기, 외우기, 규칙 알아내기).
 # Main menu -> 게임 방법 (the fifth line) -> down the topics to 셋 묶음 찾기 (the DOWN count is the game's place on the
-# list: twenty-eight games stand before it) -> each page (a game has six at most; a press past the last page does
+# list: thirty-three games stand before it) -> each page (a game has six at most; a press past the last page does
 # nothing) -> CLR back to the topics -> the next game, six times.
 WAIT:3 NUM5:1 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1
-DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
