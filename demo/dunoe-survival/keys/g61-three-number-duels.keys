@@ -1,0 +1,44 @@
+# wie_validate --keys: 세 숫자 맞대결 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, then 5).
+# Whose turn comes first is the seed's, so the keys are pressed blind. For the first 50 s a hand of keys is
+# repeated seven times, and whichever of them falls on a turn of mine plays it:
+#   A: * (말 걸기), 5 (the first seat), 5 (the first offer: 다음 차례에 나를 골라 줘요), 5 (challenge the seat under the
+#      cursor), 2 (my card), then two short waits: the cards face down, then open.
+#   B: the same with 8 before the second 5 (the second offer: 한 번씩 져 줘요), and 1 for the card: the 1 I promised.
+# Off my turn the same keys do no harm: * and 2 4 6 8 are not heard, 5 takes a bot's offer or its challenge, 1 2 3
+# play a card if one is asked of me. The score board (# twice) comes three times and the rumours (0 twice) more
+# often; an offer or a challenge that is up when # falls is turned down by it instead, and then the board stays
+# up until my next turn brings it down.
+# A round cannot be over before 79 s (it takes 36 duels at least, 2.2 s each between bots, 4 s with me), and the
+# last 5 is 47 s in. After that only keys the result card does not hear: 1 2 3 (my card whenever one is asked),
+# * twice (말 걸기 open and shut), 0 twice (rumours), 4 6 (the cursor). My picks then go by their clock (10 s:
+# whoever I promised, else whoever holds most cards), a challenge to me is taken by its clock (6 s). In the first
+# four of those lines a card key is followed by a wait of 0.8 s and one of 1.2 s: when the key played my card, the
+# two screenshots after it are the cards face down and the cards open. The list is long enough for a round in
+# which every pick of mine waits for its clock; the last short wait is only there so that its screenshot (taken
+# as a step begins) shows the result card.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM1:1 NUM5:2
+WAIT:1.5 NUM0:1.5 NUM0:1
+STAR:0.6 NUM5:0.6 NUM5:1.0 NUM5:1.0 NUM2:0.7 WAIT:1.0 WAIT:1.6
+HASH:1.2 HASH:0.8
+STAR:0.6 NUM5:0.6 NUM8:0.5 NUM5:1.0 NUM5:1.0 NUM1:0.7 WAIT:1.0 WAIT:1.6
+STAR:0.6 NUM5:0.6 NUM5:1.0 NUM5:1.0 NUM2:0.7 WAIT:1.0 WAIT:1.6
+STAR:0.6 NUM5:0.6 NUM8:0.5 NUM5:1.0 NUM5:1.0 NUM1:0.7 WAIT:1.0 WAIT:1.6
+STAR:0.6 NUM5:0.6 NUM5:1.0 NUM5:1.0 NUM2:0.7 WAIT:1.0 WAIT:1.6
+STAR:0.6 NUM5:0.6 NUM8:0.5 NUM5:1.0 NUM5:1.0 NUM1:0.7 WAIT:1.0 WAIT:1.6
+STAR:0.6 NUM5:0.6 NUM5:1.0 NUM5:1.0 NUM2:0.7 WAIT:1.0 WAIT:1.6
+NUM2:0.8 WAIT:1.2 NUM3:0.8 WAIT:1.2 NUM1:0.8 WAIT:1.2 HASH:1 HASH:1 NUM0:1.5 NUM0:1.5 RIGHT:1 LEFT:1
+NUM2:0.8 WAIT:1.2 NUM3:0.8 WAIT:1.2 NUM1:0.8 WAIT:1.2 STAR:1 STAR:1 NUM0:1.5 NUM0:1.5 RIGHT:1 LEFT:1
+NUM2:0.8 WAIT:1.2 NUM3:0.8 WAIT:1.2 NUM1:0.8 WAIT:1.2 HASH:1 HASH:1 NUM0:1.5 NUM0:1.5 RIGHT:1 LEFT:1
+NUM2:0.8 WAIT:1.2 NUM3:0.8 WAIT:1.2 NUM1:0.8 WAIT:1.2 STAR:1 STAR:1 NUM0:1.5 NUM0:1.5 RIGHT:1 LEFT:1
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+NUM2:3 NUM3:3 NUM1:3 NUM0:2 NUM0:2 RIGHT:3 LEFT:3
+WAIT:30 WAIT:30
+WAIT:3

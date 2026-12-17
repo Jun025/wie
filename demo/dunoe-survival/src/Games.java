@@ -133,6 +133,12 @@ final class Games {
             new Row(h, 58, "거짓말 자물쇠", 2, Game.DEDUCE, 0, Game.BUNDLE2),
             new Row(h, 59, "고르는 윷놀이", 4, Game.SPACE, 0, Game.BUNDLE2),
             new Row(h, 60, "못 믿을 윷놀이", 3, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 61, "세 숫자 맞대결", 9, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 62, "몽땅 모으기", 8, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 63, "먼저 고르기 경매", 6, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 64, "색 맞춰 나누기", 8, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 65, "귀띔 시세판", 8, Game.AUCTION, 0, Game.BUNDLE2),
+            new Row(h, 66, "단서 경주", 9, Game.DEDUCE, 0, Game.BUNDLE2),
         };
     }
 
@@ -194,6 +200,12 @@ final class Games {
             case 58: return new LiarLock();
             case 59: return new PickYut();
             case 60: return new BluffYut();
+            case 61: return new ThreeNumberDuels();
+            case 62: return new CollectAll();
+            case 63: return new FirstPickAuction();
+            case 64: return new ColorShares();
+            case 65: return new TipTicker();
+            case 66: return new ClueRace();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }

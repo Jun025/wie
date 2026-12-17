@@ -1,0 +1,27 @@
+# wie_validate --keys: 먼저 고르기 경매 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, then 5).
+# How long an auction takes depends on what the bots call, so nothing here is timed to a phase. The keys are ones
+# that do the right thing wherever the round stands:
+#   2 then 5   in the auction, on my turn: one coin more than the least I may call, and call it
+#   9 9        the score board up and down (# is 빠지기 in this game, so the board is on 9); 0 0 the rumours
+#   * 5 5      in a swap time: 말 걸기, the seat under the cursor, the first offer (a plain swap), and its answer.
+#              The third time round there is nothing left to say and 5 moves on. If a bot's offer is up, 5 takes
+#              it. Anywhere else * does nothing and 5 calls or picks if it is my turn.
+# The last 5 is 21 s into the round. No round can be over before 33 s: four rounds of five bots calling or
+# dropping (0.5 s each) and picking (0.6 s each), then the seats opening (6 s) and the sums (5 s).
+# After that only # and 7, which the result card does not hear: # drops out of an auction, 7 does what 5 does
+# everywhere else (takes the tile under the cursor, leaves the swap time, settles the formula as it stands, names
+# no number). A round is over within about 90 s of these; the pairs cover 100 s. They are a second apart, so the
+# frames taken while the seats open (one seat a second) and while the sums are up follow each other.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(63), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM3:1 NUM5:2
+NUM2:0.8 NUM5:1.2 NUM9:1.2 NUM9:0.6
+STAR:0.6 NUM5:0.6 NUM5:1.5 STAR:0.6 NUM5:0.6 NUM5:1.5 NUM0:1 NUM0:0.6
+STAR:0.6 NUM5:0.6 NUM5:1.5 STAR:0.6 NUM5:0.6 NUM5:1.5 STAR:0.6 NUM5:0.6 NUM5:1.5
+HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1
+HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1
+HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1
+HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1
+HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1 HASH:1 NUM7:1
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
