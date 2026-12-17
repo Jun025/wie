@@ -54,15 +54,15 @@ public class TinyJanggiCheck {
     }
 
     static void go(TinyJanggi g, int turns) {
-        for (int i = 0; i < turns; i++) g.turn();
+        for (int i = 0; i < turns; i++) PlayCheck.turn(g);
     }
 
     /** The person picks up what is on `from` and puts it on `to`, with the keys. */
     static void move(TinyJanggi g, int from, int to) {
         g.cur = from;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.cur = to;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
     }
 
     /** Side s plays from -> to, and the move is shown to its end: the next turn has begun, or the round is over. */
@@ -88,7 +88,7 @@ public class TinyJanggiCheck {
             int was = g.first;
             while (!g.over) {
                 int before = g.phase, m = g.moves;
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.moves > m && g.bot[g.turn] > Game.EASY) {
                     botMoves++;
                     nodesAll += g.nodes;
@@ -145,27 +145,27 @@ public class TinyJanggiCheck {
         g.hand[1][S]--;
         ok(mine.equals("3 4 5 6 7 8 9 11") && theirs.equals("0 2 3 4 5 6 7 8"),
             "(2) 내려놓기 금지 칸: 말이 있는 칸과 상대 땅에는 못 놓는다 (아래쪽 자리가 놓을 수 있는 칸 " + mine + ", 위쪽 자리 " + theirs + ")");
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         boolean picked = g.sel == 12 + P;
         g.cur = 2;
-        g.key('5', Game.FIRE); // the other side's land
+        PlayCheck.key(g, '5', Game.FIRE); // the other side's land
         boolean land = g.phase == TinyJanggi.P_TURN && g.hand[0][P] == 1 && g.board[2] == 0;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         g.cur = 1;
-        g.key('5', Game.FIRE); // a square with a piece on it
+        PlayCheck.key(g, '5', Game.FIRE); // a square with a piece on it
         boolean taken = g.phase == TinyJanggi.P_TURN && g.hand[0][P] == 1 && g.board[1] == 6;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         g.cur = 4;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(picked && land && taken && g.phase == TinyJanggi.P_MOVED && g.hand[0][P] == 0 && g.board[4] == 1 + P && !g.took,
             "(2) 판에서: * 로 고른 앞 말이 상대 땅(2번 칸)과 말이 있는 칸(1번 칸)에는 안 놓이고 4번 칸에는 놓인다. 놓은 말은 앞 말 그대로다");
 
         // (3) The 앞 말 turns over on stepping into the other land; taken, it is held as an 앞 말.
         g = at(-1, Game.EASY, 0, new int[][] {{0, K, 9}, {0, P, 4}, {1, K, 8}, {1, S, 0}}, null);
-        g.key('#', 0); // nothing can be taken, so # picks up the first piece that moves: the 앞 말 on 4
+        PlayCheck.key(g, '#', 0); // nothing can be taken, so # picks up the first piece that moves: the 앞 말 on 4
         boolean first = g.sel == 4 && g.cur == 4;
-        g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean grew = g.board[1] == 1 + B && g.grew && g.board[4] == 0;
         go(g, TinyJanggi.MOVED_T + 1); // 쉬움 takes what it can: the 큰 말, with the 곧은 말 beside it
         ok(first && grew && g.took && g.board[1] == 6 + S && g.hand[1][P] == 1 && g.hand[1][S] == 0,
@@ -238,8 +238,8 @@ public class TinyJanggiCheck {
             g = game(seed, -1, Game.NORMAL);
             int t = 0;
             for (; t < 20000 && !g.over; t++) {
-                if (!g.busy && t % 4 == 0) g.key('#', 0);
-                g.turn();
+                if (!g.busy && t % 4 == 0) PlayCheck.key(g, '#', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);
@@ -288,11 +288,11 @@ public class TinyJanggiCheck {
         int calls = 0, most = 0, mostCalls = 0;
         while (!g.over) {
             if (!g.busy) {
-                g.tick();
+                PlayCheck.tick(g);
                 continue;
             }
             calls = 0;
-            do calls++; while (!g.think());
+            do calls++; while (!PlayCheck.think(g));
             g.busy = false;
             if (g.nodes > most) {
                 most = g.nodes;
@@ -312,6 +312,7 @@ public class TinyJanggiCheck {
         System.out.println("     어려움 대 보통의 세트: " + sides());
         System.out.println("     " + series(Game.NORMAL, Game.NORMAL));
         System.out.println("     보통 대 보통의 세트: " + sides());
+        System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
 

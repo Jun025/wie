@@ -21,14 +21,14 @@ public class ThirteenScaleCheck {
 
     /** Ticks until someone has to decide, or the round is over. */
     static void toTurn(ThirteenScale g) {
-        do g.turn(); while (g.busy || g.phase == ThirteenScale.P_REVEAL || g.phase == ThirteenScale.P_MOVE || g.phase == ThirteenScale.P_REST);
+        do PlayCheck.turn(g); while (g.busy || g.phase == ThirteenScale.P_REVEAL || g.phase == ThirteenScale.P_MOVE || g.phase == ThirteenScale.P_REST);
     }
 
     static String series(int me, int others) {
         int first = 0, places = 0, pen = 0, all = 0;
         for (int seed = 1; seed <= 100; seed++) {
             ThirteenScale g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             pen += g.penalty[0];
@@ -103,7 +103,7 @@ public class ThirteenScaleCheck {
         int[] before = new int[3];
         while (g.round < 7) {
             System.arraycopy(g.total, 0, before, 0, 3);
-            g.turn();
+            PlayCheck.turn(g);
         }
         boolean fresh = true;
         for (int s = 0; s < P; s++) fresh &= g.cards[s] == 0x7F && g.chips[s][0] == 2 && g.chips[s][1] == 2 && g.chips[s][2] == 2 && g.chips[s][3] == 1;

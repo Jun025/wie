@@ -27,12 +27,12 @@ public class CheerRaceCheck {
     /** The person at seat 0: the way to play is chosen with the keys, and 빨강 and 파랑 are cheered for. */
     static CheerRace person(long seed, int others, int mode) {
         CheerRace g = bots(seed, -1, others, -1);
-        if (mode == 1) g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        while (g.busy) g.turn();
-        g.key('5', Game.FIRE);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        if (mode == 1) PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        while (g.busy) PlayCheck.turn(g);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         return g;
     }
 
@@ -42,14 +42,14 @@ public class CheerRaceCheck {
 
     /** On to the person's turn (or the end). */
     static void toMine(CheerRace g) {
-        while (!g.over && !mine(g)) g.turn();
+        while (!g.over && !mine(g)) PlayCheck.turn(g);
     }
 
     /** On to the moment the last seat of the round has laid, the zones not yet moved. */
     static void toLast(CheerRace g) {
         while (!(g.phase == CheerRace.P_LAID && g.turnAt == P - 1)) {
-            if (mine(g)) g.key('5', Game.FIRE); // draws, then lays coin by coin
-            else g.turn();
+            if (mine(g)) PlayCheck.key(g, '5', Game.FIRE); // draws, then lays coin by coin
+            else PlayCheck.turn(g);
         }
     }
 
@@ -58,7 +58,7 @@ public class CheerRaceCheck {
         toLast(g);
         for (int z = 0; z < Z; z++) System.arraycopy(zone[z], 0, g.zone[z], 0, C);
         System.arraycopy(pos, 0, g.pos, 0, C);
-        while (g.phase == CheerRace.P_LAID || g.phase == CheerRace.P_ZONE || g.phase == CheerRace.P_MOVE) g.turn();
+        while (g.phase == CheerRace.P_LAID || g.phase == CheerRace.P_ZONE || g.phase == CheerRace.P_MOVE) PlayCheck.turn(g);
     }
 
     static String list(int[] a) {
@@ -111,7 +111,7 @@ public class CheerRaceCheck {
                     gave = 0;
                 }
                 int before = g.gaveUp;
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.gaveUp >= 0 && g.gaveUp != before && ++gave > 1) twice++;
                 if (g.gaveUp >= 0 && g.gaveUp != before) quits++;
             }
@@ -149,7 +149,7 @@ public class CheerRaceCheck {
         settle(g, new int[][] {{0, 0, 5, 0, 0}, new int[C], new int[C]}, new int[] {7, 7, 11, 3, 1});
         int same = 0;
         for (int s = 1; s < P; s++) if (g.score[s] == g.pts[g.cheer[s][0]] + g.pts[g.cheer[s][1]]) same++;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(list(g.pts).equals("1 1 3 0 0") && g.score[0] == 2 && same == P - 1 && g.note(0).equals("빨강 파랑 2점"),
             "(3) 판에서: 빨강과 파랑을 응원한 나는 공동 2등 둘로 1 + 1 = " + g.score[0] + "점이고, 다른 아홉 자리도 응원한 두 색의 점수 합이다 (내 등수 " + g.place(0) + "등)");
 
@@ -158,7 +158,7 @@ public class CheerRaceCheck {
         for (int seed = 1; seed <= 20; seed++) {
             g = bots(seed, seed % 3, (seed + 1) % 3, seed % 2);
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase < CheerRace.P_TURN) continue;
                 looked++;
                 for (int c = 0; c < C; c++) {
@@ -182,55 +182,55 @@ public class CheerRaceCheck {
         int[] was = (int[]) g.order.clone();
         int at = g.turnAt, laidBefore = 0, laidAfter = 0;
         for (int z = 0; z < Z; z++) for (int c = 0; c < C; c++) laidBefore += g.zone[z][c];
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         for (int z = 0; z < Z; z++) for (int c = 0; c < C; c++) laidAfter += g.zone[z][c];
         boolean gave = g.gaveUp == 0 && "포기".equals(g.table.said(0)) && laidAfter == laidBefore && g.phase == CheerRace.P_LAID;
-        while (g.round == 0) g.turn();
+        while (g.round == 0) PlayCheck.turn(g);
         boolean turned = g.order[P - 1] == 0 && g.order[0] == was[(at + 1) % P];
         for (int i = 0; i < P; i++) turned &= g.order[i] == was[(at + 1 + i) % P];
         ok(gave && turned, "(5) 포기 뒤 순번: " + (at + 1) + "번째 차례에 * 로 포기하면 동전을 놓지 않고, 다음 판에는 내가 맨 끝(" + (P) + "번)이고 내 다음 자리였던 " + g.seat(was[(at + 1) % P])
             + " 자리가 1번이다: " + list(was) + " 다음에 " + list(g.order));
         toMine(g);
         g.gaveUp = 3;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         boolean refused = g.gaveUp == 3 && g.why && mine(g);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(refused && g.nhand == 3, "    한 판에 한 명만: 이미 포기한 자리가 있으면 * 가 듣지 않고, 5 로 동전 셋을 뽑는다");
         g = person(15, Game.NORMAL, 0);
         toMine(g);
         was = (int[]) g.order.clone();
         while (g.round == 0) {
-            if (mine(g)) g.key('5', Game.FIRE);
-            else g.turn();
+            if (mine(g)) PlayCheck.key(g, '5', Game.FIRE);
+            else PlayCheck.turn(g);
         }
         ok(list(was).equals(list(g.order)), "    아무도 포기하지 않으면 다음 판의 순번은 그대로다");
 
         // The keys and the clocks.
         g = person(16, Game.NORMAL, 0);
         toMine(g);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         int c0 = g.hand[0], c1 = g.hand[1], c2 = g.hand[2], z1 = g.zone[1][c0], z2 = g.zone[2][c1];
         boolean drew = g.nhand == 3 && g.laid == 0;
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean two = g.zone[1][c0] == z1 + 1 && g.zone[2][c1] == z2 + 1 && g.laid == 2 && mine(g);
         int z0 = g.zone[2][c2];
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(drew && two && g.zone[2][c2] == z0 + 1 && g.phase == CheerRace.P_LAID && "놓음".equals(g.table.said(0)), "    키: 5 로 셋을 뽑고, 4 6 으로 구역을 골라 5 로 하나씩 놓는다. 셋째를 놓으면 차례가 끝난다");
         g = bots(17, -1, Game.NORMAL, -1);
-        for (int i = 0; i < CheerRace.MODE_T; i++) g.turn();
+        for (int i = 0; i < CheerRace.MODE_T; i++) PlayCheck.turn(g);
         boolean chose = g.phase == CheerRace.P_CHEER && g.mode == 0;
-        while (g.busy) g.turn();
-        for (int i = 0; i < CheerRace.CHEER_T - 1; i++) g.turn();
+        while (g.busy) PlayCheck.turn(g);
+        for (int i = 0; i < CheerRace.CHEER_T - 1; i++) PlayCheck.turn(g);
         boolean waiting = g.phase == CheerRace.P_CHEER;
-        g.turn();
+        PlayCheck.turn(g);
         boolean cheered = g.phase >= CheerRace.P_TURN && g.cheer[0][0] >= 0 && g.cheer[0][1] > g.cheer[0][0];
         toMine(g);
         int before = 0, after = 0;
         for (int c = 0; c < C; c++) before += g.zone[0][c];
-        for (int i = 0; i < CheerRace.TURN_T; i++) g.turn();
+        for (int i = 0; i < CheerRace.TURN_T; i++) PlayCheck.turn(g);
         for (int c = 0; c < C; c++) after += g.zone[0][c];
         ok(chose && waiting && cheered && after == before + 3 && g.phase == CheerRace.P_LAID, "    시간 초과: 길은 10초 뒤 곧은 길, 응원할 색은 20초 뒤 시드가 둘을 고르고, 차례는 20초 뒤 동전 셋이 뽑혀 고른 구역(1칸)에 놓인다");
 
@@ -282,11 +282,11 @@ public class CheerRaceCheck {
                     lays++;
                 }
                 if (mine(a)) {
-                    a.key('5', Game.FIRE);
-                    b.key('5', Game.FIRE);
+                    PlayCheck.key(a, '5', Game.FIRE);
+                    PlayCheck.key(b, '5', Game.FIRE);
                 } else {
-                    a.turn();
-                    b.turn();
+                    PlayCheck.turn(a);
+                    PlayCheck.turn(b);
                 }
                 if (bot && (a.gaveUp != b.gaveUp || a.lastN != b.lastN || !list(a.lastC).equals(list(b.lastC)) || !list(a.lastZ).equals(list(b.lastZ)))) differ++;
                 for (int t = 0; t < P; t++) System.arraycopy(kept[t], 0, b.cheer[t], 0, 2);
@@ -307,13 +307,13 @@ public class CheerRaceCheck {
             g = bots(seed, -1, Game.NORMAL, -1);
             int t = 0;
             for (; t < 30000 && !g.over; t++) {
-                if (!g.busy && t % 10 == 0) g.key('*', 0);
-                g.turn();
+                if (!g.busy && t % 10 == 0) PlayCheck.key(g, '*', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);
             g = bots(seed, -1, Game.NORMAL, -1);
-            for (t = 0; t < 30000 && !g.over; t++) g.turn();
+            for (t = 0; t < 30000 && !g.over; t++) PlayCheck.turn(g);
             ended &= g.over;
             idle = Math.max(idle, t);
         }

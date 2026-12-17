@@ -39,12 +39,12 @@ public class TenTileBetsCheck {
     /** On until someone has to decide, or the place at hand is settled, or the game is over. */
     static void on(TenTileBets g) {
         int at = g.at;
-        while (!g.over && g.at == at && g.phase != TenTileBets.P_SHOW && (g.busy || g.phase != TenTileBets.P_CHOOSE)) g.turn();
+        while (!g.over && g.at == at && g.phase != TenTileBets.P_SHOW && (g.busy || g.phase != TenTileBets.P_CHOOSE)) PlayCheck.turn(g);
     }
 
     static void past(TenTileBets g) {
         int at = g.at, set = g.set;
-        while (!g.over && g.at == at && g.set == set) g.turn();
+        while (!g.over && g.at == at && g.set == set) PlayCheck.turn(g);
     }
 
     /** The chips in the game: what both have won and what lies on the tiles not played yet. */
@@ -72,7 +72,7 @@ public class TenTileBetsCheck {
             TenTileBets g = game(seed, a, b);
             int was = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 moved++;
                 if (chips(g) == 60) kept++;
                 if (g.phase == TenTileBets.P_SHOW && g.at + 100 * g.set != was) {
@@ -96,22 +96,22 @@ public class TenTileBetsCheck {
             && TenTileBets.check(new int[] {3, 3, 3, 3, 3, 3, 3, 3, 3, 4}) == 1 && TenTileBets.check(new int[] {6, 0, 3, 3, 3, 3, 3, 3, 3, 3}) == 2,
             "(1) 칩은 합이 30 이고 타일마다 1개 이상이어야 한다: 3개씩과 21 + 1 x 9 는 되고, 합 29, 합 31, 0개인 타일은 안 된다");
         TenTileBets g = game(1, -1, -1);
-        g.key('8', Game.DOWN); // a chip off the first tile: 29 on the table
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '8', Game.DOWN); // a chip off the first tile: 29 on the table
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean refused = !g.placed[0] && g.why == 1 && g.pool() == 1;
-        g.key('6', Game.RIGHT);
-        g.key('2', Game.UP);
-        g.key('2', Game.UP); // only one to add
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '2', Game.UP); // only one to add
         boolean added = g.bet[0][0] == 2 && g.bet[0][1] == 4 && g.pool() == 0;
-        g.key('*', 0);
-        g.key('6', Game.RIGHT); // the tile goes one place on, with its chips
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '6', Game.RIGHT); // the tile goes one place on, with its chips
         boolean swapped = g.tile[0][1] == 2 && g.tile[0][2] == 1 && g.bet[0][2] == 4 && g.bet[0][1] == 3 && g.cur == 2;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(refused && added && swapped && g.placed[0], "    준비 화면에서: 칩이 남아 있으면 마치기가 거절되고, 8 로 덜고 2 로 더하고(남은 칩까지만), * 뒤 6 으로 타일이 칩과 함께 옮겨진다");
         g = game(1, -1, -1);
         int t = 0;
         while (!g.placed[0]) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         boolean def = t == TenTileBets.SETUP_T;
@@ -183,7 +183,7 @@ public class TenTileBetsCheck {
                 g.ready(0);
                 g.ready(1);
             } else {
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         ok(sets == 2 && g.set == 3 && g.bank[0] == 30 && g.bank[1] == 30 && g.place(0) == 1 && g.place(1) == 1 && g.round().equals("3판 10/10"),
@@ -191,14 +191,14 @@ public class TenTileBetsCheck {
         g = rows(ORDER, THREES, ORDER, THREES);
         g.tile[0][0] = 9; // the first place is 9 against 0, the last 9 against 9, the rest the same number
         g.tile[0][9] = 9;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(g.set == 1 && g.bank[0] == 33 && g.bank[1] == 27 && g.place(0) == 1 && g.place(1) == 2, "    열 번 뒤 칩이 많은 쪽이 이긴다 (33개 대 27개)");
 
         // ---- out of time ----
         g = rows(ORDER, new int[] {2, 1, 1, 1, 1, 1, 1, 1, 1, 20}, ORDER, THREES);
         t = 0;
         while (g.phase == TenTileBets.P_CHOOSE) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == TenTileBets.MOVE_T && g.how[0] == TenTileBets.FOLDED && g.won[0] == 1, "    시간 초과: 맞출지 정하는 차례는 " + TenTileBets.MOVE_T + "틱 뒤 접는다");
@@ -213,8 +213,8 @@ public class TenTileBetsCheck {
                 set(b.bet[0], 7, 7, 4, 4, 2, 2, 1, 1, 1, 1);
                 a.ready(0);
                 b.ready(0);
-                while (a.busy) a.turn();
-                while (b.busy) b.turn();
+                while (a.busy) PlayCheck.turn(a);
+                while (b.busy) PlayCheck.turn(b);
                 while (!a.over && !b.over && a.set == 1) {
                     on(a);
                     on(b);
@@ -238,8 +238,8 @@ public class TenTileBetsCheck {
                     past(a);
                     past(b);
                     if (a.at >= TenTileBets.N || a.over || b.over) break;
-                    while (a.busy) a.turn();
-                    while (b.busy) b.turn();
+                    while (a.busy) PlayCheck.turn(a);
+                    while (b.busy) PlayCheck.turn(b);
                     looked++;
                     if (a.how[a.at] == b.how[b.at] && a.phase == b.phase && a.bet[1][a.at] == b.bet[1][b.at] && a.at == b.at) same++;
                     if (a.tile[0][a.at] != b.tile[0][b.at]) break; // from here the two games are different games

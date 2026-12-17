@@ -18,7 +18,7 @@ public class TwelveNamesCheck {
     static TwelveNames game(long seed, int me, int others) {
         TwelveNames g = new TwelveNames();
         g.start(seed, new int[] {me, others, others, others});
-        while (g.busy || g.phase < TwelveNames.P_ANSWER) g.turn();
+        while (g.busy || g.phase < TwelveNames.P_ANSWER) PlayCheck.turn(g);
         return g;
     }
 
@@ -40,9 +40,9 @@ public class TwelveNamesCheck {
 
     /** The person's keys to choice j: across to its column, down to it, 5. */
     static void pick(TwelveNames g, int j) {
-        if (g.cur / 6 != j / 6) g.key('6', Game.RIGHT);
-        while (g.cur != j) g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
+        if (g.cur / 6 != j / 6) PlayCheck.key(g, '6', Game.RIGHT);
+        while (g.cur != j) PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
     }
 
     static boolean perm(int[] a) {
@@ -64,7 +64,7 @@ public class TwelveNamesCheck {
         int first = 0, right = 0, all = 0, ticks = 0, most = 0;
         for (int seed = 1; seed <= 100; seed++) {
             TwelveNames g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             right += g.right[0];
             if (g.right[0] == N) all++;
@@ -108,11 +108,11 @@ public class TwelveNamesCheck {
         int used = slotOf(g, g.order[0]);
         g.answer(0, used);
         boolean again = g.right[0] == 3 && !g.ended[0];
-        for (int i = 0; i < 31; i++) g.turn();
+        for (int i = 0; i < 31; i++) PlayCheck.turn(g);
         int wrong = slotOf(g, g.order[5]);
         pick(g, wrong);
         boolean stopped = g.ended[0] && g.right[0] == 3 && g.endAt[0] == 31 && g.last[0] == wrong;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         g.answer(0, slotOf(g, g.card(0)));
         ok(three && again && stopped && g.right[0] == 3 && g.note(0).equals("3개 3초"), "(2) 맞히면 다음 카드로 가고, 첫 오답에서 끝난다: 셋을 맞히고 넷째에서 틀리면 3개이고 그 뒤의 키는 듣지 않는다. 맞힌 이름은 다시 고를 수 없다");
         String shown = painted(g);
@@ -124,18 +124,18 @@ public class TwelveNamesCheck {
         pick(g, slotOf(g, g.card(0)));
         int t = 0;
         while (!g.ended[0]) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == TwelveNames.ANSWER_T && g.right[0] == 1 && g.last[0] == -1, "    카드 한 장에 15초(" + t + "틱)이고, 넘기면 거기서 끝난다");
 
         // ---- (3) all twelve ----
         g = alone(6);
-        for (int i = 0; i < 7; i++) g.turn();
+        for (int i = 0; i < 7; i++) PlayCheck.turn(g);
         for (int i = 0; i < N; i++) pick(g, slotOf(g, g.card(0)));
         boolean done = g.ended[0] && g.right[0] == N && g.endAt[0] == 7 && g.note(0).equals("12개 성공 0초") && painted(g).indexOf("열두 장을 다 맞혔어요") >= 0;
         for (int s = 1; s < P; s++) g.nextAt[s] = g.elapsed + 1;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(done && g.place(0) == 1 && g.score() == 12 && g.scoreText(12).equals("12개"), "(3) 열두 장을 전부 맞히면 성공 표시가 뜬다: " + g.note(0) + ", 1등");
 
         // ---- (4) how long the cards are shown ----
@@ -143,16 +143,16 @@ public class TwelveNamesCheck {
         for (int level = 0; level < 3; level++) {
             TwelveNames s = new TwelveNames();
             s.start(7, level);
-            while (s.busy || s.phase < TwelveNames.P_SHOW) s.turn();
+            while (s.busy || s.phase < TwelveNames.P_SHOW) PlayCheck.turn(s);
             int n = 0;
-            for (; s.phase == TwelveNames.P_SHOW; n++) s.turn();
+            for (; s.phase == TwelveNames.P_SHOW; n++) PlayCheck.turn(s);
             shows += " " + n;
         }
         ok(shows.equals(" 600 450 300"), "(4) 보여 주는 틱 수가 난이도별이다 (쉬움 보통 어려움):" + shows);
 
         // ---- ranking ----
         g = game(8, Game.NORMAL, Game.NORMAL);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         g.right[0] = 5;
         g.right[1] = 7;
         g.right[2] = 5;
@@ -180,8 +180,8 @@ public class TwelveNamesCheck {
             boolean look = true;
             while (x.right[1] == y.right[1] && x.right[1] <= i && !x.ended[1] && !y.ended[1]) {
                 look &= painted(x).equals(painted(y));
-                x.turn();
-                y.turn();
+                PlayCheck.turn(x);
+                PlayCheck.turn(y);
             }
             tried++;
             if (look && x.last[1] == y.last[1] && x.last[1] >= 0) same++;
@@ -193,7 +193,7 @@ public class TwelveNamesCheck {
         g = alone(9);
         for (int c = 0; c < N; c++) g.known[2][c] = true;
         g.nextAt[2] = 1;
-        while (!g.ended[2]) g.turn();
+        while (!g.ended[2]) PlayCheck.turn(g);
         ok(g.right[2] == N, "    외운 카드는 맞힌다: 열두 장을 다 외운 봇은 12개다");
 
         String line = series(Game.NORMAL, Game.NORMAL);
@@ -203,6 +203,7 @@ public class TwelveNamesCheck {
         System.out.println("     " + series(Game.HARD, Game.HARD));
         System.out.println("     " + series(Game.HARD, Game.EASY));
         System.out.println("     " + series(Game.HARD, Game.NORMAL));
+        System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
 

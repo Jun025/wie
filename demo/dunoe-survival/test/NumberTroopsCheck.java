@@ -23,8 +23,8 @@ public class NumberTroopsCheck {
     /** A round under way, both sides moved by the check, with an empty board and no 빼기 선. */
     static NumberTroops bare() {
         NumberTroops g = game(7, -1, -1);
-        g.key('#', 0);
-        for (int i = 0; i < NumberTroops.READY_T; i++) g.turn();
+        PlayCheck.key(g, '#', 0);
+        for (int i = 0; i < NumberTroops.READY_T; i++) PlayCheck.turn(g);
         for (int i = 0; i < N; i++) {
             g.type[i] = 0;
             g.shown[i] = g.moved[i] = g.right[i] = g.below[i] = false;
@@ -53,7 +53,7 @@ public class NumberTroopsCheck {
 
     /** On until someone has to choose (a move, a piece to bring back) or the round is decided. */
     static void rest(NumberTroops g) {
-        for (int i = 0; i < 400 && !g.over && g.phase != NumberTroops.P_MOVE && g.phase != NumberTroops.P_REVIVE && g.phase != NumberTroops.P_DONE; i++) g.turn();
+        for (int i = 0; i < 400 && !g.over && g.phase != NumberTroops.P_MOVE && g.phase != NumberTroops.P_REVIVE && g.phase != NumberTroops.P_DONE; i++) PlayCheck.turn(g);
     }
 
     static void move(NumberTroops g, int s, int f, int t) {
@@ -111,11 +111,11 @@ public class NumberTroopsCheck {
 
     /** The person's seat pressing # alone, up to the moment the bot starts its jobs-th job; false if the round ended first. */
     static boolean toJob(NumberTroops g, int jobs) {
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         for (int n = 0, i = 0; i < 100000 && !g.over; i++) {
             if (g.busy && n++ == jobs) return true;
-            if (!g.busy && i % 3 == 0) g.key('#', 0);
-            g.turn();
+            if (!g.busy && i % 3 == 0) PlayCheck.key(g, '#', 0);
+            PlayCheck.turn(g);
         }
         return false;
     }
@@ -130,7 +130,7 @@ public class NumberTroopsCheck {
         hows = new int[6];
         for (int seed = 1; seed <= 100; seed++) {
             NumberTroops g = game(seed, a, b);
-            for (int t = 0; t < 100000 && !g.over; t++) g.turn();
+            for (int t = 0; t < 100000 && !g.over; t++) PlayCheck.turn(g);
             if (!g.over) ok(false, "    판이 끝나지 않는다: 시드 " + seed);
             if (g.winner == 0) win++;
             else if (g.winner == 1) lose++;
@@ -178,7 +178,7 @@ public class NumberTroopsCheck {
         put(g, 4, 1, 7);
         move(g, 0, 31, 25);
         boolean took = g.phase == NumberTroops.P_DONE && g.winner == 0 && g.how == NumberTroops.BY_FLAG && g.type[19] == 0 && g.type[25] == 3;
-        for (int i = 0; i < NumberTroops.DONE_T; i++) g.turn();
+        for (int i = 0; i < NumberTroops.DONE_T; i++) PlayCheck.turn(g);
         took &= g.over && g.place(0) == 1 && g.place(1) == 2;
         g = bare();
         put(g, 31, 0, F);
@@ -208,10 +208,10 @@ public class NumberTroopsCheck {
         g.gone[0][g.ngone[0]++] = 8;
         move(g, 0, 8, 2);
         boolean asked = g.phase == NumberTroops.P_REVIVE && g.type[2] == 0 && g.ngone[0] == 2 && g.gone[0][1] == 3 && g.nes == 4 && g.es[0] == 49 && g.gone[0][g.rsel] == 8;
-        g.key('6', Game.RIGHT); // the second empty square
-        g.key('8', Game.DOWN); // the 3 that has just left
-        g.key('2', Game.UP); // and the 8 again
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT); // the second empty square
+        PlayCheck.key(g, '8', Game.DOWN); // the 3 that has just left
+        PlayCheck.key(g, '2', Game.UP); // and the 8 again
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean back = g.type[50] == 8 && g.side[50] == 0 && g.shown[50] && g.ngone[0] == 1 && g.gone[0][0] == 3 && g.left[0] == 3;
         rest(g);
         back &= g.type[50] == 8 && g.type[44] == 0 && g.gone[1][0] == 2 && g.phase == NumberTroops.P_MOVE && g.turn == 1;
@@ -223,7 +223,7 @@ public class NumberTroopsCheck {
         late.gone[0][late.ngone[0]++] = 4;
         late.gone[0][late.ngone[0]++] = 9;
         move(late, 0, 8, 2);
-        for (int i = 0; i < NumberTroops.REVIVE_T; i++) late.turn();
+        for (int i = 0; i < NumberTroops.REVIVE_T; i++) PlayCheck.turn(late);
         ok(asked && back && late.type[48] == 9 && late.shown[48], "(5) 되살리기: 상대 끝 줄에 닿은 3 은 보이는 채로 빠지고, 고른 8 이 내 끝 줄의 고른 빈 칸(50번)에 숫자가 보이게 놓인다."
             + " 놓인 8 도 옆의 상대 2 와 겨뤄 2 가 빠진다. 시간(15초)이 다 되면 빠진 말 가운데 가장 센 9 가 첫 빈 칸(48번)에 온다");
 
@@ -238,11 +238,11 @@ public class NumberTroopsCheck {
         String half = reach(g, 0, 37);
         g.turn = 0;
         g.startTurn();
-        g.key('#', 0); // the piece under the cursor: the one furthest forward is the 4 on 25; down to the 5
+        PlayCheck.key(g, '#', 0); // the piece under the cursor: the one furthest forward is the 4 on 25; down to the 5
         boolean keys = g.held && g.ps[g.cur] == 25;
-        g.key('*', 0);
-        g.key('8', Game.DOWN);
-        g.key('#', 0);
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '#', 0);
         String offered = "";
         for (int i = 0; i < g.nts; i++) offered += (i > 0 ? " " : "") + g.ts[i];
         keys &= g.ps[g.cur] == 37 && offered.equals("31 30 32 36 38");
@@ -260,7 +260,7 @@ public class NumberTroopsCheck {
         g.quiet = 9;
         g.turn = 0;
         g.play(0, 31, 25);
-        while (g.phase != NumberTroops.P_FIGHT) g.turn();
+        while (g.phase != NumberTroops.P_FIGHT) PlayCheck.turn(g);
         boolean up = g.nf == 3 && g.shown[25] && g.shown[19] && g.shown[24] && g.shown[26] && g.type[25] == 6 && g.type[24] == 5;
         rest(g);
         ok(up && g.type[25] == 0 && g.type[19] == 3 && g.type[24] == 0 && g.type[26] == 0 && g.quiet == 0 && g.ngone[0] == 1 && g.ngone[1] == 2,
@@ -282,7 +282,7 @@ public class NumberTroopsCheck {
         put(g, 19, 1, 6);
         move(g, 0, 31, 25);
         boolean bareBoth = g.phase == NumberTroops.P_DONE && g.winner == -1 && g.how == NumberTroops.BY_BARE;
-        for (int i = 0; i < NumberTroops.DONE_T; i++) g.turn();
+        for (int i = 0; i < NumberTroops.DONE_T; i++) PlayCheck.turn(g);
         bareBoth &= g.place(0) == 1 && g.place(1) == 1;
         g = base();
         put(g, 7, 0, F);
@@ -345,13 +345,13 @@ public class NumberTroopsCheck {
         g = game(3, -1, Game.NORMAL);
         boolean setup = g.phase == NumberTroops.P_SETUP && g.time == NumberTroops.SETUP_T && g.cur == 44;
         int a44 = g.type[44], a45 = g.type[45];
-        g.key('5', Game.FIRE);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         setup &= g.type[44] == a45 && g.type[45] == a44 && g.hold < 0;
         String before = "", after = "";
         for (int i = N - NumberTroops.HOME; i < N; i++) before += g.type[i] + " ";
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         int[] c = new int[13];
         for (int i = N - NumberTroops.HOME; i < N; i++) {
             after += g.type[i] + " ";
@@ -359,21 +359,21 @@ public class NumberTroopsCheck {
         }
         for (int t = 1; t <= F; t++) setup &= c[t] == NumberTroops.COUNT[t];
         setup &= !before.equals(after);
-        for (int i = 0; i < NumberTroops.SETUP_T - 1; i++) g.turn();
+        for (int i = 0; i < NumberTroops.SETUP_T - 1; i++) PlayCheck.turn(g);
         boolean waits = g.phase == NumberTroops.P_SETUP;
-        g.turn();
+        PlayCheck.turn(g);
         NumberTroops quick = game(3, -1, Game.NORMAL);
-        quick.key('#', 0);
+        PlayCheck.key(quick, '#', 0);
         ok(fourteen && flagBack && trapFront && setup && waits && g.phase == NumberTroops.P_READY && quick.phase == NumberTroops.P_READY,
             "    준비: 편마다 열넷(1 ~ 10, 덫 셋, 깃발 하나)이 제 석 줄에 선다. 5 로 두 칸을 집으면 자리가 바뀌고 * 는 다시 섞는다. # 을 누르거나 90초가 지나면 시작한다."
                 + " 보통과 어려움 봇의 깃발은 끝 줄에, 어려움은 그 앞에 덫이 선다");
         g = game(5, -1, Game.EASY);
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         g.first = 0;
-        while (g.phase != NumberTroops.P_MOVE) g.turn();
-        for (int i = 0; i < NumberTroops.MOVE_T - 1; i++) g.turn();
+        while (g.phase != NumberTroops.P_MOVE) PlayCheck.turn(g);
+        for (int i = 0; i < NumberTroops.MOVE_T - 1; i++) PlayCheck.turn(g);
         boolean still = g.phase == NumberTroops.P_MOVE && g.moves == 0;
-        g.turn();
+        PlayCheck.turn(g);
         ok(still && g.moves == 1 && g.phase == NumberTroops.P_MOVED, "    시간 초과: 내 차례 30초가 다 되면 둘 수 있는 수 가운데 하나가 두어진다");
 
         // ---- what is face down stays unknown: to the bot, and on the screen ----
@@ -396,8 +396,8 @@ public class NumberTroopsCheck {
             swap(d, theirs);
             screens++;
             if (painted(a).equals(painted(d)) && !painted(a).equals(painted(b))) blind++;
-            a.turn();
-            b.turn();
+            PlayCheck.turn(a);
+            PlayCheck.turn(b);
             if (a.lastFrom == b.lastFrom && a.lastTo == b.lastTo && a.phase == b.phase && a.rnd.nextLong() == b.rnd.nextLong()) same++;
         }
         ok(tried >= 40 && same == tried && blind == screens, "    봇의 판단 입력과 그리기 상태에 숨은 값이 없다: 내 숨은 말 둘의 값을 맞바꿔도 보통과 어려움 봇이 두는 수가 같고(" + same + "/" + tried
@@ -410,8 +410,8 @@ public class NumberTroopsCheck {
             g = game(seed, -1, Game.NORMAL);
             int t = 0;
             for (; t < 30000 && !g.over; t++) {
-                if (!g.busy && t % 5 == 0) g.key('#', 0);
-                g.turn();
+                if (!g.busy && t % 5 == 0) PlayCheck.key(g, '#', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             most = Math.max(most, t);

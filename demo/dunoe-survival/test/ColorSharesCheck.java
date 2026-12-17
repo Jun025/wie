@@ -26,7 +26,7 @@ public class ColorSharesCheck {
     /** On to a deal that has just been drawn: its host and condition stand, nobody has joined yet. False if the round ended (or never got there). */
     static boolean toDeal(ColorShares g) {
         for (int n = 0; n < CAP && !g.over; n++) {
-            g.turn();
+            PlayCheck.turn(g);
             if (g.busy && g.phase == ColorShares.P_JOB && g.job == ColorShares.J_SEATS) return true;
         }
         return false;
@@ -36,18 +36,18 @@ public class ColorSharesCheck {
     static boolean to(ColorShares g, int phase) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy && g.phase == phase) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return !g.busy && g.phase == phase;
     }
 
     static boolean finish(ColorShares g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
     static void press(ColorShares g, char c) {
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -77,7 +77,7 @@ public class ColorSharesCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     static String pct(int part, int whole) {
@@ -174,7 +174,7 @@ public class ColorSharesCheck {
             p.temper[h] = Pact.CALC;
         }
         boolean keep = how == 0 || how == 2;
-        g.turn(); // the deal's job: who joins, the plan, the answers
+        PlayCheck.turn(g); // the deal's job: who joins, the plan, the answers
         int i = g.slotOf(x), half = ColorShares.half(g.pot);
         if (i <= 0) return null; // the colours could not be filled with it in
         String plan = "주인 " + h + ", 약속한 자리 " + x + "(칸 " + i + "), 판돈 " + g.pot + ", 몰아준 칸 " + g.fav + "에 " + g.amt + ", 그 자리 몫 " + g.share[i];
@@ -509,7 +509,7 @@ public class ColorSharesCheck {
         int ticks = 0;
         while (!g.over && ticks < CAP) {
             if (!g.busy) ticks++;
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(g.over && ticks < 4300, "시간 초과: 아무 키도 누르지 않아도 주인 차례는 20초 뒤 그대로 내고 답은 8초 뒤 받아서 판이 끝난다 (" + ticks + "틱 = " + ticks / 600 + "분 " + ticks % 600 / 10 + "초)");
 

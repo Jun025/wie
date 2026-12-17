@@ -41,11 +41,11 @@ public class FirstPickAuctionCheck {
 
     /** One step of a person who does as little as can be done: drops out, takes the tile under the cursor, turns offers down, moves on. */
     static void step(FirstPickAuction g) {
-        if (g.busy) g.turn();
-        else if (g.pact.ui == Pact.U_IN) g.key('#', 0);
-        else if (myCall(g)) g.key('#', 0);
-        else if (myPick(g) || g.phase == P_SWAP || g.phase == P_FORM || g.phase == P_GUESS) g.key('5', Game.FIRE);
-        else g.turn();
+        if (g.busy) PlayCheck.turn(g);
+        else if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
+        else if (myCall(g)) PlayCheck.key(g, '#', 0);
+        else if (myPick(g) || g.phase == P_SWAP || g.phase == P_FORM || g.phase == P_GUESS) PlayCheck.key(g, '5', Game.FIRE);
+        else PlayCheck.turn(g);
     }
 
     /** On to the moment the person may act in {@code phase} of round {@code round} (0 ~ 3). False if the round never gets there. */
@@ -60,7 +60,7 @@ public class FirstPickAuctionCheck {
     static boolean finish(FirstPickAuction g, boolean passive) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (passive) step(g);
-            else g.turn();
+            else PlayCheck.turn(g);
         }
         return g.over;
     }
@@ -150,12 +150,12 @@ public class FirstPickAuctionCheck {
             g.offer[2][g.hand[0][2]] = MUL;
         }
         int v0 = there ? g.valueOf(0) : -99;
-        if (there) g.key('2', Game.UP); // the signs the other way round: 4 x 3 + 2
+        if (there) PlayCheck.key(g, '2', Game.UP); // the signs the other way round: 4 x 3 + 2
         int v1 = there ? g.valueOf(0) : -99;
-        if (there) g.key('6', Game.RIGHT); // the next order of the numbers: 4 x 2 + 3
+        if (there) PlayCheck.key(g, '6', Game.RIGHT); // the next order of the numbers: 4 x 2 + 3
         int v2 = there ? g.valueOf(0) : -99;
         String screen = there ? painted(g) : "";
-        if (there) g.key('5', Game.FIRE);
+        if (there) PlayCheck.key(g, '5', Game.FIRE);
         boolean guessing = g.phase == P_GUESS;
         boolean done = there && finish(g, true);
         ok(there && done && guessing && v0 == 10 && v1 == 14 && v2 == 11 && screen.indexOf("값 11, 15점@") >= 0 && g.value[0] == 11 && g.pts[0] == 15
@@ -192,10 +192,10 @@ public class FirstPickAuctionCheck {
         there = to(none, P_GUESS, 3) && to(hit, P_GUESS, 3) && to(miss, P_GUESS, 3);
         int target = 2, wrong = 0;
         if (there) {
-            hit.key('6', Game.RIGHT);
-            miss.key('6', Game.RIGHT);
-            for (int n = 0; n < 13 && hit.guess[0][target] != hit.num[target]; n++) hit.key('2', Game.UP);
-            for (int n = 0; n < 13 && (miss.guess[0][target] == 0 || miss.guess[0][target] == miss.num[target]); n++) miss.key('8', Game.DOWN);
+            PlayCheck.key(hit, '6', Game.RIGHT);
+            PlayCheck.key(miss, '6', Game.RIGHT);
+            for (int n = 0; n < 13 && hit.guess[0][target] != hit.num[target]; n++) PlayCheck.key(hit, '2', Game.UP);
+            for (int n = 0; n < 13 && (miss.guess[0][target] == 0 || miss.guess[0][target] == miss.num[target]); n++) PlayCheck.key(miss, '8', Game.DOWN);
             wrong = miss.guess[0][target];
         }
         boolean named = there && hit.gSeat == target && hit.guess[0][target] == hit.num[target] && wrong != 0 && wrong != miss.num[target] && wrong != miss.num[0];
@@ -213,20 +213,20 @@ public class FirstPickAuctionCheck {
         for (int seed = 1; seed <= 60; seed++) {
             g = game(seed, -1, seed % 2 == 0 ? Game.HARD : Game.EASY);
             int n = 0;
-            while (n++ < CAP && g.busy) g.turn();
+            while (n++ < CAP && g.busy) PlayCheck.turn(g);
             int mine = 0;
             boolean called = false;
             for (n = 0; n < CAP && g.phase == P_BID; n++) {
                 if (!myCall(g)) {
-                    g.turn();
+                    PlayCheck.turn(g);
                 } else if (!called) { // my first turn: three coins over the last call
-                    g.key('2', Game.UP);
-                    g.key('2', Game.UP);
+                    PlayCheck.key(g, '2', Game.UP);
+                    PlayCheck.key(g, '2', Game.UP);
                     mine = g.myBid;
-                    g.key('5', Game.FIRE);
+                    PlayCheck.key(g, '5', Game.FIRE);
                     called = g.call[0] == mine;
                 } else {
-                    g.key('#', 0);
+                    PlayCheck.key(g, '#', 0);
                 }
             }
             if (g.phase != P_PICK || !called) continue;
@@ -245,7 +245,7 @@ public class FirstPickAuctionCheck {
         for (int s = 0; s < P; s++) g.hoard[s] = true;
         start(g, 5, Game.NORMAL, Game.NORMAL);
         int n = 0;
-        while (n++ < CAP && (g.busy || g.phase < P_PICK)) g.turn();
+        while (n++ < CAP && (g.busy || g.phase < P_PICK)) PlayCheck.turn(g);
         boolean last = g.phase == P_PICK && g.high == 0 && g.winner == ((g.lead + P - 1) % P);
         for (int s = 0; s < P; s++) last &= g.coins[s] == FirstPickAuction.COINS;
         ok(unfair == 0 && lost >= 3 && won >= 3 && last, "(4) 이긴 사람만 낸다: 내가 3개를 더 불렀다가 진 판 " + lost + "개에서 내 동전은 20개 그대로이고 이긴 자리만 제가 부른 값을 냈다. 내가 이긴 판 " + won
@@ -259,11 +259,11 @@ public class FirstPickAuctionCheck {
             for (int r = 0; r < FirstPickAuction.ROUNDS; r++) {
                 String seq = "";
                 int pick = 0, guard = 0;
-                while (guard++ < CAP && !g.over && !(g.round == r && g.phase == P_PICK && !g.busy)) g.turn();
+                while (guard++ < CAP && !g.over && !(g.round == r && g.phase == P_PICK && !g.busy)) PlayCheck.turn(g);
                 int winner = g.winner;
                 while (guard++ < CAP && g.round == r && g.phase == P_PICK) {
                     int who = g.picker(), had = g.picks;
-                    g.turn();
+                    PlayCheck.turn(g);
                     if (g.picks == had && g.phase == P_PICK) continue;
                     order &= who == ((winner - pick) % P + P) % P && g.hand[who][r] >= 0 && Integer.bitCount(g.avail[who][r]) == P - pick;
                     seq += who;
@@ -291,10 +291,10 @@ public class FirstPickAuctionCheck {
         // ---- out of time ----
         g = game(8, -1, Game.NORMAL);
         n = 0;
-        while (n++ < CAP && !myCall(g) && !g.over) g.turn();
+        while (n++ < CAP && !myCall(g) && !g.over) PlayCheck.turn(g);
         int waited = 0, first = -1, picked = 0;
         while (waited < CAP && myCall(g)) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         boolean dropped = waited == FirstPickAuction.BID_T && !g.in[0] && g.coins[0] == FirstPickAuction.COINS;
@@ -305,13 +305,13 @@ public class FirstPickAuctionCheck {
                 while (g.holder[g.round][first] >= 0) first++;
                 int r = g.round, t = 0;
                 while (t < CAP && g.hand[0][r] < 0) {
-                    g.turn();
+                    PlayCheck.turn(g);
                     t++;
                 }
                 leftmost &= t == FirstPickAuction.PICK_T && g.hand[0][r] == first;
                 picked++;
             } else {
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         boolean silent = true;
@@ -373,15 +373,15 @@ public class FirstPickAuctionCheck {
             FirstPickAuction a = game(seed, -1, Game.HARD), b = game(seed, -1, Game.HARD);
             int guard = 0;
             while (guard++ < CAP && !a.over && !(a.round == r && a.phase == P_BID)) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             if (a.over) continue;
             b.num[2] = spareNumber(b);
             rounds++;
             while (guard++ < CAP && a.round == r && a.phase <= P_SWAP && !(a.phase == P_FORM)) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 ticks++;
                 if (first.length() == 0 && (!moves(a, -1).equals(moves(b, -1)) || !painted(a).equals(painted(b)))) first = " — 시드 " + seed + " " + (r + 1) + "판째에 달라졌다";
             }
@@ -395,21 +395,21 @@ public class FirstPickAuctionCheck {
             FirstPickAuction a = game(seed, -1, seed % 2 == 0 ? Game.HARD : Game.NORMAL), b = game(seed, -1, seed % 2 == 0 ? Game.HARD : Game.NORMAL);
             int guard = 0;
             while (guard++ < CAP && !a.over && !(a.phase == P_FORM && a.busy)) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             if (a.over) continue;
             int was = b.num[2];
             b.num[2] = spareNumber(b);
             games++;
             while (guard++ < CAP && !a.over && !(a.phase == P_OPEN && a.opened >= 2)) { // up to 나 and 곰 open, 토끼 not yet
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 same &= named(a, 2).equals(named(b, 2)) && painted(a).equals(painted(b));
             }
             while (guard++ < CAP && !a.over && a.phase == P_OPEN && a.opened < 3) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             if (a.phase == P_OPEN && a.opened == 3) { // 토끼 is open now: its number is on the screen
                 opened++;
@@ -468,7 +468,7 @@ public class FirstPickAuctionCheck {
         widest = Math.max(widest, f.stringWidth(words));
         int hadW = g.coins[w];
         had = g.coins[0];
-        if (window) g.key('5', Game.FIRE);
+        if (window) PlayCheck.key(g, '5', Game.FIRE);
         boolean taken = window && g.phase == P_SWAP && g.hand[0][0] == wTile && g.hand[w][0] == mineNow && g.coins[0] == had + give && g.coins[w] == hadW - give;
         ok(k >= 2 && k <= 5 && yes && moved && no && paidFor && stale && tiles == P && taken && widest <= 208,
             "(약속) 맞바꾸기는 그 자리에서 이뤄진다: 받아들이면 이번 판 타일이 서로 바뀌고(둘 다 타일 수 그대로) 믿음이 1씩 오른다. 2점 손해인 봇은 그냥은 싫다 하고 동전 2개를 얹으면 받는다(동전이 옮겨 간다). "
@@ -534,8 +534,8 @@ public class FirstPickAuctionCheck {
                     FirstPickAuction g = side == 0 ? a : b;
                     java.util.Random r = side == 0 ? ra : rb;
                     int pick = r.nextInt(3 * keys.length);
-                    if (!g.busy && pick < keys.length) g.key(keys[pick], acts[pick]);
-                    if (!g.over) g.turn();
+                    if (!g.busy && pick < keys.length) PlayCheck.key(g, keys[pick], acts[pick]);
+                    if (!g.over) PlayCheck.turn(g);
                 }
             }
             over &= a.over && b.over;

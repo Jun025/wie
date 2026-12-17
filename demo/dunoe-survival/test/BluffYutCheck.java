@@ -25,7 +25,7 @@ public class BluffYutCheck {
     /** A game the check bets in by hand, past the first stakes: {@code n} beads on player {@code p} to win. */
     static BluffYut hand(long seed, int p, int n) {
         BluffYut g = game(seed, -1, -1, -1);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         g.pick(p, n);
         return g;
     }
@@ -35,7 +35,7 @@ public class BluffYutCheck {
         boolean left = g.phase != BluffYut.P_CALL;
         while (!g.over && (g.busy || g.phase != BluffYut.P_CALL || !left)) {
             if (g.phase == BluffYut.P_BET && !g.busy && g.bot[0] < 0) g.bet(0, 0);
-            else g.turn();
+            else PlayCheck.turn(g);
             left |= g.phase != BluffYut.P_CALL;
         }
         return !g.over;
@@ -45,7 +45,7 @@ public class BluffYutCheck {
     static int pass(BluffYut g) {
         int t = 0;
         while (g.phase == BluffYut.P_CALL) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         return t;
@@ -86,7 +86,7 @@ public class BluffYutCheck {
             g.start(seed, new int[] {me, rival, rival});
             int last = 0, shown = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 ticks[seed - 1]++;
                 if (g.throwsN != last) {
                     last = g.throwsN;
@@ -138,7 +138,7 @@ public class BluffYutCheck {
                 nextOn = (int[]) g.nextOn.clone();
                 nextN = (int[]) g.nextN.clone();
                 table = g.table;
-                g.turn();
+                PlayCheck.turn(g);
                 ticksAll++;
                 if (all(g) == B * BluffYut.BEADS + BluffYut.TABLE) kept++;
                 int p = g.who, gone = count(g, p, BluffYut.GONE), was = 0;
@@ -252,11 +252,11 @@ public class BluffYutCheck {
                 break;
             }
             tried++;
-            while (y.busy) y.turn();
+            while (y.busy) PlayCheck.turn(y);
             y.pick(0, 1);
             if (toCall(y)) {
-                y.turn();
-                y.key('5', Game.FIRE);
+                PlayCheck.turn(y);
+                PlayCheck.key(y, '5', Game.FIRE);
                 if (y.doubter == 0) meFirst++;
             }
         }
@@ -287,12 +287,12 @@ public class BluffYutCheck {
         g.mvFrom = Yut.START;
         g.mvTo = Yut.OUT; // its piece on 20 goes home by this call
         pass(g);
-        while (g.phase != BluffYut.P_BET || g.busy) g.turn();
+        while (g.phase != BluffYut.P_BET || g.busy) PlayCheck.turn(g);
         boolean window = p == 0 && g.home[0] == 1 && !g.over && g.lastHome == 0;
-        g.key('2', Game.UP);
-        g.key('8', Game.DOWN);
-        for (int i = 0; i < 9; i++) g.key('6', Game.RIGHT); // no more than five
-        g.key('#', 0);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '8', Game.DOWN);
+        for (int i = 0; i < 9; i++) PlayCheck.key(g, '6', Game.RIGHT); // no more than five
+        PlayCheck.key(g, '#', 0);
         window &= g.nextOn[0] == 0 && g.nextN[0] == 5 && g.beads[0] == 1 && all(g) == 34;
         do toCall(g); while (!g.over && g.who != 0);
         int other = count(g, 1, Yut.OUT) + count(g, 2, Yut.OUT) + count(g, 3, Yut.OUT);
@@ -304,7 +304,7 @@ public class BluffYutCheck {
         g.mvTo = Yut.OUT;
         pass(g);
         boolean twice = g.beads[0] == 11 && g.winner == 0 && g.home[0] == 2;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(window && other == 0 && twice && g.beads[0] == 23 && g.bank == -13 && all(g) == 34 && g.place(0) == 1,
             "(4) 두 배와 세 배: 4개를 건 동물의 말이 들어오자 다음 말에 5개(4 6 으로 다섯까지)를 걸었고, 그 동물의 말이 또 들어와 10개를 받고(1개에서 11개) 그 동물이 이겨 12개를 받는다 (23개)");
         ok(g.over && g.phase == BluffYut.P_END && g.throwsN < BluffYut.CAP, "(5) 말 둘이 집에 들어오면 끝난다: " + g.throwsN + "번째 던지기에서 첫 동물의 둘째 말이 들어오자 판이 끝났다");
@@ -324,7 +324,7 @@ public class BluffYutCheck {
         g.mvFrom = Yut.START;
         g.mvTo = Yut.OUT;
         pass(g);
-        while (g.phase == BluffYut.P_SHOW) g.turn();
+        while (g.phase == BluffYut.P_SHOW) PlayCheck.turn(g);
         ok(g.over && g.home[p] == 2 && g.winner == p && ends == 100 && endsOk == 100, "(5) 함께 가던 말 둘이 한 번에 들어와도 끝난다. 봇 100판은 모두 한 동물의 말 둘이 들어오거나, " + BluffYut.CAP + "번을 다 던지거나, 움직일 말이 하나도 안 남아서(" + bare + "판) 끝났다");
 
         // ---- catching, going together, the way across ----
@@ -407,8 +407,8 @@ public class BluffYutCheck {
             y.thrown = x.thrown == x.called ? x.called % 5 + 1 : x.called; // a lie where the truth was told, the truth where it was a lie: what was said is the same
             boolean same = Arrays.equals(x.pressAt, y.pressAt) && painted(x).equals(painted(y));
             while (x.phase == BluffYut.P_CALL) {
-                x.turn();
-                y.turn();
+                PlayCheck.turn(x);
+                PlayCheck.turn(y);
                 same &= x.phase != BluffYut.P_CALL || painted(x).equals(painted(y));
             }
             same &= x.doubter == y.doubter && y.phase != BluffYut.P_CALL;
@@ -420,8 +420,8 @@ public class BluffYutCheck {
             }
             shut++;
             for (boolean left = false; !x.over && !(left && x.phase == BluffYut.P_CALL) && same; left |= x.phase != BluffYut.P_CALL) {
-                x.turn();
-                y.turn();
+                PlayCheck.turn(x);
+                PlayCheck.turn(y);
                 same &= painted(x).equals(painted(y)) && Arrays.equals(x.beads, y.beads) && Arrays.equals(x.nextN, y.nextN) && Arrays.equals(x.pressAt, y.pressAt);
             }
             if (same) shutSame++;
@@ -433,9 +433,9 @@ public class BluffYutCheck {
 
         // ---- the clocks ----
         g = game(14, -1, Game.NORMAL, Game.NORMAL);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         int t = 0;
-        for (; g.phase == BluffYut.P_PICK; t++) g.turn();
+        for (; g.phase == BluffYut.P_PICK; t++) PlayCheck.turn(g);
         boolean clocks = t == BluffYut.PICK_T && g.win[0] == 0 && g.winN[0] == 1 && g.beads[0] == 9;
         g = hand(14, 0, 1);
         toCall(g);
@@ -450,9 +450,9 @@ public class BluffYutCheck {
         g.mvFrom = Yut.START;
         g.mvTo = Yut.OUT;
         pass(g);
-        while (g.phase != BluffYut.P_BET || g.busy) g.turn();
-        g.key('6', Game.RIGHT);
-        for (t = 0; g.phase == BluffYut.P_BET; t++) g.turn();
+        while (g.phase != BluffYut.P_BET || g.busy) PlayCheck.turn(g);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        for (t = 0; g.phase == BluffYut.P_BET; t++) PlayCheck.turn(g);
         ok(clocks && t == BluffYut.BET_T && g.nextN[0] == 0 && g.beads[0] == 9, "    시간 초과: 이길 동물은 " + BluffYut.PICK_T + "틱 뒤 첫 동물에게 1개를 걸고, 의심은 " + BluffYut.DOUBT_T + "틱 뒤 닫혀 말이 가고, 다음 말 걸기는 "
             + BluffYut.BET_T + "틱 뒤 걸지 않는다");
 
@@ -466,7 +466,7 @@ public class BluffYutCheck {
         g.nextN[0] = 2;
         g.beads[0] -= 2;
         pass(g);
-        while (!g.over && g.phase == BluffYut.P_SHOW) g.turn();
+        while (!g.over && g.phase == BluffYut.P_SHOW) PlayCheck.turn(g);
         boolean cap = g.over && g.winner == 2 && g.beads[0] == 8 && g.bank == 2;
         g = hand(15, 3, 2);
         toCall(g);

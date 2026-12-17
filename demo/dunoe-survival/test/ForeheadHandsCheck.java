@@ -36,7 +36,7 @@ public class ForeheadHandsCheck {
     static void show(ForeheadHands g) {
         g.raise(g.mover, 1);
         g.call(g.mover);
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
     }
 
     static String painted(ForeheadHands g) {
@@ -57,7 +57,7 @@ public class ForeheadHandsCheck {
             ForeheadHands g = game(seed, a, b);
             int was = 0;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 moved++;
                 if (g.chips[0] + g.chips[1] + g.pot == 40) kept++;
                 if (g.phase == BetDuel.P_REST && g.hand != was) {
@@ -137,8 +137,8 @@ public class ForeheadHandsCheck {
                 Random keys = new Random(seed * 13 + lvl);
                 hands++;
                 while (a.hand == 1 && b.hand == 1 && a.phase != BetDuel.P_REST && b.phase != BetDuel.P_REST) {
-                    while (a.busy) a.turn();
-                    while (b.busy) b.turn();
+                    while (a.busy) PlayCheck.turn(a);
+                    while (b.busy) PlayCheck.turn(b);
                     looked++;
                     if (a.said == b.said && a.saidN == b.saidN && a.saidBy == b.saidBy && a.bet[1] == b.bet[1] && a.phase == b.phase && a.mover == b.mover) same++;
                     if (a.phase != BetDuel.P_BET || b.phase != BetDuel.P_BET) break;
@@ -176,8 +176,8 @@ public class ForeheadHandsCheck {
             }
         }
         while (x.phase == BetDuel.P_OPEN) {
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
         }
         ok(alike == shots && !painted(x).equals(painted(y)) && x.winner == 1 && y.winner == 0, "    내 카드는 열리기 전에 내 화면에 없다: 내 카드가 2 인 판과 9 인 판의 화면이 걸기 내내 " + shots + "번 모두 글자와 칠까지 같고, 열리면 달라진다");
 

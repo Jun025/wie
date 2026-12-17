@@ -16,8 +16,8 @@ public class TripleSetsCheck {
         g.preset = mode;
         g.start(seed, new int[] {me, rival});
         if (me < 0) {
-            for (int i = 0; i < mode; i++) g.key('8', Game.DOWN);
-            g.key('5', Game.FIRE);
+            for (int i = 0; i < mode; i++) PlayCheck.key(g, '8', Game.DOWN);
+            PlayCheck.key(g, '5', Game.FIRE);
         }
         toTurn(g);
         return g;
@@ -25,12 +25,12 @@ public class TripleSetsCheck {
 
     /** On until a board is open (or the round is over). */
     static void toTurn(TripleSets g) {
-        while (!g.over && (g.busy || g.phase != TripleSets.P_TURN)) g.turn();
+        while (!g.over && (g.busy || g.phase != TripleSets.P_TURN)) PlayCheck.turn(g);
     }
 
     /** The person's three number keys for the cards of a mask. */
     static void type(TripleSets g, int mask) {
-        for (int i = 0; i < TripleSets.N; i++) if ((mask >> i & 1) != 0) g.key('1' + i, 0);
+        for (int i = 0; i < TripleSets.N; i++) if ((mask >> i & 1) != 0) PlayCheck.key(g, '1' + i, 0);
     }
 
     /** A set of the open board that nobody has called. */
@@ -68,7 +68,7 @@ public class TripleSetsCheck {
             TripleSets g = game(seed, me, rival, TripleSets.DUEL5);
             while (!g.over) {
                 int phase = g.phase, p0 = g.points[0] + g.points[1], n = g.ncalled;
-                g.turn();
+                PlayCheck.turn(g);
                 if (phase == TripleSets.P_TURN) {
                     ticks++;
                     if (g.points[0] + g.points[1] != p0) {
@@ -97,7 +97,7 @@ public class TripleSetsCheck {
         int done = 0, time = 0, wrong = 0, late = 0, win = 0;
         for (int seed = 1; seed <= 100; seed++) {
             TripleSets g = game(seed, level, level, TripleSets.SOLO);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.soloOk[0]) {
                 done++;
                 time += g.soloEnd[0];
@@ -155,7 +155,7 @@ public class TripleSetsCheck {
             TripleSets g = game(seed * 17, seed % 3, seed % 3, TripleSets.DUEL5);
             int seen = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != TripleSets.P_TURN || g.round == seen) continue;
                 seen = g.round;
                 boards++;
@@ -196,11 +196,11 @@ public class TripleSetsCheck {
         g.call(0, fresh(g));
         ok(g.points[0] == 0 && g.ncalled == 1, "    제 차례가 아니면 댈 수 없다");
         g.none(1);
-        g.key('1', 0);
-        g.key('2', 0);
-        g.key('*', 0);
+        PlayCheck.key(g, '1', 0);
+        PlayCheck.key(g, '2', 0);
+        PlayCheck.key(g, '*', 0);
         boolean erased = g.npick == 1 && g.pick[0] == 0;
-        g.key('1', 0);
+        PlayCheck.key(g, '1', 0);
         ok(erased && g.npick == 1 && g.turn == 0, "    누른 카드는 * 로 하나씩 지우고, 같은 카드는 두 번 눌리지 않는다");
 
         // ---- (4) 「더 없다」 ----
@@ -209,7 +209,7 @@ public class TripleSetsCheck {
         boolean early = g.points[0] == -1 && g.phase == TripleSets.P_TURN && g.turn == 1 && g.lastKind == TripleSets.K_LEFT;
         while (fresh(g) != 0) g.call(g.turn, fresh(g));
         int who = g.turn, before = g.points[who], round = g.round;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         if (who == 1) g.none(1);
         boolean paid = g.points[who] == before + 3 && g.phase == TripleSets.P_REST && g.lastKind == TripleSets.K_NONE;
         toTurn(g);
@@ -220,7 +220,7 @@ public class TripleSetsCheck {
         g.call(0, fresh(g)); // a call: the count of unused turns starts over after it
         int t = 0, turns = 0, last = g.turn;
         while (g.phase == TripleSets.P_TURN) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
             if (g.phase == TripleSets.P_TURN && g.turn != last) turns++;
             last = g.turn;
@@ -228,10 +228,10 @@ public class TripleSetsCheck {
         ok(t == 6 * TripleSets.TURN_T && turns == 5 && g.points[0] == 1 && g.points[1] == 0 && g.lastKind == TripleSets.K_PASS,
             "(5) 차례는 10초(" + TripleSets.TURN_T + "틱)이고 안 대면 점수 없이 넘어간다. 아무도 대지 않은 차례가 여섯 번 이어지면 판이 끝난다 (" + t + "틱)");
         g = handBoard(1);
-        for (int i = 0; i < 5 * TripleSets.TURN_T; i++) g.turn();
+        for (int i = 0; i < 5 * TripleSets.TURN_T; i++) PlayCheck.turn(g);
         boolean five = g.phase == TripleSets.P_TURN && g.idle == 5;
         g.none(g.turn);
-        for (int i = 0; i < 5 * TripleSets.TURN_T; i++) g.turn();
+        for (int i = 0; i < 5 * TripleSets.TURN_T; i++) PlayCheck.turn(g);
         ok(five && g.phase == TripleSets.P_TURN && g.idle == 5, "(5) 다섯 번 넘긴 뒤 누가 대면(틀려도) 다시 여섯 번을 센다");
 
         // ---- five boards or ten, and one more when level ----
@@ -244,7 +244,7 @@ public class TripleSetsCheck {
             if (g.over) break;
             leads += g.turn;
             heads += " " + g.round();
-            while (g.phase == TripleSets.P_TURN) g.turn(); // nobody calls: level at 0
+            while (g.phase == TripleSets.P_TURN) PlayCheck.turn(g); // nobody calls: level at 0
         }
         ok(ten && leads.equals("01010101") && heads.equals(" 1/5 2/5 3/5 4/5 5/5 한 판 더 한 판 더 한 판 더") && g.place(0) == 1 && g.place(1) == 1 && g.round().equals("한 판 더"),
             "    다섯 판(또는 열 판)을 하고 선은 판마다 바뀐다(" + leads + "). 점수가 같으면 한 판 더, 세 번을 더 하고도 같으면 비긴다");
@@ -252,10 +252,10 @@ public class TripleSetsCheck {
         // ---- alone ----
         g = game(5, -1, Game.NORMAL, TripleSets.SOLO);
         boolean alone = g.mode == TripleSets.SOLO && g.full == TripleSets.SOLO_T && g.round() == null;
-        for (int i = 0; i < 77; i++) g.turn();
+        for (int i = 0; i < 77; i++) PlayCheck.turn(g);
         while (fresh(g) != 0) type(g, fresh(g));
         boolean going = g.phase == TripleSets.P_TURN && g.soloFound[0] == g.nset && !g.soloOk[0];
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         ok(alone && going && g.soloOk[0] && g.soloEnd[0] == 77 && g.phase == TripleSets.P_REST && g.score() == TripleSets.SOLO_SCORE + 923 && g.scoreText(g.score()).equals("혼자 7.7초")
             && g.note(0).equals("성공 7.7초"), "    혼자 하기: 묶음을 다 대고 「더 없다」까지 가면 성공이고 걸린 시간이 기록이다 (" + g.note(0) + ", 기록 글 「" + g.scoreText(g.score()) + "」)");
         TripleSets w = handSolo(2);
@@ -267,15 +267,15 @@ public class TripleSetsCheck {
         type(w, w.called[0]);
         boolean twice = w.phase == TripleSets.P_REST && !w.soloOk[0];
         w = handSolo(1);
-        w.key('0', 0);
+        PlayCheck.key(w, '0', 0);
         ok(wrong && twice && w.phase == TripleSets.P_REST && !w.soloOk[0], "    혼자 하기: 한 번 틀리면 거기서 끝난다 (묶음이 아닌 석 장, 이미 댄 묶음, 이른 「더 없다」)");
         w = handSolo(0);
         t = 0;
         while (w.phase == TripleSets.P_TURN) {
-            w.turn();
+            PlayCheck.turn(w);
             t++;
         }
-        while (!w.over) w.turn();
+        while (!w.over) PlayCheck.turn(w);
         ok(t == TripleSets.SOLO_T && !w.soloOk[0] && w.place(0) == 1 && w.place(1) == 1, "    혼자 하기: 100초(" + t + "틱)가 지나면 끝난다");
         // the result card alone: finished beats stopped, then the shorter time, then the more sets
         w.soloOk[1] = true;
@@ -297,6 +297,7 @@ public class TripleSetsCheck {
         System.out.println("     " + duel(Game.HARD, Game.EASY));
         System.out.println("     " + duel(Game.HARD, Game.NORMAL));
         for (int level = 0; level < 3; level++) System.out.println("     " + solo(level));
+        System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
 

@@ -33,7 +33,7 @@ public class BonusCardsCheck {
 
     /** On to the person's say in {@code phase}; false if the game ended first. */
     static boolean toMine(BonusCards g, int phase) {
-        while (!g.over && !mine(g, phase)) g.turn();
+        while (!g.over && !mine(g, phase)) PlayCheck.turn(g);
         return !g.over;
     }
 
@@ -63,7 +63,7 @@ public class BonusCardsCheck {
             BonusCards g = game(seed, me, others);
             int before = g.phase;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == BonusCards.P_SHOW && before != BonusCards.P_SHOW) { // a round is settled
                     if (g.state[0] == FIGHT) fights++;
                     if (g.state[0] == FIGHT && g.winner == 0) won++;
@@ -93,7 +93,7 @@ public class BonusCardsCheck {
         g.bonus[2] = 4;
         g.nb = 3;
         int next = g.deck[g.at], tossed = g.ntoss, off = Math.min(next, 4);
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         int[] want = {15, 9, 4, next};
         java.util.Arrays.sort(want);
         ok(g.nb == 3 && g.bonus[0] == want[3] && g.bonus[1] == want[2] && g.bonus[2] == want[1] && g.ntoss == tossed + 1 && g.toss[tossed] == off && off == want[0]
@@ -118,7 +118,7 @@ public class BonusCardsCheck {
                     pot = g.pot;
                     System.arraycopy(g.chips, 0, had, 0, P);
                 }
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == BonusCards.P_SHOW && before != BonusCards.P_SHOW) {
                     if (g.norder >= 2) { // worked out again here, without the game's own comparison
                         rounds++;
@@ -159,7 +159,7 @@ public class BonusCardsCheck {
         for (int seed = 1; seed <= 100; seed++) {
             g = seed % 4 == 0 ? game(seed, -1, seed % 3) : game(seed, seed % 3, (seed / 3) % 3);
             for (; !g.over; ticks++) {
-                g.turn();
+                PlayCheck.turn(g);
                 kept &= sum(g) == ALL;
                 for (int s = 0; s < P; s++) kept &= g.chips[s] >= 0;
             }
@@ -173,7 +173,7 @@ public class BonusCardsCheck {
         for (int seed = 1; seed <= 100; seed++) {
             g = game(seed, seed % 3, (seed / 3) % 3);
             boolean seven = g.at == P + 1 && g.nb == 1;
-            while (g.phase == BonusCards.P_ACT) g.turn();
+            while (g.phase == BonusCards.P_ACT) PlayCheck.turn(g);
             int[] times = new int[TOP + 1];
             for (int s = 0; s < P; s++) times[g.card[s]]++;
             for (int i = 0; i < g.nb; i++) times[g.bonus[i]]++;
@@ -238,18 +238,18 @@ public class BonusCardsCheck {
         g = game(7, -1, Game.EASY);
         toMine(g, BonusCards.P_ACT);
         int t1 = 0, nb = g.nb, nt = g.ntoss, mine = g.card[0];
-        for (; mine(g, BonusCards.P_ACT); t1++) g.turn();
+        for (; mine(g, BonusCards.P_ACT); t1++) PlayCheck.turn(g);
         boolean grew = t1 == BonusCards.ACT_T && g.nb + g.ntoss == nb + nt + 1 && g.card[0] == mine && "덤 폄".equals(g.table.said(0));
         toMine(g, BonusCards.P_BET);
         int t2 = 0, had = g.chips[0];
-        for (; mine(g, BonusCards.P_BET); t2++) g.turn();
+        for (; mine(g, BonusCards.P_BET); t2++) PlayCheck.turn(g);
         boolean dropped = t2 == BonusCards.BET_T && g.state[0] == DROP && g.chips[0] == had;
         toMine(g, BonusCards.P_ACT);
         mine = g.card[0];
-        g.key('5', Game.FIRE); // one more card
+        PlayCheck.key(g, '5', Game.FIRE); // one more card
         int drawn = g.drawn, t3 = 0;
         boolean asked = g.phase == BonusCards.P_KEEP && drawn > 0 && drawn != mine;
-        for (; g.phase == BonusCards.P_KEEP; t3++) g.turn();
+        for (; g.phase == BonusCards.P_KEEP; t3++) PlayCheck.turn(g);
         ok(grew && dropped && asked && t3 == BonusCards.KEEP_T && g.card[0] == Math.max(mine, drawn) && g.toss[g.ntoss - 1] == Math.min(mine, drawn),
             "    시간 초과: 행동은 " + BonusCards.ACT_T + "틱 뒤 덤 카드를 펴고, 겨루기는 " + BonusCards.BET_T + "틱 뒤 빠지고, 남길 카드는 " + BonusCards.KEEP_T + "틱 뒤 큰 쪽("
                 + mine + " 과 " + drawn + " 가운데 " + g.card[0] + ")을 남긴다");
@@ -262,10 +262,10 @@ public class BonusCardsCheck {
         }
         had = g.chips[0];
         int pot = g.pot;
-        for (int i = 0; i < 9; i++) g.key('6', Game.RIGHT);
+        for (int i = 0; i < 9; i++) PlayCheck.key(g, '6', Game.RIGHT);
         boolean five = g.want == BonusCards.MAX_STAKE;
-        g.key('4', Game.LEFT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean named = five && g.stake == 4 && g.chips[0] == had - 4 && g.pot == pot + 4 && g.state[0] == FIGHT;
         g = game(9, Game.NORMAL, Game.NORMAL);
         g.chips[2] = 2; // one seat short of the stake, and one without chips
@@ -273,7 +273,7 @@ public class BonusCardsCheck {
         g.chips[4] += 13 + 15;
         g.startRound();
         boolean sits = g.state[3] == OUT && g.card[3] == 0 && g.table.isOut(3) && g.at == P;
-        while (g.phase == BonusCards.P_ACT) g.turn();
+        while (g.phase == BonusCards.P_ACT) PlayCheck.turn(g);
         sits &= g.at == 2 * (P - 1) + 1 && g.chips[2] == 1 && g.chips[3] == 0;
         g.stake = 5;
         g.bet(2, 1);

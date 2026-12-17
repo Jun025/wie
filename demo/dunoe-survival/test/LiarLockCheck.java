@@ -20,7 +20,7 @@ public class LiarLockCheck {
     }
 
     static void job(LiarLock g) {
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
     }
 
     /** The first answer on offer that is a lie for code {@code c} (and for {@code c2}). */
@@ -32,11 +32,11 @@ public class LiarLockCheck {
     /** Seat 0 by a careful hand: its code as the seed drew it, a lie whenever it is asked, on until it has the turn or the round is over. */
     static void toMyTurn(LiarLock g) {
         while (!g.over) {
-            if (g.busy) g.turn();
+            if (g.busy) PlayCheck.turn(g);
             else if (g.phase == LiarLock.P_SET) g.setCode();
             else if (g.phase == LiarLock.P_ASK && g.asker == 0) return;
             else if (g.phase == LiarLock.P_ANSWER && g.asker == 1) g.answer(lieFor(g, g.code[0], g.code[0]));
-            else g.turn();
+            else PlayCheck.turn(g);
         }
     }
 
@@ -45,7 +45,7 @@ public class LiarLockCheck {
         while (!g.over && (g.busy || g.phase != LiarLock.P_ANSWER || g.asker != 1)) {
             if (!g.busy && g.phase == LiarLock.P_SET) g.setCode();
             else if (!g.busy && g.phase == LiarLock.P_ASK && g.asker == 0) g.askDefault();
-            else g.turn();
+            else PlayCheck.turn(g);
         }
     }
 
@@ -89,7 +89,7 @@ public class LiarLockCheck {
             LiarLock g = game(seed, me, rival);
             int was = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (!g.busy && g.phase == LiarLock.P_SHOW && g.turn != was) {
                     was = g.turn;
                     if (g.ev == LiarLock.E_CAUGHT) caught++;
@@ -117,7 +117,7 @@ public class LiarLockCheck {
             if (!g.busy && g.phase == LiarLock.P_SET) g.setCode();
             else if (!g.busy && g.phase == LiarLock.P_ASK && g.asker == 0) g.askDefault();
             else if (!g.busy && g.phase == LiarLock.P_ANSWER && g.asker == 1) g.answer(lieFor(g, g.code[0], g.code[0]));
-            else g.turn();
+            else PlayCheck.turn(g);
             if (g.over) break;
             if (!g.busy) screens.add(painted(g));
             if (!g.busy && g.phase == LiarLock.P_SHOW && g.turn != was) {
@@ -178,7 +178,7 @@ public class LiarLockCheck {
                 LiarLock b = game(seed, Game.EASY, Game.EASY);
                 int was = -1;
                 while (!b.over) {
-                    b.turn();
+                    PlayCheck.turn(b);
                     if (b.busy || b.phase != LiarLock.P_SHOW || b.turn == was || b.ev != LiarLock.E_CAUGHT) continue;
                     was = b.turn;
                     caught++;
@@ -195,14 +195,14 @@ public class LiarLockCheck {
         g = game(5, -1, Game.NORMAL);
         toMyTurn(g);
         int t0 = g.turn, n0 = g.left[0], wrong = (g.code[1] + 1) % LiarLock.CODES;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         boolean typing = g.phase == LiarLock.P_GUESS && "맞히기".equals(g.soft());
         String digits = LiarLock.digits(wrong);
-        for (int i = 0; i < 4; i++) g.key(digits.charAt(i), digits.charAt(i) == '5' ? Game.FIRE : 0);
-        g.key('#', 0);
+        for (int i = 0; i < 4; i++) PlayCheck.key(g, digits.charAt(i), digits.charAt(i) == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, '#', 0);
         job(g);
         boolean missed = typing && g.ev == LiarLock.E_MISS && g.evA == wrong && !g.over && g.left[0] == n0 - 1 && !set(g, 0)[wrong];
-        while (g.phase == LiarLock.P_SHOW) g.turn();
+        while (g.phase == LiarLock.P_SHOW) PlayCheck.turn(g);
         missed &= g.turn == t0 + 1 && g.asker == 1;
         toMyTurn(g);
         int t1 = g.turn;
@@ -226,7 +226,7 @@ public class LiarLockCheck {
             LiarLock b = game(seed, seed % 3, (seed / 3) % 3);
             int was = -1;
             while (!b.over) {
-                b.turn();
+                PlayCheck.turn(b);
                 if (b.busy || b.phase != LiarLock.P_SHOW || b.turn == was) continue;
                 was = b.turn; // a turn has just been taken, and its cut is done
                 if (seed <= 20) counts &= counted(b, 0) && counted(b, 1);
@@ -269,13 +269,13 @@ public class LiarLockCheck {
                 was = g.turn;
                 order += g.asker;
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         boolean byCount = true;
         int ends = 0;
         for (int seed = 1; seed <= 100; seed++) {
             LiarLock b = game(seed, Game.NORMAL, Game.NORMAL);
-            while (!b.over) b.turn();
+            while (!b.over) PlayCheck.turn(b);
             if (b.winner >= 0) continue;
             ends++;
             byCount &= b.turn == LiarLock.TURNS && (b.left[0] < b.left[1] ? b.place(0) == 1 && b.place(1) == 2 : b.left[0] > b.left[1] ? b.place(0) == 2 && b.place(1) == 1 : b.place(0) == 1 && b.place(1) == 1);
@@ -287,48 +287,48 @@ public class LiarLockCheck {
         // ---- the person's keys and clocks ----
         g = game(7, -1, Game.NORMAL);
         int drawn = g.code[0];
-        g.key('9', 0);
-        g.key('5', Game.FIRE);
-        g.key('*', 0);
-        g.key('2', Game.UP);
+        PlayCheck.key(g, '9', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '2', Game.UP);
         boolean set = g.phase == LiarLock.P_SET && g.ntyped == 2 && "정하기".equals(g.soft());
         int t = 0;
-        for (; g.phase == LiarLock.P_SET; t++) g.turn();
+        for (; g.phase == LiarLock.P_SET; t++) PlayCheck.turn(g);
         boolean typed = set && t == LiarLock.SET_T && g.code[0] == 9200 + drawn % 100;
         LiarLock h = game(7, -1, Game.NORMAL);
-        for (int i = 0; i < 4; i++) h.key('1' + i, i == 1 ? Game.UP : i == 3 ? Game.LEFT : 0);
-        h.key('#', 0);
+        for (int i = 0; i < 4; i++) PlayCheck.key(h, '1' + i, i == 1 ? Game.UP : i == 3 ? Game.LEFT : 0);
+        PlayCheck.key(h, '#', 0);
         ok(typed && h.phase != LiarLock.P_SET && h.code[0] == 1234, "    번호 정하기: 숫자키가 숫자이고(5 와 2 도) * 는 지운다. 9 2 만 쓰고 " + LiarLock.SET_T + "틱이 지나면 남은 두 자리는 시드가 뽑은 숫자가 되어 "
             + LiarLock.digits(g.code[0]) + " 이다. 1 2 3 4 를 쓰고 # 을 누르면 바로 정해진다");
 
         toMyTurn(g);
-        g.key('8', Game.DOWN);
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
-        g.key('4', Game.LEFT);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '4', Game.LEFT);
         boolean cursor = g.ck == 1 && g.carg[1] == 1;
         int n = g.heard[0];
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         job(g);
         cursor &= g.heard[0] == n + 1 && g.heardQ[0][n] == 5 && !g.heardT[0][n];
         toMyTurn(g);
         n = g.heard[0];
-        for (t = 0; g.phase == LiarLock.P_ASK && !g.busy; t++) g.turn();
+        for (t = 0; g.phase == LiarLock.P_ASK && !g.busy; t++) PlayCheck.turn(g);
         job(g);
         boolean asked5 = t == LiarLock.ASK_T && g.heard[0] == n + 1 && g.heardQ[0][n] == 5;
         toMyTurn(g);
         n = g.heard[0];
-        g.key('#', 0);
-        g.key('3', 0);
-        g.key('3', 0);
-        for (t = 0; (g.phase == LiarLock.P_GUESS || g.phase == LiarLock.P_ASK) && !g.busy; t++) g.turn();
+        PlayCheck.key(g, '#', 0);
+        PlayCheck.key(g, '3', 0);
+        PlayCheck.key(g, '3', 0);
+        for (t = 0; (g.phase == LiarLock.P_GUESS || g.phase == LiarLock.P_ASK) && !g.busy; t++) PlayCheck.turn(g);
         job(g);
         boolean half = t == LiarLock.ASK_T && g.heard[0] == n + 1 && g.ev == LiarLock.E_LIE;
         toMyTurn(g);
         int m = g.left[0], pick = (g.code[1] + 7) % LiarLock.CODES;
-        g.key('#', 0);
-        for (int i = 0; i < 4; i++) g.key(LiarLock.digits(pick).charAt(i), 0);
-        for (t = 0; g.phase == LiarLock.P_GUESS && !g.busy; t++) g.turn();
+        PlayCheck.key(g, '#', 0);
+        for (int i = 0; i < 4; i++) PlayCheck.key(g, LiarLock.digits(pick).charAt(i), 0);
+        for (t = 0; g.phase == LiarLock.P_GUESS && !g.busy; t++) PlayCheck.turn(g);
         job(g);
         ok(cursor && asked5 && half && t == LiarLock.ASK_T && g.ev == LiarLock.E_MISS && g.evA == pick && g.left[0] <= m,
             "    묻기: 2 8 로 질문을, 4 6 으로 자리나 숫자를 고르고 5 로 묻는다(「숫자 1 은 몇 개」). " + LiarLock.ASK_T + "틱이 지나면 커서의 질문을 묻는다. 번호를 쓰다 만 채로 시간이 다 되면 질문을 묻고, 네 자리를 다 썼으면 그 번호를 댄다");
@@ -341,13 +341,13 @@ public class LiarLockCheck {
             offTruth &= b.choice[b.ca] != LiarLock.value(b.q, b.code[0]);
             if (seed % 2 == 0) { // by the keys: one to the right, and 5
                 int to = b.choice[(b.ca + 1) % b.nch];
-                b.key('6', Game.RIGHT);
-                b.key('5', Game.FIRE);
+                PlayCheck.key(b, '6', Game.RIGHT);
+                PlayCheck.key(b, '5', Game.FIRE);
                 job(b);
                 if (b.heardA[1][0] == to) cursors++;
                 continue;
             }
-            for (t = 0; b.phase == LiarLock.P_ANSWER && !b.busy; t++) b.turn();
+            for (t = 0; b.phase == LiarLock.P_ANSWER && !b.busy; t++) PlayCheck.turn(b);
             job(b);
             onTime &= t == LiarLock.ANSWER_T && b.heard[1] == 1;
             timed++;
@@ -362,7 +362,7 @@ public class LiarLockCheck {
         g.whole[0] = false;
         g.cands[0][0] = (short) g.code[1];
         for (int qi = 0; qi < LiarLock.QN; qi++) for (int v = 0; v < LiarLock.MOST; v++) g.hist[0][qi][v] = v == LiarLock.value(qi, g.code[1]) ? 1 : 0;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         ok(g.over && g.winner == 0, "    후보가 하나 남으면 물을 것이 없다: 묻기 키(5 나 0)는 그 번호를 댄다 (차례를 넘기는 일은 없다)");
 
         // ---- what a bot knows, and what the screen shows ----
@@ -375,18 +375,18 @@ public class LiarLockCheck {
             while (!x.over && !y.over) {
                 for (int k = 0; k < 2; k++) {
                     LiarLock b = k == 0 ? x : y;
-                    if (b.busy) b.turn();
+                    if (b.busy) PlayCheck.turn(b);
                     else if (b.phase == LiarLock.P_SET) b.setCode();
                     else if (b.phase == LiarLock.P_ASK && b.asker == 0) b.askDefault();
                     else if (b.phase == LiarLock.P_ANSWER && b.asker == 1) b.answer(lieFor(b, x.code[0], y.code[0])); // the same lie in both
-                    else b.turn();
+                    else PlayCheck.turn(b);
                 }
                 if (x.busy || y.busy || x.phase != LiarLock.P_SHOW) continue;
                 sx += x.evWho + ":" + x.ev + ":" + x.evQ + ":" + x.evA + " ";
                 sy += y.evWho + ":" + y.ev + ":" + y.evQ + ":" + y.evA + " ";
                 while (x.phase == LiarLock.P_SHOW && !x.over) {
-                    x.turn();
-                    y.turn();
+                    PlayCheck.turn(x);
+                    PlayCheck.turn(y);
                 }
                 moves++;
             }
@@ -428,7 +428,7 @@ public class LiarLockCheck {
         for (int lvl = 0; lvl < 3; lvl++) {
             for (int seed = 1; seed <= 100; seed++) {
                 LiarLock b = game(seed, lvl, lvl);
-                while (b.heard[0] + b.heard[1] == 0) b.turn();
+                while (b.heard[0] + b.heard[1] == 0) PlayCheck.turn(b);
                 if (LiarLock.kindOf(b.q) == 0) firstQ[lvl]++;
             }
         }

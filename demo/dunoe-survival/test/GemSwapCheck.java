@@ -24,7 +24,7 @@ public class GemSwapCheck {
     /** A game with the person at seat 0, played on to the person's first turn. */
     static GemSwap myTurn(long seed) {
         GemSwap g = game(seed, -1, Game.EASY);
-        while (g.phase != GemSwap.P_TURN || g.actor != 0) g.turn();
+        while (g.phase != GemSwap.P_TURN || g.actor != 0) PlayCheck.turn(g);
         return g;
     }
 
@@ -56,7 +56,7 @@ public class GemSwapCheck {
         for (int seed = 1; seed <= 100; seed++) {
             GemSwap g = game(seed, me, others);
             int t = 0;
-            for (; !g.over; t++) g.turn();
+            for (; !g.over; t++) PlayCheck.turn(g);
             ticks += t;
             longest = Math.max(longest, t);
             if (g.place(0) == 1) first++;
@@ -84,7 +84,7 @@ public class GemSwapCheck {
         ok(g.phase == GemSwap.P_TURN && g.actor == 0 && cards(g).equals(before), "(2) 폭탄 교환 제한: 폭탄을 쥐고 손님 카드, 버림 카드와 바꾸려 하면 아무 일도 없다");
         boolean seatsOnly = true;
         for (int i = 0; i < 30; i++) {
-            g.key('6', Game.RIGHT);
+            PlayCheck.key(g, '6', Game.RIGHT);
             seatsOnly &= g.cur >= 1 && g.cur < P;
         }
         ok(seatsOnly, "(2) 폭탄을 쥐면 커서가 사람 자리 여덟 곳만 돈다");
@@ -92,9 +92,9 @@ public class GemSwapCheck {
         ok(g.phase == GemSwap.P_SHOW && g.at[5] == B6 && g.at[0] != B6, "(2) 폭탄을 쥐고 사람과는 바꿀 수 있다: 5번 자리로 폭탄이 간다");
         g = myTurn(3);
         put(g, B4, 0);
-        g.key('*', 0);
-        g.key('8', Game.DOWN); // looking at a guest card, the cursor is in the middle when the clock runs out
-        for (int i = 0; i < GemSwap.TURN_T; i++) g.turn();
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '8', Game.DOWN); // looking at a guest card, the cursor is in the middle when the clock runs out
+        for (int i = 0; i < GemSwap.TURN_T; i++) PlayCheck.turn(g);
         ok(g.phase != GemSwap.P_TURN && g.lastA == 0 && g.lastX == 1 && g.at[1] == B4, "(2) 폭탄을 쥐고 시간이 다 되면 옆 사람(1번 자리)과 바꾼다");
         g = myTurn(3);
         put(g, S4, 0);
@@ -113,7 +113,7 @@ public class GemSwapCheck {
         put(g, B6, 4);
         g.swap(0, 4);
         boolean taken = g.bonus[4] == 3 && g.bonus[0] == 0 && g.at[0] == B6;
-        while (g.phase != GemSwap.P_OPEN2) g.turn();
+        while (g.phase != GemSwap.P_OPEN2) PlayCheck.turn(g);
         boolean counted = true;
         for (int s = 0; s < P; s++) counted &= g.gain[s] == GemSwap.worth(g.at[s], g.at) + g.bonus[s] && g.total[s] == g.gain[s];
         ok(taken && counted && g.bonus[4] >= 3, "(3) +3 보너스: 내가 4번 자리의 폭탄을 가져오면 4번 자리가 3점을 받고(나는 0), 판 끝 점수에 더해진다 (4번 자리 이번 판 "
@@ -136,7 +136,7 @@ public class GemSwapCheck {
         while (g.phase != GemSwap.P_OPEN) {
             boolean turn = g.phase == GemSwap.P_TURN;
             int actor = g.actor;
-            g.turn();
+            PlayCheck.turn(g);
             if (turn && g.phase == GemSwap.P_SHOW) {
                 inOrder &= actor == GemSwap.seatAt(lead, n++) && g.lastA == actor;
                 seen += actor;
@@ -169,7 +169,7 @@ public class GemSwapCheck {
             } while (s != 0 && len < 20);
             ring &= len == P;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 // What a seat knows of a spot is never wrong.
                 for (int o = 0; o < P; o++) for (int x = 0; x < GemSwap.SPOTS; x++) truth &= g.know[o][x] < 0 || g.know[o][x] == g.at[x];
             }
@@ -193,13 +193,13 @@ public class GemSwapCheck {
         int theirs = g.at[4];
         g.swap(0, 4);
         boolean dark = g.know[4][4] < 0 && g.know[4][0] == theirs && g.know[0][0] == theirs && g.know[0][4] == S4;
-        while (g.phase != GemSwap.P_TURN || g.actor != 4) g.turn();
+        while (g.phase != GemSwap.P_TURN || g.actor != 4) PlayCheck.turn(g);
         ok(dark && g.know[4][4] == g.at[4], "    남이 바꿔 간 자리는 제 차례가 올 때까지 새 카드를 모른다 (제 옛 카드가 어디로 갔는지는 안다)");
         g = myTurn(11);
-        g.key('*', 0);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean looked = g.peeked[0] && g.know[0][GUEST] == g.at[GUEST] && g.phase == GemSwap.P_TURN;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         ok(looked && !g.peeking, "    엿보기는 한 판에 한 번: 손님 카드 한 장을 보고 나면 다시 엿볼 수 없다");
 
         String line = series(Game.HARD, Game.EASY);

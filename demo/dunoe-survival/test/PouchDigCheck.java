@@ -24,7 +24,7 @@ public class PouchDigCheck {
 
     /** On until the game stands in {@code phase} with no bot job open (or is over). */
     static void to(PouchDig g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -52,8 +52,8 @@ public class PouchDigCheck {
 
     /** The person, whose turn it is, draws {@code n} at once, and the dig is played on to its reckoning. */
     static void drawAll(PouchDig g, int n) {
-        for (int i = 1; i < n; i++) g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        for (int i = 1; i < n; i++) PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
         to(g, PouchDig.P_SHOW);
     }
 
@@ -75,7 +75,7 @@ public class PouchDigCheck {
         int first = 0, places = 0, mine = 0, all = 0, failed = 0, paid = 0;
         for (int seed = 1; seed <= 100; seed++) {
             PouchDig g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             mine += g.total[0];
@@ -160,7 +160,7 @@ public class PouchDigCheck {
             g = game(seed, Game.NORMAL, Game.NORMAL);
             int at = -1;
             while (!g.over && back) {
-                g.turn();
+                PlayCheck.turn(g);
                 int in = 0;
                 for (int k = 0; k < 5; k++) in += g.left[k];
                 boolean digging = g.phase == PouchDig.P_DIG || g.phase == PouchDig.P_OUT || g.phase == PouchDig.P_OPEN;
@@ -183,17 +183,17 @@ public class PouchDigCheck {
             PouchDig[] two = {a, b};
             for (int i = 0; i < 2; i++) {
                 to(two[i], PouchDig.P_DIG);
-                two[i].key('#', 0); // the first dig is the person's team's: 그만 at once
+                PlayCheck.key(two[i], '#', 0); // the first dig is the person's team's: 그만 at once
                 to(two[i], PouchDig.P_WRITE);
-                two[i].key('3', 0);
-                two[i].key('#', 0); // the second team digs, the person wrote 3
+                PlayCheck.key(two[i], '3', 0);
+                PlayCheck.key(two[i], '#', 0); // the second team digs, the person wrote 3
             }
             for (int s = 0; s < P; s++) if (s / 3 != b.team && s != 0) b.want[s] += 9; // the other five wrote something else
             while (a.phase != PouchDig.P_OPEN || b.phase != PouchDig.P_OPEN) {
                 blind &= a.phase == b.phase && a.seat == b.seat && a.nout == b.nout && Arrays.equals(a.out, b.out) && painted(a).equals(painted(b));
                 if (!blind) break;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 steps++;
             }
             if (!blind) break;
@@ -210,44 +210,44 @@ public class PouchDigCheck {
         to(g, PouchDig.P_DIG);
         int ticks = 0;
         while (g.phase == PouchDig.P_DIG) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean quit = ticks == PouchDig.DIG_T && g.phase == PouchDig.P_OPEN && g.nout == 0 && g.table.rumour(g.table.rumours() - 1).equals("내가 그만을 외쳤어요");
         to(g, PouchDig.P_WRITE);
         ticks = 0;
         while (g.phase == PouchDig.P_WRITE) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(quit && ticks == PouchDig.WRITE_T && g.want[0] == 1 && g.table.sealed(0), "    시간 초과: 캐는 차례는 " + PouchDig.DIG_T + "틱 뒤 그만을 외치고, 요구는 " + PouchDig.WRITE_T
             + "틱 뒤 쓴 것이 없으면 1 을 낸다");
         to(g, PouchDig.P_WRITE);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean five = g.typed == 5 && g.phase == PouchDig.P_WRITE;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean fifty = g.typed == 50;
-        g.key('7', 0);
+        PlayCheck.key(g, '7', 0);
         boolean seven = g.typed == 7;
-        g.key('9', 0);
+        PlayCheck.key(g, '9', 0);
         boolean top = g.typed == 50; // 79 is over the top
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         boolean none = g.typed == 0 && g.soft() != null;
-        g.key('1', 0);
-        g.key('2', Game.UP);
-        g.key('#', 0);
+        PlayCheck.key(g, '1', 0);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '#', 0);
         boolean handed = g.want[0] == 12 && g.phase != PouchDig.P_WRITE && g.soft() == null;
         PouchDig h = game(6, -1, Game.EASY);
         to(h, PouchDig.P_DIG);
-        h.key('8', Game.DOWN);
-        h.key('2', Game.UP);
-        h.key('2', Game.UP);
+        PlayCheck.key(h, '8', Game.DOWN);
+        PlayCheck.key(h, '2', Game.UP);
+        PlayCheck.key(h, '2', Game.UP);
         boolean three = h.count == 3;
-        for (int i = 0; i < 9; i++) h.key('2', Game.UP);
+        for (int i = 0; i < 9; i++) PlayCheck.key(h, '2', Game.UP);
         three &= h.count == PouchDig.MOST;
-        h.key('#', 0);
+        PlayCheck.key(h, '#', 0);
         to(h, PouchDig.P_WRITE);
-        h.key('#', 0);
+        PlayCheck.key(h, '#', 0);
         ok(five && fifty && seven && top && none && handed && three && h.want[0] == 1 && h.phase != PouchDig.P_WRITE,
             "    키: 쓸 때 5 는 숫자다 (5, 50, 다음 숫자는 새로 7, 50 을 넘으면 50, * 로 지움, 12 를 쓰고 # 으로 냄). 아무것도 안 쓰고 # 을 누르면 1 을 낸다. 캘 때는 한 번에 다섯 개까지다");
 

@@ -27,8 +27,8 @@ public class OpenOrPassCheck {
     static OpenOrPass playing(long seed, int others, int p) {
         OpenOrPass g = game(seed, -1, others, -1);
         g.cur = p;
-        g.key('5', Game.FIRE);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         return g;
     }
 
@@ -83,7 +83,7 @@ public class OpenOrPassCheck {
         long mine = 0, all = 0;
         for (int seed = 1; seed <= 100; seed++) {
             OpenOrPass g = game(seed, me, others, preset);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             mine += g.whole(0);
@@ -123,44 +123,44 @@ public class OpenOrPassCheck {
         // ---- the cells fill from the right ----
         OpenOrPass g = playing(7, Game.EASY, OpenOrPass.BIG);
         int c0 = g.pile[0][0] & 15, c1 = g.pile[0][1] & 15, c2 = g.pile[0][2] & 15;
-        g.key('5', Game.FIRE);
-        g.key('#', 0);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '#', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
         int[] row = new int[CELLS];
         ok(g.row(0, row) == 2 && row[0] == c2 && row[1] == c0 && g.thrown[0] == c1 && g.np[0] == 1 && g.top[0] == 3,
             "    연 카드는 등호 바로 왼쪽부터 채운다: 먼저 연 카드가 오른쪽, 나중에 연 카드가 그 왼쪽이고, 넘긴 카드는 앞면이 보이게 버려진다");
 
         // ---- (3) ten passes ----
         g = playing(8, Game.EASY, OpenOrPass.SAFE);
-        for (int i = 0; i < 10; i++) g.key('#', 0);
+        for (int i = 0; i < 10; i++) PlayCheck.key(g, '#', 0);
         boolean ten = g.np[0] == 10 && g.top[0] == 10 && g.nc[0] == 0 && g.must(0);
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         ten &= g.np[0] == 10 && g.top[0] == 10;
         int ticks = 0;
         while (g.nc[0] < CELLS && ticks < 200) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(ten && g.nc[0] == CELLS && g.top[0] == N && g.np[0] == 10 && ticks == CELLS * OpenOrPass.BEAT,
             "(3) 넘기기는 열 번까지다: 열한 번째 # 은 아무 일도 하지 않고, 남은 열 장은 저절로 열려 열 칸이 찬다 (" + ticks + "틱)");
 
         g = playing(8, Game.EASY, OpenOrPass.SAFE);
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         boolean up = g.table.scores;
-        g.key('5', Game.FIRE); // nothing else is heard while the board is up
+        PlayCheck.key(g, '5', Game.FIRE); // nothing else is heard while the board is up
         up &= g.nc[0] == 0;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         ok(up && !g.table.scores && g.np[0] == 0 && g.top[0] == 0, "    점수판은 * 로 열고 * 나 # 으로 닫는다. 떠 있는 동안에는 다른 키를 듣지 않고, 닫는 # 은 넘기기가 아니다");
 
         // ---- shuffling again, and running out of time ----
         g = game(9, -1, Game.EASY, -1);
         g.cur = OpenOrPass.TIMES;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         String orders = "";
         int changed = 0;
         for (int i = 0; i < 4; i++) {
             int[] before = (int[]) g.pile[0].clone();
-            g.key('*', 0);
+            PlayCheck.key(g, '*', 0);
             boolean same = true;
             for (int k = 0; k < N; k++) same &= before[k] == g.pile[0][k];
             if (!same) changed++;
@@ -168,11 +168,11 @@ public class OpenOrPassCheck {
         }
         ok(changed == 3 && orders.equals("1233") && g.phase == OpenOrPass.P_SHUFFLE, "    다시 섞기는 세 번까지다: 네 번째 * 는 순서를 바꾸지 않는다 (다시 섞은 횟수 " + orders + ")");
         g = game(10, -1, Game.EASY, -1);
-        for (ticks = 0; g.phase == OpenOrPass.P_PACK; ticks++) g.turn();
+        for (ticks = 0; g.phase == OpenOrPass.P_PACK; ticks++) PlayCheck.turn(g);
         boolean timed = ticks == OpenOrPass.PACK_T && g.pack[0] == OpenOrPass.SAFE;
-        for (ticks = 0; g.phase == OpenOrPass.P_SHUFFLE; ticks++) g.turn();
+        for (ticks = 0; g.phase == OpenOrPass.P_SHUFFLE; ticks++) PlayCheck.turn(g);
         timed &= ticks == OpenOrPass.SHUFFLE_T && g.nc[0] == 0;
-        for (ticks = 0; g.nc[0] == 0; ticks++) g.turn();
+        for (ticks = 0; g.nc[0] == 0; ticks++) PlayCheck.turn(g);
         ok(timed && ticks == OpenOrPass.CARD_T && g.np[0] == 0, "    시간 초과: 묶음은 " + OpenOrPass.PACK_T + "틱 뒤 안전 묶음, 섞기 화면은 " + OpenOrPass.SHUFFLE_T + "틱 뒤 시작, 카드는 "
             + OpenOrPass.CARD_T + "틱 뒤 열린다");
 
@@ -191,14 +191,14 @@ public class OpenOrPassCheck {
                 theirs++;
                 swap(b, 1, k);
                 for (int t = 0; t < OpenOrPass.BOT_T; t++) {
-                    a.turn();
-                    b.turn();
+                    PlayCheck.turn(a);
+                    PlayCheck.turn(b);
                 }
                 if (a.top[1] == 1 && a.nc[1] == b.nc[1] && a.np[1] == b.np[1] && (j < 0 || painted(a).equals(painted(b)))) sameChoice++;
             }
             if (j >= 0) {
-                a.key('5', Game.FIRE);
-                b.key('5', Game.FIRE);
+                PlayCheck.key(a, '5', Game.FIRE);
+                PlayCheck.key(b, '5', Game.FIRE);
                 if (!painted(a).equals(painted(b))) seen++; // once opened, the face is there to see
             }
         }
@@ -208,16 +208,16 @@ public class OpenOrPassCheck {
 
         // ---- the open: nothing of another seat's sum before it ----
         g = game(11, Game.HARD, Game.HARD, -1);
-        while (g.phase == OpenOrPass.P_PLAY) g.turn();
+        while (g.phase == OpenOrPass.P_PLAY) PlayCheck.turn(g);
         boolean closed = g.phase == OpenOrPass.P_OPEN;
         for (int s = 0; s < P; s++) closed &= g.shown[s] == 0 && g.table.said(s).equals("10칸") && g.table.sealed(s);
         int opened = 0;
         while (g.table.opened() < 3) {
-            g.turn();
+            PlayCheck.turn(g);
             opened++;
         }
         boolean half = g.table.said(2).equals("" + g.whole(2)) && g.table.said(3).equals("10칸") && g.shown[3] == 0;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         boolean places = true;
         for (int s = 0; s < P; s++) {
             int p = 1;

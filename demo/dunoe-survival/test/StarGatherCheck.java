@@ -24,7 +24,7 @@ public class StarGatherCheck {
 
     /** On to the person's card of the next round (or the end). */
     static void toPlay(StarGather g) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != StarGather.P_PLAY));
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != StarGather.P_PLAY));
     }
 
     static boolean myTurn(StarGather g) {
@@ -34,15 +34,15 @@ public class StarGatherCheck {
     /** The person plays {@code cards[0]} and the bots are made to have played the rest; then on to where the person takes (or the round rests, or the game ends). */
     static void play(StarGather g, int[] cards) {
         for (int s = 1; s < P; s++) g.play[s] = cards[s];
-        g.key('0' + cards[0], 0);
-        while (!g.over && g.phase != StarGather.P_REST && !myTurn(g)) g.turn();
+        PlayCheck.key(g, '0' + cards[0], 0);
+        while (!g.over && g.phase != StarGather.P_REST && !myTurn(g)) PlayCheck.turn(g);
     }
 
     /** The person takes with 5 whatever the cursor is on (a white star as the colour offered), and the round runs to its rest (or the end). */
     static void rest(StarGather g) {
         while (!g.over && g.phase != StarGather.P_REST) {
-            if (myTurn(g)) g.key('5', Game.FIRE);
-            else g.turn();
+            if (myTurn(g)) PlayCheck.key(g, '5', Game.FIRE);
+            else PlayCheck.turn(g);
         }
     }
 
@@ -89,7 +89,7 @@ public class StarGatherCheck {
                     sound &= laid(g);
                     starts++;
                 }
-                g.turn();
+                PlayCheck.turn(g);
                 sound &= stars(g) == 4 * StarGather.EACH + StarGather.WHITES;
                 if (g.phase == StarGather.P_CLASH && g.wait == StarGather.CLASH_T) {
                     for (int s = 0; s < P; s++) if (g.clash[s]) clashes++;
@@ -168,14 +168,14 @@ public class StarGatherCheck {
         g.bag[RED] = 0;
         boolean none = !g.trade(0, BLUE, RED) && g.have[0][BLUE] == 3;
         g.bag[RED] = red;
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         boolean up = g.trading && g.cg == BLUE;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(traded && none && up && !g.trading && g.have[0][BLUE] == 0 && (g.have[0][g.ct] >= 1 || g.done[0][g.ct]) && stars(g) == 105 && g.phase == StarGather.P_PLAY,
             "(4) 같은 색 별 셋을 다른 색 하나로 바꾼다: 노랑 셋이 주머니로 돌아가고 초록 하나가 나온다. 둘뿐이거나 같은 색끼리거나 주머니에 그 색이 없으면 거절된다. 키로는 * 와 5 (별은 그대로 105개)");
         g = game(4, -1, Game.EASY);
         toPlay(g);
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         ok(!g.trading && g.msg != null, "    바꿀 별 셋이 없으면 바꾸기 창이 안 열린다");
 
         // ---- (5) a shape is made once ----
@@ -207,18 +207,18 @@ public class StarGatherCheck {
         g.have[0][BLUE] = 4;
         g.show[0] = BLUE;
         play(g, new int[] {1, 3, 3, 2, 4, 4, 3});
-        g.key('5', Game.FIRE); // the fifth blue: the third shape
+        PlayCheck.key(g, '5', Game.FIRE); // the fifth blue: the third shape
         boolean playedOut = !g.over && g.shapes[0] == 3 && g.pts[0] == 10 && held(g, 3) == 0;
         rest(g);
         boolean resting = !g.over && held(g, 3) == 2;
-        while (!g.over && g.phase == StarGather.P_REST) g.turn();
+        while (!g.over && g.phase == StarGather.P_REST) PlayCheck.turn(g);
         ok(playedOut && resting && g.over && g.ended == StarGather.BY_SHAPES && g.place(0) == 1, "    모양 셋을 완성하면 그 라운드를 마저 하고 끝난다 (뒤에 고르는 자리도 제 몫을 가져간다)");
         g = game(7, -1, Game.EASY);
         toPlay(g);
         for (int c = 0; c < 5; c++) g.bag[c] = c == RED ? 2 : 0;
         play(g, new int[] {3, 1, 1, 2, 2, 4, 4}); // three gaps, two stars in the bag
         rest(g);
-        while (!g.over && g.phase == StarGather.P_REST) g.turn();
+        while (!g.over && g.phase == StarGather.P_REST) PlayCheck.turn(g);
         boolean empty = g.over && g.ended == StarGather.BY_BAG;
         g = game(7, -1, Game.EASY);
         toPlay(g);
@@ -228,7 +228,7 @@ public class StarGatherCheck {
         toPlay(g);
         ok(empty && !g.over && laid(g) && g.inBag() == 0 && g.round == 1, "    주머니가 빈 칸을 못 채우면 끝난다: 빈 칸 셋에 별 둘이면 끝나고, 셋이면 채워서 다음 라운드를 한다");
         g = game(8, Game.EASY, Game.EASY);
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         g.outSeat = 6;
         System.arraycopy(new int[] {5, 5, 7, 2, 5, 0, 17}, 0, g.pts, 0, P);
         System.arraycopy(new int[] {1, 0, 2, 0, 1, 0, 3}, 0, g.duds, 0, P);
@@ -242,16 +242,16 @@ public class StarGatherCheck {
         g.show[0] = WHITE;
         g.have[0][BLUE] = 2;
         play(g, new int[] {2, 1, 1, 3, 3, 4, 4});
-        g.key('4', Game.LEFT); // back from the first star: the dud
+        PlayCheck.key(g, '4', Game.LEFT); // back from the first star: the dud
         boolean onDud = g.cur == DUD_CELL;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean refused = g.show[DUD_CELL] == DUD && g.left == 2 && g.duds[0] == 0 && g.msg != null;
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE); // the white star
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE); // the white star
         boolean asked = g.asking && g.cur == 0 && g.show[0] == NONE && g.left == 2;
         int offered = g.cw;
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(onDud && refused && asked && !g.asking && g.left == 1 && g.have[0][(offered + 1) % 4] >= 1 && myTurn(g),
             "    고르기: 별이 남아 있으면 꽝은 못 고른다. 흰 별을 고르면 어느 색으로 쓸지 묻고(4 6 과 5) 그 색 별이 된다");
 
@@ -261,21 +261,21 @@ public class StarGatherCheck {
         for (int s = 1; s < P; s++) g.play[s] = 2 + (s - 1) / 2;
         int ticks = 0;
         while (g.phase == StarGather.P_PLAY) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean one = ticks == StarGather.PLAY_T && g.play[0] == 1 && g.auto;
-        while (!g.over && g.phase != StarGather.P_REST) g.turn();
+        while (!g.over && g.phase != StarGather.P_REST) PlayCheck.turn(g);
         one &= held(g, 0) == 1;
         toPlay(g);
         play(g, new int[] {2, 1, 1, 3, 3, 4, 4});
         ticks = 0;
         while (myTurn(g)) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean waited = ticks == StarGather.TAKE_T && g.auto;
-        while (!g.over && g.phase != StarGather.P_REST) g.turn();
+        while (!g.over && g.phase != StarGather.P_REST) PlayCheck.turn(g);
         ok(one && waited && held(g, 0) == 3, "    시간 초과: 카드는 " + StarGather.PLAY_T + "틱 뒤 1 을 내고 고르기도 알아서 한다. 고르기는 " + StarGather.TAKE_T + "틱 뒤 가장 쓸모 있는 별부터 알아서 가져간다");
 
         // ---- what is hidden: the cards played, until they open ----
@@ -288,21 +288,21 @@ public class StarGatherCheck {
             for (int t = 0; t < 5; t++) {
                 if (painted(a).equals(painted(b))) same++;
                 shots++;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             for (int s = 1; s < P - 1; s++) b.play[s] = a.play[s]; // and now only the last seat has
-            a.key('3', 0);
-            b.key('3', 0);
+            PlayCheck.key(a, '3', 0);
+            PlayCheck.key(b, '3', 0);
             while (a.phase == StarGather.P_OPEN && a.table.opened() < P - 1) { // the seats before it open: still the same screen
                 if (painted(a).equals(painted(b))) same++;
                 shots++;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             while (a.phase == StarGather.P_OPEN) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             if (!painted(a).equals(painted(b))) opened++;
         }
@@ -328,23 +328,23 @@ public class StarGatherCheck {
                     toPlay(a);
                     toPlay(b);
                     if (a.over) break;
-                    a.key('1' + r, 0);
-                    b.key('1' + r, 0);
+                    PlayCheck.key(a, '1' + r, 0);
+                    PlayCheck.key(b, '1' + r, 0);
                     while (!a.over && !(a.busy && a.phase == StarGather.P_DEAL)) {
                         if (myTurn(a)) {
-                            a.key('5', Game.FIRE);
-                            b.key('5', Game.FIRE);
+                            PlayCheck.key(a, '5', Game.FIRE);
+                            PlayCheck.key(b, '5', Game.FIRE);
                         } else {
-                            a.turn();
-                            b.turn();
+                            PlayCheck.turn(a);
+                            PlayCheck.turn(b);
                         }
                     }
                 }
                 if (a.over) continue;
-                a.turn(); // the bots' job, whole
+                PlayCheck.turn(a); // the bots' job, whole
                 int[] was = new int[P];
                 for (boolean fin = false; !fin;) { // the same job a slice at a time: whatever a bot has played is changed behind its back before the next one thinks
-                    fin = b.think();
+                    fin = PlayCheck.think(b);
                     for (int s = 1; s < P; s++) {
                         if (b.play[s] == 0 || was[s] != 0) continue;
                         was[s] = b.play[s];

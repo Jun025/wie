@@ -32,7 +32,7 @@ public class ForeheadCardCheck {
 
     /** On until a seat played by hand has to act, or the game is over. */
     static void toTurn(ForeheadCard g) {
-        while (!g.over && (g.busy || g.phase != BetDuel.P_BET)) g.turn();
+        while (!g.over && (g.busy || g.phase != BetDuel.P_BET)) PlayCheck.turn(g);
     }
 
     static String painted(ForeheadCard g) {
@@ -52,7 +52,7 @@ public class ForeheadCardCheck {
             ForeheadCard g = game(seed, a, b);
             int was = 0;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 moved++;
                 if (g.chips[0] + g.chips[1] + g.pot == 60) kept++;
                 if (g.phase == BetDuel.P_REST && g.hand != was) {
@@ -78,7 +78,7 @@ public class ForeheadCardCheck {
         boolean bet = g.raise(0, 2) && g.chips[0] == 27 && g.pot == 4 && g.mover == 1;
         boolean more = g.raise(1, 3) && g.chips[1] == 24 && g.pot == 9 && g.bet[1] == 5 && g.mover == 0;
         boolean called = g.call(0) && g.chips[0] == 24 && g.pot == 12 && g.phase == BetDuel.P_OPEN;
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
         ok(start && noCall && tooMuch && notYours && bet && more && called && g.winner == 1 && g.chips[1] == 36 && g.chips[0] == 24 && g.pot == 0,
             "    걸기: 둘 다 1개를 내고, 먼저 거는 쪽은 맞추기가 없고(걸거나 접는다), 2개를 걸고 3개를 더 걸고 맞추면 카드가 열려 큰 수(3 대 7)가 판돈 12개를 가진다");
         g = hand(1, 0, 3, 7);
@@ -104,15 +104,15 @@ public class ForeheadCardCheck {
         g = hand(3, 0, 6, 6);
         g.raise(0, 2);
         g.call(1);
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
         boolean stays = g.winner == -1 && g.pot == 6 && g.chips[0] == 27 && g.chips[1] == 27;
-        while (g.phase == BetDuel.P_REST) g.turn();
+        while (g.phase == BetDuel.P_REST) PlayCheck.turn(g);
         boolean next = g.hand == 2 && g.pot == 8 && g.lead == 1 && g.chips[0] == 26;
         g.card[0] = 9;
         g.card[1] = 2;
         g.raise(1, 1);
         g.call(0);
-        while (g.phase == BetDuel.P_OPEN) g.turn();
+        while (g.phase == BetDuel.P_OPEN) PlayCheck.turn(g);
         ok(stays && next && g.winner == 0 && g.took == 10 && g.chips[0] == 35 && g.chips[1] == 25, "(2) 같은 수(6 대 6)면 판돈 6개가 다음 판으로 넘어가고, 다음 판을 이긴 쪽이 그것까지 10개를 가진다 (먼저 거는 쪽은 판마다 바뀐다)");
 
         // ---- (4) twenty cards, then a new shuffle ----
@@ -125,7 +125,7 @@ public class ForeheadCardCheck {
             g.raise(g.mover, 1);
             g.fold(g.mover); // the hand ends on a fold: the cards are shown all the same
             ten2 &= g.seen[g.card[0]] >= 1 && g.at == 2 * h;
-            if (h < 10) while (g.hand == h) g.turn();
+            if (h < 10) while (g.hand == h) PlayCheck.turn(g);
         }
         boolean twice = true;
         int out = 0;
@@ -133,7 +133,7 @@ public class ForeheadCardCheck {
             twice &= count[v] == 2 && g.seen[v] == 2;
             out += g.seen[v];
         }
-        while (g.hand == 10 && !g.over) g.turn();
+        while (g.hand == 10 && !g.over) PlayCheck.turn(g);
         int fresh = 0;
         for (int v = 1; v <= ForeheadCard.TOP; v++) fresh += g.seen[v];
         ok(ten2 && twice && out == 20 && !g.over && g.hand == 11 && g.at == 2 && fresh == 0, "(4) 카드는 1 ~ 10 두 벌 스무 장이다: 열 판에 숫자마다 꼭 두 장씩 나오고, 열한째 판에 다시 섞는다 (나온 카드 기록도 비운다)");
@@ -143,7 +143,7 @@ public class ForeheadCardCheck {
         g.chips[0] = 3;
         g.raise(0, 3);
         g.call(1);
-        while (!g.over && g.hand == 1) g.turn();
+        while (!g.over && g.hand == 1) PlayCheck.turn(g);
         boolean broke = g.over && g.chips[0] == 0 && g.hand == 1 && g.place(1) == 1 && g.place(0) == 2;
         g = game(5, -1, -1);
         while (!g.over) {
@@ -151,7 +151,7 @@ public class ForeheadCardCheck {
             if (g.phase == BetDuel.P_BET) {
                 if (!g.call(g.mover)) g.raise(g.mover, 1);
             } else {
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         ok(broke && g.hand == 30 && g.round().equals("30/30") && g.chips[0] + g.chips[1] + g.pot == 60 && g.place(0) == 1 && g.place(1) == 1,
@@ -161,14 +161,14 @@ public class ForeheadCardCheck {
         g = hand(6, 0, 2, 9);
         int t = 0;
         while (g.mover == 0 && g.phase == BetDuel.P_BET) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         boolean least = t == BetDuel.TURN_T && g.bet[0] == 1 && g.mover == 1;
         g.raise(1, 2);
         t = 0;
         while (g.phase == BetDuel.P_BET) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(least && t == BetDuel.TURN_T && g.phase == BetDuel.P_OPEN && g.bet[0] == 3, "    시간 초과: " + BetDuel.TURN_T + "틱 뒤 먼저 거는 차례면 1개를 걸고, 받는 차례면 맞춘다");
@@ -182,8 +182,8 @@ public class ForeheadCardCheck {
                 Random keys = new Random(seed * 13 + lvl);
                 hands++;
                 while (a.hand == 1 && b.hand == 1 && a.phase != BetDuel.P_REST && b.phase != BetDuel.P_REST) {
-                    while (a.busy) a.turn();
-                    while (b.busy) b.turn();
+                    while (a.busy) PlayCheck.turn(a);
+                    while (b.busy) PlayCheck.turn(b);
                     looked++;
                     if (a.said == b.said && a.saidN == b.saidN && a.saidBy == b.saidBy && a.bet[1] == b.bet[1] && a.phase == b.phase && a.mover == b.mover) same++;
                     if (a.phase != BetDuel.P_BET || b.phase != BetDuel.P_BET) break;
@@ -221,8 +221,8 @@ public class ForeheadCardCheck {
             }
         }
         while (x.phase == BetDuel.P_OPEN) {
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
         }
         ok(alike == shots && !painted(x).equals(painted(y)) && x.winner == 1 && y.winner == 0, "    내 카드는 열리기 전에 내 화면에 없다: 내 카드가 2 인 판과 9 인 판의 화면이 걸기 내내 " + shots + "번 모두 글자와 칠까지 같고, 열리면 달라진다");
 

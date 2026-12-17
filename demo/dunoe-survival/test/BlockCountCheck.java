@@ -22,10 +22,10 @@ public class BlockCountCheck {
     }
 
     static void type(BlockCount g, int answer) {
-        g.key('#', 0);
-        if (answer > 9) g.key('0' + answer / 10, 0);
-        g.key('0' + answer % 10, 0);
-        g.key(0, Game.SOFT);
+        PlayCheck.key(g, '#', 0);
+        if (answer > 9) PlayCheck.key(g, '0' + answer / 10, 0);
+        PlayCheck.key(g, '0' + answer % 10, 0);
+        PlayCheck.key(g, 0, Game.SOFT);
     }
 
     /** What a painting draws, as one number: every call and its arguments, in order. Also how many lines, and the strings. */
@@ -149,7 +149,7 @@ public class BlockCountCheck {
             BlockCount g = game(seed, me, others);
             while (!g.over) {
                 boolean solving = g.phase == BlockCount.P_SOLVE;
-                g.turn();
+                PlayCheck.turn(g);
                 if (solving) ticks++;
                 if (solving && g.phase == BlockCount.P_REST) {
                     problems++;
@@ -213,7 +213,7 @@ public class BlockCountCheck {
                 BlockCount g = game(seed * 31 + level, level, level);
                 int at = -1;
                 while (!g.over) {
-                    g.turn();
+                    PlayCheck.turn(g);
                     if (g.phase != BlockCount.P_SOLVE || g.prob == at) continue;
                     at = g.prob;
                     heaps++;
@@ -286,11 +286,11 @@ public class BlockCountCheck {
             BlockCount[] three = {g, twin, other};
             for (int k = 0; k < 3; k++) {
                 int at = k < 2 ? t : t - 3; // the third presses the same keys three ticks later
-                if (at == 150) three[k].key('6', Game.RIGHT);
-                if (at == 170) three[k].key(0, Game.RELEASE);
-                if (at == 200) three[k].key('5', Game.FIRE);
-                if (at == 230) three[k].key('4', Game.LEFT);
-                three[k].turn();
+                if (at == 150) PlayCheck.key(three[k], '6', Game.RIGHT);
+                if (at == 170) PlayCheck.key(three[k], 0, Game.RELEASE);
+                if (at == 200) PlayCheck.key(three[k], '5', Game.FIRE);
+                if (at == 230) PlayCheck.key(three[k], '4', Game.LEFT);
+                PlayCheck.turn(three[k]);
             }
             if (g.phase != BlockCount.P_SOLVE) continue;
             smooth &= Math.abs(g.ang - g.was) <= BlockCount.FAST;
@@ -308,43 +308,43 @@ public class BlockCountCheck {
 
         // Keys: 4 and 6 while held, 5 to stop and go.
         g = game(9, -1, Game.EASY);
-        while (g.phase != BlockCount.P_SOLVE) g.turn();
+        while (g.phase != BlockCount.P_SOLVE) PlayCheck.turn(g);
         for (int s = 1; s < P; s++) g.botAt[s] = 100000; // the bots stay out of this one
         ok(g.live() && g.vel == BlockCount.SPIN, "    돌아가는 화면이다: 허브가 틱 사이에도 그리고, 키를 떼는 것도 알려 준다");
-        g.key('6', Game.RIGHT);
-        for (int i = 0; i < 5; i++) g.turn();
+        PlayCheck.key(g, '6', Game.RIGHT);
+        for (int i = 0; i < 5; i++) PlayCheck.turn(g);
         boolean fast = g.vel == BlockCount.FAST;
-        g.key(0, Game.RELEASE);
-        for (int i = 0; i < 12; i++) g.turn();
+        PlayCheck.key(g, 0, Game.RELEASE);
+        for (int i = 0; i < 12; i++) PlayCheck.turn(g);
         boolean slow = g.vel > 0 && g.vel <= BlockCount.SPIN;
-        g.key('4', Game.LEFT);
-        g.turn();
-        g.key(0, Game.RELEASE);
-        for (int i = 0; i < 12; i++) g.turn();
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.turn(g);
+        PlayCheck.key(g, 0, Game.RELEASE);
+        for (int i = 0; i < 12; i++) PlayCheck.turn(g);
         ok(fast && slow && g.vel < 0 && g.vel >= -BlockCount.SPIN, "    6 을 누르는 동안 오른쪽으로 다섯 배 빨리 돌고, 떼면 천천히 돈다. 4 는 왼쪽이고 뗀 뒤에도 그쪽으로 돈다");
-        g.key('5', Game.FIRE);
-        for (int i = 0; i < 12; i++) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < 12; i++) PlayCheck.turn(g);
         boolean still = g.vel == 0 && g.ang == g.was && g.stopped;
-        g.key('6', Game.RIGHT);
-        g.turn();
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.turn(g);
         boolean nudged = g.ang != g.was;
-        g.key(0, Game.RELEASE);
-        for (int i = 0; i < 15; i++) g.turn();
+        PlayCheck.key(g, 0, Game.RELEASE);
+        for (int i = 0; i < 15; i++) PlayCheck.turn(g);
         still &= g.vel == 0;
-        g.key('5', Game.FIRE);
-        for (int i = 0; i < 12; i++) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE);
+        for (int i = 0; i < 12; i++) PlayCheck.turn(g);
         ok(still && nudged && g.vel > 0 && !g.stopped, "    5 는 멈춘다. 멈춘 채로 6 을 누르면 그동안만 돌고, 5 를 다시 누르면 또 돈다");
 
         // A wrong answer locks answering for 20 seconds.
         g = game(9, -1, Game.EASY);
-        while (g.phase != BlockCount.P_SOLVE) g.turn();
+        while (g.phase != BlockCount.P_SOLVE) PlayCheck.turn(g);
         for (int s = 1; s < P; s++) g.botAt[s] = 100000;
         type(g, g.answer + 1);
         ok(g.lock == 200 && g.points[0] == 0, "    오답이면 20초(200틱) 잠긴다: " + g.lock + "틱");
-        for (int i = 0; i < 199; i++) g.turn();
+        for (int i = 0; i < 199; i++) PlayCheck.turn(g);
         type(g, g.answer);
         ok(g.points[0] == 0 && g.phase == BlockCount.P_SOLVE && !g.typing, "    잠긴 199틱째에는 답을 쓸 수 없다");
-        g.turn();
+        PlayCheck.turn(g);
         type(g, g.answer);
         ok(g.points[0] == 1 && g.solver == 0 && g.phase == BlockCount.P_REST, "    20초(200틱) 뒤에는 정답이 받아들여진다");
 
@@ -359,21 +359,21 @@ public class BlockCountCheck {
             climbs &= now >= before;
             if (now != before) counts += " " + now;
             before = now;
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(climbs && before == g.answer && counts.trim().split(" ").length > high && counted(frame(g, false, 100)) == g.answer,
             "    정답을 보일 때 수가 층마다 세어 올라간다:" + counts + " (" + high + "층 더미, 움직임을 끄면 바로 " + g.answer + ")");
         g = game(9, -1, Game.EASY);
-        while (g.phase != BlockCount.P_SOLVE) g.turn();
+        while (g.phase != BlockCount.P_SOLVE) PlayCheck.turn(g);
         int lines = 0;
         boolean grows = java.util.Arrays.equals(asked, g.tall);
         for (int level = 0; level < high; level++) {
             Ink falling = frame(g, true, 0); // the level has just appeared, a block's height above its place
-            for (int i = 0; i < BlockCount.FALL / 100; i++) g.turn();
+            for (int i = 0; i < BlockCount.FALL / 100; i++) PlayCheck.turn(g);
             Ink down = frame(g, true, 0);
             grows &= down.lines > lines && falling.sum != down.sum;
             lines = down.lines;
-            for (int i = BlockCount.FALL / 100; i < BlockCount.RISE / 100; i++) g.turn();
+            for (int i = BlockCount.FALL / 100; i < BlockCount.RISE / 100; i++) PlayCheck.turn(g);
         }
         ok(grows && lines == frame(g, false, 0).lines && frame(g, true, 0).sum == frame(g, false, 0).sum,
             "    문제가 열릴 때 블록이 한 층씩 내려앉는다: " + high + "층 더미의 층마다 그린 선이 늘어 " + lines + "개가 되고, 다 내려앉으면 움직임을 끈 화면과 같다");
@@ -382,10 +382,10 @@ public class BlockCountCheck {
         EitherOr either = new EitherOr();
         either.start(3, Game.EASY);
         ok(!either.live(), "    둘 중 하나: 고르는 동안에는 돌아가는 화면이 아니다");
-        for (int i = 0; i < 100000 && !(either.sub == either.blocks && either.blocks.phase == BlockCount.P_SOLVE); i++) either.turn();
-        either.key('6', Game.RIGHT);
+        for (int i = 0; i < 100000 && !(either.sub == either.blocks && either.blocks.phase == BlockCount.P_SOLVE); i++) PlayCheck.turn(either);
+        PlayCheck.key(either, '6', Game.RIGHT);
         boolean held = either.blocks.hold == 1;
-        either.key(0, Game.RELEASE);
+        PlayCheck.key(either, 0, Game.RELEASE);
         ok(either.live() && held && either.blocks.hold == 0, "    둘 중 하나의 작은 블록 세기도 돌아가는 화면이다: 누르는 동안 빨리 돌고 떼면 그친다");
 
         String line = series(Game.NORMAL, Game.NORMAL);

@@ -39,20 +39,20 @@ public class ClueRaceCheck {
     /** On to the person's next staking. False if the round ended first, or never got there (a rule changed for the worse must not hang the build). */
     static boolean toStake(ClueRace g) {
         int cap = CAP;
-        do g.turn(); while (!g.over && (g.busy || g.phase != ClueRace.P_STAKE) && --cap > 0);
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0); // a bot's offer is up: turned down
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != ClueRace.P_STAKE) && --cap > 0);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0); // a bot's offer is up: turned down
         return !g.over && cap > 0;
     }
 
     static boolean run(ClueRace g) {
         int cap = CAP;
-        while (!g.over && --cap > 0) g.turn();
+        while (!g.over && --cap > 0) PlayCheck.turn(g);
         return g.over;
     }
 
     static void settle(ClueRace g) {
         int cap = CAP;
-        while (g.busy && --cap > 0) g.turn();
+        while (g.busy && --cap > 0) PlayCheck.turn(g);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -212,8 +212,8 @@ public class ClueRaceCheck {
             }
             sameStakes &= chips > 0;
             sameScreen = painted(a).equals(painted(b));
-            a.key('0', 0);
-            b.key('0', 0);
+            PlayCheck.key(a, '0', 0);
+            PlayCheck.key(b, '0', 0);
             sameScreen &= painted(a).equals(painted(b)) && painted(a).indexOf("단서@") >= 0;
         }
         return found && sameStakes && sameScreen ? moved : "";
@@ -272,7 +272,7 @@ public class ClueRaceCheck {
             int[] before = new int[P];
             int was = -1, cap = CAP;
             while (!g.over && --cap > 0) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == ClueRace.P_OPEN && was != ClueRace.P_OPEN) {
                     for (int k = 0; k < R; k++) if (g.added[k] > 0 && g.pos[k] >= 17) closedChips += g.added[k];
                     for (int s = 0; s < P; s++) {
@@ -326,7 +326,7 @@ public class ClueRaceCheck {
                 if (near >= 0 && far >= 0) {
                     refused = !g.add(0, near) && g.now[0][near] == 0;
                     g.cur = near;
-                    g.key('6', Game.RIGHT);
+                    PlayCheck.key(g, '6', Game.RIGHT);
                     said = g.now[0][near] == 0 && "결승 가까운 말에는 못 걸어요".equals(g.msg) && painted(g).indexOf("결승 가까운 말에는 못 걸어요@") >= 0;
                     taken = g.add(0, far) && g.now[0][far] == 1;
                     g.now[0][far] = 0;
@@ -352,13 +352,13 @@ public class ClueRaceCheck {
                 int k = 0;
                 for (int j = 0; j < R; j++) if (g.pos[j] < g.pos[k]) k = j; // the last runner: open to the end
                 g.cur = k;
-                for (int i = 0; i < 4; i++) g.key('6', Game.RIGHT);
+                for (int i = 0; i < 4; i++) PlayCheck.key(g, '6', Game.RIGHT);
                 int want = stakes <= 6 ? 3 : stakes == 7 ? 2 : 0;
                 boolean right = g.now[0][k] == want && (want == 3 ? "한 번에 세 개까지 걸어요" : "남은 칩이 없어요").equals(g.msg);
                 if (stakes <= 6) three &= right;
                 else twenty &= right;
                 if (stakes == 8) none = g.left[0] == 0 && g.full == ClueRace.IDLE_T && !g.add(0, k);
-                g.key('5', Game.FIRE);
+                PlayCheck.key(g, '5', Game.FIRE);
                 if (!toStake(g)) break;
             }
         }
@@ -390,8 +390,8 @@ public class ClueRaceCheck {
             while (toStake(g)) {
                 if (k < 0) k = which == 0 ? g.first : which == 1 ? g.second : g.third;
                 g.cur = k;
-                for (int i = 0; i < 3; i++) g.key('6', Game.RIGHT);
-                g.key('5', Game.FIRE);
+                for (int i = 0; i < 3; i++) PlayCheck.key(g, '6', Game.RIGHT);
+                PlayCheck.key(g, '5', Game.FIRE);
             }
             got[which] = g.won[0];
             put[which] = g.staked[0][k];
@@ -406,18 +406,18 @@ public class ClueRaceCheck {
         g = game(9, -1, Game.NORMAL);
         boolean clock = toStake(g);
         g.cur = 0;
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         int ticks = 0;
         while (g.phase == ClueRace.P_STAKE && ticks < CAP) {
             if (!g.busy) ticks++;
-            g.turn();
+            PlayCheck.turn(g);
         }
         clock &= ticks == ClueRace.STAKE_T && g.staked[0][0] == 2 && g.left[0] == 18;
         int all = 0, cap = CAP;
         while (!g.over && --cap > 0) {
             if (!g.busy) all++;
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(clock && g.over && g.left[0] == 18, "시간: 거는 시간은 " + ClueRace.STAKE_T + "틱이고, 다 되면 올려 둔 칩만 걸린다 (두 개를 올려 두고 5 를 안 눌렀더니 두 개가 걸렸다). 그 뒤로 키를 하나도 안 눌러도 시계만으로 판이 끝난다 ("
             + (ticks + all) + "틱, 안 건 칩 " + g.left[0] + "개는 사라졌다)");
@@ -547,10 +547,10 @@ public class ClueRaceCheck {
             two[i] = game(11, -1, Game.NORMAL);
             for (int round = 0; round < 4; round++) {
                 int c = CAP;
-                do two[i].turn(); while (!two[i].over && (two[i].busy || two[i].phase != ClueRace.P_STAKE) && --c > 0);
+                do PlayCheck.turn(two[i]); while (!two[i].over && (two[i].busy || two[i].phase != ClueRace.P_STAKE) && --c > 0);
                 for (int k = 0; k < keys.length; k++) {
-                    if (keys[k][0] == 0) for (int t = 0; t < 30; t++) two[i].turn();
-                    else two[i].key(keys[k][0], keys[k][1]);
+                    if (keys[k][0] == 0) for (int t = 0; t < 30; t++) PlayCheck.turn(two[i]);
+                    else PlayCheck.key(two[i], keys[k][0], keys[k][1]);
                     settle(two[i]);
                 }
             }

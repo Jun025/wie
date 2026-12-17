@@ -71,7 +71,7 @@ public class FenceLandCheck {
             FenceLand g = new FenceLand();
             g.start(seed, seats == 2 ? new int[] {a, b} : new int[] {a, b, b});
             int guard = 0;
-            while (!g.over && guard++ < 3000) g.turn();
+            while (!g.over && guard++ < 3000) PlayCheck.turn(g);
             int sum = 0, most = 0;
             for (int s = 0; s < seats; s++) {
                 sum += g.score[s];
@@ -135,11 +135,11 @@ public class FenceLandCheck {
         ok(n == 20 && rim == 0, "(2) 테두리 벽 금지: 가장자리 네모의 수 " + n + "가지 가운데 테두리에 세우는 수 " + rim + "가지");
         g.turn = 0;
         g.startTurn();
-        g.key('5', Game.FIRE); // the piece
-        g.key('5', Game.FIRE); // its first stop: one cell up, still on the left rim
-        g.key('4', Game.LEFT); // the fence towards the rim
+        PlayCheck.key(g, '5', Game.FIRE); // the piece
+        PlayCheck.key(g, '5', Game.FIRE); // its first stop: one cell up, still on the left rim
+        PlayCheck.key(g, '4', Game.LEFT); // the fence towards the rim
         boolean refused = g.phase == FenceLand.P_WALL && g.why == 1 && g.selW != L;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         ok(refused && g.phase == FenceLand.P_SHOW && rimClean(g) && fences(g) == 1 && g.pos[0] == at(0, 2),
             "(2) 테두리 벽 금지: 왼쪽 가장자리에서 4 를 누르면 「그쪽에는 세울 수 없어요」, 확정한 울타리는 안쪽 변에 선다");
 
@@ -155,7 +155,7 @@ public class FenceLandCheck {
         g.turn = 0;
         g.commit(move(g, 0, at(2, 5), at(2, 6), R));
         ok(g.ended && !g.over, "(3) 종료 판정: 틈을 막는 수로 두 땅이 갈리면 끝난다");
-        for (int i = 0; i < FenceLand.END_T; i++) g.turn();
+        for (int i = 0; i < FenceLand.END_T; i++) PlayCheck.turn(g);
         ok(g.over, "(3) 종료 판정: 나뉜 땅을 2초 보여 준 뒤 판이 끝난다");
         // (4) The score is the cells of the regions a seat's pieces stand in.
         ok(g.score[0] == 21 && g.score[1] == 28 && g.place(1) == 1 && g.place(0) == 2,
@@ -206,13 +206,13 @@ public class FenceLandCheck {
         // The squares go down first, second, second, first with two seats and in turn with three; the first seat then moves first.
         g = new FenceLand();
         g.start(3, new int[] {0, 0});
-        while (g.placed < 4) g.turn();
+        while (g.placed < 4) PlayCheck.turn(g);
         int f = g.first;
         ok(g.np == 8 && g.own[4] == f && g.own[5] == 1 - f && g.own[6] == 1 - f && g.own[7] == f && g.turn == f && g.kind[3] == FenceLand.CIRCLE && g.kind[4] == FenceLand.SQUARE,
             "    둘이서 네모 놓는 순서: 선, 후, 후, 선 그리고 선이 먼저 둔다 (동그라미 넷은 정해진 칸)");
         g = new FenceLand();
         g.start(3, new int[] {0, 0, 0});
-        while (g.placed < 3) g.turn();
+        while (g.placed < 3) PlayCheck.turn(g);
         f = g.first;
         ok(g.np == 6 && g.own[3] == f && g.own[4] == (f + 1) % 3 && g.own[5] == (f + 2) % 3 && g.turn == f, "    셋이서 네모 놓는 순서: 차례대로 하나씩");
 
@@ -220,11 +220,11 @@ public class FenceLandCheck {
         g = new FenceLand();
         g.start(7, new int[] {-1, Game.NORMAL});
         int t = 0, c = 0, firstPlace = -1, firstMove = -1;
-        for (; g.phase == FenceLand.P_MODE && t < 1000; t++) g.turn();
+        for (; g.phase == FenceLand.P_MODE && t < 1000; t++) PlayCheck.turn(g);
         for (int guard = 0; guard < 20000 && firstMove < 0; guard++) {
             boolean placing = !g.busy && g.phase == FenceLand.P_PLACE, picking = !g.busy && g.phase == FenceLand.P_PICK;
             int placed = g.placed, moves = g.moves;
-            g.turn();
+            PlayCheck.turn(g);
             if (placing || picking) c++;
             if (placing && g.placed > placed) {
                 if (firstPlace < 0) firstPlace = c;
@@ -248,7 +248,7 @@ public class FenceLandCheck {
         g.turn = 0;
         g.startTurn();
         boolean sat = g.passed && !g.ended && g.phase == FenceLand.P_SHOW && g.moves == 0;
-        for (int i = 0; i < FenceLand.SHOW_T; i++) g.turn();
+        for (int i = 0; i < FenceLand.SHOW_T; i++) PlayCheck.turn(g);
         ok(sat && g.turn == 1 && g.phase == FenceLand.P_THINK, "    둘 수가 없는 자리는 차례를 쉬고 다음 자리로 넘어간다");
 
         // Stuck: the only pieces that share a region cannot move, so the round ends and that land is nobody's.
@@ -294,11 +294,11 @@ public class FenceLandCheck {
         // A used object's next round is the round a new object plays.
         FenceLand used = new FenceLand(), fresh = new FenceLand();
         used.start(1, new int[] {1, 2, 0});
-        while (!used.over) used.turn();
+        while (!used.over) PlayCheck.turn(used);
         used.start(9, new int[] {2, 1});
         fresh.start(9, new int[] {2, 1});
-        while (!used.over) used.turn();
-        while (!fresh.over) fresh.turn();
+        while (!used.over) PlayCheck.turn(used);
+        while (!fresh.over) PlayCheck.turn(fresh);
         ok(used.moves == fresh.moves && used.score[0] == fresh.score[0] && used.score[1] == fresh.score[1] && used.seats() == 2
             && used.rnd.nextLong() == fresh.rnd.nextLong(), "    셋이서 한 판을 치른 객체로 연 둘이서 판이 새 객체의 판과 같다 (" + used.moves + "수)");
 

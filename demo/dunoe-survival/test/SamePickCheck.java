@@ -28,20 +28,20 @@ public class SamePickCheck {
 
     /** On until the game stands in {@code phase} with no job running (or is over). */
     static void to(SamePick g, int phase) {
-        while (!g.over && (g.busy || g.phase != phase)) g.turn();
+        while (!g.over && (g.busy || g.phase != phase)) PlayCheck.turn(g);
     }
 
     /** On to the person's pick of the next round. */
     static void toPick(SamePick g) {
-        do g.turn(); while (!g.over && (g.busy || g.phase != SamePick.P_PICK));
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0); // a bot's offer is up: turned down
+        do PlayCheck.turn(g); while (!g.over && (g.busy || g.phase != SamePick.P_PICK));
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0); // a bot's offer is up: turned down
     }
 
     /** The person hands in the first picture and the middle band and leaves the band as it is: on to the next round's pick. */
     static void playRound(SamePick g) {
         g.lock(0, 2);
         to(g, SamePick.P_FIX);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         toPick(g);
     }
 
@@ -66,7 +66,7 @@ public class SamePickCheck {
             SamePick g = game(seed, me, others);
             boolean allTen = false;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != SamePick.P_SHOW || g.wait != SamePick.SHOW_T) continue;
                 for (int s = 0; s < P; s++) { // a round has just been opened
                     int b = SamePick.band(g.counts[g.round][g.choice[s]]);
@@ -111,7 +111,7 @@ public class SamePickCheck {
         }
         g.lock(0, 1);
         to(g, SamePick.P_FIX);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         to(g, SamePick.P_SHOW);
         String gave = "";
         for (int s = 0; s < P; s++) gave += g.gave[s];
@@ -125,7 +125,7 @@ public class SamePickCheck {
         }
         g.lock(0, 4);
         to(g, SamePick.P_FIX);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         to(g, SamePick.P_SHOW);
         ok(g.counts[1][0] == 10 && g.gave[0] == 4 && g.gave[2] == 4 && g.gave[1] == 0 && g.total[0] == 7,
             "    열 명이 모두 같은 그림이면 다섯째 칸(10명)에 건 자리가 4점을 얻고, 넷째 칸(7~9명)에 건 자리는 0점이다");
@@ -138,18 +138,18 @@ public class SamePickCheck {
         g = game(2, -1, Game.EASY);
         toPick(g);
         boolean moved = g.choose(1) && g.cv == 1;
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         moved &= g.cv == 2;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         to(g, SamePick.P_FIX);
         int band = g.guess[0];
         boolean refused = !g.choose(0) && g.cv == 2;
-        g.key('4', Game.LEFT);
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         refused &= g.cv == 2 && g.choice[0] == 2 && g.phase == SamePick.P_FIX;
-        g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(moved && refused && g.choice[0] == 2 && g.guess[0] == (band + 1) % SamePick.BANDS && g.first[0] == band && g.phase == SamePick.P_OPEN,
             "(3) 고치기 단계에서 고른 것 변경 거부: 고르는 동안에는 4 6 으로 그림이 바뀌고, 낸 뒤에는 4 6 을 눌러도 그림(네모)이 그대로다. 칸은 2 8 로 한 번 고쳐진다");
 
@@ -158,10 +158,10 @@ public class SamePickCheck {
         String heads = "";
         boolean again = true;
         for (int set = 0; set < SamePick.SETS; set++) {
-            while (!g.over && !(g.set == set && g.round == SamePick.ROUNDS - 1 && g.phase == SamePick.P_SHOW)) g.turn();
+            while (!g.over && !(g.set == set && g.round == SamePick.ROUNDS - 1 && g.phase == SamePick.P_SHOW)) PlayCheck.turn(g);
             for (int s = 0; s < P; s++) g.total[s] = 6;
             heads += " " + g.round();
-            while (!g.over && g.phase == SamePick.P_SHOW) g.turn();
+            while (!g.over && g.phase == SamePick.P_SHOW) PlayCheck.turn(g);
             if (set < SamePick.SETS - 1) {
                 again &= !g.over && g.set == set + 1 && g.round == 0;
                 for (int s = 0; s < P; s++) again &= g.total[s] == 0 && g.table.said(s).equals("0점");
@@ -172,7 +172,7 @@ public class SamePickCheck {
         for (int s = 0; s < P; s++) places += g.place(s);
         again &= g.over && g.set == SamePick.SETS - 1 && places.equals("1111111111");
         SamePick h = game(7, Game.EASY, Game.EASY);
-        while (!h.over) h.turn();
+        while (!h.over) PlayCheck.turn(h);
         boolean differ = false;
         for (int s = 1; s < P; s++) differ |= h.total[s] != h.total[0];
         ok(again && differ && h.set == 0 && h.round().equals("4/4"), "(4) 모두 같으면 다시: 네 판 뒤 열 명의 점수가 같으면 0점에서 다시 하고, 세 번을 하고도 같으면 비긴다 (머리의 판 수:" + heads
@@ -208,11 +208,11 @@ public class SamePickCheck {
             to(b, SamePick.P_FIX);
             eq &= painted(a).equals(painted(b));
             for (int s = 1; s < P; s++) eq &= a.guess[s] == b.guess[s]; // second thoughts: from the markers alone
-            a.key('5', Game.FIRE);
-            b.key('5', Game.FIRE);
+            PlayCheck.key(a, '5', Game.FIRE);
+            PlayCheck.key(b, '5', Game.FIRE);
             while (a.phase == SamePick.P_OPEN && a.table.opened() < Math.min(i, j)) { // the seats before the two are opened
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (a.table.opened() <= Math.min(i, j)) eq &= painted(a).equals(painted(b));
             }
             to(a, SamePick.P_SHOW);
@@ -284,17 +284,17 @@ public class SamePickCheck {
 
         // ---- out of time ----
         g = game(5, -1, Game.EASY);
-        do g.turn(); while (g.busy || g.phase != SamePick.P_PICK);
+        do PlayCheck.turn(g); while (g.busy || g.phase != SamePick.P_PICK);
         int ticks = 0;
         while (g.phase == SamePick.P_PICK) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean pickT = ticks == SamePick.PICK_T && g.choice[0] == 0 && g.first[0] == 2;
         to(g, SamePick.P_FIX);
         ticks = 0;
         while (g.phase == SamePick.P_FIX) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(pickT && ticks == SamePick.FIX_T && g.guess[0] == 2 && g.phase == SamePick.P_OPEN, "    시간 초과: 고르기는 " + SamePick.PICK_T + "틱 뒤 가리키던 그림(동그라미)과 칸(4~6명)으로 내고, 고치기는 "
