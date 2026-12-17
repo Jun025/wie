@@ -112,6 +112,11 @@ final class Games {
             new Row(h, 37, "모르는 기호", 2, Game.DEDUCE, 0, Game.BUNDLE2),
             new Row(h, 38, "열두 이름 외우기", 4, Game.MEMORY, 0, Game.BUNDLE2),
             new Row(h, 39, "네 색 네 수", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 56, "이어 이기기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 57, "가위바위보 내기", 2, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 58, "거짓말 자물쇠", 2, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 59, "고르는 윷놀이", 4, Game.SPACE, 0, Game.BUNDLE2),
+            new Row(h, 60, "못 믿을 윷놀이", 3, Game.BET, 0, Game.BUNDLE2),
         };
     }
 
@@ -152,6 +157,11 @@ final class Games {
             case 37: return new UnknownSymbol();
             case 38: return new TwelveNames();
             case 39: return new FourColors();
+            case 56: return new LongRun();
+            case 57: return new HandBets();
+            case 58: return new LiarLock();
+            case 59: return new PickYut();
+            case 60: return new BluffYut();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }

@@ -1,0 +1,30 @@
+# wie_validate --keys: 거짓말 자물쇠 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# The second sets the person's code: 9, * takes it back, 4 0 7 7, # (number keys are digits there, 5 too).
+# Then two turns by hand, whichever side the seed gave the first one: 6 and 4 move a cursor and put it back
+# (the place asked about, or the answer picked: it starts on a lie and comes back to it), 5 asks 「첫째 자리
+# 숫자」 or answers. A round is thirty turns and ends sooner only by a right guess, so no 5 after these two
+# can fall on the result card: every key from here on is one the card does not hear.
+# The fourth line guesses twice: # 1 3 7 9 # is a guess when the person has the turn and nothing while it is
+# being asked (those four digits move no cursor); the 0 between answers what is asked, after which the person
+# has the turn, so the second # 9 7 3 1 # is a guess whatever the first was. A wrong guess only uses the turn.
+# From then on 0 alone: it asks the question under the cursor (once that one is known, the first that is not)
+# and answers with the lie under the cursor. A turn is the key, the cut of the candidates, 2 s of reading and
+# 0.8 s of the bear thinking; a 0 that falls in those is lost and the next one does it, and a turn nobody
+# presses for ends by its clock (20 s to ask, 15 s to answer). Eighty at 5 s are more than the thirty turns
+# need even if every other one is lost. The waits of the lines before it leave the cut 3 s.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(58), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM5:0.6 NUM8:1 NUM5:2
+NUM9:0.5 STAR:0.5 NUM4:0.5 NUM0:0.5 NUM7:0.5 NUM7:0.8 HASH:1.5
+RIGHT:0.6 LEFT:0.6 NUM5:6 RIGHT:0.6 LEFT:0.6 NUM5:6
+HASH:0.5 NUM1:0.4 NUM3:0.4 NUM7:0.4 NUM9:0.4 HASH:6 NUM0:6 HASH:0.5 NUM9:0.4 NUM7:0.4 NUM3:0.4 NUM1:0.4 HASH:6
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5 NUM0:5
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
