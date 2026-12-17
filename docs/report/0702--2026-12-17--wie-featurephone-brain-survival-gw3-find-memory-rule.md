@@ -150,3 +150,7 @@ release `wie_validate`(이 회차에 다시 빌드 — 빌드한 b68f24c7a 와 �
 - G35 의 선 불리(위 5)는 규칙을 고칠지의 판단이 남는다. 이 회차는 수만 적었다.
 - 브라우저(wasm)에서의 틱 시간은 재지 않았다.
 - 후속 제안 0(proposals 0) — worklog 없음. 이용자 소식(player-updates) 0 — 둘째 묶음은 체험 화면에 실리기 전이고 알리는 글을 쓰지 않는다.
+
+### 10. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 26파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
