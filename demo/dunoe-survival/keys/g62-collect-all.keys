@@ -1,0 +1,27 @@
+# wie_validate --keys: 몽땅 모으기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code).
+# Who goes first is drawn from the seed, so the list does not know when the person's first turn begins: after
+# at most seven bots' turns, 1.2 s each. A bot may hold an offer out to the person on the way, which waits 7 s
+# for an answer. So the second line presses 5 and 3 in turn for 14 s: 5 takes a bot's offer at once, and on the
+# person's own turn 5 goes a step into the offer and 3 comes back out of it, which changes nothing. A turn is
+# 30 s, so after that line the person's first turn is on whoever went first.
+# The third line is that turn, by hand: 말 걸기 (*, 5 picks the seat, 5 asks 「뭘 모아요」) and its answer, the
+# board of cards swapped so far (# twice), then an offer: 5 (the first pile, one card), 5 (to the bear), 5 (for
+# the first other kind). The two short waits after it are the answer being shown and the next seat's offer.
+# From there on only keys the result card does not hear: 1 lets the person's turn go by and turns a bot's offer
+# down, # and 0 put a board up and down. A round is over by the fifteenth lap at the latest, about 13 s a lap
+# played this way.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(62), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM2:1 NUM5:2
+NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5 NUM5:0.5 NUM3:0.5
+STAR:0.8 NUM5:0.8 NUM5:1.5 HASH:1 HASH:0.8 NUM5:0.6 NUM5:0.6 NUM5:0.4 WAIT:0.6 WAIT:0.6 WAIT:3
+NUM1:2 HASH:1.5 HASH:1 NUM1:2 NUM0:1.5 NUM0:1 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2 NUM1:2
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

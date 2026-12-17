@@ -1,0 +1,25 @@
+# wie_validate --keys: 귀띔 시세판 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, then 5).
+# The first two times are played by hand, each inside the 10 s there are to trade.
+# Time 1 (I trade first): # turns a bot's offer down if one is up (else it sells nothing), 6 6 sets three shares,
+# 5 buys them, 0 opens my tips and 0 shuts them, then 말 걸기 (*, 5 for the seat, 5 for the first line) and its
+# answer, and 3 is 「다음 때」. The two short waits after it are the prices moving, one shop after another.
+# Time 2 (I trade last, so the seat strip shows what the seven before me did): 9 the score board and 9 again,
+# 7 the rumours and 7 again, # sells the three shares, 3.
+# After that only keys the result card does not hear: # (turns an offer down, or sells from the row the cursor
+# is on) and 3 (다음 때), every five seconds: a time is about that long when 3 lands in my turn, 13 s when an
+# offer is left to run out. Twenty-two times are left; the cycles and the waits after them cover a round in which
+# every other time runs out by its clock.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(65), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM5:1 NUM5:2
+HASH:0.8 RIGHT:0.5 RIGHT:0.5 NUM5:0.8 NUM0:1.2 NUM0:0.6 STAR:0.8 NUM5:0.8 NUM5:1.5 NUM3:0.7 WAIT:0.6 WAIT:0.6 WAIT:3
+NUM9:1.5 NUM9:0.6 NUM7:1.2 NUM7:0.6 HASH:0.8 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5 HASH:1.5 NUM3:3.5
+WAIT:30 WAIT:30
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
