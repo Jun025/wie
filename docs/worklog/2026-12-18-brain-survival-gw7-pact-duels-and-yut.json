@@ -3,17 +3,17 @@
  "task": "wie-featurephone-brain-survival-gw7-pact-duels-and-yut",
  "title": "두뇌 서바이벌: 약속으로 하는 대결과 윷놀이 다섯 게임 G56 ~ G60 · 윷판 한 벌 · 모음 서른아홉 가지",
  "summary": "demo/dunoe-survival 에 G56 이어 이기기 · G57 가위바위보 내기 · G58 거짓말 자물쇠 · G59 고르는 윷놀이 · G60 못 믿을 윷놀이를 붙였다. 약속이 판에 보탬이 되는지를 같은 수준끼리 100판으로 쟀더니 G56 은 보통과 어려움 모두 보탬이 되고, G57 과 G59 는 어려움에서만 보탬이 되고 보통에서는 0 에 가깝다.",
- "report": "docs/report/0708--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md",
+ "report": "docs/report/0710--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md",
  "changes": [
   "demo/dunoe-survival/src/games/{LongRun,HandBets,LiarLock,PickYut,BluffYut}.java — 게임 다섯",
   "demo/dunoe-survival/src/Yut.java · test/YutCheck.java — 두 윷놀이 게임이 함께 쓰는 윷판",
-  "demo/dunoe-survival/src/{Games,Pieces}.java · test/HubCheck.java · MANIFEST.MF(1.12.0) · README.md · DESIGN.md",
+  "demo/dunoe-survival/src/{Games,Pieces}.java · test/HubCheck.java · MANIFEST.MF(1.13.0) · README.md · DESIGN.md",
   "demo/dunoe-survival/test/*Check.java 다섯 · keys/g56 ~ g60-*.keys · keys/help-g56-g60.keys",
-  "docs/report/0708--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md · docs/worklog/2026-12-18-brain-survival-gw7-pact-duels-and-yut.json"
+  "docs/report/0710--2026-12-18--wie-featurephone-brain-survival-gw7-pact-duels-and-yut.md · docs/worklog/2026-12-18-brain-survival-gw7-pact-duels-and-yut.json"
  ],
  "verification": [
-  "demo/dunoe-survival/build.sh — ok 856 · FAIL 0 (앞선 748)",
-  "돌연변이 양방향 24건 — 바꾸면 빨강 · 되돌리면 초록 · 같은 jar sha",
+  "demo/dunoe-survival/build.sh — ok 859 · FAIL 0 (앞선 751)",
+  "돌연변이 양방향 23건 — 바꾸면 빨강 · 되돌리면 초록 · 같은 jar sha",
   "wie_validate: --timeout 1 PASS · 키 목록 여섯 PASS · 예외 0 · 가장 긴 틱 200ms 아래",
   "네 게이트 + beta clippy rc 0"
  ],
