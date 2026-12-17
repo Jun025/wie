@@ -237,8 +237,7 @@ public class MidRankRunCheck {
         ok(in && g.nseq == 0 && !listed && g.fin[0] == 2 && g.nin == 2, "(4) 들어온 뒤 능력 사라짐: 28칸에서 3 으로 결승을 넘은 하나(1번째)는 남이 1 을 써도 안 움직이고 지목도 안 된다. 29칸에서 4 를 써도 들어온다 (넘기면 된다)");
         g = bare(0, STD);
         put(g, 2, 2, 7, 3, 9, 1);
-        turn(g, 2, enc(1, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 9, 0, 0), enc(0, NONE, 0, 0));
-        boolean floor = g.pos[7] == 4 && g.pos[9] == 0;
+        boolean floor = runs(g, 2, enc(1, NONE, 0, 0), enc(0, 7, 0, 0), enc(0, 9, 0, 0), enc(0, NONE, 0, 0)) && g.pos[7] == 4 && g.pos[9] == 0;
         put(g, 1, 1);
         turn(g, 1, enc(3, NONE, 1, 0));
         ok(floor && g.pos[1] == 0, "    출발선 뒤로는 안 밀린다: 거울이 1칸의 말을 반대로 한 칸 보내면 출발선(0칸)에 서고, 1칸에서 카드 3 을 뒤로 내도 출발선에 선다");
