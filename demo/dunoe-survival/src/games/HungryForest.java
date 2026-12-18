@@ -29,8 +29,9 @@
  * places so far and who is dead. cand() turns the places into the roles a seat can still be, and sus counts how
  * often a seat was where someone died. Never role[] of another seat: choose(), target() and gain() take a seat
  * and read that seat's rows only (../../test/HungryForestCheck hands the other roles round behind a bot's back).
- * 쉬움 stays near home and strikes at random. 보통 goes by whom it knows and where the seats were last night.
- * 어려움 also reckons from the places which seats must go home tonight and what each can be.
+ * 쉬움 stays near home and strikes at random. 보통 goes by whom it knows and where the seats were last night,
+ * and fears nobody in a place no stronger role reaches (the rules say so: 매 in 하늘). 어려움 also reckons from
+ * the places which seats must go home tonight and what each can be, and a meal in a place by the roles that reach it.
  *
  * Decided here, where the plan's G72 section leaves it open: the names of the roles and places; ten seats for
  * the plan's thirteen (two of four 참새 and one hanger-on left out). With six to eat where the plan has nine,
@@ -312,8 +313,16 @@ final class HungryForest extends Game implements Pact.Host {
         return m;
     }
 
-    /** In a hundred: how likely hunter s reckons a strike of its own at t is a meal. Under 0: it takes t for 지네. */
+    /** In a hundred: how likely hunter s reckons a strike of its own at t is a meal, wherever t may be. Under 0: it takes t for 지네. */
     int food(int s, int t) {
+        return food(s, t, -1);
+    }
+
+    /**
+     * The same with t in place L. Of a seat it knows nothing of 보통 takes an even chance; 어려움 counts what the seat's
+     * places leave it to be, and of those only the roles that reach L (in 하늘 there is no 지네 and nothing stronger than 매).
+     */
+    int food(int s, int t, int L) {
         int mine = RANK[role[s]], b = guess(s, t), k = know[s][t];
         if ((k & TOXIC) != 0 || b == POISON) return -100;
         if ((k & TOUGH) != 0 || mine == 0) return 0;
@@ -322,7 +331,7 @@ final class HungryForest extends Game implements Pact.Host {
         if (lvl(s) < HARD) return 50;
         int m = cand(t), n = 0, eat = 0, bad = 0;
         for (int c = 0; c < KINDS; c++) {
-            if ((m >> c & 1) == 0) continue;
+            if ((m >> c & 1) == 0 || L >= 0 && (REACH[c] >> L & 1) == 0) continue;
             n++;
             if (c == POISON) bad++;
             else if (RANK[c] < mine) eat++;
@@ -378,7 +387,7 @@ final class HungryForest extends Game implements Pact.Host {
      * Where bot s goes tonight when nothing binds it, {@code r} (0 ~ 999) from the seed; {@code not}: a place it keeps
      * away from (-1 = none). 쉬움: home half the time, else any place it reaches. The others weigh every place by who
      * they expect there: a hunter is after food and keeps off the stronger, the hunted keep off whoever may catch
-     * them, 지네 goes where it may be struck, and a 참새 is drawn to 풀밭, where the two can meet.
+     * them (nobody is kept off in a place no stronger role reaches), 지네 goes where it may be struck, and a 참새 is drawn to 풀밭, where the two can meet.
      */
     int choose(int s, int r, int not) {
         int k = role[s], pick = -1, top = 0;
@@ -391,10 +400,12 @@ final class HungryForest extends Game implements Pact.Host {
             return HOME[k];
         }
         int[] v = new int[PLACES];
+        int open = 0; // the places a role stronger than its own reaches: nobody can catch it anywhere else (매 in 하늘)
+        for (int c = 0; c < KINDS; c++) if (RANK[c] > RANK[k]) open |= REACH[c];
         for (int t = 0; t < P; t++) {
             if (t == s || dead[t]) continue;
-            int th = threat(s, t), val = k == POISON ? th : RANK[k] > 0 ? food(s, t) - th : -th, pledge = pledged(s, t), m = cand(t);
-            for (int L = 0; L < PLACES; L++) v[L] += presence(s, t, L, pledge, m) * val;
+            int th = threat(s, t), pledge = pledged(s, t), m = cand(t);
+            for (int L = 0; L < PLACES; L++) v[L] += presence(s, t, L, pledge, m) * (k == POISON ? th : food(s, t, L) - ((open >> L & 1) != 0 ? th : 0));
         }
         if (flock(k)) v[MEADOW] += HERD;
         for (int L = 0; L < PLACES; L++) {
@@ -435,7 +446,7 @@ final class HungryForest extends Game implements Pact.Host {
         for (int i = 0; i < P; i++) {
             int t = (r + i) % P;
             if (t == s || dead[t] || at[round][t] != here) continue;
-            int v = lvl == EASY ? 50 : food(s, t);
+            int v = lvl == EASY ? 50 : food(s, t, here);
             if (pick < 0 || v > top) {
                 pick = t;
                 top = v;

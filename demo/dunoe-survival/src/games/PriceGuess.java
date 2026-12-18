@@ -324,9 +324,13 @@ final class PriceGuess extends Game {
         else v = Math.max(floor - under, bestV * (100 - (lvl == HARD ? (posN[s][best] > 0 ? 4 : 7) : 7) - r / 16 % 6) / 100);
         // Money: 보통 never writes more than about one and a half times this round's share of what it has left, a share being the round's points
         // out of the points still to be had (by how far over the share is its own draw, so two of them do not stop at the same
-        // value). 어려움 keeps KEEP back, and a round it lets go costs it next to nothing.
-        if (lvl == NORMAL) v = Math.min(v, left[s] * points(round) / toCome(round) * (120 + r / 7 % 61) / 100);
-        else if (v > left[s] - KEEP[round]) v = points(round) == 1 ? 1 + r / 8 % 9 : left[s] - KEEP[round];
+        // value). A round whose share is under seven tenths of what it would write it lets go for next to nothing: a value that far
+        // under is paid and wins nothing, and that money is what it writes with in the last three rounds.
+        // 어려움 keeps KEEP back, and a round it lets go costs it next to nothing.
+        if (lvl == NORMAL) {
+            int share = left[s] * points(round) / toCome(round) * (120 + r / 7 % 61) / 100;
+            v = share * 10 < v * 7 ? 1 + r / 8 % 9 : Math.min(v, share);
+        } else if (v > left[s] - KEEP[round]) v = points(round) == 1 ? 1 + r / 8 % 9 : left[s] - KEEP[round];
         return Math.max(1, Math.min(room, v));
     }
 
