@@ -61,6 +61,8 @@ featurephone 셸에 올릴 자체 제작 모음 게임이다. jar 하나 안에�
 3. `test/<이름>Check.java` 에 기획의 «판정식»과 시드 고정 봇 100판을 적는다(`main` 하나 · 빨강이면 `System.exit(1)`). 빌드가 돌린다. `HubCheck` 의 목록 기대값에 제 번호를 더한다.
    **판을 기다리며 도는 루프는 `PlayCheck` 로 돌린다** — `g.turn()` · `g.tick()` · `g.think()` · `g.key(…)` 대신 `PlayCheck.turn(g)` · `tick(g)` · `think(g)` · `key(g, …)`, 판 끝까지는 `PlayCheck.end(g)`. 한 판이 300만 걸음(틱 · 봇 계산 · 키)을 넘으면 `FAIL 틱 상한: …(파일:줄)` 한 줄을 찍고 끝난다.
    맨 `while (!g.over) g.turn();` 은 규칙을 잘못 고쳤을 때 빨강이 아니라 «안 끝남»이 된다(빌드가 잡 시간 제한에서야 선다). 게임을 직접 돌리는 시험은 모두 이 길로 돈다(가장 긴 판은 꼬마 장기 어려움끼리의 31만 걸음 — 상한의 열에 하나).
+   **직접 호출은 빌드가 막는다** — `check-direct-calls.sh`(`build.sh` 가 맨 먼저, CI 는 `engine-contract.yml` 이 돌린다)가 `test/*.java` 에서 `.turn()` · `.tick()` · `.think()` · `.key(` 직접 호출을 찾아, `PlayCheck.java` 와 허용 목록 `test/direct-calls.allow` 밖이면 `FAIL 게임 직접 호출: test/<파일>:<줄>` 을 찍고 빌드를 세운다(주석 안의 것도 센다).
+   허용 목록은 «`파일:줄 내용`» 한 줄씩이다(지금 11줄 — 허브의 `turn()` · `PactCheck` 의 어댑터 · `Table.key()`). 게임이 아닌 것을 부르는 줄만 더하고, 목록의 줄이 시험에서 없어지면 그것도 빨강이다.
    세지 않는 것: 허브를 거쳐 도는 판(`HubCheck` · `LookCheck` · `SeasonCheck` 의 `h.turn()`) · 새 판을 끝없이 만드는 루프 · 게임 코드 안의 루프.
 4. `keys/gNN-<이름>.keys` 에 목록에서 결과 카드까지 가는 키 목록을 둔다(아래 「확인」). 게임까지는 번호로 간다 — 목록에서 몇 째인지에 기대지 않는다.
 
