@@ -1,0 +1,35 @@
+# wie_validate --keys: 반반 가르기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# - The second line is the asking, by hand: 5 asks the guest and the trait under the cursor, 6 moves on a guest,
+#   8 a trait. Four of the eight questions are asked, then # ends the asking (a question not asked counts in a
+#   tie). The round cannot be over this early, so 5 is safe here.
+# - The third line waits for the person's first turn: two seconds of 「첫째 라운드예요」, then the bots that go
+#   before the person (who leads is drawn from the seed), 1.5 s each, two at the most.
+# - The fourth line is that turn, by hand: 8 the next trait, 6 the joining word 「이면서」, 5 on to the second
+#   trait, 8 the next one, 5 puts the sentence: the answer (how many said yes) is shown to the person for 2.5 s.
+#   It is the first of twenty-one sentences, so the round is not over. Then 0 twice: the list of the person's
+#   own sentences, up and down.
+# - From there on only keys the result card does not hear, four to a cycle of two seconds: 8 moves the trait
+#   on, 6 picks the joining word 「이면서」, # (which is 5 in a turn) goes on to the second trait, # puts the
+#   sentence. A turn begins with the plain form again, so a cycle that falls in a turn joins the next trait to
+#   the one after it, a sentence nobody has put (the bots of 보통 put plain and negated ones only). A cycle a
+#   turn begins in the middle of may put a plain sentence, or one that is out already (then nothing happens)
+#   and the next cycle puts one; a turn left alone ends by its clock after 25 s. Played this way the
+#   twenty-one sentences are out 66 s to 70 s into the round on the twenty seeds the check plays this list on,
+#   and then the table and the three seats' sentences are opened for twelve seconds, four pages of three
+#   seconds: the keys are 0.4 s and 0.8 s apart, so many screenshots in a row fall in it. Nothing is heard
+#   while they are open, and 8, 6 and # are not the result card's keys.
+# - The waits at the end are three seconds each; the last one is only there so that its screenshot (taken as
+#   a step begins) shows the result card.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(78), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM7:0.6 NUM8:1 NUM5:2
+NUM5:0.7 NUM6:0.4 NUM5:0.7 NUM8:0.4 NUM5:0.7 NUM6:0.4 NUM6:0.4 NUM5:0.7 HASH:1
+WAIT:2 WAIT:2.5
+NUM8:0.5 NUM6:0.6 NUM5:0.8 NUM8:0.5 NUM5:1.5 NUM0:1.2 NUM0:0.6
+NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8
+NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8
+NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8
+NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8
+NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8 NUM8:0.4 NUM6:0.4 HASH:0.4 HASH:0.8
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3

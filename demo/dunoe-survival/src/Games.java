@@ -150,6 +150,12 @@ final class Games {
             new Row(h, 70, "숫자 탑과 방해꾼", 9, Game.ROLE, 0, Game.BUNDLE2),
             new Row(h, 71, "꽝 카드 돌리기", 10, Game.ROLE, 0, Game.BUNDLE2),
             new Row(h, 72, "먹고 먹히는 숲", 10, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 73, "표 모으기", 10, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 74, "규칙 만들기 투표", 9, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 75, "적은 쪽 손가락", 10, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 76, "둥근 자리 줄 세우기", 10, Game.PACT, 0, Game.BUNDLE2),
+            new Row(h, 77, "불 꺼진 사이", 10, Game.MIND, 0, Game.BUNDLE2),
+            new Row(h, 78, "반반 가르기", 3, Game.DEDUCE, 0, Game.BUNDLE2),
         };
     }
 
@@ -228,6 +234,12 @@ final class Games {
             case 70: return new NumberTower();
             case 71: return new DudCardPass();
             case 72: return new HungryForest();
+            case 73: return new VoteGather();
+            case 74: return new RuleVote();
+            case 75: return new FewerFingers();
+            case 76: return new RingLineup();
+            case 77: return new DarkCrossing();
+            case 78: return new HalfSplit();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }
