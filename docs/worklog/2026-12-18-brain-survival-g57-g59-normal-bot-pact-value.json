@@ -1,0 +1,29 @@
+{
+ "date": "2026-12-18",
+ "task": "wie-featurephone-brain-survival-g57-g59-normal-bot-pact-value",
+ "title": "두뇌 서바이벌: 보통 봇에서도 약속이 값이 있게 — 가위바위보 내기 · 고르는 윷놀이",
+ "summary": "같은 수준끼리 한쪽만 약속을 쓰는 시드 고정 100판에서, 보통의 «쓰는 쪽»이 가위바위보 내기는 50승 50패 · 52승 47패에서 62승 38패 · 66승 33패로, 고르는 윷놀이는 −1판 · +4판에서 +10판 · +21판으로 바뀌었다. 가위바위보 내기의 보통 봇은 따라 걸릴 칩이 상금 이상이면 세 번에 한 번 일부러 지고, 고르는 윷놀이의 보통 봇은 여섯 번에 한 번 한 수 더 본다(차례인 편은 받아침을 받아치고, 맞수 편은 배 하나를 노린다). 고르는 윷놀이는 티켓의 처방(맞수 편일 때만 섞기)만으로는 5000판에서 100판당 +4.8판 · +2.8판이라 차례인 편의 수를 더했다.",
+ "report": "docs/report/0715--2026-12-18--wie-featurephone-brain-survival-g57-g59-normal-bot-pact-value.md",
+ "changes": [
+  "demo/dunoe-survival/src/games/HandBets.java — thrown(): 보통도 일부러 진다(걸릴 칩이 상금 이상 · 세 번에 한 번) · 머리주석",
+  "demo/dunoe-survival/src/games/PickYut.java — normal(): 보통이 여섯 번에 한 번 한 수 더 본다 · sideSum()/stickOf() 의 보통 갈래 · 머리주석",
+  "demo/dunoe-survival/test/HandBetsCheck.java · PickYutCheck.java — 찍기만 하던 «약속의 값» 줄을 판정으로(보통 · 어려움) · 보통의 수 줄 · 어려움이 보통을 읽는 차례 줄",
+  "demo/dunoe-survival/README.md — 「다섯 게임에서 정한 것」의 가위바위보 내기 · 고르는 윷놀이 항",
+  "docs/report/0715--2026-12-18--wie-featurephone-brain-survival-g57-g59-normal-bot-pact-value.md · 이 파일"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 1419 · FAIL 0 (main 1412)",
+  "돌연변이 양방향 7건 — 손질을 되돌리면 「약속이 판에 보탬이 된다」 · 「약속의 값」 줄이 빨강, 되돌리면 초록 · 같은 jar sha",
+  "wie_validate: --timeout 1 PASS · 키 목록 여섯 PASS · 예외 0",
+  "네 게이트 + beta clippy rc 0(Rust 소스 변경 0)"
+ ],
+ "limits": [
+  "약속의 값은 여전히 봇끼리 잰 수다 — 사람이 쓸 때의 값은 재지 않았다",
+  "고르는 윷놀이는 보통 대 쉬움이 95승에서 91승으로, 어려움 대 보통이 100승에서 94승으로 좁아졌고 보통 넷의 백 차례를 채운 판이 2에서 10으로 늘었다(회차 기록 3절)"
+ ],
+ "proposals": [],
+ "adoptedProposals": [
+  "2026-12-18-brain-survival-gw7-pact-duels-and-yut#p0"
+ ],
+ "declinedProposals": []
+}
