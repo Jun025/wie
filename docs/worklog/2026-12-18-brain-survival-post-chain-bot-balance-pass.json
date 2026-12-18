@@ -1,0 +1,44 @@
+{
+ "date": "2026-12-18",
+ "task": "wie-featurephone-brain-survival-post-chain-bot-balance-pass",
+ "title": "두뇌 서바이벌: 사슬 뒤 손질 — 봇 밸런스를 한 번에 재고 세 게임의 봇 판단을 고쳤다",
+ "summary": "둘째 묶음의 열여덟 게임에서 한 자리만 쉬움 · 보통 · 어려움으로 바꿔 보통 봇들 사이와 어려움 봇들 사이에 앉히고 시드 2만 개씩 쟀다. 난이도 서열이 무너진 세 게임을 고쳤다: 먹고 먹히는 숲(어려움 아홉 사이에서 쉬움 4.48등이 가장 앞 → 5.09 / 4.94 / 4.55), 적은 쪽 손가락(쉬움 4.60등이 보통 4.63등과 같음 → 4.76 / 4.64 / 3.49), 값 눈치 보기(어려움 하나가 보통 둘을 95% 이기고 어려움 둘 사이에서는 보통이 어려움을 앞섬 → 72% · 2.12 / 2.03 / 1.95). 나머지 열다섯 게임은 수와 함께 그대로 뒀다. 규칙 · 일정표 · 저장 형식은 그대로이고 MIDlet-Version 은 1.27.0 이다.",
+ "report": "docs/report/0720--2026-12-18--wie-featurephone-brain-survival-post-chain-bot-balance-pass.md",
+ "changes": [
+  "demo/dunoe-survival/src/games/HungryForest.java — choose(): 저보다 센 역할이 못 오는 곳에서는 누구도 꺼리지 않는다 · food(s, t, L): 어려움은 그곳에 올 수 있는 역할만으로 먹이를 어림한다",
+  "demo/dunoe-survival/src/games/FewerFingers.java — TOLD 2 → 6(임금 봇이 손가락을 말한 자리에 주는 무게)",
+  "demo/dunoe-survival/src/games/PriceGuess.java — want(): 보통은 그 판 몫이 적고 싶은 값의 열에 일곱이 안 되면 그 판을 1 ~ 9 로 넘긴다",
+  "demo/dunoe-survival/test/HungryForestCheck.java · FewerFingersCheck.java · PriceGuessCheck.java — 고정 값만 다시 박았다(판정의 식은 그대로)",
+  "demo/dunoe-survival/tools/Ladder.java — 이 회차의 측정 도구(빌드는 돌리지 않는다)",
+  "demo/dunoe-survival/MANIFEST.MF 1.27.0 · README.md 세 게임의 수와 「사슬 뒤 손질 — 봇 밸런스」 절",
+  "docs/report/0720--2026-12-18--wie-featurephone-brain-survival-post-chain-bot-balance-pass.md · 이 파일"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 1846 · FAIL 0 (main 1846). 다른 게임의 판정식 · 공정성 줄은 글자까지 같다",
+  "세 소스를 하나씩 main 의 것으로 되돌리면 그 게임의 고정 줄 5 · 7 · 4줄이 main 의 값으로 빨강",
+  "wie_validate: --timeout 1 PASS · 키 목록 셋(g72 · g75 · g80) PASS · 예외 0 · 세 판 모두 결과 카드까지",
+  "네 게이트 + beta clippy rc 0(Rust 소스 변경 0)"
+ ],
+ "limits": [
+  "모든 수는 봇끼리 잰 것이다 — 사람이 앉았을 때의 값은 재지 않았다",
+  "둥근 자리 줄 세우기의 보통과 어려움은 0.04등 차로 사실상 같은 수준이다(뒤집히지는 않았다 · 고칠 값을 찾지 않았다)",
+  "먹고 먹히는 숲의 어려움 매는 어려움 열 100판에서 76판을 이긴다(90판 문턱 안)",
+  "규칙을 고쳐야 하는 것(반반 가르기의 동점 · 먹고 먹히는 숲의 담비 조건 · 감기 옮기기의 처음 걸린 둘 · 먼저 고르기 경매와 단서 경주의 약속)은 회차 기록의 표에 «규칙 후보»로만 적었다"
+ ],
+ "proposals": [
+  {
+   "title": "감기 옮기기: 보통 봇이 약속을 쓰면 오히려 뒤진다 — 약속을 거는 판단을 손본다",
+   "plainSummary": "감기 옮기기에서 보통 봇 열이 앉은 판의 한 자리를 2만 판 재면, 약속을 쓰는 자리는 평균 4.65등이고 약속을 걸지도 받지도 않는 자리는 4.44등이다. 약속이 보탬이 아니라 0.21등 손해다. 보통 봇이 언제 누구에게 약속을 거는지를 손봐 손해가 아니게 한다.",
+   "userBenefit": "보통 난이도에서 말 걸기가 «쓰면 손해인 단추»가 아니게 된다. 사람이 봇의 제안을 받을 때도 받는 쪽이 손해 보는 제안이 줄어든다.",
+   "why": "이 회차의 측정(tools/Ladder.java · 시드 2만 개 고정 · 0번 자리): 보통 열에서 약속을 쓰면 4.646등(1등 27.0%), 안 쓰면 4.436등(1등 29.5%). 어려움 열에서는 4.695등 대 4.656등으로 0 에 가깝다. 앞 차수의 100판 값(보통 4.97등 대 4.17등)과 부호가 같다. 약속을 쓰는 다른 게임들은 같은 측정에서 보탬이 0 이상이다(둥근 자리 줄 세우기 +0.56등 · 꽝 카드 돌리기 +1.55등 · 적은 쪽 손가락 +0.41등).",
+   "tradeoff": "봇의 판단이 바뀌면 ColdSpreadCheck 의 고정 100판 줄을 다시 박아야 하고 MIDlet-Version 을 올려야 한다. 원인이 «같이 만나자는 약속이 걸린 자리와 만나게 한다»인지 «멀쩡하다는 말을 믿는 법»인지는 아직 재지 않았다.",
+   "effort": "S — ColdSpread 의 보통 봇 약속 판단 몇 줄과 시험의 고정 줄. 먼저 Ladder 로 원인을 가른다",
+   "target": "demo/dunoe-survival/src/games/ColdSpread.java",
+   "kind": "product"
+  }
+ ],
+ "adoptedProposals": [
+  "2026-12-18-brain-survival-gw11-two-games-and-second-calendar#p0"
+ ],
+ "declinedProposals": []
+}

@@ -66,9 +66,10 @@ final class FewerFingers extends Game implements Pact.Host {
     /**
      * What a seat weighs to the ruler: itself or a seat it keeps a place for (below zero: denies one), each trust, a
      * grudge, having said a finger. A place kept comes before any weight (DUE). SILENT: what it costs, in tenths, to
-     * leave a seat that said nothing where it may land on a smaller side.
+     * leave a seat that said nothing where it may land on a smaller side. TOLD is three steps of trust: at one step a seat that
+     * said its finger was worth so little to the ruler that 쉬움, which says either finger blind, ranked with 보통.
      */
-    static final int SELF_W = 12, DUE = 1 << 16, TRUST_W = 2, GRUDGE = 6, TOLD = 2, SILENT = 40;
+    static final int SELF_W = 12, DUE = 1 << 16, TRUST_W = 2, GRUDGE = 6, TOLD = 6, SILENT = 40;
     /** In tenths: how sure a side that is fewer by 0, 1, 2, 3 or more is to stay the smaller one when a word in ten or so is false. */
     static final int[] SURE = {0, 6, 9, 10};
 
