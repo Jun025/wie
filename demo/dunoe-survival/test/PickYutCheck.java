@@ -304,8 +304,20 @@ public class PickYutCheck {
         to(g, PickYut.P_REST);
         g.mover = 0;
         for (int k = 0; k < 5; k++) g.worth[k] = new int[] {40, -8, 8, 12, 16}[k];
-        String sticks = "" + g.sideSum(0, 0) + g.sideSum(1, 0) + g.stickOf(2, 0) + g.stickOf(3, 0);
-        ok(sticks.equals("2010"), "    보통의 가락 (모 40, 뒷도 -8, 개 8, 걸 12, 윷 16 인 내 차례)은 읽힌다: 차례인 편은 상대 둘을 반반으로 보아 배 둘을 맞추고(뒷도가 없다), 맞수 편은 그럴 줄 알고 배 없이 개로 묶는다. 부탁 없이 혼자 내는 짝도 제 편의 수에서 제 몫을 낸다 (내 짝 배, 맞수 짝 등):" + sticks);
+        // r / 800 % 6 is what a 보통 seat draws to look a step further: 800 is a turn it does not, 0 and 1 are turns it does
+        String sticks = "" + g.sideSum(0, 800) + g.sideSum(1, 800) + g.stickOf(2, 800) + g.stickOf(3, 800);
+        String further = "" + g.sideSum(0, 0) + g.sideSum(1, 0) + g.stickOf(2, 0) + g.stickOf(3, 0) + g.stickOf(3, 1);
+        int plainly = 0, beyond = 0;
+        for (int r = 0; r < 100800; r++) {
+            if (g.sideSum(0, r) == 2 && g.sideSum(1, r) == 0) plainly++;
+            if (g.sideSum(0, r) == 0 && g.sideSum(1, r) == 1) beyond++;
+        }
+        ok(sticks.equals("2010") && plainly == 84000, "    보통의 가락 (모 40, 뒷도 -8, 개 8, 걸 12, 윷 16 인 내 차례)은 여섯 번에 다섯 번 읽힌다 (뽑은 수 100800 가운데 " + plainly
+            + "): 차례인 편은 상대 둘을 반반으로 보아 배 둘을 맞추고(뒷도가 없다), 맞수 편은 그럴 줄 알고 배 없이 개로 묶는다. 부탁 없이 혼자 내는 짝도 제 편의 수에서 제 몫을 낸다 (내 짝 배, 맞수 짝 등):" + sticks);
+        g.worth[1] = 44; // a piece on the first station: a step back is a round made, the best throw there is
+        String round = "" + g.sideSum(1, 800) + g.sideSum(1, 0);
+        ok(further.equals("01001") && beyond == 16800 && round.equals("22"), "    보통은 여섯 번에 한 번 한 수 더 본다 (" + beyond + "): 차례인 편은 맞수 편이 배 없이 받아칠 줄 알고 저도 배 없이 모를 노리고, 맞수 편은 배 하나를 노려 그 모를 뒷도로 바꾼다. "
+            + "혼자 내는 짝은 저 혼자 뽑아서 그 수에서 제 몫을 낸다 (내 짝 등, 맞수 짝은 배와 등 가운데 하나):" + further + ". 뒷도가 차례인 편에 좋은 수면(44) 맞수 편은 배 하나를 노리지 않고 하던 대로 낸다:" + round);
         g = game(9, Game.HARD, Game.HARD, Game.HARD, Game.HARD);
         int[][] drawn = new int[2][3];
         int flatAlone = 0, lowest = 99, turnsSeen = 0;
@@ -358,9 +370,22 @@ public class PickYutCheck {
         for (int l = 1; l < 3; l++) {
             int[] lvl = {l, l, l, l};
             int[] both = tally(lvl, false, false), mine = tally(lvl, false, true), theirs = tally(lvl, true, false), neither = tally(lvl, true, true);
-            System.out.println("     약속의 값 (" + Hub.LEVELS[l] + " 넷, 100판씩, 먼저 하는 편의 승수): 둘 다 부탁하면 " + both[0] + ", 먼저 하는 편만 부탁하면 " + mine[0] + ", 나중 편만 부탁하면 " + theirs[0] + ", 아무도 안 하면 "
+            ok(mine[0] - neither[0] > 0 && neither[0] - theirs[0] > 0, "    약속의 값 (" + Hub.LEVELS[l] + " 넷, 100판씩, 먼저 하는 편의 승수): 둘 다 부탁하면 " + both[0] + ", 먼저 하는 편만 부탁하면 " + mine[0] + ", 나중 편만 부탁하면 " + theirs[0] + ", 아무도 안 하면 "
                 + neither[0] + " — 부탁하는 쪽이 안 하는 쪽을 상대로 " + (mine[0] - neither[0]) + "판, " + (neither[0] - theirs[0]) + "판을 더 이긴다 (선 약속 " + mine[4] + "번, " + theirs[4] + "번)");
         }
+        // how often 어려움 reads 보통: of the turns of 100 games, those on which the 보통 side had shown what plain() says in three of its last four or more
+        int[] read = new int[2];
+        for (int seed = 1; seed <= 100; seed++) {
+            g = game(seed, Game.HARD, Game.NORMAL, Game.HARD, Game.NORMAL);
+            for (int seen = -1; !g.over;) {
+                PlayCheck.turn(g);
+                if (g.phase != PickYut.P_SHOW || g.turn == seen) continue;
+                seen = g.turn;
+                read[1]++;
+                if (g.readable(1)) read[0]++;
+            }
+        }
+        ok(4 * read[0] > 2 * read[1] && 4 * read[0] < 3 * read[1] + read[1] / 2, "    어려움은 보통을 여전히 읽지만 늘 읽지는 못한다: 어려움 편 대 보통 편 100판의 " + read[1] + "차례 가운데 " + read[0] + "차례에서 보통 편이 읽혔다 (절반보다 많고 여덟에 일곱보다 적다)");
         if (bad > 0) System.exit(1);
     }
 

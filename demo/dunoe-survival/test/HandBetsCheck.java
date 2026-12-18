@@ -63,6 +63,8 @@ public class HandBetsCheck {
     }
 
     static int[] ledgerBad = new int[1], noChips = new int[1], played = new int[1];
+    /** What series() last counted for the person's seat: games won, drawn, lost. */
+    static int[] last = new int[3];
 
     /** 100 seeded games of bots. The check keeps its own books beside the game's: every round's chips by its own sums. */
     static String series(int me, int rival, boolean muteMe, boolean muteRival, boolean brief) {
@@ -103,6 +105,7 @@ public class HandBetsCheck {
                 if (g.pact.state[p] == Pact.BROKEN) lies++;
             }
         }
+        last = new int[] {win, draw, 100 - win - draw};
         if (brief) return win + "승 " + draw + "무 " + (100 - win - draw) + "패";
         return Hub.LEVELS[me] + " 대 " + Hub.LEVELS[rival] + " 100판: " + win + "승 " + draw + "무 " + (100 - win - draw) + "패, 칩 평균 " + chips / 100 + "." + chips % 100 / 10 + chips % 10
             + "개, 두 판 더 간 판 " + more + ", 들은 말 " + told + "번 가운데 들킨 거짓말 " + lies + "번, 건 판 " + bets + " (짐에 건 판 " + onLose + "), 걸 칩이 없던 판 " + broke;
@@ -402,6 +405,17 @@ public class HandBetsCheck {
         }
         ok(lv.equals(" 1100/24/10/24 1022/24/24/4 1020/24/25/4"), "    맞수 3단계 (둘 다 손을 알 때의 고르기, 모를 때의 고르기, 들은 손이 바위일 때 내는 손, 큰 걸기가 걸렸을 때 내는 손 / 겨루는 쪽이 손을 알 때의 걸기 두 번 / 모를 때의 걸기, 걸기는 칩 x 4 + 곳):" + lv
             + " — 쉬움은 아무렇게나, 보통은 들은 손을 이기는 손을 내고 아는 상대에게 절반을 이김에 걸고, 어려움은 큰 걸기가 걸리면 일부러 지기도 하고 짐에 걸기도 한다");
+        // 보통 loses on purpose too: one time in three, and only where the bet that follows it is as much as the prize
+        int[] loses = new int[5];
+        for (int r = 0; r < 960; r++) {
+            if (HandBets.thrown(Game.NORMAL, 1, true, 12, 2, r) == 0) loses[0]++; // half of 12 chips against a prize of 2
+            if (HandBets.thrown(Game.NORMAL, 1, true, 4, 2, r) == 0) loses[1]++; // half of 4 chips is the prize
+            if (HandBets.thrown(Game.NORMAL, 1, true, 3, 2, r) == 0) loses[2]++; // half of 3 chips is less than the prize
+            if (HandBets.thrown(Game.NORMAL, 1, false, 12, 2, r) == 0) loses[3]++; // nobody saw it ask
+            if (HandBets.thrown(Game.HARD, 1, true, 3, 2, r) == 0 || HandBets.thrown(Game.HARD, 1, true, 12, 2, r) == 0) loses[4]++;
+        }
+        ok(loses[0] == 321 && loses[1] == 321 && loses[2] == 0 && loses[3] == 0 && loses[4] == 480, "    보통도 일부러 진다: 손을 아는 것이 보이고 따라 걸릴 칩(상대 칩의 절반)이 상금 이상이면 뽑은 수 960 가운데 " + loses[0]
+            + " 에서 지는 손을 낸다 (세 번에 한 번). 걸릴 칩이 상금보다 적거나(" + loses[2] + ") 아는 것이 안 보이면(" + loses[3] + ") 늘 이기는 손이다. 어려움은 그대로 두 번에 한 번이다 (" + loses[4] + ")");
 
         // ---- 100 seeded games ----
         String line = series(Game.HARD, Game.EASY, false, false, false);
@@ -416,8 +430,13 @@ public class HandBetsCheck {
             + noChips[0] + "번이다");
         // ---- do the promises matter: a bot that asks against one of the same level that never does, from both seats ----
         for (int l = Game.EASY; l <= Game.HARD; l++) {
-            String first = series(l, l, false, true, true), second = series(l, l, true, false, true);
-            System.out.println("     약속을 쓰는 " + Hub.LEVELS[l] + " 대 안 쓰는 " + Hub.LEVELS[l] + " 100판씩: 쓰는 쪽이 내 자리일 때 " + first + ", 맞수 자리일 때 맞수가 " + flip(second));
+            String first = series(l, l, false, true, true);
+            int ahead = last[0] - last[2];
+            String second = series(l, l, true, false, true);
+            String pact = "약속을 쓰는 " + Hub.LEVELS[l] + " 대 안 쓰는 " + Hub.LEVELS[l] + " 100판씩: 쓰는 쪽이 내 자리일 때 " + first + ", 맞수 자리일 때 맞수가 " + flip(second);
+            // 쉬움 asks and plays at random: its line is only shown. From 보통 up whoever asks wins more than it loses, in either seat
+            if (l == Game.EASY) System.out.println("     " + pact);
+            else ok(ahead > 0 && last[2] - last[0] > 0, "    약속이 판에 보탬이 된다: " + pact + " (쓰는 쪽이 두 자리 모두 진 판보다 이긴 판이 많다)");
         }
         if (bad > 0) System.exit(1);
     }

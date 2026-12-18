@@ -29,9 +29,13 @@
  * whom: never a hidden hand (role(), thrown() and stake() are handed nothing else; ../../test/HandBetsCheck
  * holds that). 쉬움 does everything at random and asks now and then. 보통 asks most rounds, plays the hand that
  * beats what it believes, and when the one who plays is seen to know the hand bets half its chips on a win.
- * 어려움 keeps its questions for the last rounds, where the prizes are; leading, it weighs the prize against
- * what a bet would bring; and when both know the hand and the bet at stake outweighs the prize, it loses on
- * purpose every other time, and bets on that loss about as often as makes the other side indifferent.
+ * So whoever is seen to ask is followed: when the bet that follows it is as much as the round's prize or more,
+ * 보통 loses on purpose one time in three, and the one who only followed loses that bet. (Without that an
+ * asker's knowledge paid the one who never asked as well as itself: of 100 games between two 보통, one of them
+ * asking, the asker won 50 and 52.) 어려움 keeps its questions for the last rounds, where the prizes are;
+ * leading, it weighs the prize against what a bet would bring; and when both know the hand and the bet at
+ * stake outweighs the prize, it loses on purpose every other time, and bets on that loss about as often as
+ * makes the other side indifferent.
  */
 
 import javax.microedition.lcdui.Graphics;
@@ -185,11 +189,13 @@ final class HandBets extends Game implements Pact.Host {
 
     /**
      * A bot plays: the hand it puts down. {@code seen}: it is seen to know the hand, so the one who bets will put half
-     * its chips ({@code otherChips}) on a win; 어려움 then loses on purpose every other time when that outweighs the prize.
+     * its chips ({@code otherChips}) on a win. 어려움 then loses on purpose every other time when the chips that bet
+     * moves between the two (twice the bet) outweigh the prize; 보통 one time in three, and only when the bet alone
+     * is as much as the prize, which is also where it would itself rather bet than play (role()).
      */
     static int thrown(int lvl, int known, boolean seen, int otherChips, int prize, int r) {
         if (lvl == EASY || known < 0) return r % 3;
-        boolean lose = lvl == HARD && seen && 2 * Math.max(1, otherChips / 2) > prize && r / 3 % 2 == 0;
+        boolean lose = seen && (lvl == HARD ? 2 * Math.max(1, otherChips / 2) > prize && r / 3 % 2 == 0 : otherChips / 2 >= prize && r / 3 % 3 == 0);
         return (known + (lose ? 2 : 1)) % 3;
     }
 

@@ -23,7 +23,13 @@
  * promise only: never another seat's stick of this turn (../../test/PickYutCheck holds that). Every throw has a
  * worth to the side whose turn it is (worth[]: the best move it allows). 쉬움 puts down either. 보통 can be
  * read: on its side's turn it takes the others as likely to show flat as round and shows what is worth most,
- * and on the other side's turn it takes them to do just that and shows what makes the least of it. 어려움 takes
+ * and on the other side's turn it takes them to do just that and shows what makes the least of it. That is
+ * five turns in six. One in six it looks a step further (normal()): on its side's turn it answers that answer
+ * (none, where two would be met with none: a 모), and on the other side's turn it shows one flat side, which
+ * turns such a 모 into a step back, unless a step back is not the worst of that for the side that moves. Each
+ * of the two draws that for itself, so a side that does not ask may look further with one stick only, and none
+ * and two that miss each other are one: a step back. (Before, 보통 only ever did what plain() says, and asking
+ * was worth nothing to it: of 100 games between four 보통 the side that asked won 1 fewer and 4 more.) 어려움 takes
  * the other side to answer as well as it can: the two sides' flat sides, none to two each, are a game of their
  * own (who moves wants the worth high, the other low), and it draws its side's number from the mix that game
  * settles on (settle(): both sides answering each other's choices so far, sixty times over), so it cannot be
@@ -359,7 +365,20 @@ final class PickYut extends Game implements Pact.Host {
         return n >= 4 && 4 * hit >= 3 * n;
     }
 
-    /** What seat {@code x}'s side should show against a side that can be read: the best answer to what plain() says of it. */
+    /**
+     * What 보통 shows between its two: five times in six what plain() says. One time in six ({@code r} is drawn by the
+     * seat for itself) it looks a step further: the side that moves answers what plain() says of the other side, and
+     * the other side shows one flat side, a step back where the first went for 모. It does so only where that step
+     * back is the least of what none can come to (모 with none, a step back with one, 개 with two): a piece on the
+     * first station would make a round of it.
+     */
+    int normal(int side, int r) {
+        if (r / 800 % 6 != 0) return plain(side);
+        if (side == 0) return answer(0);
+        return worth[1] <= worth[0] && worth[1] <= worth[2] ? 1 : plain(1);
+    }
+
+    /** What a side should show against a side that can be read: the best answer to what plain() says of it. */
     private int answer(int side) {
         int p = plain(1 - side), best = 0, bv = 0;
         for (int k = 0; k < 3; k++) {
@@ -376,7 +395,7 @@ final class PickYut extends Game implements Pact.Host {
     int sideSum(int x, int r) {
         int side = team(x) == team(mover) ? 0 : 1;
         if (bot[x] <= EASY) return (r & 1) + (r >> 1 & 1);
-        if (bot[x] == NORMAL) return plain(side);
+        if (bot[x] == NORMAL) return normal(side, r);
         if (readable(1 - team(x))) return answer(side);
         int at = r % (ROUNDS + 3), k = 0;
         while (at >= mix[side][k]) at -= mix[side][k++];
@@ -391,7 +410,7 @@ final class PickYut extends Game implements Pact.Host {
         int side = team(x) == team(mover) ? 0 : 1;
         if (bot[x] <= EASY) return r & 1;
         if (bot[x] == HARD && !readable(1 - team(x))) return r % (2 * (ROUNDS + 3)) < mix[side][1] + 2 * mix[side][2] ? FLAT : ROUND;
-        int k = bot[x] == HARD ? answer(side) : plain(side);
+        int k = bot[x] == HARD ? answer(side) : normal(side, r);
         return k == 1 ? r & 1 : k / 2;
     }
 
