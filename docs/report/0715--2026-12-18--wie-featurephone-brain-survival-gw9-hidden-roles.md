@@ -1,4 +1,4 @@
-## [2026-12-18] 두뇌 서바이벌: 숨은 역할 여섯 게임 G67 ~ G72 — 모음 일흔두 가지 · MIDlet-Version 1.21.0 (wie-featurephone-brain-survival-gw9-hidden-roles)
+## [2026-12-18] 두뇌 서바이벌: 숨은 역할 여섯 게임 G67 ~ G72 — 모음 일흔두 가지 · MIDlet-Version 1.23.0 (wie-featurephone-brain-survival-gw9-hidden-roles)
 
 **무엇을**: `demo/dunoe-survival` 에 게임 여섯을 붙였다 — G67 감기 옮기기 · G68 두 마을 도둑 · G69 숨은 편 재판 · G70 숫자 탑과 방해꾼 · G71 꽝 카드 돌리기 · G72 먹고 먹히는 숲. 게임마다 파일 하나 · 목록 표 두 줄 · 결정론 시험 · 도움말(6쪽 · 그림 한 장) · 키 목록. 여섯 가지 모두 여럿이 판(`Table`)에 앉고, G70 을 뺀 다섯이 약속 틀(`Pact`)을 쓴다. 허브 · 공통 기반(`Pact` · `Table` · `Game` · `Hub` · `Ui` · `demo/arcade-common`) · 앞선 예순여섯 게임의 소스는 한 줄도 고치지 않았다.
 
@@ -7,8 +7,10 @@
 **사용자 영향**: 아직 없다 — 이용자 화면은 체험 쪽이 jar 를 바꿔 실은 뒤에 바뀌고, 그 등재는 이 회차의 범위가 아니다. 실리면 모음이 일흔두 가지가 되고 비어 있던 「정체」 갈래에 여섯 게임이 생긴다(열 갈래가 모두 찬다). 멈춰 둔 판은 버전이 바뀌어 한 번 사라진다(기존 규칙). 기록 · 즐겨찾기 · 최근 · 시즌은 그대로 남는다(저장 형식 무변경 · 게임 수 바이트만 66 → 72).
 
 - 증적(git 밖): 총괄 저장소의 `reports/evidence/wie-featurephone-brain-survival-gw9-hidden-roles/` — 시험 출력(`checks/`) · 돌연변이 기록(`mutations/`) · jar 목록 전과 후(`jar/`) · 에뮬 실행 결과와 캡처(`emu/`) · 게임마다의 메모(`notes/` · «세부기획 문서와 달라진 점» 전부) · 스크래치 도구(`tools/`).
-- `origin/main` b89119358(1.19.0 · 예순여섯 가지)에서 시작했고, 커밋한 뒤 push 하기 전에 형제 차수 하나가 착지해 한 번 받았다(머지 커밋 하나 · 이력 고쳐 쓰기 0): 그림 짝 달리기(G35) 손질과 시험의 걸음 상한(#739 · 0af251a04 · 1.20.0). 겹친 곳은 `MANIFEST.MF` 한 줄이다. 그 착지로 main 의 「새 게임 붙이기」가 «판을 기다리며 도는 루프는 `PlayCheck` 로 돌린다»를 요구하게 돼서, 이 회차의 새 시험 여섯도 그렇게 고쳤다(직접 호출 103곳 → 0 · 여섯 시험의 출력은 고치기 전과 바이트까지 같다).
-- 버전 **1.21.0**: push 직전에 잰 값은 main 1.20.0 · 열린 형제 #740(시험의 직접 호출을 빌드가 막는 가드) 1.22.0 이다. #740 의 1.22.0 은 그 PR 의 기록이 적은 대로 «이 브랜치의 1.21.0 + 1»이라, 이 브랜치는 1.21.0 을 그대로 둔다(그 값까지 넣어 다시 + 1 하면 제 값을 두 번 세는 셈이다). 어느 쪽이 먼저 착지하든 두 PR 은 `MANIFEST.MF` 한 줄에서 겹치고 나중 쪽이 다시 맞춘다 — #740 이 먼저면 이 브랜치는 1.23.0 으로 올려야 한다.
+- `origin/main` b89119358(1.19.0 · 예순여섯 가지)에서 시작했고, 커밋한 뒤 push 하기 전에 형제 차수 둘이 잇달아 착지해 두 번 받았다(머지 커밋 둘 · 이력 고쳐 쓰기 0): 그림 짝 달리기(G35) 손질과 시험의 걸음 상한(#739 · 0af251a04 · 1.20.0), 시험의 게임 직접 호출을 빌드가 막는 가드(#740 · c2f176d4d · 1.22.0). 두 번 모두 겹친 곳은 `MANIFEST.MF` 한 줄이다.
+- 첫 착지로 main 의 「새 게임 붙이기」가 «판을 기다리며 도는 루프는 `PlayCheck` 로 돌린다»를 요구하게 돼서, 이 회차의 새 시험 여섯도 그렇게 고쳤다(직접 호출 103곳 → 0 · 여섯 시험의 출력은 고치기 전과 바이트까지 같다). 둘째 착지가 그것을 빌드의 첫 검사로 만들었고(`check-direct-calls.sh`) 이 트리는 그 검사를 지난다.
+- 버전 **1.23.0**: push 직전에 잰 값은 main 1.22.0 · 열린 형제 PR 0건이다(«main 과 열린 형제 PR 의 가장 큰 값 + 1»). 그사이 이 브랜치는 1.20.0(처음) → 1.21.0(#739 가 1.20.0 을 쓰고 있어서) → 1.23.0(#740 이 1.22.0 으로 먼저 착지해서)으로 두 번 올렸다. 1.21.0 은 어느 착지본에도 없는 번호가 됐다(#740 이 이 브랜치의 1.21.0 을 보고 1.22.0 을 골랐다).
+- 연번도 한 번 옮겼다: 이 기록은 처음에 0714 로 썼는데 #740 의 기록이 같은 번호로 먼저 착지해 0715 로 옮겼다(도구가 준 다음 빈 번호 · 착지한 쪽은 그대로 둔다).
 
 ### 1. 여섯 게임
 
@@ -30,14 +32,14 @@
 
 | | 바이트 | 항목 | sha256 |
 |---|---|---|---|
-| 전(`origin/main` 0af251a04 를 스크래치에서 빌드) | 733,233 | 87 | `ef6a24521a23ea2e56d0a60137ecf74240705ae2538470b06094f321c1a2568b` |
-| 후(이 회차 소스 · main 을 받은 뒤) | 818,136 | 93 | `3fd0ee4af7b0a768ca1da2cd6bb66ea420c39e8ca634f6f19ece1bd77ff6afa7` |
+| 전(`origin/main` c2f176d4d 를 스크래치에서 빌드) | 733,236 | 87 | `d4222aee305da16f708648d496768877ceed7d48a1e787164dbf0c3ba0d8f9db` |
+| 후(이 회차 소스 · main 을 두 번째로 받은 뒤) | 818,138 | 93 | `aaf82662568fbbcb9062dec282acb82bfa95d8b82efbbeafe7290db315b75c8e` |
 
-전과 후의 항목을 CRC 로 대조했다: **85개 항목이 그대로**이고, 달라진 것은 `Games.class`(목록 표 · 압축 3,796 → 4,075)와 매니페스트(버전) 둘, 새 항목은 위 여섯 클래스다. 허브와 앞선 게임의 클래스는 한 바이트도 달라지지 않았다. main 을 받기 전의 커밋(586d5d0ae · jar 817,788바이트 · sha `bdba1f9b…`)과 견주면 93개 가운데 92개가 그대로이고 달라진 것은 main 에서 온 `PairRace.class` 하나다 — 새 게임 클래스 여섯과 허브는 받기 전과 CRC 까지 같다(8절의 캡처가 그 jar 의 것이다).
+전과 후의 항목을 CRC 로 대조했다: **85개 항목이 그대로**이고, 달라진 것은 `Games.class`(목록 표 · 압축 3,796 → 4,075)와 매니페스트(버전) 둘, 새 항목은 위 여섯 클래스다. 허브와 앞선 게임의 클래스는 한 바이트도 달라지지 않았다. main 을 받기 전의 커밋(586d5d0ae · jar 817,788바이트 · sha `bdba1f9b…` — 스크래치에서 다시 빌드해 같은 sha 를 확인했다)과 견주면 93개 가운데 91개가 그대로이고 달라진 것은 main 에서 온 `PairRace.class` 와 매니페스트(버전) 둘이다 — 새 게임 클래스 여섯과 허브는 받기 전과 CRC 까지 같다(8절의 캡처가 그 jar 의 것이다).
 
 ### 3. 판정식 — 게임마다 세부기획의 판정식 전부 + 정보 구조 + 약속의 뜻 + 봇 100판 고정 줄
 
-빌드(`demo/dunoe-survival/build.sh`)가 시험을 전부 돌린다: **1,588줄 ok · FAIL 0**(전에는 1,411줄). 새 시험 여섯의 줄 수: `ColdSpreadCheck` 23 · `VillageThiefCheck` 28 · `HiddenSideTrialCheck` 31 · `NumberTowerCheck` 32 · `DudCardPassCheck` 28 · `HungryForestCheck` 23(합 165). 나머지 12줄은 `HubCheck`(게임마다 이어하기 대조 한 줄)와 `LookCheck`(게임마다 한 줄)다. 판정 줄 원문은 증적 `checks/<시험>.txt`.
+빌드(`demo/dunoe-survival/build.sh`)가 시험을 전부 돌린다: **1,589줄 ok · FAIL 0**(전에는 1,412줄 · 둘 다 빌드의 첫 검사 한 줄 포함). 새 시험 여섯의 줄 수: `ColdSpreadCheck` 23 · `VillageThiefCheck` 28 · `HiddenSideTrialCheck` 31 · `NumberTowerCheck` 32 · `DudCardPassCheck` 28 · `HungryForestCheck` 23(합 165). 나머지 12줄은 `HubCheck`(게임마다 이어하기 대조 한 줄)와 `LookCheck`(게임마다 한 줄)다. 판정 줄 원문은 증적 `checks/<시험>.txt`.
 
 - **G67**: ⑴만남 결과 세 가지(셈 · 봇 30판의 만남 1,004번) ⑵같은 사람 한 번 ⑶안 만나면 걸림(그 감기에는 약이 안 듣는다) ⑷약의 때와 처음 걸린 둘 ⑸끝나는 두 갈래, 그리고 키 · 시간 초과 · 정보 구조 둘 · 약속의 뜻 여섯.
 - **G68**: ⑴밤 도둑질(밖에 있으면 없다 · 봇 30판의 밤 300번) ⑵맞바꿔 다섯과 셋 유지 ⑶금 목록에 이름이 없다(남의 금을 서로 바꿔도 목록이 같다) ⑷도둑이 이기는 조건(누구보다 많을 때만) ⑸표가 같을 때, 그리고 시간 초과 · 정보 구조 넷 · 약속의 뜻 다섯.
@@ -114,22 +116,21 @@
 
 ### 8. 에뮬(release `wie_validate` · 이 회차의 jar)
 
-jar sha256 `3fd0ee4af7b0a768ca1da2cd6bb66ea420c39e8ca634f6f19ece1bd77ff6afa7`(2절의 «후» · main 을 받은 뒤의 빌드)로 돌렸다. `wie_validate` 는 이 회차가 지금 엔진으로 다시 빌드한 것이다(있던 바이너리는 12월 7일 것이었고 그 뒤 엔진 소스가 두 번 바뀌어 있었다). `--timeout 1`: PASS(booted + rendered · 예외 0).
+jar sha256 `aaf82662568fbbcb9062dec282acb82bfa95d8b82efbbeafe7290db315b75c8e`(2절의 «후» · main 을 두 번째로 받은 뒤의 빌드)로 돌렸다. `wie_validate` 는 이 회차가 지금 엔진으로 다시 빌드한 것이다(있던 바이너리는 12월 7일 것이었고 그 뒤 엔진 소스가 두 번 바뀌어 있었다). `--timeout 1`: PASS(booted + rendered · 예외 0).
 
 | 키 목록 | 결과 | 넣은 키 | 예외 | 판 끝 줄(가장 긴 틱 · 봇 계산 한 조각 · 그리기 ms) |
 |---|---|---|---|---|
-| `keys/g67-cold-spread.keys`(G67 감기 옮기기) | PASS | 37/37 | 0 | G67 끝 · 1539틱 · 틱 30ms · 계산 6ms · 그리기 140ms |
-| `keys/g68-village-thief.keys`(G68 두 마을 도둑) | PASS | 60/60 | 0 | G68 끝 · 1530틱 · 틱 10ms · 계산 1ms · 그리기 82ms |
-| `keys/g69-hidden-side-trial.keys`(G69 숨은 편 재판) | PASS | 34/34 | 0 | G69 끝 · 586틱 · 틱 1ms · 계산 1ms · 그리기 14ms |
-| `keys/g70-number-tower.keys`(G70 숫자 탑과 방해꾼) | PASS | 143/143 | 0 | G70 끝 · 1468틱 · 틱 17ms · 계산 15ms · 그리기 65ms |
-| `keys/g71-dud-card-pass.keys`(G71 꽝 카드 돌리기) | PASS | 220/220 | 0 | G71 끝 · 1376틱 · 틱 4ms · 계산 2ms · 그리기 28ms |
-| `keys/g72-hungry-forest.keys`(G72 먹고 먹히는 숲) | PASS | 45/45 | 0 | G72 끝 · 749틱 · 틱 8ms · 계산 1ms · 그리기 32ms |
+| `keys/g67-cold-spread.keys`(G67 감기 옮기기) | PASS | 37/37 | 0 | G67 끝 · 1688틱 · 틱 26ms · 계산 21ms · 그리기 106ms |
+| `keys/g68-village-thief.keys`(G68 두 마을 도둑) | PASS | 60/60 | 0 | G68 끝 · 1510틱 · 틱 35ms · 계산 35ms · 그리기 100ms |
+| `keys/g69-hidden-side-trial.keys`(G69 숨은 편 재판) | PASS | 34/34 | 0 | G69 끝 · 906틱 · 틱 11ms · 계산 10ms · 그리기 143ms |
+| `keys/g70-number-tower.keys`(G70 숫자 탑과 방해꾼) | PASS | 143/143 | 0 | G70 끝 · 760틱 · 틱 25ms · 계산 23ms · 그리기 63ms |
+| `keys/g71-dud-card-pass.keys`(G71 꽝 카드 돌리기) | PASS | 220/220 | 0 | G71 끝 · 1227틱 · 틱 11ms · 계산 3ms · 그리기 88ms |
+| `keys/g72-hungry-forest.keys`(G72 먹고 먹히는 숲) | PASS | 45/45 | 0 | G72 끝 · 1465틱 · 틱 12ms · 계산 1ms · 그리기 42ms |
 | `keys/help-g67-g72.keys`(도움말 여섯 게임 모든 쪽) | PASS | 120/120 | 0 | (판을 끝내지 않는 목록) |
-| `keys/hub.keys`(허브: 메뉴 · 갈래 · 목록 · 일시정지 · 이어하기) | PASS | 136/136 | 0 | 멈춘 판 셋 · 가장 긴 틱 13/13/0ms · `clean exit` |
-| `keys/g35-pair-race.keys`(main 에서 받은 G35 · 받은 것이 그대로 도는지) | PASS | 249/249 | 0 | G35 끝 · 399틱 · 틱 2ms · 계산 0ms · 그리기 18ms |
+| `keys/hub.keys`(허브: 메뉴 · 갈래 · 목록 · 일시정지 · 이어하기) | PASS | 136/136 | 0 | 멈춘 판 셋 · 가장 긴 틱 14/14/1ms · `clean exit` |
 
 - 여섯 게임 모두 키 목록으로 판이 끝났다(`dunoe G67 over …` ~ `dunoe G72 over …` 한 줄씩). 표준오류 0바이트. 허브가 켜질 때의 줄은 `dunoe list 72 rows 1 ms line 12 widest-seat-text 40` 이다.
-- **가장 긴 틱은 1 ~ 30ms** 로 200ms 문턱 아래다(틱 수와 ms 는 실행마다 다르다 — 키가 벽시계 초로 들어가고, 이 실행은 돌연변이 실행과 빌드가 같은 시간에 돌았다). 같은 여덟 목록을 main 을 받기 전의 jar 둘로도 돌렸다(증적 `emu-before-merge/` 와 그 앞 실행): 한가할 때 1 ~ 3ms, 가장 바쁠 때 G67 94ms · G69 80ms · 그리기 134ms 였고 세 번 모두 여덟 목록이 PASS · 예외 0 이었다. 여섯 게임이 세 번 합쳐 열여덟 판 모두 판 끝 줄까지 갔다.
+- **가장 긴 틱은 11 ~ 35ms** 로 200ms 문턱 아래다(틱 수와 ms 는 실행마다 다르다 — 키가 벽시계 초로 들어가고, 이 실행은 빌드 둘과 돌연변이 실행이 같은 시간에 돌았다). 같은 여덟 목록을 그 앞의 jar 셋으로도 돌렸다(증적 `emu-after-first-merge/` · `emu-before-merge/` 와 그 앞 실행): 한가할 때 1 ~ 3ms, 가장 바쁠 때 G67 94ms · G69 80ms · 그리기 140ms 였고 네 번 모두 여덟 목록이 PASS · 예외 0 이었다. 여섯 게임이 네 번 합쳐 스물네 판 모두 판 끝 줄까지 갔다. main 에서 받은 G35 의 키 목록도 첫 번째로 받은 뒤 한 번 돌려 PASS 였다(`dunoe G35 over` · 가장 긴 틱 2ms).
 - **캡처를 보고 화면 둘을 고쳤다**(그 뒤 다시 빌드하고 다시 돌렸다): G70 결과 카드의 「쌓는 사람 갇힘 1번」이 세 글자 이름과 8px 겹쳐 「쌓는 쪽 갇힘1번」으로 줄였고, G69 는 봇의 답 말풍선이 내 띠의 찬성 · 반대 단추를 2.5초 가려 풍선을 내 띠 위로 올렸다. 여섯 게임의 결과 줄을 봇 60판씩 재면 이름과 줄 사이 가장 좁은 틈이 3 ~ 20px 다(증적 `checks/note-widths.txt` · 겹침 0).
 - 화면 근거는 **main 을 받기 직전의 실행**(jar sha `bdba1f9b…` · 화면 둘을 고친 뒤)에서 본 것이다 — 그 jar 와 위 jar 는 새 게임 클래스 여섯과 허브가 CRC 까지 같다(2절). 증적 `emu-before-merge/<목록>/dunoe-survival__NN_KEY.png` · 걸음 번호 = 그 키를 누른 뒤의 화면 · 모아 붙인 것은 `emu-before-merge/sheets/`. 눈 감고 누르는 목록이라 실행마다 걸음이 다르고, 위 표의 실행(증적 `emu/`)은 캡처를 열어 보지 않고 판 끝 줄만 봤다:
 
@@ -178,16 +179,16 @@ jar sha256 `3fd0ee4af7b0a768ca1da2cd6bb66ea420c39e8ca634f6f19ece1bd77ff6afa7`(2�
 - **G72 담비가 많이 이기고**(위 5절) 지네와 거북 봇은 수동적이다(지네는 잡는 쪽일 법한 자리로 갈 뿐이고 거북은 시드로 짚는다).
 - **여럿이 판의 점수판 제목이 「점수판」으로 박혀 있다**(`Table.paintOver`). 판이 끝나기 전에는 공개된 수만 실을 수 있어 G69 는 판정단에 든 횟수, G70 은 의심 점수, G71 은 바꾼 횟수, G72 는 넘긴 밤 수를 싣는다. G70 은 「1등」이 가장 의심받는 자리로 읽혀 단위를 「점 의심」으로 적었다(에뮬 캡처를 보고 고친 한 줄). 제목을 바꾸려면 틀에 제목 인자가 있어야 한다(공통 기반이라 이 회차는 고치지 않았다).
 - **`LookCheck` 의 「갈래 고르기 알림」 화면**: 그 시험은 «게임이 없는 갈래»를 `8`(정체)로 눌러 알림을 그렸다. 이제 그 갈래에 게임이 있어 그 걸음은 목록을 연다 — 시험은 초록이지만 «없는 갈래 알림» 화면은 더 그려지지 않는다(열 갈래가 모두 차서 그 화면 자체가 나올 길이 없다).
-- **형제 PR #740** 은 시험이 게임을 직접 돌리는 줄(`.turn()` · `.tick()` · `.think()` · `.key(`)을 빌드가 빨강으로 내는 가드다. 그 PR 의 검사 스크립트와 허용 목록을 스크래치에서 이 트리의 시험에 돌리면 rc 0 이다(새 시험 여섯을 `PlayCheck` 로 바꾸기 전에는 그 PR 의 기록대로 103줄이 빨강이었다). 두 PR 이 겹치는 곳은 `MANIFEST.MF` 한 줄과 README 의 「새 게임 붙이기」 둘레다.
+- **`PlayCheck` 와 직접 호출 가드**(#739 · #740 · 둘 다 이 회차 도중에 착지): 새 시험 여섯은 판을 `PlayCheck` 로만 돌리고, 빌드의 첫 검사가 그것을 본다(`ok   시험이 게임을 직접 돌리는 줄 … 허용 목록의 11줄뿐이다`). 허용 목록(`test/direct-calls.allow`)에 더한 줄은 없다.
 - 후속 제안 0(proposals 0) — worklog 없음. 위 거리들은 봇 정책과 공통 기반의 일이라 이 PR 이 착지한 뒤에야 손댈 수 있어 카드로 올리지 않고 여기와 회신에 적는다.
 - 업데이트 소식(`docs/player-updates/`)은 쓰지 않았다 — 이 jar 는 `compat.json` 의 행이 아니고, 둘째 묶음을 알리는 글은 아직 쓰지 않기로 돼 있다.
 
 ### 11. 게이트
 
-`cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · 같은 것 `-p wie_featurephone` · `cargo +beta clippy --all -- -D warnings` · `RUST_MIN_STACK=4194304 cargo test --all`(86묶음 · 1193 passed · 0 failed) 모두 rc 0(증적 `gates.txt`). 이 회차는 Rust 소스를 건드리지 않았다. `scripts/audit-no-leak.sh` rc 0 · `node scripts/check-docs-report-serial.mjs` rc 0(이 기록은 0714 — 디스크의 가장 큰 번호 0713 은 열린 PR #739 의 것이라 도구가 준 다음 빈 번호).
+`cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` · 같은 것 `-p wie_featurephone` · `cargo +beta clippy --all -- -D warnings` · `RUST_MIN_STACK=4194304 cargo test --all`(86묶음 · 1193 passed · 0 failed) 모두 rc 0(증적 `gates.txt`). 이 회차는 Rust 소스를 건드리지 않았다. `scripts/audit-no-leak.sh` rc 0 · `node scripts/check-docs-report-serial.mjs` rc 0(이 기록은 0715 · 중복 연번 0).
 
 ### 12. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 25파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
 
-<!-- corpus-name-inflow v1 subjects=25 tree=3e0e0ca3627cdebd B=0/0 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=25 tree=ed027fea0399a3b9 B=0/0 P=0/0 S=0/0 -->
