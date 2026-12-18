@@ -1,0 +1,41 @@
+# wie_validate --keys: 둥근 자리 줄 세우기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Who holds which number and where the turns begin come from the seed, so the list is played blind:
+# - The second line is the round's first showing (「지금 가장 긴 줄 n명」), then 말 걸기: * opens it on the seat the
+#   choice is on, 5 picks that seat, 5 says the first line (「번호 알려 줘요」, or 「다음에 자리 바꿔요」 if that seat
+#   has said its number already) and the answer stays up. Then the record of swaps (# twice) and the rumours
+#   (0 twice).
+# - The third line moves the choice two seats round the ring (6 6) and talks once more: * 5, then 8 8 walks down
+#   the lines and 5 says one (the person's own number to the table, true or made up, where those lines are
+#   listed). Should the talk not open (no line left for that seat), 5 is the turn's key: it asks the chosen seat
+#   to swap on the person's turn, takes a bot's ask, and is nothing otherwise.
+# - The last 5 is 12.0 s into the round. A round cannot be over before 15 s: the first showing is 2 s, two
+#   swaps are 2 s at the least, the second showing 2 s, and the numbers are then opened for 9 s. So no 5 can
+#   fall on the result card.
+# - From there on only keys the result card does not hear: 1 lets the person's turn go by and says no to a
+#   bot's ask, 6 moves the choice one seat on. Played this way a round of twelve rounds is over 236 s into it
+#   at the very most (a round: two showings 4 s, the person's turn 2.3 s, one ask to the person 3.6 s, eight
+#   bots' turns 8 s), and usually within two minutes. The keys are a second apart, so wherever the end falls,
+#   eight screenshots in a row show the numbers being opened: first one by one, then the line and its middle
+#   and the X, then the temperaments. Nothing is heard while they are opened.
+# - The waits at the end are three seconds each; the last one is only there so that its screenshot (taken as
+#   a step begins) shows the result card.
+# The check holds a copy of this list and plays it as ticks (listKept in test/RingLineupCheck.java).
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(76), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM7:0.6 NUM6:1 NUM5:2
+STAR:0.8 NUM5:0.8 NUM5:2.4 HASH:1 HASH:0.6 NUM0:1 NUM0:0.6
+NUM6:0.4 NUM6:0.4 STAR:0.6 NUM5:0.6 NUM8:0.4 NUM8:0.4 NUM5:2.2
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1 NUM1:1 NUM6:1
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3
