@@ -156,6 +156,8 @@ final class Games {
             new Row(h, 76, "둥근 자리 줄 세우기", 10, Game.PACT, 0, Game.BUNDLE2),
             new Row(h, 77, "불 꺼진 사이", 10, Game.MIND, 0, Game.BUNDLE2),
             new Row(h, 78, "반반 가르기", 3, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 79, "짝꿍 족보", 8, Game.BET, 0, Game.BUNDLE2),
+            new Row(h, 80, "값 눈치 보기", 3, Game.AUCTION, 0, Game.BUNDLE2),
         };
     }
 
@@ -240,6 +242,8 @@ final class Games {
             case 76: return new RingLineup();
             case 77: return new DarkCrossing();
             case 78: return new HalfSplit();
+            case 79: return new PairHands();
+            case 80: return new PriceGuess();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }
