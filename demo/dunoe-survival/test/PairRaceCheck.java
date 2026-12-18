@@ -252,10 +252,11 @@ public class PairRaceCheck {
         for (int level = 0; level < 3; level++) {
             alike[level] = series(level, level);
             int decided = 100 - drawn;
-            even &= opener * 100 >= 35 * decided && opener * 100 <= 65 * decided;
-            openers += (level > 0 ? ", " : "") + Hub.LEVELS[level] + " " + opener + "승 " + (decided - opener) + "패 " + drawn + "무 " + opener * 100 / decided + "%";
+            even &= opener * 100 >= 35 * decided && opener * 100 <= 65 * decided && drawn <= DRAWS[level];
+            openers += (level > 0 ? ", " : "") + Hub.LEVELS[level] + " " + opener + "승 " + (decided - opener) + "패 " + drawn + "무 " + opener * 100 / Math.max(1, decided) + "%";
         }
-        ok(even, "    먼저 고른 쪽이 불리하지 않다: 같은 수준 봇끼리 100판에서 승패가 난 판 가운데 먼저 고른 쪽이 이긴 비율이 세 수준 모두 35 ~ 65% 다 (먼저 고른 쪽의 " + openers + ")");
+        ok(even, "    먼저 고른 쪽이 불리하지 않다: 같은 수준 봇끼리 100판에서 승패가 난 판 가운데 먼저 고른 쪽이 이긴 비율이 세 수준 모두 35 ~ 65% 이고, 비긴 판은 쉬움 " + DRAWS[0] + " · 보통 " + DRAWS[1] + " · 어려움 " + DRAWS[2]
+            + "판을 넘지 않는다 (먼저 고른 쪽의 " + openers + ")");
         System.out.println("     " + alike[Game.EASY]);
         System.out.println("     " + alike[Game.HARD]);
         System.out.println("     " + series(Game.HARD, Game.EASY));
@@ -264,6 +265,14 @@ public class PairRaceCheck {
         System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
+
+    /**
+     * The most rounds of 100 a level may draw in the line above. The share of the side that began is taken over
+     * the rounds that were decided, so a rule that draws most rounds would keep that share and go unseen. Measured
+     * 18, 10 and 1 (쉬움, 보통, 어려움); the room on top is two standard deviations of that many draws in 100
+     * rounds (8, 6, 2), and no less than 5.
+     */
+    static final int[] DRAWS = {26, 16, 6};
 
     static final String PINNED = "보통 대 보통 100판: 47승 43패 10무 (먼저 고른 쪽이 이긴 판 34), 둘 다 여유를 다 써서 끝난 판 52, 한 판에 평균 28번 열어 48% 맞힘, 평균 67초 (가장 긴 판 109초)";
 }
