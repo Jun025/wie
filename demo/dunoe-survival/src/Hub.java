@@ -24,7 +24,9 @@
  *
  * 생존 모드 is a calendar over the same rounds (Season.java): its card names the day's game,
  * the round is started and kept like any other, and the result card hands the person's place
- * to the calendar instead of offering the round again.
+ * to the calendar instead of offering the round again. There are two calendars (the seven days,
+ * and the ten passes of 열 고개); 2 and 8 on the card go from one to the other, each keeps its
+ * own place in the record, and a paused match belongs to the one it was started on.
  */
 
 import java.io.ByteArrayOutputStream;
@@ -71,9 +73,13 @@ final class Hub extends Canvas implements Runnable {
         {"키", "2 4 6 8 로 움직여요", "5 로 골라요", "", "오른쪽 키와 CLR 은 메뉴예요", "왼쪽 키는 화면 아래에", "적힌 일을 해요", "", "메뉴를 열면 시간이 멈추고", "그 판은 이어하기로 남아요"},
         {"생존 모드", "일곱 날을 버티는 모드예요", "날마다 메인 매치를 해요", "순위가 낮으면 감옥 매치로 가고", "거기서도 밀리면 탈락이에요", "탈락하면 그날부터 다시 해요", "",
             "마지막 날은 결승이에요", "세 게임을 차례로 해서", "두 번 먼저 이기면 우승이에요"},
+        {"열 고개", "생존 모드의 둘째 일정이에요", "일정표에서 2 8 로 바꿔요", "", "고개마다 게임 한 판을 해요", "위쪽 절반에 들면 넘어요", "둘이 겨루면 이겨야 넘어요", "못 넘으면 그 고개를 다시 해요", "", "다시 한 횟수가 기록이에요"},
     };
     /** The result card's last line after a match of the season, by what Season.result() answered. */
-    static final String[] OUTCOMES = {"살아남았어요", "감옥 매치로 가요", "탈락이에요", "결승에서 이겼어요", "결승에서 졌어요", "비겼어요", "우승이에요!"};
+    static final String[] OUTCOMES = {"살아남았어요", "감옥 매치로 가요", "탈락이에요", "결승에서 이겼어요", "결승에서 졌어요", "비겼어요", "우승이에요!",
+        "고개를 넘었어요", "이 고개를 다시 해요", "비겨서 다시 해요", "열 고개를 다 넘었어요!"};
+    /** The calendars of 생존 모드 by name, as the card's last line names the other one. */
+    static final String[] PLANS = {"일곱 날", "열 고개"};
     static final int ASK_EXIT = 0, ASK_HOME = 1;
     static final int LOGO_FIRST = 9, LOGO_AGAIN = 3;
     /** A bot job gets this much of a loop turn; the rest is for painting and keys. */
@@ -133,7 +139,9 @@ final class Hub extends Canvas implements Runnable {
     long overAt;
     /** The slowest loop turn, single think() call and paint of the round, in ms: printed when it ends (the emulator log). */
     int worstTurn, worstThink, worstPaint;
-    final Season season = new Season();
+    /** The two calendars of 생존 모드, and the one that is open: its card is the one shown, and a match that starts is its match. */
+    final Season[] plans = {new Season(Season.WEEK), new Season(Season.PASSES)};
+    Season season = plans[Season.WEEK];
     /** What the round that just ended did to the season (Season.SAFE ..), or -1 after a round of 자유 대전. */
     int outcome = -1;
 
@@ -172,6 +180,7 @@ final class Hub extends Canvas implements Runnable {
         log = new ByteArrayOutputStream();
         replaying = false;
         resume = null;
+        plans[Season.WEEK].playing = plans[Season.PASSES].playing = false;
         season.playing = match;
         int[] r = new int[RECENTS]; // to the front of 최근 한 것
         r[0] = game.id();
@@ -275,6 +284,7 @@ final class Hub extends Canvas implements Runnable {
     private void resumeGame() {
         byte[] r = resume;
         int at = -1;
+        for (int p = 0; p < plans.length; p++) if (plans[p].playing) season = plans[p]; // the kept round is a match of that calendar
         if (r != null && r.length >= 18 && (r.length - 18) % 6 == 0 && Arcade.getInt(r, 2) == version())
             for (int i = 0; i < games.length; i++) if (games[i].id() == r[0]) at = i;
         if (at < 0 || r[1] < 0 || r[1] > 2 || season.playing && r[0] != season.game()) {
@@ -298,7 +308,7 @@ final class Hub extends Canvas implements Runnable {
     private void dropResume() {
         resume = null;
         replaying = false;
-        season.playing = false;
+        plans[Season.WEEK].playing = plans[Season.PASSES].playing = false;
         save();
         toMenu(FREE);
         toast("이어할 판이 없어요");
@@ -690,7 +700,7 @@ final class Hub extends Canvas implements Runnable {
                 // A short lock so the key that ended the round does not also start the next one.
                 if (System.currentTimeMillis() - overAt < 800) break;
                 if (outcome >= 0) { // a match of the season: on to the calendar, there is no playing it again
-                    if (outcome == Season.CHAMPION) state = ENDING;
+                    if (outcome == Season.CHAMPION || outcome == Season.SUMMIT) state = ENDING;
                     else if (fire) state = SEASON;
                     else if (back) toMenu(SURVIVE);
                 } else if (fire) {
@@ -746,6 +756,10 @@ final class Hub extends Canvas implements Runnable {
             case SEASON:
                 if (back) {
                     toMenu(SURVIVE);
+                } else if (upDown) { // the other calendar: each stands where it stood
+                    season = plans[1 - season.plan];
+                    save();
+                    sound.play(Sound.MOVE);
                 } else if (season.playing && resume != null) {
                     if (fire) resumeGame(); // the day's match is paused: back into it
                 } else if (action == LEFT || action == RIGHT) {
@@ -1020,11 +1034,12 @@ final class Hub extends Canvas implements Runnable {
                 g.setColor(ink);
                 Arcade.bold(g, MAIN[it], 24, y + (tall[i] - 2 * lineH) / 2, TL);
                 g.setColor(sub);
-                g.drawString(season.day > 0 ? season.day + "일째" : season.crowns > 0 ? "우승 " + season.crowns + "번" : "일곱 날을 버텨요", 24,
-                    y + (tall[i] - 2 * lineH) / 2 + lineH + 1, TL);
-                for (int d = 1; d <= Season.DAYS; d++) { // the season's days: done, today, to come
+                boolean passes = season.plan == Season.PASSES;
+                g.drawString(passes ? (season.day > 0 ? season.day + "고개째" : season.crowns > 0 ? "열 고개를 " + season.crowns + "번 넘었어요" : "열 고개를 넘어요")
+                    : season.day > 0 ? season.day + "일째" : season.crowns > 0 ? "우승 " + season.crowns + "번" : "일곱 날을 버텨요", 24, y + (tall[i] - 2 * lineH) / 2 + lineH + 1, TL);
+                for (int d = 1, days = season.days(), step = passes ? 9 : 13; d <= days; d++) { // the season's days: done, today, to come
                     g.setColor(i == sel ? (d <= season.day ? Ui.INK : Ui.ACCENT_LIP) : d < season.day ? Ui.GOOD : d == season.day ? Ui.ACCENT : Ui.RAISED);
-                    g.fillRoundRect(w - 120 + d * 13, y + tall[i] / 2 - 5, 10, 10, 4, 4);
+                    g.fillRoundRect(w - 29 - (days - d) * step, y + tall[i] / 2 - 5, step - 3, 10, 4, 4);
                 }
             } else {
                 icon(g, it, 26, y + tall[i] / 2, i == sel ? Ui.ACCENT : Ui.SUB, i == sel ? Ui.RAISED : Ui.BG);
@@ -1460,7 +1475,7 @@ final class Hub extends Canvas implements Runnable {
         }
         ry += rows * rh;
         if (out && outcome >= 0) {
-            g.setColor(outcome == Season.OUT || outcome == Season.LOST ? Ui.BAD : Ui.ACCENT);
+            g.setColor(outcome == Season.OUT || outcome == Season.LOST || outcome == Season.AGAIN ? Ui.BAD : Ui.ACCENT);
             Arcade.bold(g, OUTCOMES[outcome], w / 2, ry + 6, TC);
         } else if (out && !(newBest && motion == 0 && since < REVEAL_MS + 1200 && (since / 200) % 2 == 1)) { // a new record blinks in
             g.setColor(newBest ? Ui.ACCENT : Ui.SUB);
@@ -1484,6 +1499,12 @@ final class Hub extends Canvas implements Runnable {
      */
     private void paintSeason(Graphics g, int w, int h) {
         Season s = season;
+        g.setColor(Ui.SUB); // the last line: how to get to the other calendar
+        g.drawString("2 8 다른 일정은 " + PLANS[1 - s.plan], w / 2, h - lineH - 6, TC);
+        if (s.plan == Season.PASSES) {
+            paintPasses(g, w, h);
+            return;
+        }
         int y = header(g, w, "생존 모드", s.day > 0 ? "남은 " + Season.LEFT[s.day - 1] + "명" : null) + 4, rh = lineH + 6;
         for (int d = 1; d <= Season.DAYS; d++, y += rh + 3) {
             boolean today = d == s.day, done = d < s.day;
@@ -1547,6 +1568,50 @@ final class Hub extends Canvas implements Runnable {
         }
     }
 
+    /**
+     * 열 고개's card: the ten passes, each with its game and the kind it stands for, today's lit and the ones behind
+     * it ticked, and under them what is played next and how often a pass was played again.
+     */
+    private void paintPasses(Graphics g, int w, int h) {
+        Season s = season;
+        int y = header(g, w, "생존 모드", s.day > 0 ? "다시 " + s.outs + "번" : null) + 4, rh = lineH + 3;
+        for (int d = 1; d <= Season.PASS.length; d++, y += rh + 3) {
+            boolean today = d == s.day, done = s.day > 0 && d < s.day;
+            if (today) Ui.block(g, 4, y, w - 8, rh, Ui.ACCENT, Ui.ACCENT_LIP);
+            else if (!done) Ui.pill(g, 4, y, w - 8, rh, Ui.CARD);
+            int ink = today ? Ui.INK : done ? Ui.FAINT : Ui.TEXT, dim = today ? Ui.INK : done ? Ui.FAINT : Ui.SUB, kind = 1;
+            for (int i = 0; i < games.length; i++) if (games[i].id() == Season.PASS[d - 1]) kind = games[i].kind();
+            g.setColor(done ? Ui.GOOD : dim);
+            g.drawString(d + "고개", 11, y + 1, TL);
+            g.setColor(ink);
+            if (today) Arcade.bold(g, gameName(Season.PASS[d - 1]), 52, y + 1, TL);
+            else g.drawString(gameName(Season.PASS[d - 1]), 52, y + 1, TL);
+            g.setColor(dim);
+            g.drawString(Game.KINDS[kind - 1], w - 10, y + 1, TR);
+        }
+        y += 2;
+        String a, b;
+        if (s.day == 0) {
+            a = "열 고개를 차례로 넘어요";
+            b = s.best > 0 ? "가장 적게 다시 한 기록 " + (s.best - 1) + "번" : "고개마다 한 판, 위쪽 절반이면 넘어요";
+        } else {
+            int seats = 2;
+            for (int i = 0; i < games.length; i++) if (games[i].id() == s.game()) seats = games[i].seats();
+            a = s.day + "고개 " + gameName(s.game());
+            b = seats == 2 ? "이기면 넘어요. 비기면 다시 해요" : seats + "명 가운데 " + seats / 2 + "등 안에 들면 넘어요";
+        }
+        g.setColor(Ui.TEXT);
+        Arcade.bold(g, a, w / 2, y, TC);
+        g.setColor(Ui.SUB);
+        g.drawString(b, w / 2, y + lineH + 2, TC);
+        if (s.playing && resume != null) {
+            g.setColor(Ui.ACCENT);
+            g.drawString("하던 판을 5 로 이어서 해요", w / 2, y + 2 * lineH + 5, TC);
+        } else {
+            g.drawString("난이도 " + LEVELS[level] + " (4 6 으로 바꿔요)", w / 2, y + 2 * lineH + 5, TC);
+        }
+    }
+
     /** The title card: a cup under falling paper in the kinds' colours, and how the season went. */
     private void paintEnding(Graphics g, int w, int h) {
         int cx = w / 2, cy = h / 2 - 50;
@@ -1572,18 +1637,26 @@ final class Hub extends Canvas implements Runnable {
         g.fillRect(cx - 12, cy - 22, 4, 14);
         Ui.pill(g, cx - 86, cy + 60, 172, 4 * lineH + 28, Ui.BG); // the words stand clear of the paper
         g.setColor(Ui.ACCENT);
-        Arcade.large(g, "우승이에요!", cx, cy + 66, TC);
+        boolean passes = season.plan == Season.PASSES;
+        Arcade.large(g, passes ? "다 넘었어요!" : "우승이에요!", cx, cy + 66, TC);
         g.setColor(Ui.TEXT);
-        g.drawString("일곱 날을 모두 버텼어요", cx, cy + 72 + lineH, TC);
+        g.drawString(passes ? "열 고개를 모두 넘었어요" : "일곱 날을 모두 버텼어요", cx, cy + 72 + lineH, TC);
         g.setColor(Ui.SUB);
+        if (passes) {
+            g.drawString(season.outs == 0 ? "한 번도 다시 하지 않았어요" : "다시 " + season.outs + "번", cx, cy + 76 + 2 * lineH, TC);
+            g.drawString("가장 적게 다시 한 기록 " + Math.max(0, season.best - 1) + "번", cx, cy + 80 + 3 * lineH, TC);
+            return;
+        }
         g.drawString(season.outs == 0 ? "한 번도 탈락하지 않았어요" : "탈락 " + season.outs + "번을 딛고 올라왔어요", cx, cy + 76 + 2 * lineH, TC);
         g.drawString("지금까지 우승 " + season.crowns + "번", cx, cy + 80 + 3 * lineH, TC);
     }
 
     // ---- one record, named after the collection ----
-    // [0] the layout's version (2) · sound · vibration · motion · logo seen · level · how many games follow,
-    // then per game: its id, rounds played (2), firsts (2), best score (4); then the season (Season.BYTES);
-    // then the paused round, if any. Layout 1 is the same without the season, and is still read.
+    // [0] the layout's version (3) · sound · vibration · motion · logo seen · level · how many games follow,
+    // then per game: its id, rounds played (2), firsts (2), best score (4); then the season of seven days
+    // (Season.BYTES), which calendar is open (1), the season of 열 고개 (Season.BYTES); then the paused round, if any.
+    // Layout 2 is the same without the open calendar and 열 고개, layout 1 without any season: both are still read,
+    // and what they hold of the seven days stays.
     // A game is found by its id, so the list may grow or change order between versions.
     // A second record holds what the list keeps (packLists): the first is byte for byte what every jar before wrote, and
     // a jar from before reads it without noticing the second.
@@ -1600,9 +1673,12 @@ final class Hub extends Canvas implements Runnable {
         }
     }
 
-    /** Takes the record's bytes in; anything that is not a record of layout 1 or 2 changes nothing. */
+    /** What the seasons take of a record of each layout. */
+    static final int[] SEASON_BYTES = {0, 0, Season.BYTES, 2 * Season.BYTES + 1};
+
+    /** Takes the record's bytes in; anything that is not a record of layout 1, 2 or 3 changes nothing. */
     void unpack(byte[] b) {
-        if (b == null || b.length < 7 || b[0] != 1 && b[0] != 2 || b[6] < 0 || b.length < 7 + 9 * b[6] + (b[0] == 2 ? Season.BYTES : 0)) return;
+        if (b == null || b.length < 7 || b[0] < 1 || b[0] > 3 || b[6] < 0 || b.length < 7 + 9 * b[6] + SEASON_BYTES[b[0]]) return;
         sound.enabled = b[1] != 0;
         vibrate = b[2] != 0;
         if (b[3] >= 0 && b[3] < 3) motion = b[3];
@@ -1617,22 +1693,28 @@ final class Hub extends Canvas implements Runnable {
                 best[i] = Arcade.getInt(b, at + 5);
             }
         }
-        if (b[0] == 2) {
-            season.get(b, at);
+        if (b[0] >= 2) {
+            plans[Season.WEEK].get(b, at);
             at += Season.BYTES;
+        }
+        if (b[0] == 3) {
+            season = plans[b[at] == Season.PASSES ? Season.PASSES : Season.WEEK];
+            plans[Season.PASSES].get(b, at + 1);
+            at += Season.BYTES + 1;
         }
         if (b.length > at) {
             resume = new byte[b.length - at];
             System.arraycopy(b, at, resume, 0, resume.length);
         }
-        if (resume == null) season.playing = false; // a match is only in play while its round is kept
+        if (resume == null) plans[Season.WEEK].playing = plans[Season.PASSES].playing = false; // a match is only in play while its round is kept
+        if (plans[Season.WEEK].playing && plans[Season.PASSES].playing) plans[1 - season.plan].playing = false; // one kept round: one calendar's
     }
 
     /** The record's bytes. */
     byte[] pack() {
         int n = games.length;
-        byte[] b = new byte[7 + 9 * n + Season.BYTES + (resume == null ? 0 : resume.length)];
-        b[0] = 2;
+        byte[] b = new byte[7 + 9 * n + SEASON_BYTES[3] + (resume == null ? 0 : resume.length)];
+        b[0] = 3;
         b[1] = (byte) (sound.enabled ? 1 : 0);
         b[2] = (byte) (vibrate ? 1 : 0);
         b[3] = (byte) motion;
@@ -1648,8 +1730,10 @@ final class Hub extends Canvas implements Runnable {
             b[at + 4] = (byte) wins[i];
             Arcade.putInt(b, at + 5, best[i]);
         }
-        season.put(b, at);
-        if (resume != null) System.arraycopy(resume, 0, b, at + Season.BYTES, resume.length);
+        plans[Season.WEEK].put(b, at);
+        b[at + Season.BYTES] = (byte) season.plan;
+        plans[Season.PASSES].put(b, at + Season.BYTES + 1);
+        if (resume != null) System.arraycopy(resume, 0, b, at + SEASON_BYTES[3], resume.length);
         return b;
     }
 

@@ -1,0 +1,33 @@
+# wie_validate --keys: 생존 모드, the second calendar (열 고개): the first pass and into the next match, ending in a clean exit.
+# Main menu -> 생존 모드 (the seven days' card) -> DOWN = the other calendar, 열 고개, no run yet -> 5 = a new run,
+# pass one -> RIGHT = 어려움 -> 5 = the pass's game, 셋 묶음 찾기, played blind exactly as keys/g34-triple-sets.keys
+# plays it (5 takes 「둘이서 다섯 판」, 1 2 3 calls three cards, then 0 every three seconds for 390 s; 0 does
+# nothing on the result card) -> the result card, whose last line says where the place leads (고개를 넘었어요 /
+# 이 고개를 다시 해요 / 비겨서 다시 해요) -> 5 = 다음, back on the card: pass two, or pass one again -> 5 = that
+# match -> right soft key = pause -> 목록으로 (yes) = the card with the match kept -> UP and DOWN = the seven
+# days' card and back (each calendar stands where it stood) -> 5 = back into the match (the kept keys play back)
+# -> CLR = pause -> 게임 나가기 -> yes.
+WAIT:3 NUM5:1
+DOWN:0.6 NUM5:1.5
+DOWN:1 NUM5:1.5 RIGHT:0.8 NUM5:2
+NUM5:1.5 NUM1:0.5 NUM2:0.5 NUM3:0.6 WAIT:0.6 WAIT:0.6 WAIT:1.2
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3 NUM0:3
+WAIT:3
+NUM5:2
+NUM5:4
+RSOFT:1.5 DOWN:0.5 DOWN:0.5 DOWN:0.5 NUM5:1 NUM5:1.5
+UP:1 DOWN:1
+NUM5:4
+CLR:1.5 UP:0.5 NUM5:1 NUM5:3

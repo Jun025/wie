@@ -1,6 +1,6 @@
 # wie_validate --keys: the collection's shell in one run, ending in a clean exit.
-# Logo → title (any key) → main menu → 생존 모드 (the calendar with no season under way, CLR back) → 기록 → 설정 (sound off and
-# on, vibration off, motion 줄임 → 끔 → 켬, right soft key back) → 게임 방법 (the collection's four pages,
+# Logo → title (any key) → main menu → 생존 모드 (the calendar with no season under way, down = the other calendar, CLR back) → 기록 → 설정 (sound off and
+# on, vibration off, motion 줄임 → 끔 → 켬, right soft key back) → 게임 방법 (the collection's five pages,
 # then every page of each game) → 제작자 정보 → 자유 대전: the kinds' screen (the cursor right and down by the
 # arrow keys, 8 = a kind with no game yet says so, 6 = 공간) → its list (down, * = starred, right = the next tab,
 # # three times = the seats filter round once) → CLR back to the kinds → * = 즐겨찾기 (the starred game) → CLR →
@@ -11,10 +11,10 @@
 # the person's move does nothing). Run: ../README.md §확인.
 WAIT:3
 NUM5:1
-DOWN:0.6 NUM5:1.5 CLR:0.8
+DOWN:0.6 NUM5:1.5 DOWN:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 DOWN:0.6 CLR:0.8
 DOWN:0.6 NUM5:1 NUM5:0.6 NUM5:0.6 DOWN:0.6 NUM5:0.6 DOWN:0.6 NUM5:0.6 NUM5:0.6 NUM5:0.6 RSOFT:0.8
-DOWN:0.6 NUM5:1 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
+DOWN:0.6 NUM5:1 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
 DOWN:0.6 NUM5:1 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 RIGHT:0.8 CLR:0.8
