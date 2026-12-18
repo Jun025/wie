@@ -495,7 +495,7 @@ final class HiddenSideTrial extends Game implements Pact.Host {
         return mask;
     }
 
-    /** How much worse the panel is, by seat v's doubts, than the best v could name. */
+    /** How far worse the panel is, by seat v's doubts, than the best v could name. */
     int worse(int v) {
         int n = SIZE[round], sum = 0, best = 0, taken = 0;
         int[] d = new int[P];

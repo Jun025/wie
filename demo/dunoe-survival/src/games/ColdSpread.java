@@ -269,7 +269,7 @@ final class ColdSpread extends Game implements Pact.Host {
 
     // ---- the bots: each reads the strip, who met whom, the count, and its own ----
     /**
-     * How much seat s doubts that seat t is well, 0 to SURE. Public: last round's line of the strip (met nobody: it
+     * How far seat s doubts that seat t is well, 0 to SURE. Public: last round's line of the strip (met nobody: it
      * has the cold; every meeting a point: it was well; else open), who t met this round, the count of the sick.
      * Its own: whom s found sick in a meeting of its own, what t told it, how far it trusts t.
      */

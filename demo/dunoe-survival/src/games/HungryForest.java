@@ -355,7 +355,7 @@ final class HungryForest extends Game implements Pact.Host {
     }
 
     /**
-     * In quarters: how much of seat t seat s expects at place L tonight. From its own promise with t, else from where t
+     * In quarters: what share of seat t seat s expects at place L tonight. From its own promise with t, else from where t
      * was last night; 어려움 also from what t's places leave it to be ({@code m}, cand(t): a seat that was away from every
      * home it can have goes home).
      */

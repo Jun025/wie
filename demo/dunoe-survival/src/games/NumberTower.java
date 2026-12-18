@@ -15,7 +15,7 @@
  * used and * is free: it takes a digit back.
  *
  * What is hidden: who is a spoiler, and everyone else's four digits (only the number put is public). A bot reads
- * the tower, its own digits, and two tallies that are kept from public moves alone: rise (how much of its band
+ * the tower, its own digits, and two tallies that are kept from public moves alone: rise (what share of its band
  * of ten, a hundred or a thousand each of a seat's numbers went up) and heat (how far each rise was over the
  * least rise the tower allowed on average, worked out from a fixed sample of digits, never from the digits the
  * seat really held). 쉬움 and 보통 suspect by rise, 어려움 by both; heat is what the seat strip and # show. On top
@@ -424,7 +424,7 @@ final class NumberTower extends Game {
     }
 
     // ---- the bots ----
-    /** How much bot b suspects seat c: the public tallies (rise, and at 어려움 heat as well), and what b went through itself. */
+    /** How far bot b suspects seat c: the public tallies (rise, and at 어려움 heat as well), and what b went through itself. */
     int suspects(int b, int c) {
         return (bot[b] == HARD ? heat[c] : 0) + rise[c] + know[b][c];
     }

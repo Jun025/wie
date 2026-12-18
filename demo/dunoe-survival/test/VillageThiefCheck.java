@@ -108,7 +108,7 @@ public class VillageThiefCheck {
         for (int p = 0; p < g.pact.np; p++) if (g.pact.state[p] == Pact.LIVE) g.pact.state[p] = Pact.OFF;
     }
 
-    /** What seat x has made of it: its doubt, the nights it counts, whom it cleared, how much it wants each seat out, and its vote. */
+    /** What seat x has made of it: its doubt, the nights it counts, whom it cleared, how strongly it wants each seat out, and its vote. */
     static String judge(VillageThief g, int x) {
         StringBuffer s = new StringBuffer();
         for (int o = 0; o < P; o++) s.append(g.sus[x][o]).append(',').append(g.met[x][o]).append(',').append(g.clear[x][o]).append(',').append(o == x ? 0 : g.want(x, o)).append(' ');

@@ -355,7 +355,7 @@ final class VillageThief extends Game implements Pact.Host {
     }
 
     /**
-     * How much seat {@code s} wants seat {@code o} out. A villager: its doubt; 어려움 never the seats its own nights
+     * How strongly seat {@code s} wants seat {@code o} out. A villager: its doubt; 어려움 never the seats its own nights
      * cleared. The thief: whoever the others point at already (last day's votes are public), and at 어려움 whoever
      * slept beside it on the most robbed nights.
      */
