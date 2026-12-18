@@ -1,0 +1,36 @@
+# wie_validate --keys: 감기 옮기기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Who asks first is drawn from the seed, so the list is played blind:
+# - the second line is 말 걸기 (*, 5 picks the seat, 5 says the first line, 「멀쩡해요?」) and its answer, then the
+#   score board (9 twice: # is the person's own meetings in this game, so the board is on 9), the rumours (7
+#   twice: 0 is the medicine) and the list of the person's meetings (# twice). If a bot's offer is up as the round
+#   begins, * is not heard and the first 5 takes that offer instead. A board that is up goes down by itself when
+#   the person's lap or an ask comes;
+# - the third line, for fifteen seconds, is 6 and 5 in turn: on the person's lap 6 moves on to the next seat that
+#   can be met and 5 asks it, and when a bot asks the person 5 takes the ask. That 5 is safe: the last one is 27 s
+#   into the round, and a round cannot be over before its second close, which takes everyone having the cold by
+#   then (every meeting is a lap of at least five asks, 0.8 s each, after a second's pause; six of those and two
+#   closes of 4 s are 38 s, and the last screen stays 9 s more);
+# - from there on only 0 and waits. 0 takes the medicine when the person has caught the cold in this round (and
+#   says why not when it has not); the result card does not hear it. The person's laps run out (10 s, it rests)
+#   and asks to it are taken when their clock runs out (5 s). Nine meetings played like this, three closes and
+#   the last screen are five and a half minutes at the very most and about 3 minutes as a rule. Every step is 3 s to
+#   the end so that at least two screenshots in a row fall in the 9 s in which the seats are opened one by one.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(67), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM7:1 NUM5:2
+STAR:1 NUM5:1 NUM5:2.5 NUM9:1.5 NUM9:1 NUM7:1.5 NUM7:1 HASH:1.5 HASH:1
+NUM6:0.7 NUM5:2.3 NUM6:0.7 NUM5:2.3 NUM6:0.7 NUM5:2.3 NUM6:0.7 NUM5:2.3 NUM6:0.7 NUM5:2.3
+# From here on no 5: the result card would hear it.
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+NUM0:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

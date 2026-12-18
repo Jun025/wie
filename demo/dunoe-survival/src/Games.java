@@ -144,6 +144,12 @@ final class Games {
             new Row(h, 64, "색 맞춰 나누기", 8, Game.PACT, 0, Game.BUNDLE2),
             new Row(h, 65, "귀띔 시세판", 8, Game.AUCTION, 0, Game.BUNDLE2),
             new Row(h, 66, "단서 경주", 9, Game.DEDUCE, 0, Game.BUNDLE2),
+            new Row(h, 67, "감기 옮기기", 10, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 68, "두 마을 도둑", 8, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 69, "숨은 편 재판", 10, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 70, "숫자 탑과 방해꾼", 9, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 71, "꽝 카드 돌리기", 10, Game.ROLE, 0, Game.BUNDLE2),
+            new Row(h, 72, "먹고 먹히는 숲", 10, Game.ROLE, 0, Game.BUNDLE2),
         };
     }
 
@@ -216,6 +222,12 @@ final class Games {
             case 64: return new ColorShares();
             case 65: return new TipTicker();
             case 66: return new ClueRace();
+            case 67: return new ColdSpread();
+            case 68: return new VillageThief();
+            case 69: return new HiddenSideTrial();
+            case 70: return new NumberTower();
+            case 71: return new DudCardPass();
+            case 72: return new HungryForest();
             default: throw new IllegalArgumentException("no game " + id);
         }
     }

@@ -1,0 +1,30 @@
+# wie_validate --keys: 두 마을 도둑 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Which village the person is in and whether it is the thief come from the seed, so the list is played blind:
+# - the first day by hand: 말 걸기 (*, 5 picks the seat, 5 says the first line: a vote together if that seat is
+#   in the person's village, else 「금이 몇 개예요」) and its answer, the list of gold without names (# twice),
+#   the rumours (0 twice), then 6 moves the cursor one seat on and 5 votes, about 10 s into the 12 s a vote has.
+#   If a bot's offer is up as the day begins, * is not heard and the first 5 takes that offer; the second 5 then
+#   votes at once and the keys after it only put the two boards up and down;
+# - then 6 and 5 every three seconds for 66 s: on a day that is waiting for the person's vote 6 moves the cursor
+#   and 5 votes, and at any other time (the votes being opened, the night, the morning, the list) neither is
+#   heard. A round is ten days and the shortest day there can be is 8 s (16 + 8 + 22 + 22 + 12 ticks) with five
+#   lists of 3 s and 8 s of showing the thief: no round is over before 103 s. The last 5 here is 75 s in;
+# - after that only waits: the result card hears 5, so none may fall on it. Each day left runs out by its clock
+#   (12 s), three minutes at the most for all ten. The waits are 3 s each, so that at least two screenshots in a
+#   row fall in the 8 s in which the thief is shown at the end (a round played like this shows the thief from
+#   about 2 min 26 s into the round, 2 min 35 s into this list, and is over 8 s later).
+# test/VillageThiefCheck.java plays these steps into twenty seeded rounds, a loop turn for every tenth of a second.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(68), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM6:0.6 NUM8:1 NUM5:2
+STAR:0.8 NUM5:0.8 NUM5:2 HASH:1.2 HASH:0.6 NUM0:1.2 NUM0:0.6 NUM6:0.6 NUM5:1.5
+NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2
+NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2 NUM6:1 NUM5:2
+# From here on no 5: the result card would hear it.
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3
