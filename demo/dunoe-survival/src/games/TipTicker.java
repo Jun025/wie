@@ -395,7 +395,7 @@ final class TipTicker extends Game implements Pact.Host {
         if (phase != P_TRADE) return;
         shout(0);
         notice = null;
-        if (pact.ui == Pact.U_SEAT || pact.ui == Pact.U_OFFER) pact.ui = Pact.U_NONE; // the clock ran out in the middle of 말 걸기: it shuts
+        pact.closeAsking(); // the clock ran out in the middle of 말 걸기: it shuts
         turnAt++;
         phase = P_DEAL;
         clockOff();

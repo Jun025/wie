@@ -454,7 +454,7 @@ final class VillageThief extends Game implements Pact.Host {
         if (k == Pact.VOTE) {
             int x = Pact.a(pact.offer[p]);
             if (phase > P_VOTE || x == f || x == t || vil[f] != vil[x] || vil[t] != vil[x]) { // answered a day late and the three are no longer together
-                pact.state[p] = Pact.OFF;
+                pact.lapse(p);
                 return;
             }
             if (!planned) return; // the bots fix their votes after the talk
@@ -495,7 +495,7 @@ final class VillageThief extends Game implements Pact.Host {
     private void open() {
         for (int s = 0; s < P; s++) if (bot[s] >= 0) vote[s] = plan[s];
         time = full = 0;
-        if (pact.talking()) pact.ui = Pact.U_NONE; // the vote is in: the talk goes with it
+        pact.closeTalk(); // the vote is in: the talk goes with it
         table.seal(0, true);
         table.open();
         phase = P_OPEN;
@@ -542,7 +542,7 @@ final class VillageThief extends Game implements Pact.Host {
         for (int s = 0; s < P; s++) table.say(s, bot[s] < 0 ? null : Pact.TEMPERS[pact.temper[s]]);
         out[BIG] = out[SMALL] = -1;
         listUp = table.all = false;
-        pact.ui = Pact.U_NONE;
+        pact.closeAll();
         phase = P_REVEAL;
         wait = REVEAL_T;
         sound(Sound.BIG);

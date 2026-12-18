@@ -224,8 +224,7 @@ final class HiddenSideTrial extends Game implements Pact.Host {
     }
 
     private void closeTalk() {
-        if (pact.ui == Pact.U_IN) pact.state[pact.uP] = Pact.OFF; // an offer nobody answered
-        if (pact.ui != Pact.U_SAY) pact.ui = Pact.U_NONE;
+        pact.closeTalk(); // an offer nobody answered is turned down
     }
 
     private void startPick() {
@@ -255,7 +254,7 @@ final class HiddenSideTrial extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE) continue;
             if (Pact.kind(pact.offer[p]) == PICK && pact.to[p] == judge) pact.settle(p, true, in(panel, pact.from[p]));
-            else if (Pact.kind(pact.offer[p]) == PICK || unasked) pact.state[p] = Pact.OFF; // it can no longer be kept
+            else if (Pact.kind(pact.offer[p]) == PICK || unasked) pact.lapse(p); // it can no longer be kept
         }
         if (unasked) {
             nlog++;
@@ -290,7 +289,7 @@ final class HiddenSideTrial extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE) continue;
             if (Pact.kind(pact.offer[p]) == VOTE && pact.from[p] == judge) pact.settle(p, true, in(yes, pact.to[p]));
-            else pact.state[p] = Pact.OFF;
+            else pact.lapse(p);
         }
         phase = P_TALLY;
         wait = TALLY_T;
@@ -374,7 +373,7 @@ final class HiddenSideTrial extends Game implements Pact.Host {
         int behind = side[namer];
         flipped = named == chief[1 - behind];
         winner = flipped ? behind : 1 - behind;
-        table.scores = table.all = false; // no key is heard from here on: a board left up would hide the last screen
+        table.hide(); // no key is heard from here on: a board left up would hide the last screen
         phase = P_REVEAL;
         wait = REVEAL_T;
         sound(Sound.BIG);

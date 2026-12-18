@@ -519,6 +519,40 @@ public class SeasonCheck {
             "(열 고개 6) «여럿 → 둘» 단계와 세 판 중 둘 먼저가 없다: 아무 결과로 걸은 " + steps + "걸음 내내 단계는 0 이고 승패 칸도 0 이며, 답은 넘음 " + seen[Season.OVER_IT] + " · 다시 " + seen[Season.AGAIN] + " · 비김 " + seen[Season.TIED] + " · 끝 " + seen[Season.SUMMIT]
                 + " 넷뿐이다(감옥 · 탈락 · 결승의 답 0). 열째 고개도 한 판에 끝난다. 그 걸음마다 여덟 바이트로 쓰고 읽어도 같고, 일정에 없는 값(11고개 · 단계 1 · 승 1)은 진행 없음으로 읽되 다 넘은 횟수와 기록은 남긴다");
 
+        // ---- (7) the record: the fewest passes played again in a run that was finished ----
+        String runs7 = "";
+        boolean fewest = true;
+        int[][] finished = {{5, 6}, {2, 3}, {9, 3}, {2, 3}, {0, 1}}; // {passes played again in this run, the record after it}
+        Season rec7 = new Season(Season.PASSES);
+        for (int i = 0; i < finished.length; i++) {
+            rec7.begin();
+            for (int k = 0; k < finished[i][0]; k++) fewest &= rec7.result(9, 9, 1) == Season.AGAIN; // last of nine, on whatever pass the run stands
+            while (rec7.day > 0) rec7.result(1, game(rec7.game()).seats(), 2);
+            fewest &= rec7.best == finished[i][1] && rec7.crowns == i + 1;
+            rec7.put(eight, 0);
+            Season read = new Season(Season.PASSES);
+            read.get(eight, 0);
+            fewest &= read.best == finished[i][1] && read.crowns == i + 1;
+            runs7 += (i == 0 ? "" : " → ") + "다시 " + finished[i][0] + "번(기록 " + (rec7.best - 1) + "번)";
+        }
+        // the counter stops at 255 and the record is one byte: a run that long is kept as the longest the byte holds, not as none
+        Season far = pass(10);
+        far.outs = 254;
+        boolean capped = far.result(9, 9, 1) == Season.AGAIN && far.outs == 255 && far.result(9, 9, 1) == Season.AGAIN && far.outs == 255;
+        capped &= far.result(1, 9, 2) == Season.SUMMIT && far.best == 255;
+        far.put(eight, 0);
+        Season farRead = new Season(Season.PASSES);
+        farRead.get(eight, 0);
+        capped &= farRead.best == 255 && (eight[7] & 0xFF) == 255;
+        Season edge = pass(10); // one short of that: 254 passes again is 255 in the byte as well, the most it tells apart is 253
+        edge.outs = 253;
+        capped &= edge.result(1, 9, 2) == Season.SUMMIT && edge.best == 254;
+        farRead.begin();
+        farRead.outs = 7;
+        while (farRead.day > 0) farRead.result(1, game(farRead.game()).seats(), 2);
+        capped &= farRead.best == 8; // and a shorter run still takes the record from it
+        ok(fewest && capped, "(열 고개 7) 가장 적게 다시 한 기록: 다 넘을 때마다 그 번의 다시 한 횟수와 견주어 적은 쪽이 남는다 — " + runs7 + ". 여덟 바이트로 쓰고 읽어도 같다. 다시 한 횟수는 255 에서 멈추고 기록은 한 바이트라, 255번 다시 하고 다 넘으면 기록 칸은 255(화면에는 254번)로 남아 «기록 없음»(0)이 되지 않으며 더 적게 다시 한 다음 번(7번)이 그 기록을 갈아 치운다");
+
         // ---- (4) the two calendars do not mix ----
         Hub h = hubOnCard(null);
         h.keyPressed('5'); // a season of seven days

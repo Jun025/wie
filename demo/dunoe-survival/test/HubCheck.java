@@ -6,6 +6,10 @@
  * read the clock, or let a bot job's length change the round, fails here.
  * Run by the build; a FAIL fails it.
  */
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -34,9 +38,83 @@ public class HubCheck {
             // and here nothing may hang on the clock: a job cut short on a busy machine would shift every key after it by
             // a tick in one hub and not in the other. It also means a pause never falls between the tick that opens a job
             // and the job, which the record could not tell from the pause after it (playing back always does the job).
-            while (h.state == Hub.PLAY && h.game.busy) h.turn();
+            job(h);
+            asked(h);
         }
         return n;
+    }
+
+    /** By game with promises: loop turns looked at, and turns on which a promise stood as «put to the person» with no window up on it. */
+    static final java.util.TreeMap<String, int[]> askedSeen = new java.util.TreeMap<String, int[]>();
+
+    /**
+     * A promise is «put to the person» (Pact.ASKED) only while its window is up: a game that takes the window away
+     * turns the offer down with it (Pact.closeTalk(), closeAll()). One left asked for with no window can never be
+     * answered, and a game that asks «is there a word between these two» counts it for the rest of the round.
+     */
+    static void asked(Hub h) {
+        if (h.state != Hub.PLAY && h.state != Hub.OVER) return;
+        Pact p = null;
+        try {
+            Field f = h.game.getClass().getDeclaredField("pact");
+            f.setAccessible(true);
+            p = (Pact) f.get(h.game);
+        } catch (Exception e) {
+            return; // a game without promises
+        }
+        int[] v = askedSeen.get(h.game.name());
+        if (v == null) askedSeen.put(h.game.name(), v = new int[3]);
+        v[0]++;
+        boolean orphan = false;
+        for (int q = 0; q < p.np; q++) {
+            if (p.state[q] != Pact.ASKED) continue;
+            v[2]++;
+            orphan |= p.ui != Pact.U_IN || p.uP != q;
+        }
+        if (orphan) v[1]++;
+    }
+
+    /**
+     * The most loop turns of the hub one bot job may take in a check. The hub gives a job Hub.THINK_MS of the clock a
+     * turn, so this is a minute of a bot's reckoning: the longest job of any game is well under a second. A job that
+     * never says it is done (a rule changed for the worse, as when a seat may refuse without end) used to hang the build
+     * here; PlayCheck's count does not see a game run through the hub.
+     */
+    static final int JOB_TURNS = 60000 / Hub.THINK_MS;
+    private static int jobTurns = JOB_TURNS;
+    /** Null in a check. main() sets it to read the line a job past the cap ends on, instead of ending on it. */
+    private static String[] caught;
+
+    /** The bot job that is open in the hub's round, to its end: one FAIL line and exit 1 if it takes more than JOB_TURNS turns. HubCheck, LookCheck. */
+    static void job(Hub h) {
+        for (int n = 0; h.state == Hub.PLAY && h.game.busy; n++) {
+            if (n == jobTurns) {
+                String line = "FAIL 봇 계산 상한: " + h.game.name() + "의 봇 계산 하나가 허브의 " + jobTurns + "바퀴(한 바퀴 " + Hub.THINK_MS + "ms) 안에 끝나지 않았다";
+                if (caught != null) {
+                    caught[0] = line;
+                    return;
+                }
+                System.out.println(line);
+                System.exit(1);
+            }
+            h.turn();
+        }
+    }
+
+    /** The cap on a bot job, on games made for it: a job of {@code job} think() calls (never done, below 0) in a hub's round. Returns the line it stopped on, null if it ended. */
+    static String jobLine(int job, int turns) {
+        Hub h = new Hub(null);
+        h.pick = 0;
+        h.start(1);
+        PlayCheck.Round g = PlayCheck.round(1000, job);
+        h.game = g;
+        caught = new String[1];
+        jobTurns = turns;
+        job(h);
+        jobTurns = JOB_TURNS;
+        String line = caught[0];
+        caught = null;
+        return line == null && g.busy ? "still busy" : line;
     }
 
     /** Every field of the two games that is not static, by value; null if equal, else the first that differs. */
@@ -123,6 +201,16 @@ public class HubCheck {
             ok(tried >= 6 && back == tried, a(i) + ": 멈춘 판 " + tried + "개를 시드와 키(모두 " + keysKept + "개)만으로 되살려 " + back + "개가 같고, 이어서 400틱 더 해도 같다"
                 + (first == null ? "" : " — 다른 곳: " + first));
         }
+        int withPacts = 0, askedTurns = 0, askedUp = 0;
+        String orphans = "";
+        for (java.util.Map.Entry<String, int[]> e : askedSeen.entrySet()) {
+            withPacts++;
+            askedTurns += e.getValue()[0];
+            askedUp += e.getValue()[2];
+            if (e.getValue()[1] > 0) orphans += " " + e.getKey() + "(" + e.getValue()[1] + "바퀴)";
+        }
+        ok(orphans.length() == 0 && withPacts >= 20 && askedUp > 1000, "약속 틀: 나에게 온 제안은 창이 떠 있는 동안만 «답을 기다린다» — 약속을 쓰는 게임 " + withPacts + "가지의 위 멈춘 판과 이어 한 판 " + askedTurns + "바퀴에서 창이 뜬 채 답을 기다린 바퀴가 " + askedUp
+            + "번이고, 창 없이 답을 기다리는 제안이 남은 바퀴는 없다" + (orphans.length() == 0 ? "" : " — 남은 게임:" + orphans));
         Hub h = new Hub(null);
         h.resume = new byte[] {9, 1, 0, 0, 0, 0};
         h.keyPressed('5');
@@ -133,7 +221,90 @@ public class HubCheck {
         keeping(n);
         rows(n);
         byCode(n);
+        String done = jobLine(400, 3), stuck = jobLine(-1, 3);
+        ok(done == null && stuck != null && stuck.equals("FAIL 봇 계산 상한: 시험용 판의 봇 계산 하나가 허브의 3바퀴(한 바퀴 " + Hub.THINK_MS + "ms) 안에 끝나지 않았다") && JOB_TURNS * Hub.THINK_MS == 60000,
+            "허브로 돌리는 판의 봇 계산에도 상한이 있다: think() 400번에 끝나는 계산은 끝까지 가고, 끝나지 않는 계산은 상한(시험에서는 3바퀴, 빌드에서는 " + JOB_TURNS + "바퀴 = 1분)에서 빨강 한 줄로 멈춘다 — 멈춘 게임의 이름을 적는다");
+        helpLists();
         if (bad > 0) System.exit(1);
+    }
+
+    // ---- the key lists of 게임 방법 ----
+    /** keys/ beside the checks: found from where this class was built (out/test), so the build may be started from anywhere. */
+    static File keysDir() throws Exception {
+        File built = new File(HubCheck.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        return new File(built.getParentFile().getParentFile(), "keys");
+    }
+
+    /** The keys of a list, comment lines left out. */
+    static String[] keysOf(File list) throws Exception {
+        BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(list), "UTF-8"));
+        StringBuffer b = new StringBuffer();
+        for (String line = in.readLine(); line != null; line = in.readLine()) if (!line.startsWith("#")) b.append(line.trim()).append(' ');
+        in.close();
+        return b.toString().trim().split(" +");
+    }
+
+    /**
+     * What a list of 게임 방법 does on a hub: the keys as the engine hands them over (NUM5 the 5, DOWN and RIGHT the
+     * arrows, CLR back; a WAIT is no key, and the first one is the logo going by). Returns the ids of the games whose
+     * pages it opened, in order (0 = the collection's own topic), then " DOWN n" for the presses before the first game, and
+     * " — " and what went wrong if anything did: a key it does not know, a key outside the topics and the pages, a topic
+     * left before its last page.
+     */
+    static String helpWalk(String[] keys) {
+        Hub h = new Hub(null);
+        h.keyPressed('5'); // the logo: in the emulator the list's first WAIT sees it out
+        String opened = "", wrong = "";
+        int downs = 0, firstDowns = -1, last = 0;
+        for (int i = 0; i < keys.length && wrong.length() == 0; i++) {
+            String k = keys[i].substring(0, Math.max(0, keys[i].indexOf(':')));
+            int code = k.equals("NUM5") ? '5' : k.equals("DOWN") ? -2 : k.equals("UP") ? -1 : k.equals("RIGHT") ? -4 : k.equals("LEFT") ? -3 : k.equals("CLR") ? -Arcade.KEY_CLR : 0;
+            if (k.equals("WAIT")) continue;
+            if (code == 0) wrong = "모르는 키 " + keys[i];
+            int was = h.state;
+            int pages = was != Hub.PAGE ? 0 : h.topic == 0 ? Hub.HELP_HUB.length : h.games[h.topic - 1].game().help().length;
+            if (was == Hub.PAGE && code == -Arcade.KEY_CLR && last < pages - 1) wrong = (h.topic == 0 ? "모음" : h.games[h.topic - 1].name()) + "의 쪽을 다 넘기지 않았다 (" + (last + 1) + "/" + pages + ")";
+            if (was == Hub.HELP && code == -2) downs++;
+            h.keyPressed(code);
+            if (was == Hub.HELP && h.state == Hub.PAGE) {
+                opened += " " + (h.topic == 0 ? 0 : h.games[h.topic - 1].id());
+                if (firstDowns < 0 && h.topic > 0) firstDowns = downs;
+                last = 0;
+            }
+            if (h.state == Hub.PAGE) last = Math.max(last, h.page);
+            if (h.state != Hub.TITLE && h.state != Hub.MENU && h.state != Hub.HELP && h.state != Hub.PAGE) wrong = (i + 1) + "째 키 " + keys[i] + " 가 목차와 쪽 밖으로 나갔다";
+        }
+        return opened + " DOWN " + firstDowns + (wrong.length() == 0 ? "" : " — " + wrong);
+    }
+
+    /**
+     * Every keys/help-gAA-gBB.keys opens the pages of the games AA to BB, in turn, and turns every page of each (it
+     * may open the collection's own topic first, and then turns every page of that as well). The
+     * topics of 게임 방법 stand in the order of the list, so the DOWN count of such a list is its first game's place
+     * on it: a game that joins the list before that place moves it, and neither the build nor the emulator said so (a
+     * list with the old count plays to its end, on the pages of other games).
+     */
+    static void helpLists() throws Exception {
+        File dir = keysDir();
+        String[] names = dir.isDirectory() ? dir.list() : new String[0];
+        java.util.Arrays.sort(names);
+        String good = "", off = "";
+        int lists = 0;
+        for (int i = 0; i < names.length; i++) {
+            if (!names[i].startsWith("help-g") || !names[i].endsWith(".keys")) continue;
+            lists++;
+            String name = names[i].substring(0, names[i].length() - 5), want = "";
+            String[] span = name.substring(6).split("-g");
+            int from = Integer.parseInt(span[0]), to = Integer.parseInt(span[span.length - 1]);
+            for (int id = from; id <= to; id++) want += " " + id;
+            String walked = helpWalk(keysOf(new File(dir, names[i])));
+            boolean hubFirst = walked.startsWith(" 0 "); // a list may open the collection's own topic before its games: every page of that too
+            if (hubFirst) walked = walked.substring(2);
+            if (walked.startsWith(want + " DOWN ") && walked.indexOf(" — ") < 0) good += (good.length() == 0 ? "" : ", ") + name + walked.substring(want.length()) + (hubFirst ? "(모음 안내부터)" : "");
+            else off += " — " + name + ".keys 는" + want + " 의 쪽을 열어야 하는데" + walked;
+        }
+        ok(lists > 0 && off.length() == 0, "도움말 키 목록 " + lists + "개가 저마다 제 이름에 적힌 게임들의 쪽을 차례로 열고 끝 쪽까지 넘긴다 (첫 게임까지의 DOWN 수: " + good + ")"
+            + (dir.isDirectory() ? "" : " — 키 목록 폴더가 없다: " + dir) + off);
     }
 
     /** A hub on the kinds' screen (자유 대전). */

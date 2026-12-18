@@ -350,7 +350,7 @@ final class NumberTower extends Game {
             if (bot[now] < 0) {
                 built = nbuilt = used = step = row = 0;
                 warn = null;
-                table.scores = table.all = false;
+                table.hide();
                 phase = P_MINE;
                 clock(TURN_T);
                 return true;
@@ -374,7 +374,7 @@ final class NumberTower extends Game {
             if (bot[0] < 0) {
                 cur = coolest();
                 table.lit(cur);
-                table.scores = table.all = false;
+                table.hide();
                 clock(VOTE_T);
             } else {
                 openVotes();
@@ -713,7 +713,7 @@ final class NumberTower extends Game {
                 npick = 0;
                 cur = hottest();
                 table.lit(cur);
-                table.scores = table.all = false;
+                table.hide();
                 phase = P_LOCK;
                 clock(LOCK_T);
             } else {

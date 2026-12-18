@@ -185,7 +185,7 @@ final class FewerFingers extends Game implements Pact.Host {
     }
 
     private void bump(int who, int whom, int by) {
-        pact.trust[who][whom] = Math.max(-Pact.TRUST_MAX, Math.min(Pact.TRUST_MAX, pact.trust[who][whom] + by));
+        pact.bump(who, whom, by);
     }
 
     // ---- a round ----
@@ -233,7 +233,7 @@ final class FewerFingers extends Game implements Pact.Host {
         wait = TALK_T;
         hold = HOLD_T;
         asks = 0;
-        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.WAITING && Pact.kind(pact.offer[p]) != Pact.TELL) pact.state[p] = Pact.OFF; // a word to the last ruler
+        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.WAITING && Pact.kind(pact.offer[p]) != Pact.TELL) pact.lapse(p); // a word to the last ruler
         pact.phase(TALKS);
         if (bot[ruler] >= 0) return; // a bot ruler hears the bots as the talk ends: the person's word comes first
         job = J_TALK;
@@ -275,8 +275,7 @@ final class FewerFingers extends Game implements Pact.Host {
     void enter(int r) {
         room[ruler] = r;
         mend();
-        if (pact.ui == Pact.U_IN) pact.state[pact.uP] = Pact.OFF; // an offer nobody answered
-        if (pact.ui != Pact.U_SAY) pact.ui = Pact.U_NONE;
+        pact.closeTalk(); // an offer nobody answered is turned down
         placed = true;
         time = full = 0;
         rooms[round] = 0;
@@ -363,14 +362,7 @@ final class FewerFingers extends Game implements Pact.Host {
     /** Seat {@code debtor} got the place it asked {@code creditor} for and can still rule: a standing promise to give one back, written into the frame as it stands. */
     void owe(int debtor, int creditor) {
         int roll = rnd.nextInt(100);
-        if (pact.np == Pact.MAX) return;
-        int q = pact.np++;
-        pact.from[q] = creditor;
-        pact.to[q] = debtor;
-        pact.offer[q] = Pact.offer(REPAY, 0, 0);
-        pact.state[q] = Pact.LIVE;
-        pact.roll[q] = roll;
-        pact.told[q] = -1;
+        pact.owed(creditor, debtor, Pact.offer(REPAY, 0, 0), roll);
     }
 
     /** Seat v has proof that what seat s told it is false: it knows the true finger now, and trusts s two less (through the promise the word was, if it was one). */
@@ -445,8 +437,8 @@ final class FewerFingers extends Game implements Pact.Host {
     }
 
     private void startReveal() {
-        table.scores = table.all = false; // no key is heard from here on: a board left up would hide the last screen
-        pact.ui = Pact.U_NONE;
+        table.hide(); // no key is heard from here on: a board left up would hide the last screen
+        pact.closeAll();
         table.lit(-1);
         for (int s = 0; s < P; s++) table.say(s, null);
         phase = P_REVEAL;
@@ -736,7 +728,7 @@ final class FewerFingers extends Game implements Pact.Host {
             return;
         }
         if (t != ruler || placed) {
-            pact.state[p] = Pact.OFF;
+            pact.lapse(p);
             return;
         }
         hear(t, f, k == CLAIM ? Pact.a(pact.offer[p]) : finger[f]); // a place is given: the finger is told with it (the first word of the pair of rounds stands)

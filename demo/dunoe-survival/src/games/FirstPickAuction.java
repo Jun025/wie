@@ -469,7 +469,7 @@ final class FirstPickAuction extends Game implements Pact.Host {
     // ---- the swap time, and the promises (Pact.Host) ----
     private void startSwap() {
         table.lit(-1);
-        table.scores = table.all = false; // an offer to the person must be seen
+        table.hide(); // an offer to the person must be seen
         pact.phase(TALKS);
         phase = P_SWAP;
         job = J_PACT;
@@ -479,7 +479,7 @@ final class FirstPickAuction extends Game implements Pact.Host {
     void endSwap() {
         if (phase != P_SWAP) return;
         if (pact.ui == Pact.U_IN) pact.key('#', 0);
-        if (pact.ui == Pact.U_SEAT || pact.ui == Pact.U_OFFER) pact.ui = Pact.U_NONE;
+        pact.closeAsking();
         time = full = 0;
         if (++round == ROUNDS) {
             round = ROUNDS - 1;
@@ -554,7 +554,7 @@ final class FirstPickAuction extends Game implements Pact.Host {
         pending = null;
         int f = pact.from[p], t = pact.to[p], give = Pact.a(pact.offer[p]) - COINS;
         if (Pact.b(pact.offer[p]) != round || !swappable(f, t) || give > coins[f] || -give > coins[t]) {
-            pact.state[p] = Pact.OFF; // it came to stand too late to mean anything
+            pact.lapse(p); // it came to stand too late to mean anything
             return;
         }
         int i = hand[f][round], j = hand[t][round];
@@ -704,7 +704,7 @@ final class FirstPickAuction extends Game implements Pact.Host {
             hitBy[t]++;
         }
         for (int s = 0; s < P; s++) total[s] = pts[s] + HIT * hits[s] - HIT * hitBy[s] + coins[s] * coinWorth;
-        table.scores = table.all = false;
+        table.hide();
         phase = P_OPEN;
         opened = 0;
         wait = OPEN_T;

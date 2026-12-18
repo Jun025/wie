@@ -234,7 +234,7 @@ final class RingLineup extends Game implements Pact.Host {
     /** A round begins: a new stretch of talk, and the bots deal among themselves and ask numbers first. */
     private void startRound() {
         for (int s = 0; s < P; s++) done[s] = declined[s] = false;
-        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.LIVE && Pact.kind(pact.offer[p]) == SWAP && due[p] < round) pact.state[p] = Pact.OFF;
+        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.LIVE && Pact.kind(pact.offer[p]) == SWAP && due[p] < round) pact.lapse(p);
         botAsks = turnNo = 0;
         second = false;
         pact.phase(TALKS);
@@ -274,7 +274,7 @@ final class RingLineup extends Game implements Pact.Host {
             return;
         }
         phase = P_MINE;
-        table.scores = table.all = false; // the person has something to do: a board that is up comes down
+        table.hide(); // the person has something to do: a board that is up comes down
         clock(MINE_T);
         sound(Sound.TOGGLE);
     }
@@ -559,13 +559,13 @@ final class RingLineup extends Game implements Pact.Host {
         int k = Pact.kind(pact.offer[p]), f = pact.from[p];
         if (k == SWAP) {
             due[p] = round + 1;
-            if (round >= ROUNDS) pact.state[p] = Pact.OFF; // there is no next round
+            if (round >= ROUNDS) pact.lapse(p); // there is no next round
             return;
         }
         int teller = k == CLAIM ? f : pact.to[p], n = k == CLAIM ? Pact.a(pact.offer[p]) : pact.told[p];
         if (k == CLAIM) { // a word to the table, not a promise: what the seat answers is 「그렇군요」
             pact.told[p] = 1;
-            pact.state[p] = Pact.OFF;
+            pact.lapse(p);
         }
         if (n < 0 || claim[teller] >= 0) return; // a seat says its number once (tell() says the same again)
         claim[teller] = n;
@@ -573,7 +573,7 @@ final class RingLineup extends Game implements Pact.Host {
         for (int s = 0; s < P; s++) { // whoever holds that number knows better
             if (s == teller || num[s] != n) continue;
             if (k == TELL && s == f) pact.check(p, UNK);
-            else pact.trust[s][teller] = Math.max(-Pact.TRUST_MAX, pact.trust[s][teller] - 2);
+            else pact.bump(s, teller, -2);
         }
     }
 
@@ -663,10 +663,10 @@ final class RingLineup extends Game implements Pact.Host {
             if (pact.state[p] != Pact.LIVE) continue;
             int t = pact.to[p];
             if (Pact.kind(pact.offer[p]) == TELL) pact.check(p, claim[t] == num[t] ? pact.told[p] : UNK);
-            else pact.state[p] = Pact.OFF;
+            else pact.lapse(p);
         }
-        pact.ui = Pact.U_NONE;
-        table.scores = table.all = false;
+        pact.closeAll();
+        table.hide();
         time = full = 0;
         busy = false;
         phase = P_OPEN;
@@ -739,7 +739,7 @@ final class RingLineup extends Game implements Pact.Host {
                 conclude(oAns ? R_YES : R_NO);
             } else {
                 phase = P_ASKME;
-                table.scores = table.all = false;
+                table.hide();
                 clock(ASK_T);
                 sound(Sound.TOGGLE);
             }

@@ -238,11 +238,11 @@ final class ThreeNumberDuels extends Game implements Pact.Host {
 
     /** The person has something to do: the score board and the rumours come down, so that it sees what. */
     private void mine() {
-        table.scores = table.all = false;
+        table.hide();
     }
 
     private void closeTalk() {
-        if (pact.ui == Pact.U_SEAT || pact.ui == Pact.U_OFFER) pact.ui = Pact.U_NONE;
+        pact.closeAsking();
     }
 
     /** The seat whose turn it is challenges {@code o}. Its first pick of the turn is held against what it promised. */
@@ -373,7 +373,7 @@ final class ThreeNumberDuels extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE || left[pact.from[p]] > 0 && left[pact.to[p]] > 0) continue;
             if (Pact.kind(pact.offer[p]) == K_TURNS && stage[p] == 1 && left[pact.to[p]] == 0) pact.settle(p, true, false);
-            else pact.state[p] = Pact.OFF;
+            else pact.lapse(p);
         }
     }
 
@@ -381,7 +381,7 @@ final class ThreeNumberDuels extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE) continue;
             if (Pact.kind(pact.offer[p]) == K_TURNS && stage[p] == 1) pact.settle(p, true, false); // it never lost its turn
-            else pact.state[p] = Pact.OFF;
+            else pact.lapse(p);
         }
         closeTalk();
         time = full = 0;
@@ -662,7 +662,7 @@ final class ThreeNumberDuels extends Game implements Pact.Host {
             }
         } else {
             if (hand[f][v] == 0) { // answered late, and the card is gone meanwhile
-                pact.state[p] = Pact.OFF;
+                pact.lapse(p);
                 return;
             }
             hand[f][v]--;

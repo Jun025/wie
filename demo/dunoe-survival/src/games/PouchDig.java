@@ -134,7 +134,7 @@ final class PouchDig extends Game {
             return false;
         }
         if (bot[0] < 0 && team != 0) {
-            table.scores = table.all = false; // the number keys are numbers now
+            table.hide(); // the number keys are numbers now
             phase = P_WRITE;
             clock(WRITE_T);
         } else {

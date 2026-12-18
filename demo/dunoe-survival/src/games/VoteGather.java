@@ -219,7 +219,7 @@ final class VoteGather extends Game implements Pact.Host {
             boolean kept = vote[voterOf(p)] == runnerOf(p);
             pact.settle(p, pact.from[p] == runnerOf(p) || kept, pact.to[p] == runnerOf(p) || kept);
         }
-        table.scores = table.all = false; // no key is heard from here on: a board left up would hide the last screen
+        table.hide(); // no key is heard from here on: a board left up would hide the last screen
         table.lit(elected);
         phase = P_REVEAL;
         wait = REVEAL_T;
@@ -293,8 +293,7 @@ final class VoteGather extends Game implements Pact.Host {
     }
 
     private void closeTalk() {
-        if (pact.ui == Pact.U_IN) pact.state[pact.uP] = Pact.OFF; // an offer nobody answered
-        if (pact.ui != Pact.U_SAY) pact.ui = Pact.U_NONE;
+        pact.closeTalk(); // an offer nobody answered is turned down
     }
 
     /** The stretch closes: the runner bots hand out their chips or step back (a job), then everyone's leaning is asked. */
@@ -314,8 +313,8 @@ final class VoteGather extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             int st = pact.state[p];
             if (runnerOf(p) != r || st != Pact.LIVE && st != Pact.WAITING && st != Pact.ASKED) continue;
-            if (pact.ui == Pact.U_IN && pact.uP == p) pact.ui = Pact.U_NONE;
-            pact.state[p] = Pact.OFF;
+            if (pact.ui == Pact.U_IN && pact.uP == p) pact.closeTalk(); // the window on it goes with it
+            pact.lapse(p);
         }
         table.rumour(who(r) + " 물러났어요");
         label();

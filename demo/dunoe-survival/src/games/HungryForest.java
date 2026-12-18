@@ -626,8 +626,7 @@ final class HungryForest extends Game implements Pact.Host {
 
     /** Everyone is in: the places are public, and the promises about them are kept or broken. */
     private void open() {
-        if (pact.ui == Pact.U_IN) pact.state[pact.uP] = Pact.OFF; // the night goes on: an offer not answered is turned down
-        if (pact.talking()) pact.ui = Pact.U_NONE;
+        pact.closeTalk(); // the night goes on: an offer not answered is turned down
         time = full = 0;
         for (int s = 0; s < P; s++) {
             at[round][s] = dead[s] ? -1 : bot[s] >= 0 ? plan[s] : canGo(0, cv) ? cv : HOME[role[0]];

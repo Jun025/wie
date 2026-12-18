@@ -176,7 +176,7 @@ final class ColdSpread extends Game implements Pact.Host {
             int f = pact.from[p], t = pact.to[p];
             if (pact.state[p] != Pact.LIVE || !(f == a && t == b || f == b && t == a)) continue;
             if (Pact.kind(pact.offer[p]) == Pact.TOGETHER) {
-                if (due[p] != stepNo) pact.state[p] = Pact.OFF; // they met before the lap it was for: it can no longer be kept
+                if (due[p] != stepNo) pact.lapse(p); // they met before the lap it was for: it can no longer be kept
             } else if (pact.told[p] == T_WELL) { // 「나는 멀쩡해요」 is held against the meeting
                 if (up) pact.check(p, T_WELL);
                 else if (f == v) pact.check(p, T_SICK); // the one who asked was well and got no point: found out
@@ -407,7 +407,7 @@ final class ColdSpread extends Game implements Pact.Host {
         }
         due[p] = -1;
         if (stepNo >= STEPS - 1 || met[f][t] || word(f, stepNo + 1) >= 0 || word(t, stepNo + 1) >= 0) {
-            pact.state[p] = Pact.OFF; // it can no longer be kept: one of the two is spoken for, or no lap is left
+            pact.lapse(p); // it can no longer be kept: one of the two is spoken for, or no lap is left
             return;
         }
         due[p] = stepNo + 1;
@@ -525,8 +525,9 @@ final class ColdSpread extends Game implements Pact.Host {
 
     /** Something is the person's to do: the boards go down, and the talk with them when the keys are needed. */
     private void mine(boolean talkToo) {
-        table.scores = table.all = logUp = false;
-        if (talkToo && (pact.ui == Pact.U_SEAT || pact.ui == Pact.U_OFFER)) pact.ui = Pact.U_NONE;
+        table.hide();
+        logUp = false;
+        if (talkToo) pact.closeAsking();
     }
 
     /** Seat s asks t (-1 = rests) while the seat it gave its word for this lap is still free: it has gone back on it. */
@@ -567,7 +568,7 @@ final class ColdSpread extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE || Pact.kind(pact.offer[p]) != Pact.TOGETHER || due[p] != stepNo) continue;
             if (mate[pact.from[p]] == pact.to[p]) pact.settle(p, true, true);
-            else if (breach[p] == 0) pact.state[p] = Pact.OFF; // neither had the chance
+            else if (breach[p] == 0) pact.lapse(p); // neither had the chance
             else pact.settle(p, (breach[p] & 1) == 0, (breach[p] & 2) == 0);
         }
         if (++stepNo % MEETS != 0) {
@@ -598,7 +599,7 @@ final class ColdSpread extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE) continue;
             if (Pact.kind(pact.offer[p]) == Pact.TELL && pact.told[p] >= 0) pact.check(p, was[p]);
-            else pact.state[p] = Pact.OFF;
+            else pact.lapse(p);
         }
         for (int s = 0; s < P; s++) {
             table.say(s, bot[s] < 0 ? score[s] + "점" : Pact.TEMPERS[pact.temper[s]]);
@@ -606,7 +607,7 @@ final class ColdSpread extends Game implements Pact.Host {
         }
         table.lit(-1);
         mine(true);
-        pact.ui = Pact.U_NONE;
+        pact.closeAll();
         phase = P_REVEAL;
         wait = REVEAL_T;
         sound(Sound.BIG);

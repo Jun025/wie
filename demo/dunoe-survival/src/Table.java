@@ -109,6 +109,11 @@ final class Table {
         wait = nheard = 0;
     }
 
+    /** The score board and the rumours come down: the person has something to do, or a screen is coming that they would hide. */
+    void hide() {
+        scores = all = false;
+    }
+
     /** Seat {@code s}'s line (null = none). A line wider than WIDEST is the game's mistake: it is refused, not trimmed. */
     void say(int s, String text) {
         if (text != null && Font.getDefaultFont().stringWidth(text) > widest())

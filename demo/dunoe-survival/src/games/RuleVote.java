@@ -359,7 +359,7 @@ final class RuleVote extends Game implements Pact.Host {
             busy = true;
             return;
         }
-        table.scores = table.all = false; // the person has something to do: a board that is up comes down
+        table.hide(); // the person has something to do: a board that is up comes down
         dF = free(FRAMES - 1, 1);
         dA = 0;
         dK = FILLS - 1;
@@ -482,9 +482,9 @@ final class RuleVote extends Game implements Pact.Host {
             table.say(s, null);
             table.seal(s, false);
         }
-        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.LIVE) pact.state[p] = Pact.OFF; // a yes that never came due
-        pact.ui = Pact.U_NONE;
-        table.scores = table.all = false; // no key is heard from here on
+        for (int p = 0; p < pact.np; p++) if (pact.state[p] == Pact.LIVE) pact.lapse(p); // a yes that never came due
+        pact.closeAll();
+        table.hide(); // no key is heard from here on
         table.lit(-1);
         time = full = 0;
         pend = -1;
@@ -699,7 +699,7 @@ final class RuleVote extends Game implements Pact.Host {
             }
             if (bot[0] < 0 && cur != 0) {
                 choice = bound(0) >= 0 || myGain > 0 ? V_YES : V_NO;
-                table.scores = table.all = false;
+                table.hide();
                 clock(VOTE_T);
             } else {
                 openVotes();

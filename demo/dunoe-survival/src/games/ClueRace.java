@@ -470,8 +470,8 @@ final class ClueRace extends Game implements Pact.Host {
             close(p);
             return;
         }
-        pact.trust[s][liar] = Math.max(-Pact.TRUST_MAX, pact.trust[s][liar] - 2);
-        if (pact.temper[s] == Pact.LOYAL) pact.grudge[s][liar] = true;
+        pact.bump(s, liar, -2);
+        pact.resent(s, liar);
     }
 
     /** Promise {@code p} is over: each side kept it unless it was caught. */

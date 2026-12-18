@@ -299,7 +299,90 @@ public class PactCheck {
         }
         ok(clear, "(6) 말 걸기 창: 누구에게 걸지 고를 때와 제안 다섯 줄의 어느 줄을 고를 때나, 고른 줄의 바탕과 창의 글이 맨 아래 키 안내 줄과 겹치지 않고 창이 판 아래로 넘치지 않는다 (두 마을 빵 나누기의 창, 허브가 그리는 자리): "
             + (clear ? "겹침 0" : seatOnly + lines));
+        frame();
         if (bad > 0) System.exit(1);
+    }
+
+    /** A table with the person at seat 0 and loyal bots, a stretch of talk open with two times to speak. */
+    static Fake withPerson(long seed) {
+        Fake g = new Fake(6);
+        g.start(seed, new int[] {-1, Game.NORMAL, Game.NORMAL, Game.NORMAL, Game.NORMAL, Game.NORMAL});
+        for (int i = 0; i < 6; i++) g.pact.temper[i] = Pact.LOYAL;
+        g.pact.phase(2);
+        return g;
+    }
+
+    /** (7) What a game does to a promise and to the talk besides asking and settling: the frame's own methods, and what each holds to. */
+    static void frame() {
+        // lapse(): turned down as it stands, nobody kept it, nobody broke it
+        Fake g = table(2, 6, Game.NORMAL, Pact.LOYAL);
+        Pact p = g.pact;
+        int a = standing(g, 1, 2);
+        boolean lapse = p.state[a] == Pact.LIVE;
+        p.lapse(a);
+        lapse &= p.state[a] == Pact.OFF && p.kept[1] + p.kept[2] + p.broke[1] + p.broke[2] == 0 && p.trust[1][2] == 0 && p.trust[2][1] == 0 && !p.grudge[1][2] && !p.grudge[2][1] && p.crowd(1) == 1;
+        p.settle(a, false, false); // and it is not settled afterwards
+        lapse &= p.state[a] == Pact.OFF && p.broke[1] + p.broke[2] == 0 && p.trust[1][2] == 0;
+        // owed(): standing as written, nothing drawn, nothing applied; then it is kept or broken like any other
+        int applied = g.applied, draw = table(2, 6, Game.NORMAL, Pact.LOYAL).rnd.nextInt(1000);
+        Fake same = table(2, 6, Game.NORMAL, Pact.LOYAL);
+        int o = same.pact.owed(3, 4, TOGETHER, 55);
+        Pact q = same.pact;
+        boolean owed = o == 0 && q.np == 1 && q.from[o] == 3 && q.to[o] == 4 && q.offer[o] == TOGETHER && q.state[o] == Pact.LIVE && q.roll[o] == 55 && q.told[o] == -1 && same.applied == 0 && same.rnd.nextInt(1000) == draw && q.crowd(3) == 2;
+        q.settle(o, true, false);
+        owed &= q.state[o] == Pact.BROKEN && q.kept[3] == 1 && q.broke[4] == 1 && q.grudge[3][4];
+        while (q.np < Pact.MAX) q.owed(1, 2, TOGETHER, 0);
+        owed &= q.owed(1, 2, TOGETHER, 0) == -1 && q.np == Pact.MAX && applied == g.applied;
+        // bump() stops at three either way; resent() is a loyal seat's alone
+        g = table(4, 6, Game.NORMAL, Pact.CALC);
+        p = g.pact;
+        p.bump(1, 3, 2);
+        p.bump(1, 3, 2);
+        boolean trust = p.trust[1][3] == Pact.TRUST_MAX && p.trust[3][1] == 0;
+        p.bump(1, 3, -9);
+        trust &= p.trust[1][3] == -Pact.TRUST_MAX;
+        p.resent(2, 5);
+        trust &= !p.grudge[2][5];
+        p.temper[2] = Pact.LOYAL;
+        p.resent(2, 5);
+        trust &= p.grudge[2][5] && !p.grudge[5][2];
+        // the three ways to take the talk off the screen
+        g = withPerson(5);
+        p = g.pact;
+        g.keepGain = 9;
+        boolean asked = p.ask(1, 0, TOGETHER) == Pact.LATER && p.ui == Pact.U_IN && p.state[p.uP] == Pact.ASKED;
+        int in = p.uP;
+        p.closeAsking(); // not the person's own asking: the offer stays up
+        asked &= p.ui == Pact.U_IN && p.state[in] == Pact.ASKED;
+        p.closeTalk();
+        asked &= p.ui == Pact.U_NONE && p.state[in] == Pact.OFF;
+        p.ask(2, 0, TOGETHER);
+        in = p.uP;
+        asked &= p.ui == Pact.U_IN && in == p.last;
+        p.closeAll();
+        asked &= p.ui == Pact.U_NONE && p.state[in] == Pact.OFF && g.applied == 0;
+        PlayCheck.key(g, '*', 0);
+        boolean own = p.ui == Pact.U_SEAT;
+        p.closeAsking();
+        own &= p.ui == Pact.U_NONE;
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
+        own &= p.ui == Pact.U_OFFER;
+        p.closeTalk();
+        own &= p.ui == Pact.U_NONE && p.talks == 2;
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE); // said: the answer is on show
+        boolean answer = p.ui == Pact.U_SAY && p.talks == 1;
+        int said = p.last;
+        p.closeAsking();
+        p.closeTalk();
+        answer &= p.ui == Pact.U_SAY && p.state[said] == Pact.LIVE;
+        p.closeAll();
+        answer &= p.ui == Pact.U_NONE && p.state[said] == Pact.LIVE;
+        ok(lapse && owed && trust && asked && own && answer,
+            "(7) 게임이 약속과 말 걸기에 손대는 길: 흐지부지된 약속(lapse)은 거절로 끝나고 지킨 수, 깬 수, 믿음, 앙금이 그대로이며 나중에 정산되지 않는다. 규칙이 만든 빚(owed)은 묻지 않고 선 약속으로 적히고 시드에서 아무것도 뽑지 않으며 여느 약속처럼 지키거나 깨진다(가득 차면 -1). 믿음(bump)은 "
+                + "+3 과 -3 에서 멈추고 앙금(resent)은 의리형만 품는다. 창 닫기 셋: 내 말 걸기만 닫기(closeAsking)는 나에게 온 제안과 답을 그대로 두고, 말 닫기(closeTalk)는 답 없는 제안을 거절로 돌리고 답은 남기며, 모두 닫기(closeAll)는 답까지 내린다 — 어느 쪽도 선 약속은 건드리지 않는다");
     }
 
     /**

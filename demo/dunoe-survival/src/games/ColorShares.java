@@ -547,7 +547,7 @@ final class ColorShares extends Game implements Pact.Host {
     }
 
     private void lean(int who, int whom, int by) {
-        pact.trust[who][whom] = Math.max(-Pact.TRUST_MAX, Math.min(Pact.TRUST_MAX, pact.trust[who][whom] + by));
+        pact.bump(who, whom, by);
     }
 
     // ---- the deal is put, answered, opened ----
