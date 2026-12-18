@@ -16,10 +16,25 @@
  *   jail match   the upper half lives on to the next day, the rest are out
  *   final        a win or a loss each count one, a tie counts nothing and the next game is
  *                played; two wins is the title, two losses is out (day seven starts over)
+ *
+ * There is a second calendar, 열 고개 (PASSES): ten passes, one for each kind the list files games
+ * under, and a pass is one round of one game. A place in the upper half takes the person over
+ * it (one against one: a win; level, the round is played again and is not counted). Anything
+ * else and the same pass is played again, which is all that is counted (outs). It has no jail
+ * match, nobody is knocked out, and the tenth pass is one round like the others: its stage
+ * never leaves 0. The two calendars are two Seasons, each with its own eight bytes, so how far
+ * the person is on one says nothing about the other.
  */
 
 final class Season {
     static final int DAYS = 7, BYTES = 8;
+    /** The calendars. */
+    static final int WEEK = 0, PASSES = 1;
+    /**
+     * 열 고개: the game of each pass, by id. Ours (../README.md, 생존 모드): one game of each of the ten kinds, two-seat
+     * games first, then tables, then promises, then hidden roles.
+     */
+    static final int[] PASS = {34, 36, 42, 32, 47, 24, 48, 39, 74, 70};
     /**
      * Game ids by day: the main match and the jail match of days one to six, then the final's three games in turn.
      * The order is ours (../README.md, 생존 모드): being knocked out gets likelier day by day, a day's two games
@@ -31,16 +46,35 @@ final class Season {
     static final int[] LEFT = {16, 14, 12, 10, 8, 4, 2};
     /** What result() answers. */
     static final int SAFE = 0, TO_JAIL = 1, OUT = 2, WON = 3, LOST = 4, DREW = 5, CHAMPION = 6;
+    /** What result() answers on 열 고개: over the pass, the pass again, level (again, not counted), over the last one. */
+    static final int OVER_IT = 7, AGAIN = 8, TIED = 9, SUMMIT = 10;
 
-    /** 0 = no season under way, else the day. */
+    /** Which calendar this is. */
+    final int plan;
+    /** 0 = no season under way, else the day (on 열 고개 the pass). */
     int day;
     /** Days one to six: 0 = main match, 1 = jail match. Day seven: how many final games are done. */
     int stage;
     int wins, losses;
-    /** Times knocked out this season, and seasons won ever. */
+    /** Times knocked out this season (on 열 고개: passes played again), and seasons won ever (the ten passes done). */
     int outs, crowns;
+    /** 열 고개 only: the fewest passes played again in a finished run, plus one; 0 = none finished yet. */
+    int best;
     /** A match of the season is in play, or kept paused as the hub's 이어하기 round. */
     boolean playing;
+
+    Season() {
+        this(WEEK);
+    }
+
+    Season(int plan) {
+        this.plan = plan;
+    }
+
+    /** How many days (passes) the calendar has. */
+    int days() {
+        return plan == PASSES ? PASS.length : DAYS;
+    }
 
     void begin() {
         day = 1;
@@ -50,6 +84,7 @@ final class Season {
 
     /** The id of the game to play now. */
     int game() {
+        if (plan == PASSES) return PASS[day - 1];
         return day == DAYS ? FINAL[stage % FINAL.length] : stage == 0 ? MAIN[day - 1] : JAIL[day - 1];
     }
 
@@ -59,6 +94,21 @@ final class Season {
      */
     int result(int place, int seats, int rival) {
         playing = false;
+        if (plan == PASSES) {
+            if (seats == 2 && place == 1 && rival == 1) return TIED; // level between two: the same pass, and nothing is counted
+            if (place * 2 > seats) {
+                outs = Math.min(outs + 1, 255);
+                return AGAIN;
+            }
+            if (day < PASS.length) {
+                day++;
+                return OVER_IT;
+            }
+            crowns = Math.min(crowns + 1, 255);
+            best = best == 0 ? outs + 1 : Math.min(best, outs + 1);
+            day = 0;
+            return SUMMIT;
+        }
         if (day == DAYS) {
             stage++;
             if (place == 1 && rival == 1) return DREW;
@@ -99,6 +149,7 @@ final class Season {
         b[at + 4] = (byte) outs;
         b[at + 5] = (byte) crowns;
         b[at + 6] = (byte) (playing ? 1 : 0);
+        b[at + 7] = (byte) best;
     }
 
     /** Reads what put() wrote; bytes that are no season leave none under way (the titles won are kept). */
@@ -110,8 +161,10 @@ final class Season {
         outs = b[at + 4] & 0xFF;
         crowns = b[at + 5] & 0xFF;
         playing = b[at + 6] != 0;
+        best = plan == PASSES ? b[at + 7] & 0xFF : 0;
         boolean fits = day >= 1 && day <= DAYS && wins >= 0 && wins < 2 && losses >= 0 && losses < 2
             && (day == DAYS ? stage >= wins + losses : stage < 2 && wins + losses == 0);
+        if (plan == PASSES) fits = day >= 1 && day <= PASS.length && stage == 0 && wins == 0 && losses == 0;
         if (!fits) {
             day = stage = wins = losses = outs = 0;
             playing = false;

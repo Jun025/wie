@@ -207,6 +207,29 @@ public class LookCheck {
         }
         h.state = Hub.ENDING;
         shot(h, "우승 카드");
+        for (int day = 0; day <= Season.PASS.length; day++) {
+            for (int stage = 0; stage < 2; stage++) {
+                h = hub();
+                h.state = Hub.SEASON;
+                h.season = h.plans[Season.PASSES];
+                h.season.day = day;
+                h.season.outs = stage * 3;
+                h.season.crowns = stage;
+                h.season.best = stage * 2;
+                h.season.playing = stage == 1;
+                h.resume = stage == 1 ? new byte[18] : null;
+                shot(h, "생존 모드 열 고개");
+            }
+        }
+        h.state = Hub.ENDING;
+        shot(h, "열 고개 끝 카드");
+        h = menu(Hub.SURVIVE);
+        h.season = h.plans[Season.PASSES];
+        shot(h, "메인 메뉴 열 고개");
+        h.season.day = 4;
+        shot(h, "메인 메뉴 열 고개");
+        h.keyPressed('8');
+        shot(h, "메인 메뉴 열 고개");
         h.state = Hub.LOADING;
         shot(h, "이어하는 중");
 
@@ -229,7 +252,7 @@ public class LookCheck {
                 }
                 if (a.state == Hub.OVER) {
                     over++;
-                    for (a.outcome = -1; a.outcome <= Season.CHAMPION; a.outcome++) shot(a, name + " 결과 카드");
+                    for (a.outcome = -1; a.outcome <= Season.SUMMIT; a.outcome++) shot(a, name + " 결과 카드");
                 }
                 Hub b = hub();
                 b.pick = i;

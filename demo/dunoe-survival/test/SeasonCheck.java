@@ -2,7 +2,10 @@
  * 생존 모드: the calendar (Season.java) and the hub around it, checked on both. The plan's
  * three rules: (1) the schedule, (2) where being knocked out starts over, (3) saving and
  * coming back, a season saved under the calendar before this one too. Then 100 seeded seasons
- * of bots whose outcome is pinned.
+ * of bots whose outcome is pinned. The second calendar, 열 고개, has its own six rules (passes()):
+ * the table, the same pass again, the upper half on both sides of its line, the two calendars
+ * kept apart, a record of an earlier layout, and no second stage; and how many of 100 bots get
+ * over each pass, pinned.
  * Run by the build; a FAIL fails it.
  */
 import java.util.Random;
@@ -339,6 +342,8 @@ public class SeasonCheck {
         ok(broke.length() == 0, "(3) 앞선 일정표로 저장한 시즌 " + stands + "가지(1~6일의 메인과 감옥, 결승의 0승 0패, 1승, 1패, 1승 1패, 멈춘 매치는 같은 버전과 다른 버전): 날과 단계와 승패가 그대로 남고, "
             + "앞선 일정의 멈춘 매치는 버려지고, 일정표가 그날의 지금 게임을 열어 끝까지 간다" + broke);
 
+        passes();
+
         String line = series(Game.NORMAL);
         ok(line.equals(series(Game.NORMAL)), "    같은 시드로 다시 돌려도 같은 결과");
         ok(line.equals(PINNED), "    봇 100시즌이 빌드마다 같다: " + line);
@@ -349,6 +354,298 @@ public class SeasonCheck {
         System.out.println("     " + series(Game.HARD));
         if (bad > 0) System.exit(1);
     }
+
+    // ---- 열 고개, the second calendar ----
+    static final String[] PASS_OUTCOME = {"넘음", "다시", "비김", "끝"};
+
+    /** A run of 열 고개 standing on pass `day`. */
+    static Season pass(int day) {
+        Season s = new Season(Season.PASSES);
+        s.begin();
+        s.day = day;
+        return s;
+    }
+
+    static String passName(int r) {
+        return r >= Season.OVER_IT && r <= Season.SUMMIT ? PASS_OUTCOME[r - Season.OVER_IT] : "(" + r + ")";
+    }
+
+    /** One match of bots at one level for a pass: what the calendar answers. */
+    static int passMatch(int day, long seed, int level) {
+        Season s = pass(day);
+        Game g = game(s.game());
+        int[] bots = new int[g.seats()];
+        for (int i = 0; i < bots.length; i++) bots[i] = level;
+        g.start(seed, bots);
+        for (int guard = 0; !g.over && guard < 3000000; guard++) PlayCheck.turn(g);
+        return g.over ? s.result(g.place(0), g.seats(), g.place(1)) : -1;
+    }
+
+    /** 100 matches of bots at one level on every pass: how many take the first seat over it. */
+    static String passRates(int level) {
+        String line = Hub.LEVELS[level] + " 봇끼리 고개마다 100판, 첫 자리가 넘은 판(비긴 판):";
+        lowestRate = 100;
+        for (int d = 1; d <= Season.PASS.length; d++) {
+            int over = 0, tied = 0;
+            for (int seed = 1; seed <= 100; seed++) {
+                int r = passMatch(d, 7000 + 100 * d + seed, level);
+                if (r == Season.OVER_IT || r == Season.SUMMIT) over++;
+                else if (r == Season.TIED) tied++;
+            }
+            line += " " + d + "고개 " + over + (tied > 0 ? "(" + tied + ")" : "");
+            lowestRate = Math.min(lowestRate, over);
+        }
+        return line;
+    }
+
+    static int lowestRate;
+
+    /** 100 runs of bots through the ten passes: {runs finished within `most` matches, matches, passes played again}. */
+    static String passRuns(int level, int most) {
+        int done = 0, matches = 0, again = 0, worst = 0;
+        for (int seed = 1; seed <= 100; seed++) {
+            Season s = pass(1);
+            int n = 0;
+            while (s.day > 0 && n < most) {
+                Game g = game(s.game());
+                int[] bots = new int[g.seats()];
+                for (int i = 0; i < bots.length; i++) bots[i] = level;
+                g.start(seed * 1000 + n, bots);
+                for (int guard = 0; !g.over && guard < 3000000; guard++) PlayCheck.turn(g);
+                s.result(g.place(0), g.seats(), g.place(1));
+                n++;
+            }
+            if (s.day == 0) done++;
+            matches += n;
+            again += s.outs;
+            worst = Math.max(worst, s.outs);
+        }
+        return Hub.LEVELS[level] + " 봇끼리 열 고개 100번: " + most + "판 안에 다 넘은 것 " + done + "번, 한 번에 평균 " + matches / 100 + "." + matches % 100 / 10 + matches % 10 + "판, 다시 한 고개 평균 "
+            + again / 100 + "." + again % 100 / 10 + again % 10 + "번 (가장 많이 " + worst + "번)";
+    }
+
+    static void passes() throws Exception {
+        // ---- (1) the table: ten passes, one round each ----
+        int[] table = {34, 36, 42, 32, 47, 24, 48, 39, 74, 70};
+        boolean exist = true, kinds = true;
+        boolean[] kindSeen = new boolean[Game.KINDS.length + 1];
+        String cal = "";
+        for (int d = 1; d <= Season.PASS.length; d++) {
+            Game g = game(Season.PASS[d - 1]);
+            exist &= g != null && g.bundle() == Game.BUNDLE2;
+            if (g == null) continue;
+            kinds &= !kindSeen[g.kind()];
+            kindSeen[g.kind()] = true;
+            cal += (d == 1 ? "" : ", ") + d + " " + g.name() + "(" + Game.KINDS[g.kind() - 1] + " " + g.seats() + "명)";
+        }
+        Season s = pass(1);
+        String walk = "";
+        int rounds = 0, last = -1;
+        while (s.day > 0 && rounds < 50) {
+            walk += (rounds == 0 ? "" : " ") + s.game();
+            last = s.result(1, game(s.game()).seats(), 2);
+            rounds++;
+        }
+        ok(java.util.Arrays.equals(Season.PASS, table) && Season.PASS.length == 10 && new Season(Season.PASSES).days() == 10 && new Season().days() == Season.DAYS && exist && kinds && rounds == 10 && last == Season.SUMMIT
+            && walk.equals("34 36 42 32 47 24 48 39 74 70") && s.crowns == 1 && s.outs == 0 && s.best == 1,
+            "(열 고개 1) 일정표: " + cal + " — 게임 번호가 " + java.util.Arrays.toString(Season.PASS) + " 이고 모두 둘째 묶음의 게임이며 갈래 열 가지가 하나씩이다. 고개마다 1등이면 딱 열 판에 끝난다: " + walk);
+
+        // ---- (2) not over it: the same pass again, and one more counted ----
+        boolean again = true;
+        String back = "";
+        for (int d = 1; d <= Season.PASS.length; d++) {
+            s = pass(d);
+            int seats = game(s.game()).seats(), id = s.game();
+            int r = s.result(seats, seats, 1);
+            again &= r == Season.AGAIN && s.day == d && s.game() == id && s.outs == 1 && s.stage == 0;
+            r = s.result(seats, seats, 1);
+            again &= r == Season.AGAIN && s.day == d && s.outs == 2;
+            back += s.day + " ";
+        }
+        s = pass(4);
+        s.outs = 3;
+        s.crowns = 2;
+        s.best = 5;
+        s.begin();
+        ok(again && s.day == 1 && s.outs == 0 && s.crowns == 2 && s.best == 5, "(열 고개 2) 못 넘으면 그 고개를 다시 하고 다시 한 횟수가 1 는다(첫 고개로 돌아가지 않는다): 1 ~ 10고개에서 꼴찌를 두 번 한 뒤의 고개 " + back.trim() + ", 횟수는 2. 새로 시작하면 0번부터이고 다 넘은 횟수와 기록은 남는다");
+
+        // ---- (3) the upper half, both sides of the line ----
+        String edges = "";
+        boolean half = true;
+        int[][] line = {{3, 7, 3, 4}, {5, 5, 2, 3}, {9, 9, 4, 5}, {7, 7, 3, 4}, {10, 9, 4, 5}};
+        for (int i = 0; i < line.length; i++) {
+            int d = line[i][0], seats = game(Season.PASS[d - 1]).seats();
+            int in = pass(d).result(line[i][2], seats, 1), outOf = pass(d).result(line[i][3], seats, 1);
+            half &= seats == line[i][1] && (in == Season.OVER_IT || d == 10 && in == Season.SUMMIT) && outOf == Season.AGAIN;
+            edges += (i == 0 ? "" : ", ") + d + "고개 " + seats + "자리 " + line[i][2] + "등 " + passName(in) + " " + line[i][3] + "등 " + passName(outOf);
+        }
+        s = pass(1);
+        int won = s.result(1, 2, 2);
+        Season lost = pass(1), tied = pass(1);
+        int l = lost.result(2, 2, 1), t = tied.result(1, 2, 1);
+        half &= won == Season.OVER_IT && s.day == 2 && l == Season.AGAIN && lost.day == 1 && lost.outs == 1 && t == Season.TIED && tied.day == 1 && tied.outs == 0;
+        ok(half, "(열 고개 3) 위쪽 절반 경계: " + edges + ". 둘이 겨루는 판은 이기면 넘고 지면 다시(1번), 비기면 그 고개를 다시 하되 횟수는 그대로다");
+
+        // ---- (6) no second stage, no best of three ----
+        Random rnd = new Random(11);
+        boolean flat = true, bytes = true;
+        int[] seen = new int[Season.SUMMIT + 1];
+        s = pass(1);
+        byte[] eight = new byte[Season.BYTES];
+        int steps = 0;
+        for (int i = 0; i < 4000; i++, steps++) {
+            if (s.day == 0) s.begin();
+            int seats = game(s.game()).seats(), d = s.day;
+            s.playing = rnd.nextBoolean();
+            s.put(eight, 0);
+            Season back2 = new Season(Season.PASSES);
+            back2.get(eight, 0);
+            bytes &= same(s, back2) && back2.best == s.best;
+            int r = s.result(1 + rnd.nextInt(seats), seats, 1 + rnd.nextInt(2));
+            seen[r]++;
+            flat &= s.stage == 0 && s.wins == 0 && s.losses == 0 && r >= Season.OVER_IT && (s.day == d || s.day == d + 1 || s.day == 0 && d == 10);
+        }
+        Season tenth = pass(10);
+        int end = tenth.result(4, 9, 1);
+        flat &= end == Season.SUMMIT && tenth.day == 0 && tenth.crowns == 1 && seen[Season.TO_JAIL] + seen[Season.OUT] + seen[Season.WON] + seen[Season.LOST] + seen[Season.DREW] + seen[Season.CHAMPION] + seen[Season.SAFE] == 0;
+        Season junk = new Season(Season.PASSES);
+        junk.get(new byte[] {11, 0, 0, 0, 0, 3, 1, 2}, 0);
+        boolean none = junk.day == 0 && !junk.playing && junk.crowns == 3 && junk.best == 2;
+        junk.get(new byte[] {4, 1, 0, 0, 0, 0, 0, 0}, 0);
+        none &= junk.day == 0;
+        junk.get(new byte[] {4, 0, 1, 0, 0, 0, 0, 0}, 0);
+        none &= junk.day == 0;
+        ok(flat && bytes && none && seen[Season.OVER_IT] > 500 && seen[Season.AGAIN] > 500 && seen[Season.TIED] > 20 && seen[Season.SUMMIT] > 20,
+            "(열 고개 6) «여럿 → 둘» 단계와 세 판 중 둘 먼저가 없다: 아무 결과로 걸은 " + steps + "걸음 내내 단계는 0 이고 승패 칸도 0 이며, 답은 넘음 " + seen[Season.OVER_IT] + " · 다시 " + seen[Season.AGAIN] + " · 비김 " + seen[Season.TIED] + " · 끝 " + seen[Season.SUMMIT]
+                + " 넷뿐이다(감옥 · 탈락 · 결승의 답 0). 열째 고개도 한 판에 끝난다. 그 걸음마다 여덟 바이트로 쓰고 읽어도 같고, 일정에 없는 값(11고개 · 단계 1 · 승 1)은 진행 없음으로 읽되 다 넘은 횟수와 기록은 남긴다");
+
+        // ---- (4) the two calendars do not mix ----
+        Hub h = hubOnCard(null);
+        h.keyPressed('5'); // a season of seven days
+        h.season.day = 3;
+        h.season.stage = 1;
+        h.season.outs = 2;
+        boolean firstOpen = h.season.plan == Season.WEEK && h.state == Hub.SEASON;
+        h.keyPressed('8'); // the other calendar
+        boolean switched = h.season.plan == Season.PASSES && h.season.day == 0 && h.state == Hub.SEASON;
+        h.keyPressed('5'); // a new run
+        switched &= h.season.day == 1 && h.plans[Season.WEEK].day == 3;
+        h.season.day = 4; // 한 바퀴 철길
+        h.level = Game.NORMAL;
+        h.startMatch(99);
+        boolean match = h.state == Hub.PLAY && h.game.id() == 32 && h.season.playing && !h.plans[Season.WEEK].playing;
+        idle(h);
+        Season want = pass(4);
+        int res = want.result(h.game.place(0), h.game.seats(), h.game.place(1));
+        Season week = at(3);
+        week.stage = 1;
+        week.outs = 2;
+        boolean apart = h.state == Hub.OVER && h.outcome == res && same(h.season, want) && same(h.plans[Season.WEEK], week);
+        byte[] rec = h.pack();
+        Hub k = hubOnCard(rec);
+        apart &= rec[0] == 3 && k.season.plan == Season.PASSES && same(k.season, want) && same(k.plans[Season.WEEK], week);
+        k.keyPressed('2');
+        apart &= k.season.plan == Season.WEEK && same(k.season, week) && k.season.game() == Season.JAIL[2];
+        // a paused match of 열 고개, the card of the seven days open: 이어하기 goes back to the match and to its calendar
+        Hub p = hubOnCard(null);
+        p.keyPressed('8');
+        p.keyPressed('5');
+        p.startMatch(5);
+        HubCheck.play(p, new Random(4), 30);
+        p.keyPressed(-7); // paused
+        boolean kept = p.resume != null && p.season.playing && p.season.plan == Season.PASSES;
+        Hub q = hubOnCard(p.pack()); // the record alone: a hub that comes up with the match kept
+        q.keyPressed('2'); // the seven days' card
+        kept &= q.season.plan == Season.WEEK && q.plans[Season.PASSES].playing && q.resume != null;
+        q.keyPressed(-7); // back to the main menu
+        while (q.items[q.menu] != Hub.RESUME) q.keyPressed('2');
+        q.keyPressed('5');
+        for (int guard = 0; q.state == Hub.LOADING && guard < 1000000; guard++) q.replay();
+        kept &= q.state == Hub.PLAY && q.season.plan == Season.PASSES && q.season.playing && q.game.id() == 34;
+        // a match of the seven days started over it drops the paused match, not 열 고개's place
+        Hub r = hubOnCard(p.pack());
+        r.keyPressed('2');
+        r.keyPressed('5'); // a new season of seven days
+        r.startMatch(8);
+        kept &= r.season.plan == Season.WEEK && r.season.playing && !r.plans[Season.PASSES].playing && r.plans[Season.PASSES].day == 1 && r.game.id() == Season.MAIN[0];
+        ok(firstOpen && switched && match && apart && kept,
+            "(열 고개 4) 두 일정의 진행이 서로 안 섞인다: 일곱 날의 3일 감옥 매치(탈락 2번)에 서 있다가 일정표에서 2 8 로 열 고개를 열어 새로 시작하고 4고개 한 판을 끝내면 열 고개만 움직이고(" + passName(res) + ") 일곱 날은 그대로다. 레코드(" + rec.length
+                + "바이트 · 형식 3)를 다시 읽은 허브도 두 진행과 열려 있던 일정이 같다. 멈춘 고개 판은 다른 일정표를 보다가 이어하기를 눌러도 그 고개로 돌아가고, 그 위에 일곱 날의 매치를 시작하면 멈춘 판만 버리고 고개는 그대로다");
+
+        // ---- (5) a record of an earlier layout: the seven days stay ----
+        Hub old = hubOnCard(null);
+        old.keyPressed('5');
+        old.season.day = 5;
+        old.season.stage = 1;
+        old.season.outs = 4;
+        old.season.crowns = 2;
+        old.plans[Season.PASSES].begin();
+        old.plans[Season.PASSES].day = 7; // this must not be in a layout 2 record
+        byte[] v3 = old.pack();
+        int gamesEnd = 7 + 9 * v3[6];
+        byte[] v2 = HubCheck.cut(v3, gamesEnd + Season.BYTES, Season.BYTES + 1), v1 = HubCheck.cut(v2, gamesEnd, Season.BYTES);
+        v2[0] = 2;
+        v1[0] = 1;
+        Hub two = hubOnCard(v2), one = hubOnCard(v1), three = hubOnCard(v3);
+        Season was = at(5);
+        was.stage = 1;
+        was.outs = 4;
+        was.crowns = 2;
+        boolean stays = same(two.season, was) && two.season.plan == Season.WEEK && two.plans[Season.PASSES].day == 0 && two.state == Hub.SEASON && one.season.day == 0 && one.plans[Season.PASSES].day == 0
+            && same(three.plans[Season.WEEK], was) && three.plans[Season.PASSES].day == 7;
+        two.keyPressed('8');
+        two.keyPressed('5'); // 열 고개 begun on top of the old record
+        byte[] now = two.pack();
+        Hub again2 = hubOnCard(now);
+        stays &= now[0] == 3 && now.length == v2.length + Season.BYTES + 1 && same(again2.plans[Season.WEEK], was) && again2.plans[Season.PASSES].day == 1 && again2.season.plan == Season.PASSES;
+        Hub bad3 = new Hub(null);
+        bad3.unpack(new byte[] {4, 1, 1, 0, 1, 1, 0}); // a layout from a later jar: nothing is taken
+        bad3.unpack(HubCheck.cut(v3, v3.length - 3, 3)); // layout 3 cut short of its seasons
+        stays &= bad3.season.day == 0 && bad3.plans[Season.PASSES].day == 0;
+        ok(stays, "(열 고개 5) 옛 형식 레코드에서 첫 일정 진행이 남는다: 형식 2 의 레코드(" + v2.length + "바이트 · 5일 감옥 매치, 탈락 4번, 우승 2번)를 읽으면 일곱 날이 그대로이고 열 고개는 시작 전이다. 형식 1 은 시즌이 없다. 그 위에서 열 고개를 시작해 다시 쓰면 형식 3(" + now.length
+            + "바이트)이고 일곱 날의 5일 감옥 매치가 그대로 남는다. 모르는 형식(4)과 잘린 형식 3 은 아무것도 바꾸지 않는다");
+
+        // ---- through the hub: the last pass, and its card ----
+        boolean summit = false, card = true;
+        int tries = 0, agains = 0;
+        for (int seed = 1; seed <= 40 && !summit; seed++, tries++) {
+            Hub j = hubOnCard(null);
+            j.keyPressed('8');
+            j.keyPressed('5');
+            j.season.day = 10;
+            j.season.outs = 3;
+            j.level = Game.EASY;
+            j.startMatch(seed);
+            card &= j.game.id() == 70;
+            idle(j);
+            if (j.outcome == Season.AGAIN) {
+                agains++;
+                j.overAt = 0;
+                j.keyPressed('5');
+                card &= j.state == Hub.SEASON && j.season.day == 10 && j.season.outs == 4;
+                continue;
+            }
+            if (j.outcome != Season.SUMMIT) continue;
+            summit = true;
+            j.overAt = 0;
+            j.keyPressed('5');
+            card &= j.state == Hub.ENDING && j.season.day == 0 && j.season.crowns == 1 && j.season.best == 4 && j.plans[Season.WEEK].crowns == 0;
+            j.keyPressed('5');
+            card &= j.state == Hub.MENU;
+        }
+        ok(summit && card && agains > 0, "(열 고개) 허브에서도: 10고개(숫자 탑과 방해꾼)를 시계에 맡겨 " + tries + "판째에 넘으면 끝 카드가 뜨고 다 넘은 횟수 1 · 기록 「다시 3번」이 남는다(일곱 날의 우승 횟수는 그대로 0). 못 넘은 " + agains + "판은 결과 카드의 5 가 일정표로 가고 10고개 그대로에 횟수만 는다");
+
+        String rates = passRates(Game.NORMAL);
+        ok(rates.equals(passRates(Game.NORMAL)), "    같은 시드로 다시 돌려도 같은 결과");
+        ok(rates.equals(PASS_RATES) && lowestRate >= 20, "    고개마다 넘는 비율이 빌드마다 같고 20% 아래인 고개가 없다: " + rates);
+        String runs = passRuns(Game.NORMAL, 80);
+        ok(runs.equals(PASS_RUNS), "    봇 100번이 빌드마다 같다: " + runs);
+        System.out.println("     " + passRates(Game.EASY));
+        System.out.println("     " + passRates(Game.HARD));
+    }
+
+    static final String PASS_RATES = "보통 봇끼리 고개마다 100판, 첫 자리가 넘은 판(비긴 판): 1고개 61 2고개 60 3고개 50 4고개 53 5고개 50 6고개 48 7고개 41 8고개 49(12) 9고개 49 10고개 62";
+    static final String PASS_RUNS = "보통 봇끼리 열 고개 100번: 80판 안에 다 넘은 것 100번, 한 번에 평균 20.14판, 다시 한 고개 평균 9.98번 (가장 많이 23번)";
 
     static boolean quiet = true;
 
@@ -417,7 +714,7 @@ public class SeasonCheck {
         byte[] rec = h.pack();
         Arcade.putInt(rec, rec.length - h.resume.length + 2, stamp);
         Season want = new Season();
-        want.get(rec, rec.length - h.resume.length - Season.BYTES);
+        want.get(rec, 7 + 9 * rec[6]); // the season of seven days stands right after the games
 
         Hub k = hubOnCard(rec);
         if (k.state != Hub.SEASON || !same(k.season, want)) return "레코드를 읽은 시즌이 다르다";

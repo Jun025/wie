@@ -268,7 +268,8 @@ public class HubCheck {
         ok(ids(b, b.list(Hub.RECENT, 0)).equals(" " + a.games[4].id() + " " + a.games[9].id()), "최근 한 것: 시작한 게임이 맨 앞으로 오고(같은 게임은 한 번만) 다시 읽어도 그 순서다:"
             + ids(b, b.list(Hub.RECENT, 0)));
 
-        // An old save: the first record alone, as a jar from before wrote it (layout 2), and as one from before the season did (layout 1).
+        // An old save: the first record alone, as a jar from before 열 고개 wrote it (layout 2), and as one from before the season did (layout 1).
+        // Today's layout is 3: layout 2 with the open calendar (a byte) and 열 고개's season after the season of seven days.
         Hub old = new Hub(null);
         for (int i = 0; i < n; i++) {
             old.plays[i] = 3 + i;
@@ -284,9 +285,8 @@ public class HubCheck {
         old.start(77);
         play(old, new Random(5), 40);
         if (old.state == Hub.PLAY) old.keyPressed(-7); // paused: the round is in the record
-        byte[] v2 = old.pack(), v1 = new byte[v2.length - Season.BYTES];
-        System.arraycopy(v2, 0, v1, 0, 7 + 9 * n);
-        System.arraycopy(v2, 7 + 9 * n + Season.BYTES, v1, 7 + 9 * n, v2.length - 7 - 9 * n - Season.BYTES);
+        byte[] v3 = old.pack(), v2 = cut(v3, 7 + 9 * n + Season.BYTES, Season.BYTES + 1), v1 = cut(v2, 7 + 9 * n, Season.BYTES);
+        v2[0] = 2;
         v1[0] = 1;
         Hub two = new Hub(null), one = new Hub(null);
         two.unpack(v2);
@@ -299,8 +299,9 @@ public class HubCheck {
         lists &= two.list(Hub.RECENT, 0).length == 0 && one.list(Hub.RECENT, 0).length == 0;
         boolean round = old.resume != null && same(two.resume, old.resume) && same(one.resume, old.resume);
         boolean season = two.season.day == 3 && two.season.outs == 2 && two.season.crowns == 1 && one.season.day == 0;
-        ok(scores && round && season && lists && same(two.pack(), v2), "옛 저장(첫 레코드뿐)을 읽으면 기록과 이어하기 판(키 " + (old.resume.length - 18) / 6
-            + "개)과 시즌(3일째)이 그대로 남고 별표와 최근은 비어 있다. 형식 1 은 시즌만 없다. 다시 쓴 첫 레코드는 읽은 것과 바이트까지 같다 (" + v2.length + "바이트)");
+        season &= two.season.plan == Season.WEEK && two.plans[Season.PASSES].day == 0 && one.plans[Season.PASSES].day == 0;
+        ok(scores && round && season && lists && v3[0] == 3 && v3.length == v2.length + Season.BYTES + 1 && same(two.pack(), v3), "옛 저장(첫 레코드뿐 · 형식 2)을 읽으면 기록과 이어하기 판(키 " + (old.resume.length - 18) / 6
+            + "개)과 시즌(3일째)이 그대로 남고 별표와 최근은 비어 있다. 형식 1 은 시즌만 없다. 다시 쓰면 지금 형식(3 · 열 고개 아홉 바이트가 붙는다)이고 지금 허브가 쓴 것과 바이트까지 같다 (" + v3.length + "바이트, 형식 2 는 " + v2.length + "바이트)");
         two.keyPressed('5');
         two.keyPressed('5');
         two.keyPressed('5'); // 이어하기
@@ -322,6 +323,14 @@ public class HubCheck {
         later.unpackLists(new byte[] {1, 2, 99, (byte) junk.games[2].id(), 2, 98, (byte) junk.games[5].id()}); // ids no game has: a list written by a later jar
         ok(same(junk.packLists(), before) && later.fav[2] && ids(later, later.list(Hub.RECENT, 0)).equals(" " + later.games[5].id()),
             "둘째 레코드가 깨졌으면 아무것도 바꾸지 않고, 모르는 게임 번호는 건너뛴다");
+    }
+
+    /** {@code b} without the {@code len} bytes from {@code at}. */
+    static byte[] cut(byte[] b, int at, int len) {
+        byte[] out = new byte[b.length - len];
+        System.arraycopy(b, 0, out, 0, at);
+        System.arraycopy(b, at + len, out, at, b.length - at - len);
+        return out;
     }
 
     /** The list is a table of rows: each says of its game what the game says of itself, and no game is made until one is picked. */
