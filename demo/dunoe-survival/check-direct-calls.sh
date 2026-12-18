@@ -121,9 +121,13 @@ END {
   print "ok   게임이 약속 틀과 자리 틀의 칸(pact.ui · state[] · trust[][] · grudge[][] 쓰기, table 의 두 판 함께 내리기)을 직접 쓰는 줄이 없다 (" where " " files "파일)"
 }'
 
-# frames <dir>: that check, on the sources under <dir> but the two frames themselves
+# frames <dir>: that check, on the sources under <dir> but the two frames themselves. awk is handed the files itself
+# (no file name here has a blank): through xargs its exit code is 1 on one system and 123 on another.
 frames() {
-  (cd "$1" && find . -name '*.java' ! -name Pact.java ! -name Table.java | sort | sed 's|^\./||' | xargs awk -v where="$2" "$frame")
+  local files
+  files="$(cd "$1" && find . -name '*.java' ! -name Pact.java ! -name Table.java | sort | sed 's|^\./||')"
+  # shellcheck disable=SC2086
+  (cd "$1" && awk -v where="$2" "$frame" $files)
 }
 
 framestest() {
