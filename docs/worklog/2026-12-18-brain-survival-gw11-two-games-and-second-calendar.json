@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-18",
+  "task": "wie-featurephone-brain-survival-gw11-pair-hands-price-and-series-season",
+  "title": "두뇌 서바이벌: 마무리 두 게임 G79 · G80 과 생존 모드의 둘째 일정 「열 고개」",
+  "summary": "demo/dunoe-survival 에 G79 짝꿍 족보와 G80 값 눈치 보기를 붙이고(모음 여든 가지 · 1.25.0), 생존 모드에 둘째 일정 「열 고개」를 게임과 다른 커밋으로 넣었다(레코드 형식 3 · 형식 1 과 2 는 그대로 읽는다).",
+  "report": "docs/report/0718--2026-12-18--wie-featurephone-brain-survival-gw11-pair-hands-price-and-series-season.md",
+  "changes": [
+    "src/games/PairHands.java · src/games/PriceGuess.java 와 시험 둘, 키 목록 셋",
+    "src/Season.java · src/Hub.java 의 둘째 일정과 레코드 형식 3, SeasonCheck · HubCheck · LookCheck",
+    "README 두 절 · DESIGN 수치 · MIDlet-Version 1.25.0"
+  ],
+  "verification": "demo/dunoe-survival/build.sh — 1,833줄 ok · FAIL 0. 돌연변이 양방향 24건(게임 15 · 일정 9). 에뮬 키 목록 여섯과 --timeout 1.",
+  "limits": "두 게임의 봇끼리 수치는 사람이 하는 판의 재미를 말해 주지 않는다. 「열 고개」는 임시 이름이다.",
+  "proposals": [
+    {
+      "title": "값 눈치 보기: 보통 봇이 마지막 세 판에 쓸 돈을 남기게",
+      "plainSummary": "값 눈치 보기에서 어려움 봇 하나가 보통 봇 둘 사이에 앉으면 300판 가운데 283판을 1등으로 끝낸다. 보통 봇은 판의 점수에 맞춰 돈을 나눠 쓰지만 여덟째 판에 이르면 돈이 모자라 점수가 큰 마지막 세 판(15점 가운데 8점)을 거의 내준다. 보통 봇의 돈 나누는 식을 손봐 마지막 세 판에서도 겨루게 한다.",
+      "userBenefit": "보통 난이도의 맞수가 끝까지 값을 부를 수 있어, 마지막 판들이 «남은 돈이 많은 쪽이 그냥 가져가는 판»이 되지 않는다. 보통과 어려움의 차가 «한쪽이 늘 이긴다»에서 «더 자주 이긴다»로 줄어든다.",
+      "why": "시드 고정 봇 대 봇(PriceGuessCheck 의 고정 줄): 보통 둘 사이의 한 자리 300판에서 평균 등수 어려움 1.07 · 보통 1.97 · 쉬움 2.32, 점수 평균 10.09 · 4.98 · 3.96점, 1등 283번 · 100번 · 29번. 어려움 하나와 보통 둘 100판은 첫 자리 1등 94번에 점수 평균 10.00점(세 자리 합 14.94점)이다. 어려움은 마지막 세 판 몫으로 돈 990 을 따로 남기고, 보통은 «남은 돈 x 이 판의 점수 ÷ 남은 점수»의 1.2 ~ 1.8배까지만 쓴다.",
+      "tradeoff": "봇 100판 고정 줄 여섯과 수준 줄이 바뀐다(다시 박아야 한다). 보통이 세지면 보통과 쉬움의 차가 벌어진다(지금 보통 하나와 쉬움 둘은 100판 모두 1등). 봇의 판단이 바뀌면 MIDlet-Version 을 올려야 한다.",
+      "effort": "S — PriceGuess.want 의 보통 갈래 몇 줄과 시험의 고정 줄",
+      "target": "demo/dunoe-survival/src/games/PriceGuess.java",
+      "kind": "product"
+    },
+    {
+      "title": "게임 방법 목차를 갈래로 찾게 — 여든 줄을 번호 순으로만 내려가지 않게",
+      "plainSummary": "메인 메뉴 「게임 방법」의 목차는 게임 여든 가지가 번호 순 한 줄로 서 있고 갈래는 줄 앞의 색 점으로만 보인다. 끝 쪽 게임의 도움말을 보려면 아래로 일흔 번 넘게 누르거나 위로 감아 돌아가야 한다. 자유 대전의 목록처럼 갈래 탭과 «0 과 번호 두 자리»를 목차에서도 쓰게 한다.",
+      "userBenefit": "판을 시작하기 전에 어느 게임이든 도움말을 키 몇 번으로 연다. 지금은 판 안의 일시정지 메뉴에서 여는 길(그 게임의 도움말로 바로 간다)만 짧다.",
+      "why": "이 회차에 확인한 값: 목차는 Hub.paintTopics 가 번호 순으로 그리고 갈래로 묶지 않는다. 도움말 키 목록은 그 순서에 기대어 G79 까지 DOWN 79번을 누른다(keys/help-g79-g80.keys). 자유 대전 쪽은 같은 여든 가지를 갈래 화면과 번호로 찾기로 «키 네 번 안»에 연다(HubCheck).",
+      "tradeoff": "목차의 순서나 키가 바뀌면 도움말 키 목록 열두 개의 DOWN 수를 모두 고쳐야 하고(빌드도 에뮬도 그 수를 빨강으로 내지 않는다) LookCheck 가 그리는 목차 화면이 달라진다. 허브의 화면 하나가 바뀌는 일이라 허브 시험을 함께 고친다.",
+      "effort": "M — Hub 의 목차 화면과 키, 도움말 키 목록 열두 개, HubCheck 한 줄",
+      "target": "demo/dunoe-survival/src/Hub.java · demo/dunoe-survival/keys/help-*.keys",
+      "kind": "product"
+    }
+  ],
+  "adoptedProposals": [],
+  "declinedProposals": []
+}
