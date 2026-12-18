@@ -18,10 +18,10 @@ public class SumRectsCheck {
     }
 
     static void type(SumRects g, int answer) {
-        g.key('#', 0);
-        if (answer > 9) g.key('0' + answer / 10, 0);
-        g.key('0' + answer % 10, 0);
-        g.key(0, Game.SOFT);
+        PlayCheck.key(g, '#', 0);
+        if (answer > 9) PlayCheck.key(g, '0' + answer / 10, 0);
+        PlayCheck.key(g, '0' + answer % 10, 0);
+        PlayCheck.key(g, 0, Game.SOFT);
     }
 
     static String series(int me, int others) {
@@ -31,7 +31,7 @@ public class SumRectsCheck {
             while (!g.over) {
                 int before = g.prob;
                 boolean solving = g.phase == SumRects.P_SOLVE;
-                g.turn();
+                PlayCheck.turn(g);
                 if (solving) ticks++;
                 if (solving && g.phase == SumRects.P_REST) {
                     problems++;
@@ -68,7 +68,7 @@ public class SumRectsCheck {
                 SumRects g = game(seed * 31 + level, level, level);
                 int seen = -1;
                 while (!g.over) {
-                    g.turn();
+                    PlayCheck.turn(g);
                     if (g.phase != SumRects.P_SOLVE || g.prob == seen) continue;
                     seen = g.prob;
                     boards++;
@@ -88,14 +88,14 @@ public class SumRectsCheck {
 
         // (3) A wrong answer locks answering for 20 seconds.
         SumRects g = game(9, -1, Game.EASY);
-        while (g.phase != SumRects.P_SOLVE) g.turn();
+        while (g.phase != SumRects.P_SOLVE) PlayCheck.turn(g);
         for (int s = 1; s < P; s++) g.botAt[s] = 100000; // the bots stay out of this one
         type(g, g.answer == 0 ? 1 : 0);
         ok(g.lock == 200 && g.points[0] == 0, "(3) 오답이면 20초(200틱) 잠긴다: " + g.lock + "틱");
-        for (int i = 0; i < 199; i++) g.turn();
+        for (int i = 0; i < 199; i++) PlayCheck.turn(g);
         type(g, g.answer);
         ok(g.points[0] == 0 && g.phase == SumRects.P_SOLVE && !g.typing, "(3) 잠긴 199틱째에는 답을 쓸 수 없다");
-        g.turn();
+        PlayCheck.turn(g);
         type(g, g.answer);
         ok(g.points[0] == 1 && g.solver == 0 && g.phase == SumRects.P_REST, "(3) 20초(200틱) 뒤에는 정답이 받아들여진다");
 

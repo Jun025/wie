@@ -21,7 +21,7 @@ public class DudWheelCheck {
 
     /** Ticks until a seat has to decide (seats out of credits sit out by themselves), or the slots open. */
     static void toTurn(DudWheel g) {
-        do g.turn(); while (g.phase == DudWheel.P_SHOW);
+        do PlayCheck.turn(g); while (g.phase == DudWheel.P_SHOW);
     }
 
     static String duds(DudWheel g) {
@@ -42,7 +42,7 @@ public class DudWheelCheck {
         boolean two = true;
         for (int seed = 1; seed <= 100; seed++) {
             DudWheel g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             int out = 0;
             for (int s = 0; s < P; s++) {
                 if (g.place(s) != 1) out++;
@@ -114,7 +114,7 @@ public class DudWheelCheck {
         g.act(DudWheel.A_SHOW, 0, 0);
         boolean ends = g.phase == DudWheel.P_OPEN && g.zeros == 3 && !g.act(DudWheel.A_SHOW, 0, 0);
         int turnsAtEnd = g.turns;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(goesOn && ends && next == (x + 1) % P && g.turns == turnsAtEnd && g.credit[z] == DudWheel.START,
             "(1) 3명 0 크레딧 즉시 종료: 둘이 0 일 때는 이어지고, 셋째가 0 이 된 차례(" + turnsAtEnd + "번째)에 칸이 열린다. 남은 네 자리는 차례가 오지 않는다");
         int out = 0;
@@ -126,7 +126,7 @@ public class DudWheelCheck {
         g = game(11, Game.NORMAL, Game.NORMAL);
         boolean sums = true;
         while (!g.over) {
-            g.turn();
+            PlayCheck.turn(g);
             for (int s = 0; s < P; s++) {
                 int sum = 0;
                 for (int i = 0; i < P; i++) sum += g.bel[s][i];

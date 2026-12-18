@@ -272,7 +272,7 @@ public class MidRankRunCheck {
                 if (mode == 0) rested[g.rest] = true;
                 if (g.pickOrder[0] == 0) firstPick++;
                 int t = 0;
-                for (; t < 30000 && !g.over; t++) g.turn();
+                for (; t < 30000 && !g.over; t++) PlayCheck.turn(g);
                 ends &= g.over && (g.rounds >= MidRankRun.CAP || g.nin >= (mode == 0 ? P - 1 : 6));
                 if (g.rounds >= MidRankRun.CAP) capped++;
                 most = Math.max(most, g.rounds + 1);
@@ -329,16 +329,16 @@ public class MidRankRunCheck {
                         boolean changed = false;
                         for (int s = 0; s < P; s++) for (int v = 0; v < 9; v++) changed |= keep[s][v] != b.cards[s][v];
                         String before = at(a);
-                        a.turn();
-                        b.turn();
+                        PlayCheck.turn(a);
+                        PlayCheck.turn(b);
                         all++;
                         if (changed) moved++;
                         if (at(a).equals(at(b)) && hand(a, h).equals(hand(b, h))) same++;
                         for (int s = 0; s < P; s++) System.arraycopy(a.cards[s], 0, b.cards[s], 0, 9); // on from the same hands
                         continue;
                     }
-                    a.turn();
-                    b.turn();
+                    PlayCheck.turn(a);
+                    PlayCheck.turn(b);
                 }
             }
         }
@@ -347,11 +347,11 @@ public class MidRankRunCheck {
             MidRankRun a = game(seed, seed % 2, -1, Game.NORMAL), b = game(seed, seed % 2, -1, Game.NORMAL);
             for (int t = 0; t < 1500 && !a.over; t++) {
                 if (!a.busy && t % 3 == 0) {
-                    a.key('*', 0);
-                    b.key('*', 0);
+                    PlayCheck.key(a, '*', 0);
+                    PlayCheck.key(b, '*', 0);
                 }
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 if (t % 25 != 0 || a.phase != MidRankRun.P_RUN || a.asking && a.qk[0] == MidRankRun.ERASE) continue;
                 int[][] keep = new int[P][];
                 for (int s = 0; s < P; s++) keep[s] = (int[]) b.cards[s].clone();
@@ -372,13 +372,13 @@ public class MidRankRunCheck {
         // The keys: the mode, the ability, and then * alone.
         MidRankRun g = game(3, -1, -1, Game.NORMAL);
         boolean asks = g.phase == MidRankRun.P_MODE;
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean second = g.mode == 1 && g.phase == MidRankRun.P_PICK;
-        while (g.pickOrder[g.pickAt] != 0) g.turn();
-        g.key('8', Game.DOWN);
+        while (g.pickOrder[g.pickAt] != 0) PlayCheck.turn(g);
+        PlayCheck.key(g, '8', Game.DOWN);
         int picked = g.pc;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(asks && second && g.abil[0] == picked && picked > 0, "    키: 첫 화면에서 6 과 5 로 다섯째 여섯째를 고르고, 내 순번에 8 과 5 로 능력(" + MidRankRun.NAME[picked] + ")을 고른다");
         boolean ended = true;
         int longest = 0, won = 0;
@@ -386,9 +386,9 @@ public class MidRankRunCheck {
             g = game(seed, -1, -1, Game.NORMAL);
             int t = 0;
             for (; t < 30000 && !g.over; t++) {
-                if (t == 0 && seed % 2 == 0) g.key('6', Game.RIGHT);
-                if (!g.busy && t % 5 == 0) g.key('*', 0);
-                g.turn();
+                if (t == 0 && seed % 2 == 0) PlayCheck.key(g, '6', Game.RIGHT);
+                if (!g.busy && t % 5 == 0) PlayCheck.key(g, '*', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, t);
@@ -397,7 +397,7 @@ public class MidRankRunCheck {
         ok(ended, "    * 만 눌러도 판이 끝난다: 보통 상대 20판 모두 (두 방식 열 판씩), 가장 긴 판 " + longest + "틱, 그렇게 해서 1등인 판 " + won);
         g = game(5, 0, -1, Game.NORMAL);
         int ticks = 0;
-        for (; ticks < 60000 && !g.over; ticks++) g.turn();
+        for (; ticks < 60000 && !g.over; ticks++) PlayCheck.turn(g);
         ok(g.over, "    시간 초과: 아무 키도 안 눌러도 능력은 15초, 카드는 20초, 물음은 10초 뒤에 정해져 판이 끝난다 (" + ticks + "틱)");
         // The person's answer is asked for with the seats it may name, and a seat it named last is not among them.
         g = game(1, 0, -1, Game.NORMAL);
@@ -407,13 +407,13 @@ public class MidRankRunCheck {
         g.lay();
         g.fake = false;
         g.pump();
-        for (int i = 0; i < 400 && !(g.asking && g.qk[0] == MidRankRun.GAG); i++) g.turn();
+        for (int i = 0; i < 400 && !(g.asking && g.qk[0] == MidRankRun.GAG); i++) PlayCheck.turn(g);
         int first = g.tl[g.fti], many = g.ntl;
-        g.key('*', 0);
-        for (int i = 0; i < 200 && !(g.asking && g.qk[0] == CARD); i++) g.turn();
+        PlayCheck.key(g, '*', 0);
+        for (int i = 0; i < 200 && !(g.asking && g.qk[0] == CARD); i++) PlayCheck.turn(g);
         boolean card = g.asking && g.gagBy[first] == 0;
-        g.key('*', 0);
-        for (int i = 0; i < 3000 && !(g.asking && g.qk[0] == MidRankRun.GAG) && !g.over; i++) g.turn();
+        PlayCheck.key(g, '*', 0);
+        for (int i = 0; i < 3000 && !(g.asking && g.qk[0] == MidRankRun.GAG) && !g.over; i++) PlayCheck.turn(g);
         boolean gone = true;
         for (int i = 0; i < g.ntl; i++) gone &= g.tl[i] != first;
         ok(many == 9 && card && gone && g.ntl == 8, "    물음: 입막음을 든 내 차례에 먼저 누구를 막을지(아홉 명 가운데) 묻고 그다음에 카드를 묻는다. 다음 차례의 물음에는 방금 막은 자리가 없다 (여덟 명)");
@@ -429,11 +429,11 @@ public class MidRankRunCheck {
             while (!g.over) {
                 if (g.busy) {
                     int n = 0;
-                    while (!g.think()) n++;
+                    while (!PlayCheck.think(g)) n++;
                     g.busy = false;
                     maxSlices = Math.max(maxSlices, n);
                 } else {
-                    g.tick();
+                    PlayCheck.tick(g);
                 }
             }
             if (g.place(0) == 1) first++;

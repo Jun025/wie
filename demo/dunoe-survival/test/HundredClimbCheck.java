@@ -23,7 +23,7 @@ public class HundredClimbCheck {
     }
 
     static void until(HundredClimb g, int phase) {
-        for (int i = 0; i < 200000 && g.phase != phase && !g.over; i++) g.turn();
+        for (int i = 0; i < 200000 && g.phase != phase && !g.over; i++) PlayCheck.turn(g);
     }
 
     /** The person about to press, on a board with no way and no mark, the two pieces on a and b. */
@@ -45,8 +45,8 @@ public class HundredClimbCheck {
         g.pressed[1] = side >> 1 & 1;
         g.pressed[2] = side & 1;
         for (int s = 3; s < 6; s++) g.pressed[s] = other >> (s - 3) & 1;
-        g.key(mine == 1 ? '6' : '4', mine == 1 ? Game.RIGHT : Game.LEFT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, mine == 1 ? '6' : '4', mine == 1 ? Game.RIGHT : Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE);
         until(g, HundredClimb.P_SCORE);
     }
 
@@ -72,7 +72,7 @@ public class HundredClimbCheck {
         turnsAll = ours = theirs = capped = pointsMe = pointsSide = 0;
         for (int seed = 1; seed <= 100; seed++) {
             HundredClimb g = game(seed, a, b);
-            for (int i = 0; i < 100000 && !g.over; i++) g.turn();
+            for (int i = 0; i < 100000 && !g.over; i++) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             turnsAll += g.turns;
@@ -154,32 +154,32 @@ public class HundredClimbCheck {
 
         // (3) No mark where a way is boarded; one where it ends is fine.
         g = game(9, -1, N);
-        for (int i = 0; i < 100000 && !(g.phase == HundredClimb.P_LAY && g.laySeat() == 0 && g.wait == 0 && !g.busy); i++) g.turn();
+        for (int i = 0; i < 100000 && !(g.phase == HundredClimb.P_LAY && g.laySeat() == 0 && g.wait == 0 && !g.busy); i++) PlayCheck.turn(g);
         int way = 0, taken = -1;
         while (way < WAYS - 1 && !g.legal(g.wayTo[way])) way++; // a way whose end is still free
         int board = g.wayFrom[way], land = g.wayTo[way];
         for (int sq = 2; sq < GOAL && taken < 0; sq++) if (g.markOwner[sq] > 0) taken = sq;
         g.cur = board;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean refused = g.laid[0] == 0 && g.markOwner[board] < 0 && g.why == 1;
         g.cur = 1;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         refused &= g.laid[0] == 0 && g.why == 3;
         g.cur = GOAL;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         refused &= g.laid[0] == 0 && g.why == 3;
         if (taken > 0) {
             g.cur = taken;
-            g.key('5', Game.FIRE);
+            PlayCheck.key(g, '5', Game.FIRE);
             refused &= g.laid[0] == 0 && g.why == 2 && g.markOwner[taken] > 0;
         }
         g.cur = land;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(refused && g.laid[0] == 1 && g.markOwner[land] == 0 && g.markValue[land] == 2, "(3) 타는 칸 표식 거부: 통로를 타는 " + board + " 번 칸, 첫 칸과 끝 칸"
             + (taken > 0 ? ", 남의 표식이 있는 " + taken + " 번 칸" : "") + "에는 5 를 눌러도 안 놓이고, 그 통로에서 내리는 " + land + " 번 칸에는 놓인다 (첫 표식은 2점)");
-        for (int i = 0; i < 100000 && !(g.phase == HundredClimb.P_LAY && g.laySeat() == 0 && g.wait == 0 && !g.busy); i++) g.turn();
+        for (int i = 0; i < 100000 && !(g.phase == HundredClimb.P_LAY && g.laySeat() == 0 && g.wait == 0 && !g.busy); i++) PlayCheck.turn(g);
         int bestFree = g.best(0), waited = 0;
-        for (; waited < 1000 && g.laid[0] == 1; waited++) g.turn();
+        for (; waited < 1000 && g.laid[0] == 1; waited++) PlayCheck.turn(g);
         boolean byClock = waited == HundredClimb.LAY_T + 1 && g.markOwner[bestFree] == 0 && g.markValue[bestFree] == 2;
         until(g, HundredClimb.P_PRESS);
         int[] twos = new int[3], ones = new int[3];
@@ -208,7 +208,7 @@ public class HundredClimbCheck {
         over &= g.over && g.pos[1] == GOAL && g.pos[0] == 50;
         g = bare(96, 50);
         play(g, 1, 3, 0);
-        for (int i = 0; i < 10; i++) g.turn();
+        for (int i = 0; i < 10; i++) PlayCheck.turn(g);
         ok(over && !g.over && g.pos[0] == 99, "(4) 100 을 넘으면 끝: 98 번 칸에서 세 칸(넘음), 97 번 칸에서 세 칸(딱 닿음), 상대 말이 99 번 칸에서 한 칸 가면 그 차례에 판이 끝나고, 96 번 칸에서 세 칸 가 99 번 칸에 서면 이어진다");
 
         // (5) Places are among the person's own three.
@@ -224,9 +224,9 @@ public class HundredClimbCheck {
         // The clocks, and a round on one key.
         g = game(3, -1, N);
         until(g, HundredClimb.P_PICK);
-        g.key('4', Game.LEFT);
+        PlayCheck.key(g, '4', Game.LEFT);
         int t = 0;
-        for (; t < 1000 && g.phase == HundredClimb.P_PICK; t++) g.turn();
+        for (; t < 1000 && g.phase == HundredClimb.P_PICK; t++) PlayCheck.turn(g);
         ok(t == HundredClimb.PICK_T && g.pressed[0] == 0 && g.laid[0] == 10, "    시간 초과: 고르는 시간 100틱이 다 되면 마지막으로 고른 키(쉬기)가 눌린다");
         int longestRound = 0;
         boolean ended = true;
@@ -234,8 +234,8 @@ public class HundredClimbCheck {
             g = game(seed, -1, N);
             int n = 0;
             for (; n < 60000 && !g.over; n++) {
-                if (!g.busy && n % 4 == 0) g.key('*', 0);
-                g.turn();
+                if (!g.busy && n % 4 == 0) PlayCheck.key(g, '*', 0);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longestRound = Math.max(longestRound, n);
@@ -272,7 +272,7 @@ public class HundredClimbCheck {
         HundredClimb h = game(4, E, E);
         int calls = 0;
         while (h.phase == HundredClimb.P_BOARD) {
-            h.think();
+            PlayCheck.think(h);
             calls++;
         }
         ok(topMine > topTheirs && calls == HundredClimb.DP_STEPS + 1, "    추천 자리: 판을 깔 때 말이 멈추는 횟수를 think() " + HundredClimb.DP_STEPS + "번에 나눠 세고, 어려움은 가장 자주 멈추는 빈칸에 놓는다 (표식 열 개의 합 "
@@ -305,12 +305,12 @@ public class HundredClimbCheck {
                     swapped++;
                 }
                 boolean eq = true;
-                a.key('5', Game.FIRE);
-                b.key('5', Game.FIRE);
+                PlayCheck.key(a, '5', Game.FIRE);
+                PlayCheck.key(b, '5', Game.FIRE);
                 for (int i = 0; i < 40 && a.phase != HundredClimb.P_PICK && !a.over; i++) {
                     eq &= painted(a).equals(painted(b));
-                    a.turn();
-                    b.turn();
+                    PlayCheck.turn(a);
+                    PlayCheck.turn(b);
                 }
                 eq &= painted(a).equals(painted(b)) && a.pos[0] == b.pos[0] && a.pos[1] == b.pos[1] && a.score[1] == b.score[1];
                 for (int s = 1; s < 6 && !a.over; s++) eq &= a.pressed[s] == b.pressed[s];

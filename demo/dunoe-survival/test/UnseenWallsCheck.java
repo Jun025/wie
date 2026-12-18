@@ -26,7 +26,7 @@ public class UnseenWallsCheck {
     /** A round the person plays, at its start, with only these walls on the board and the person to move. */
     static UnseenWalls mine(long seed, int level, int[] walls) {
         UnseenWalls g = game(seed, -1, level);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         for (int e = 0; e < UnseenWalls.E; e++) g.wall[e] = g.seen[e] = g.passed[e] = g.know[1][e] = false;
         for (int i = 0; i < walls.length; i++) g.wall[walls[i]] = true;
         for (int s = 0; s < 2; s++) {
@@ -49,13 +49,13 @@ public class UnseenWallsCheck {
     static void keys(UnseenWalls g, String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+            PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
         }
     }
 
     static int ticks(UnseenWalls g, int phase) {
         int t = 0;
-        for (; t < 5000 && g.phase == phase && !g.over; t++) g.turn();
+        for (; t < 5000 && g.phase == phase && !g.over; t++) PlayCheck.turn(g);
         return t;
     }
 
@@ -98,7 +98,7 @@ public class UnseenWallsCheck {
             UnseenWalls g = game(seed, a, b);
             while (!g.over) {
                 int before = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != UnseenWalls.P_BUMP || before == UnseenWalls.P_BUMP) continue;
                 if (wasSeen[g.bumpEdge]) again++; // a wall that had been run into before: only a bot that forgot it does that
                 wasSeen[g.bumpEdge] = true;
@@ -133,7 +133,7 @@ public class UnseenWallsCheck {
         boolean stopped = g.phase == UnseenWalls.P_BUMP && g.pos[0] == 35 && g.bumpEdge == up2 && g.seen[up2] && g.bumps[0] == 1;
         ticks(g, UnseenWalls.P_BUMP);
         boolean home = g.pos[0] == UnseenWalls.START[0] && g.turns[0] == 1 && g.turn == 1 && !g.passed[UnseenWalls.edge(28, 21)] && g.bumpEdge < 0;
-        while (!g.over && !(g.phase == UnseenWalls.P_PLOT && g.turn == 0)) g.turn();
+        while (!g.over && !(g.phase == UnseenWalls.P_PLOT && g.turn == 0)) PlayCheck.turn(g);
         ok(walking && stopped && home && g.pos[0] == 42 && g.npath == 0,
             "(1) 벽을 넘으면 바로 모서리로: 위로 세 칸을 찍었는데 둘째 걸음에 벽이 있어 첫 칸(35번)에서 멈추고, 떠난 모서리(42번)로 돌아가 차례가 넘어갔다. 셋째 걸음은 걷지 않았고 다음 내 차례는 모서리에서 시작한다");
 
@@ -200,7 +200,7 @@ public class UnseenWallsCheck {
         g = mine(6, Game.NORMAL, new int[0]);
         g.turns[0] = g.turns[1] = UnseenWalls.LIMIT - 1;
         keys(g, "2225");
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         ok(g.winner < 0 && g.turns[0] == UnseenWalls.LIMIT && g.turns[1] == UnseenWalls.LIMIT && g.place(0) == 1 && g.place(1) == 1 && g.score() == 0,
             "    60차례씩 걷고도 아무도 못 닿으면 비긴다 (둘 다 1등)");
 
@@ -210,7 +210,7 @@ public class UnseenWallsCheck {
         boolean fair = true;
         for (int seed = 1; seed <= 200; seed++) {
             g = game(seed, Game.EASY, Game.EASY);
-            g.turn(); // the board is the round's first job
+            PlayCheck.turn(g); // the board is the round's first job
             int walls = 0;
             for (int e = 0; e < E; e++) if (g.wall[e]) walls++;
             UnseenWalls.field(g.wall, UnseenWalls.GOAL[0], d, q);
@@ -265,14 +265,14 @@ public class UnseenWallsCheck {
             int stop = 1 + seed % 9, met = 0;
             while (!a.over) {
                 if (a.phase == UnseenWalls.P_THINK && a.busy && ++met == stop) break;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             if (a.over) continue;
             spots++;
             moved += scramble(b, new Random(seed * 31));
-            a.turn();
-            b.turn();
+            PlayCheck.turn(a);
+            PlayCheck.turn(b);
             int s = a.turn, at = a.pos[s];
             for (int i = 0; i < a.npath; at = a.path[i++]) {
                 if (!a.wall[UnseenWalls.edge(at, a.path[i])]) continue;
@@ -292,8 +292,8 @@ public class UnseenWallsCheck {
             int n = 0;
             for (; n < 20000 && !g.over; n++) {
                 int k = n / 5 % 4;
-                if (n % 5 == 0 && !g.busy) g.key(k == 3 ? '#' : 0, k == 3 ? 0 : k == 2 ? Game.RIGHT : Game.UP);
-                g.turn();
+                if (n % 5 == 0 && !g.busy) PlayCheck.key(g, k == 3 ? '#' : 0, k == 3 ? 0 : k == 2 ? Game.RIGHT : Game.UP);
+                PlayCheck.turn(g);
             }
             ended &= g.over;
             longest = Math.max(longest, n);
@@ -314,6 +314,7 @@ public class UnseenWallsCheck {
         System.out.println("     " + series(Game.NORMAL, Game.NORMAL));
         System.out.println("     " + hh);
         System.out.println("     " + ee);
+        System.out.println(PlayCheck.longest());
         if (bad > 0) System.exit(1);
     }
 

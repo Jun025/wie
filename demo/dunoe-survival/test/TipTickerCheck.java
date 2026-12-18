@@ -29,10 +29,10 @@ public class TipTickerCheck {
         for (int n = 0; n < CAP; n++) {
             if (g.over) return true;
             if (!g.busy && g.phase == TipTicker.P_TRADE) {
-                if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+                if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
                 return true;
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
@@ -42,13 +42,13 @@ public class TipTickerCheck {
         for (int n = 0; n < 2 * TIMES + 2; n++) {
             if (!toTrade(g)) return false;
             if (g.over || g.round > r || g.round == r && g.when > t) return true;
-            g.key('3', 0);
+            PlayCheck.key(g, '3', 0);
         }
         return false;
     }
 
     static boolean toEnd(TipTicker g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -150,7 +150,7 @@ public class TipTickerCheck {
                 }
             }
             for (int n = 0; n < CAP && !g.over; n++) { // every tip against what its time brings, in the round as played
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != TipTicker.P_MOVE || g.wait != TipTicker.MOVE_T) continue;
                 for (int i = 0; i < TIPS; i++) {
                     if (g.tipT[g.round][i] != g.when) continue;
@@ -172,23 +172,23 @@ public class TipTickerCheck {
         TipTicker g = game(2, -1, Game.NORMAL);
         boolean there = toTrade(g) && g.first == 0 && g.market[0] == TipTicker.SHARES;
         g.money[0] = 100000;
-        for (int i = 0; i < 9; i++) g.key('6', Game.RIGHT);
+        for (int i = 0; i < 9; i++) PlayCheck.key(g, '6', Game.RIGHT);
         boolean seven = g.cq == TipTicker.CAP;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         seven &= g.own[0][0] == 7 && g.market[0] == 8 && g.money[0] == 100000 - 7 * TipTicker.START;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         seven &= g.own[0][0] == 7 && g.market[0] == 8 && "살 수 없어요".equals(g.notice);
         ok(there && seven, "(2) 한 가게 주식은 7주까지다: 수량은 7 에서 멈추고, 7주를 산 뒤 5 를 또 눌러도 7주 그대로이고 시장에 8주가 남는다");
         g.money[1] = g.money[2] = g.money[3] = 100000;
         int b1 = g.buy(1, 0, 7), b2 = g.buy(2, 0, 7), b3 = g.buy(3, 0, 1);
         boolean dry = b1 == 7 && b2 == 1 && b3 == 0 && g.market[0] == 0;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         ok(dry && g.own[0][0] == 0 && g.market[0] == 7 && g.money[0] == 100000, "(2) 가게마다 15주다: 7주, 7주가 팔린 뒤 다음 자리는 1주만 사고 그다음 자리는 못 산다. 내가 7주를 팔면 시장에 7주가 돌아오고 돈도 돌아온다");
         g = game(2, -1, Game.NORMAL);
         toTrade(g);
         g.money[0] = 3 * TipTicker.START + 500;
-        for (int i = 0; i < 9; i++) g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        for (int i = 0; i < 9; i++) PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         ok(g.own[0][0] == 3 && g.money[0] == 500, "(2) 돈이 모자라면 살 수 있는 만큼만 산다: 6500냥으로 2000냥짜리 7주를 누르면 3주");
 
         // ---- (3) the floor ----
@@ -199,7 +199,7 @@ public class TipTickerCheck {
         g.move[0][0][1] = -500;
         g.price[2] = TipTicker.FLOOR;
         g.move[0][0][2] = 300;
-        g.turn();
+        PlayCheck.turn(g);
         ok(g.phase == TipTicker.P_MOVE && g.price[0] == 100 && g.price[1] == 100 && g.price[2] == 400 && g.was[0] == 300,
             "(3) 값 바닥 100냥: 300냥에서 800 내리면 100냥, 100냥에서 더 내리면 100냥 그대로, 100냥에서 300 오르면 400냥 (실제 값 " + g.price[0] + " " + g.price[1] + " " + g.price[2] + ")");
         ok(lowest >= TipTicker.FLOOR, "(3) 판에서: 40판 동안 가장 낮았던 값 " + lowest + "냥, 바닥에서 더 못 내려간 때 " + floorSat + "번");
@@ -213,7 +213,7 @@ public class TipTickerCheck {
             int at = -1;
             for (int s = 0; s < P; s++) want[s] = TipTicker.MONEY;
             for (int n = 0; n < CAP && !g.over; n++) {
-                g.turn();
+                PlayCheck.turn(g);
                 boolean rest = g.phase == TipTicker.P_BREAK; // between the rounds the last time's trades are still on the table
                 if (!rest && at != g.round * TIMES + g.when) { // a new time: nobody has traded yet
                     at = g.round * TIMES + g.when;
@@ -264,7 +264,7 @@ public class TipTickerCheck {
                 order &= s == 0 || g.table.said(s) != null == a < g.turnAt;
             }
             order &= (g.first + g.turnAt) % P == 0;
-            g.key('3', 0);
+            PlayCheck.key(g, '3', 0);
         }
         ok(order, "    차례: 먼저 거래하는 자리가 때마다 한 자리씩 밀리고, 내 차례에는 나보다 먼저 한 자리의 거래만 자리 띠에 있다 (열 때)");
         g = game(6, -1, Game.NORMAL);
@@ -276,34 +276,34 @@ public class TipTickerCheck {
                 shortest = Math.min(shortest, mine);
                 mine = 0;
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(g.over && longest == TipTicker.TRADE_T && shortest == TipTicker.TRADE_T && g.money[0] == TipTicker.MONEY && g.worth(0) == TipTicker.MONEY,
             "    시간 초과: 내 거래는 " + TipTicker.TRADE_T + "틱 뒤에 거래 없이 넘어가고, 아무것도 안 눌러도 판이 " + turns + "번의 루프(틱과 봇 계산)로 끝난다 (돈 " + g.money[0] + "냥 그대로)");
         g = game(7, -1, Game.NORMAL);
         toTrade(g);
-        g.key('9', 0);
+        PlayCheck.key(g, '9', 0);
         boolean keys = g.table.scores;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         keys &= g.own[0][0] == 0;
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         keys &= !g.table.scores;
-        g.key('9', 0);
-        g.key('9', 0);
+        PlayCheck.key(g, '9', 0);
+        PlayCheck.key(g, '9', 0);
         keys &= !g.table.scores;
-        g.key('7', 0);
+        PlayCheck.key(g, '7', 0);
         keys &= g.table.all;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         keys &= !g.table.all && !g.tipsUp;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         keys &= g.tipsUp && painted(g).indexOf("내 귀띔@") >= 0;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         keys &= g.own[0][0] == 0;
-        g.key('0', 0);
-        g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '0', 0);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE);
         keys &= !g.tipsUp && g.own[0][1] == 1 && g.own[0][0] == 0;
-        g.key('3', 0);
+        PlayCheck.key(g, '3', 0);
         ok(keys && g.phase != TipTicker.P_TRADE, "    키: 9 는 점수판(9 나 # 로 닫는다), 7 은 소문(7 이나 0 으로 닫는다), 0 은 내 귀띔. 무엇이 떠 있는 동안에는 5 가 사지 않는다. 3 은 다음 때");
 
         // ---- information: the moves to come and other seats' tips ----
@@ -322,13 +322,13 @@ public class TipTickerCheck {
             b.move[0][t][k] = -b.move[0][t][k]; // a move nobody has a tip about goes the other way
             for (int n = 0; n < CAP && !(a.phase == TipTicker.P_MOVE && a.when == t); n++) {
                 if (a.when == t - 1 && a.phase == TipTicker.P_TRADE && a.time == 60) { // my tips, opened for a while
-                    a.key('0', 0);
-                    b.key('0', 0);
+                    PlayCheck.key(a, '0', 0);
+                    PlayCheck.key(b, '0', 0);
                 }
                 same &= painted(a).equals(painted(b)) && books(a).equals(books(b)) && promises(a).equals(promises(b));
                 shots++;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             same &= books(a).equals(books(b)) && a.when == t && b.when == t; // every seat has traded at that time, and the same
             differed = a.price[k] != b.price[k];
@@ -360,8 +360,8 @@ public class TipTickerCheck {
                 }
             }
             for (int n = 0; n < CAP && a.when < t - 1; n++) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 sameBooks &= books(a).equals(books(b));
             }
         }
@@ -394,11 +394,11 @@ public class TipTickerCheck {
         boolean asked = p.ask(5, 0, Pact.offer(Pact.SWAP, TipTicker.BOT, 0)) == Pact.LATER && p.ui == Pact.U_IN;
         int liar = p.last;
         p.roll[liar] = 0; // its number has it break its word: (0 x 37 + 11) % 100 = 11 < 40
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         asked &= p.ask(6, 0, Pact.offer(Pact.SWAP, TipTicker.BOT, 0)) == Pact.LATER;
         int keeper = p.last;
         p.roll[keeper] = 1; // and this one keep it: 48
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         int f5 = g.half[liar][0], f6 = g.half[keeper][0];
         boolean words = asked && f5 >= 0 && f6 >= 0 && TipTicker.holds(5, f5 & 31) && toldUp(f5) != g.up(0, f5 & 31) && toldUp(f6) == g.up(0, f6 & 31)
             && toldUp(g.half[liar][1]) == g.up(0, g.half[liar][1] & 31);
@@ -434,7 +434,7 @@ public class TipTickerCheck {
                 lv[s] = Game.NORMAL;
             }
             q.start(seed, lv);
-            q.turn();
+            PlayCheck.turn(q);
             for (int s = 0; s < P; s++) {
                 boolean knows = false;
                 for (int j = 0; j < 6; j++) {
@@ -494,17 +494,17 @@ public class TipTickerCheck {
     static String scripted(long seed) {
         TipTicker g = game(seed, -1, Game.NORMAL);
         for (int n = 0; n < 2 * TIMES && !g.over; n++) {
-            for (int c = 0; c < CAP && !g.over && (g.busy || g.phase != TipTicker.P_TRADE); c++) g.turn();
+            for (int c = 0; c < CAP && !g.over && (g.busy || g.phase != TipTicker.P_TRADE); c++) PlayCheck.turn(g);
             if (g.over) break;
-            if (g.pact.ui == Pact.U_IN) g.key('5', Game.FIRE);
-            g.key('*', 0);
-            for (int i = 0; i < n % 4; i++) g.key('6', Game.RIGHT);
-            g.key('5', Game.FIRE);
-            if (n % 2 == 1) g.key('8', Game.DOWN);
-            g.key('5', Game.FIRE);
-            if (g.pact.talking()) g.key('*', 0);
-            for (int i = 0; i < 12; i++) g.turn();
-            g.key('3', 0);
+            if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '5', Game.FIRE);
+            PlayCheck.key(g, '*', 0);
+            for (int i = 0; i < n % 4; i++) PlayCheck.key(g, '6', Game.RIGHT);
+            PlayCheck.key(g, '5', Game.FIRE);
+            if (n % 2 == 1) PlayCheck.key(g, '8', Game.DOWN);
+            PlayCheck.key(g, '5', Game.FIRE);
+            if (g.pact.talking()) PlayCheck.key(g, '*', 0);
+            for (int i = 0; i < 12; i++) PlayCheck.turn(g);
+            PlayCheck.key(g, '3', 0);
         }
         return promises(g) + books(g);
     }

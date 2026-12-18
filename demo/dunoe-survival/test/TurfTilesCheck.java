@@ -86,7 +86,7 @@ public class TurfTilesCheck {
             TurfTiles g = game(seed, me, others);
             int was = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 ticks++;
                 if (g.phase == was) continue;
                 was = g.phase;
@@ -276,7 +276,7 @@ public class TurfTilesCheck {
         g.settle();
         ok(on && g.gain[0] == 4 && g.gain[1] == 2, "    맨홀은 덮을 수 있고, 내 맨홀을 덮으면 3 + 1 = " + g.gain[0] + ", 남의 맨홀을 덮으면 3 빼기 1 = " + g.gain[1]);
         g = game(3, Game.EASY, Game.EASY);
-        while (g.phase != TurfTiles.P_MARK) g.turn();
+        while (g.phase != TurfTiles.P_MARK) PlayCheck.turn(g);
         g.busy = false;
         int a = g.actor;
         g.wood[a] = 1;
@@ -287,34 +287,34 @@ public class TurfTilesCheck {
 
         // The person: keys, and a round nobody touches.
         g = game(11, -1, Game.NORMAL);
-        while (!(g.phase == TurfTiles.P_PICK && g.actor == 0)) g.turn();
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
+        while (!(g.phase == TurfTiles.P_PICK && g.actor == 0)) PlayCheck.turn(g);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean picked = g.kind[0] == 2;
-        while (g.phase != TurfTiles.P_CHOOSE) g.turn();
-        g.key('6', Game.RIGHT);
-        g.key('8', Game.DOWN);
-        g.key('8', Game.DOWN);
-        g.key('4', Game.LEFT);
-        g.key('5', Game.FIRE);
+        while (g.phase != TurfTiles.P_CHOOSE) PlayCheck.turn(g);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean chose = g.handed[0] && g.atk[0] == 1 && g.duo[0] == 0 && g.wood[0] == 1 && g.busy;
-        while (!(g.phase == TurfTiles.P_MARK && g.actor == 0)) g.turn();
-        g.key('5', Game.FIRE);
+        while (!(g.phase == TurfTiles.P_MARK && g.actor == 0)) PlayCheck.turn(g);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean marked = g.park[(H / 2) * W + W / 2] == TurfTiles.TREE;
-        while (!(g.phase == TurfTiles.P_LAY && g.actor == 0)) g.turn();
-        for (int i = 0; i < 12; i++) g.key('4', Game.LEFT);
-        for (int i = 0; i < 12; i++) g.key('2', Game.UP);
+        while (!(g.phase == TurfTiles.P_LAY && g.actor == 0)) PlayCheck.turn(g);
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '4', Game.LEFT);
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '2', Game.UP);
         boolean corner = g.ax == 0 && g.ay == 0;
-        g.key('*', 0);
-        for (int i = 0; i < 12; i++) g.key('6', Game.RIGHT);
-        for (int i = 0; i < 12; i++) g.key('8', Game.DOWN);
+        PlayCheck.key(g, '*', 0);
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '6', Game.RIGHT);
+        for (int i = 0; i < 12; i++) PlayCheck.key(g, '8', Game.DOWN);
         boolean far = g.turn == 1 && g.ax == W - 2 && g.ay == H - 4;
         ok(picked && chose && marked && corner && far, "    사람 키: 4 6 으로 5번을 고르고, 공격과 나무로 바꿔 내고, 5 로 나무를 심고, 조각은 돌려도 공원 안에서만 움직인다");
         g = game(12, -1, Game.NORMAL);
         int ticks = 0;
         while (!g.over && ticks < 100000) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         ok(g.over && g.kind[0] == 0, "    아무 키도 누르지 않아도 시간이 대신 두어 판이 끝난다: " + ticks + "틱");

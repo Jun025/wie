@@ -21,14 +21,14 @@ public class TenAuctionCheck {
         int[] b = new int[P];
         for (int i = 0; i < P; i++) b[i] = i == 0 ? me : others;
         g.start(seed, b);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         return g;
     }
 
     /** The lot that ended is handed over and the next one is up (or the round is over, or the person lays its row out). */
     static void on(TenAuction g) {
-        while (g.phase == TenAuction.P_SOLD) g.turn();
-        while (g.busy) g.turn();
+        while (g.phase == TenAuction.P_SOLD) PlayCheck.turn(g);
+        while (g.busy) PlayCheck.turn(g);
     }
 
     static void passes(TenAuction g, int n) {
@@ -47,7 +47,7 @@ public class TenAuctionCheck {
         g.lot[g.at][1] = b;
         g.first = ((lead - g.at) % P + P) % P;
         g.startLot();
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
     }
 
     static int cubes(TenAuction g, int s) {
@@ -104,7 +104,7 @@ public class TenAuctionCheck {
         int first = 0, places = 0, tens = 0, mine = 0, won = 0, clash = 0, dropped = 0, none = 0;
         for (int seed = 1; seed <= 100; seed++) {
             TenAuction g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             if (g.ten >= 0) tens++;
@@ -198,25 +198,25 @@ public class TenAuctionCheck {
         ok(wants && g.over && g.ten == s && g.place(s) == 1 && g.at == 0 && places.replace("1", "").length() == P - 1,
             "(4) 10 이면 즉시 끝: 4 + 를 든 자리가 첫 묶음 6 을 가져가자 스물세 묶음을 남기고 판이 끝나고 그 자리가 1등이다 (등수 " + places + ")");
         g = game(13, -1, Game.EASY);
-        g.key('5', Game.FIRE); // the list is read: the first lot
-        while (g.busy) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE); // the list is read: the first lot
+        while (g.busy) PlayCheck.turn(g);
         give(g, 0, MUL, 5);
         lot(g, 0, 2, -1);
         g.act(0, 1);
         passes(g, P - 1);
         on(g);
         boolean laying = g.phase == TenAuction.P_FORM && !g.valid[0] && g.nt[0] == 3 && g.tc == 2 && "완성".equals(g.soft());
-        g.key('5', Game.FIRE); // the 2 is picked up, carried two places left and put down: 2 x 5
-        g.key('4', Game.LEFT);
-        g.key('4', Game.LEFT);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE); // the 2 is picked up, carried two places left and put down: 2 x 5
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean laid = g.isTen(0) && !g.over && g.row[0][0] == 2 && g.row[0][1] == MUL && g.row[0][2] == 5;
-        g.key(0, Game.SOFT);
+        PlayCheck.key(g, 0, Game.SOFT);
         ok(laying && laid && g.over && g.ten == 0 && g.place(0) == 1 && g.score() == 100,
             "(4) 사람은 딴 타일을 손으로 줄 세운다: x 5 에 2 를 따서 맨 앞으로 옮기고 「완성」을 누르면 2 x 5 = 10 으로 바로 이긴다");
         g = game(13, -1, Game.EASY);
-        g.key('5', Game.FIRE);
-        while (g.busy) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE);
+        while (g.busy) PlayCheck.turn(g);
         give(g, 0, MUL, 5);
         lot(g, 0, 2, -1);
         g.act(0, 1);
@@ -224,10 +224,10 @@ public class TenAuctionCheck {
         on(g);
         int ticks = 0;
         while (g.phase == TenAuction.P_FORM) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         ok(ticks == TenAuction.FORM_T && !g.over && !g.valid[0] && g.at == 1, "    줄 세우기 시간 초과: " + ticks + "틱 뒤 놓인 그대로(x 5 2, 미완) 다음 묶음으로 간다");
         int waited = 0;
         while (g.turn != 0 || g.phase != TenAuction.P_BID) {
@@ -236,7 +236,7 @@ public class TenAuctionCheck {
         }
         int lotNow = g.at;
         while (g.turn == 0 && g.at == lotNow && g.phase == TenAuction.P_BID) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         ok(waited == TenAuction.BID_T && g.said.equals("내가 넘겼어요"), "    차례 시간 초과: " + waited + "틱 뒤 넘긴다");
@@ -246,7 +246,7 @@ public class TenAuctionCheck {
         int seedEnd = 0;
         for (int seed = 1; seed <= 100 && g == null; seed++) {
             TenAuction t = game(seed, Game.EASY, Game.EASY);
-            while (!t.over) t.turn();
+            while (!t.over) PlayCheck.turn(t);
             if (t.ten < 0) {
                 g = t;
                 seedEnd = seed;
@@ -288,7 +288,7 @@ public class TenAuctionCheck {
         int[] levels = {Game.EASY, Game.NORMAL, Game.HARD, Game.NORMAL, Game.HARD};
         g = new TenAuction();
         g.start(14, levels);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         give(g, 1, 4, ADD);
         give(g, 2, 4, ADD);
         lot(g, 1, 6, -1);

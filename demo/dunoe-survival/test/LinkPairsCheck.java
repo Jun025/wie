@@ -41,8 +41,8 @@ public class LinkPairsCheck {
     static void press(LinkPairs g, String keys) {
         for (int i = 0; i < keys.length(); i++) {
             char k = keys.charAt(i);
-            if (k == '*') g.key('*', 0);
-            else g.key(0, k == 'R' ? Game.RIGHT : k == 'D' ? Game.DOWN : k == 'L' ? Game.LEFT : k == 'U' ? Game.UP : Game.FIRE);
+            if (k == '*') PlayCheck.key(g, '*', 0);
+            else PlayCheck.key(g, 0, k == 'R' ? Game.RIGHT : k == 'D' ? Game.DOWN : k == 'L' ? Game.LEFT : k == 'U' ? Game.UP : Game.FIRE);
         }
     }
 
@@ -90,7 +90,7 @@ public class LinkPairsCheck {
                 int job = g.spent;
                 for (boolean done = false; !done; ) {
                     int before = g.spent;
-                    done = g.think();
+                    done = PlayCheck.think(g);
                     most = Math.max(most, g.spent - before);
                 }
                 g.busy = false;
@@ -98,7 +98,7 @@ public class LinkPairsCheck {
                 // Whenever a bot holds a certificate it must be a true one.
                 if (g.verdict == YES && flaw(g) != null) tally[5]++;
             } else {
-                g.tick();
+                PlayCheck.tick(g);
                 tally[7]++;
             }
             if (g.phase != lastPhase && g.phase == LinkPairs.P_REST) {
@@ -128,12 +128,12 @@ public class LinkPairsCheck {
                 if (!g.busy && g.phase == LinkPairs.P_PLACE && g.turn == 0) {
                     do g.cur = r.nextInt(g.n * g.n);
                     while (g.cell[g.cur] != 0);
-                    g.key(0, Game.FIRE);
+                    PlayCheck.key(g, 0, Game.FIRE);
                 } else if (!g.busy && g.phase == LinkPairs.P_PROVE) {
-                    g.key(0, Game.SOFT);
-                    g.key(0, Game.SOFT);
+                    PlayCheck.key(g, 0, Game.SOFT);
+                    PlayCheck.key(g, 0, Game.SOFT);
                 } else {
-                    g.turn();
+                    PlayCheck.turn(g);
                 }
             }
             if (g.pts[0] > g.pts[1]) won++;
@@ -240,34 +240,34 @@ public class LinkPairsCheck {
         g = new LinkPairs();
         g.start(5, new int[] {-1, Game.NORMAL});
         while (!(g.phase == LinkPairs.P_PLACE && g.turn == 0 && !g.busy && g.canCall())) {
-            if (g.phase == LinkPairs.P_PLACE && g.turn == 0 && !g.busy) g.key(0, Game.FIRE);
-            g.turn();
+            if (g.phase == LinkPairs.P_PLACE && g.turn == 0 && !g.busy) PlayCheck.key(g, 0, Game.FIRE);
+            PlayCheck.turn(g);
         }
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean armed = g.phase == LinkPairs.P_PLACE && g.arm > 0;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         boolean showing = g.phase == LinkPairs.P_SHOW && g.prover == 1 && flaw(g) == null;
-        while (g.phase == LinkPairs.P_SHOW) g.turn();
+        while (g.phase == LinkPairs.P_SHOW) PlayCheck.turn(g);
         ok(armed && showing && g.pts[1] == 1 && g.why == LinkPairs.W_DRAWN, "    0 은 두 번 눌러야 불가능이다. 길을 아는 봇은 그 길을 그려 보이고 1점을 얻는다");
         g = new LinkPairs();
         g.start(5, new int[] {-1, Game.NORMAL});
-        g.key('0', 0);
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
+        PlayCheck.key(g, '0', 0);
         ok(g.phase == LinkPairs.P_PLACE && !g.called, "    판의 첫 차례에는 불가능을 말할 수 없다");
         g = board(Game.EASY, -1, "ab....", "b.....", "......", "......", "......", "......");
         g.turn = 1;
         g.last = 0;
-        g.turn();
-        g.turn();
+        PlayCheck.turn(g);
+        PlayCheck.turn(g);
         ok(g.called && g.caller == 1 && g.phase == LinkPairs.P_PROVE, "    못 잇는 판을 받은 쉬움 봇은 불가능을 말하고 사람이 그릴 차례가 된다");
-        for (int i = 0; i < LinkPairs.PROVE_T; i++) g.turn();
+        for (int i = 0; i < LinkPairs.PROVE_T; i++) PlayCheck.turn(g);
         ok(g.phase == LinkPairs.P_REST && g.winner == 1 && g.why == LinkPairs.W_TIME, "    3분(1800틱) 안에 못 그리면 말한 쪽이 1점");
         g = new LinkPairs();
         g.start(5, new int[] {-1, Game.NORMAL});
-        while (!(g.phase == LinkPairs.P_PLACE && g.turn == 0 && !g.busy)) g.turn();
+        while (!(g.phase == LinkPairs.P_PLACE && g.turn == 0 && !g.busy)) PlayCheck.turn(g);
         int down = -g.need;
         for (int i = 0; i < g.n * g.n; i++) if (g.cell[i] != 0) down--;
-        for (int i = 0; i < LinkPairs.TURN_T; i++) g.turn();
+        for (int i = 0; i < LinkPairs.TURN_T; i++) PlayCheck.turn(g);
         for (int i = 0; i < g.n * g.n; i++) if (g.cell[i] != 0) down++;
         ok(down == 0 && g.turn == 1, "    차례 40초(400틱)가 지나면 남은 말이 아무 데나 놓이고 차례가 넘어간다");
 

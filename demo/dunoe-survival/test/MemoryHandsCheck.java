@@ -40,7 +40,7 @@ public class MemoryHandsCheck {
             MemoryHands g = game(seed, me, others);
             int seen = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != MemoryHands.P_REST || g.deal == seen) continue;
                 seen = g.deal;
                 if (g.winners > 1) shared++;
@@ -76,7 +76,7 @@ public class MemoryHandsCheck {
             MemoryHands g = game(seed, Game.HARD, Game.HARD);
             int seen = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase != MemoryHands.P_OPEN || g.deal == seen) continue;
                 seen = g.deal;
                 deals++;
@@ -96,16 +96,16 @@ public class MemoryHandsCheck {
         ok(bestPick, "(3) 봇 p=1 은 항상 최선 조합: " + deals + "딜 x 4자리가 120쌍 가운데 가장 센 패");
 
         MemoryHands g = game(7, -1, Game.NORMAL);
-        while (g.phase != MemoryHands.P_PICK || g.busy) g.turn();
-        g.key(0, Game.FIRE);
-        g.key(0, Game.SOFT);
+        while (g.phase != MemoryHands.P_PICK || g.busy) PlayCheck.turn(g);
+        PlayCheck.key(g, 0, Game.FIRE);
+        PlayCheck.key(g, 0, Game.SOFT);
         ok(!g.in[0], "    한 장만 고르고는 확정되지 않는다");
-        for (int i = 0; i < MemoryHands.PICK_T; i++) g.turn();
-        while (g.phase == MemoryHands.P_OPEN) g.turn();
+        for (int i = 0; i < MemoryHands.PICK_T; i++) PlayCheck.turn(g);
+        while (g.phase == MemoryHands.P_OPEN) PlayCheck.turn(g);
         ok(g.hand[0] == -1 && g.points[0] == 0, "    시간 안에 못 고르면 그 딜은 진다");
         int[][] rig = {{0, 1}, {0, 1}, {2, 3}, {-1, -1}};
         g = game(8, -1, -1);
-        while (g.phase != MemoryHands.P_PICK) g.turn();
+        while (g.phase != MemoryHands.P_PICK) PlayCheck.turn(g);
         g.board[0] = 12;
         g.board[1] = 12 + 13;
         g.board[2] = 0;
@@ -121,8 +121,8 @@ public class MemoryHandsCheck {
         g.sel[0] = 0;
         g.sel[1] = 1;
         g.nsel = 2;
-        g.key(0, Game.SOFT);
-        while (g.phase == MemoryHands.P_OPEN) g.turn();
+        PlayCheck.key(g, 0, Game.SOFT);
+        while (g.phase == MemoryHands.P_OPEN) PlayCheck.turn(g);
         ok(g.points[0] == 1 && g.points[1] == 1 && g.points[2] == 0 && g.points[3] == 0 && g.winners == 2,
             "    같은 칸을 둘이 골라 가장 센 패가 같으면 둘 다 1점 (기획의 무득점에서 바꾼 규칙)");
 

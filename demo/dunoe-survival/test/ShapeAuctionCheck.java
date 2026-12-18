@@ -23,7 +23,7 @@ public class ShapeAuctionCheck {
 
     /** Ticks through the pauses (names shown, prices opening), until seats have to name or bid again. */
     static void on(ShapeAuction g) {
-        while (!g.over && (g.busy || g.phase == ShapeAuction.P_NAMED || g.phase == ShapeAuction.P_OPEN || g.phase == ShapeAuction.P_FINAL)) g.turn();
+        while (!g.over && (g.busy || g.phase == ShapeAuction.P_NAMED || g.phase == ShapeAuction.P_OPEN || g.phase == ShapeAuction.P_FINAL)) PlayCheck.turn(g);
     }
 
     /** One round of eight persons: the shapes named and the coins bid (by index into COIN; -1 = every coin the seat has). */
@@ -69,7 +69,7 @@ public class ShapeAuctionCheck {
         int first = 0, places = 0, lines = 0, all = 0, outs = 0;
         for (int seed = 1; seed <= 100; seed++) {
             ShapeAuction g = game(seed, me, others);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1) first++;
             places += g.place(0);
             lines += g.lines[0];

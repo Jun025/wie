@@ -40,7 +40,7 @@ public class UnknownSymbolCheck {
     static void toRace(UnknownSymbol g, int hint) {
         while (!g.over && !(g.phase == UnknownSymbol.P_RACE && g.hints == hint)) {
             if (!g.busy && g.phase == UnknownSymbol.P_GIVE && g.bot[g.giver] < 0) g.give(g.giver, any(g, 3 + g.hints));
-            else g.turn();
+            else PlayCheck.turn(g);
         }
     }
 
@@ -60,7 +60,7 @@ public class UnknownSymbolCheck {
             UnknownSymbol g = game(seed, me, rival);
             while (!g.over) {
                 int before = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 if (before == UnknownSymbol.P_RACE && g.phase == UnknownSymbol.P_TYPE && press != null) press[presses++] = g.elapsed;
                 if (before != UnknownSymbol.P_REST && g.phase == UnknownSymbol.P_REST) {
                     problems++;
@@ -115,13 +115,13 @@ public class UnknownSymbolCheck {
         // ---- (2) the problem's own two numbers ----
         UnknownSymbol g = game(5, -1, -1);
         toRace(g, 1);
-        while (g.phase != UnknownSymbol.P_GIVE) g.turn(); // nobody presses: numbers again
+        while (g.phase != UnknownSymbol.P_GIVE) PlayCheck.turn(g); // nobody presses: numbers again
         int lead = g.lead;
         boolean range = !g.give(lead, 0) && !g.give(lead, 21);
         boolean front = g.give(lead, g.pa), refused = !g.give(1 - lead, g.pb) && g.phase == UnknownSymbol.P_GIVE && g.hints == 1;
         int other = g.pb % N + 1;
         boolean taken = g.give(1 - lead, other);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         ok(range && front && refused && taken && g.hints == 2 && g.ha[1] == g.pa && g.hb[1] == other && g.hv[1] == UnknownSymbol.apply(g.rule, g.pa, other),
             "(2) 문제의 두 수(" + g.pa + ", " + g.pb + ")를 앞뒤 그대로 함께 내면 거부된다. 뒤 수를 " + other + " 로 바꾸면 받아들여지고 힌트가 그 규칙의 값 " + g.hv[1] + " 이다 (0 과 21 도 거부)");
 
@@ -132,41 +132,41 @@ public class UnknownSymbolCheck {
         boolean onlyPresser = g.phase == UnknownSymbol.P_TYPE && g.pts[1] == 0;
         g.answer(0, right + 1);
         boolean minus = g.pts[0] == -1 && g.phase == UnknownSymbol.P_SHOW;
-        while (g.phase == UnknownSymbol.P_SHOW || g.busy) g.turn();
+        while (g.phase == UnknownSymbol.P_SHOW || g.busy) PlayCheck.turn(g);
         boolean moved = g.phase == UnknownSymbol.P_TYPE && g.turn == 1 && g.chance;
         g.answer(1, right);
         ok(onlyPresser && minus && moved && g.pts[1] == 1 && g.nwrong == 1 && g.wrong[0] == right + 1, "(3) 먼저 누른 쪽만 답한다. 오답이면 1점을 잃고(" + g.pts[0] + "점) 상대에게 기회가 가며, 상대가 맞히면 1점이다");
-        while (g.phase == UnknownSymbol.P_SHOW) g.turn();
+        while (g.phase == UnknownSymbol.P_SHOW) PlayCheck.turn(g);
         boolean solved = g.phase == UnknownSymbol.P_REST && g.solver == 1;
         g = game(6, -1, -1);
         toRace(g, 1);
         g.press(1);
         g.answer(1, -5);
-        while (g.phase == UnknownSymbol.P_SHOW || g.busy) g.turn();
+        while (g.phase == UnknownSymbol.P_SHOW || g.busy) PlayCheck.turn(g);
         g.skip(0);
-        while (g.phase == UnknownSymbol.P_SHOW || g.busy) g.turn();
+        while (g.phase == UnknownSymbol.P_SHOW || g.busy) PlayCheck.turn(g);
         ok(solved && g.pts[0] == 0 && g.pts[1] == -1 && g.phase == UnknownSymbol.P_GIVE && g.hints == 1, "(3) 맞히면 그 문제가 끝난다. 기회를 받은 쪽이 넘기면 점수는 그대로이고 수를 다시 낸다");
         g = game(7, -1, -1);
         toRace(g, 1);
         g.press(0);
         int waited = 0;
         while (g.phase == UnknownSymbol.P_TYPE && !g.chance) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         boolean late = waited == UnknownSymbol.TYPE_T && g.pts[0] == -1;
-        while (g.phase == UnknownSymbol.P_SHOW || g.busy) g.turn();
+        while (g.phase == UnknownSymbol.P_SHOW || g.busy) PlayCheck.turn(g);
         waited = 0;
         while (g.phase == UnknownSymbol.P_TYPE) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         ok(late && waited == UnknownSymbol.TYPE_T && g.pts[1] == 0, "    시간 초과: 누르고 " + UnknownSymbol.TYPE_T + "틱 안에 답을 안 쓰면 1점을 잃고, 기회를 받은 쪽은 " + UnknownSymbol.TYPE_T + "틱 뒤 그냥 넘어간다");
         g = game(8, -1, Game.NORMAL);
-        while (g.phase != UnknownSymbol.P_GIVE || g.giver != 0) g.turn();
+        while (g.phase != UnknownSymbol.P_GIVE || g.giver != 0) PlayCheck.turn(g);
         waited = 0;
         while (g.phase == UnknownSymbol.P_GIVE && g.giver == 0 && !g.busy) {
-            g.turn();
+            PlayCheck.turn(g);
             waited++;
         }
         ok(waited == UnknownSymbol.GIVE_T && (g.hints == 1 || g.given[0] >= 1), "    시간 초과: 수를 " + UnknownSymbol.GIVE_T + "틱 안에 안 내면 낼 수 있는 수 하나가 대신 나간다");
@@ -175,10 +175,10 @@ public class UnknownSymbolCheck {
         g = game(9, -1, -1);
         while (g.phase != UnknownSymbol.P_REST) {
             if (g.phase == UnknownSymbol.P_GIVE && !g.busy) g.give(g.giver, any(g, 1 + g.hints));
-            else g.turn();
+            else PlayCheck.turn(g);
         }
         boolean eight = g.hints == UnknownSymbol.HINTS && g.solver < 0 && g.pts[0] == 0 && g.pts[1] == 0 && g.prob == 0;
-        while (g.phase == UnknownSymbol.P_REST || g.busy) g.turn();
+        while (g.phase == UnknownSymbol.P_REST || g.busy) PlayCheck.turn(g);
         ok(eight && g.prob == 1 && g.hints == 0 && g.phase == UnknownSymbol.P_GIVE, "(4) 힌트 " + UnknownSymbol.HINTS + "개까지 아무도 안 누르면 점수 없이 문제가 끝나고 다음 문제가 힌트 0개로 시작한다");
 
         // ---- (5) every problem made has a natural answer of six digits at the most ----
@@ -188,7 +188,7 @@ public class UnknownSymbolCheck {
             g = game(seed, Game.HARD, Game.HARD);
             int seen = -1;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.prob == seen || g.phase == UnknownSymbol.P_MAKE) continue;
                 seen = g.prob;
                 made++;
@@ -226,8 +226,8 @@ public class UnknownSymbolCheck {
                     x.give(0, any(x, 5));
                     y.give(0, any(y, 5));
                 } else {
-                    x.turn();
-                    y.turn();
+                    PlayCheck.turn(x);
+                    PlayCheck.turn(y);
                 }
             }
             if (x.phase == UnknownSymbol.P_SHOW) {
@@ -271,7 +271,7 @@ public class UnknownSymbolCheck {
                     looked++;
                 }
                 if (!b.busy && b.phase == UnknownSymbol.P_GIVE && b.giver == 0) b.give(0, any(b, 5));
-                else b.turn();
+                else PlayCheck.turn(b);
             }
         }
         ok(kept && looked > 500 && fresh > 100 && fewest >= 1, "    봇이 지운 규칙은 뜬 힌트나 들은 오답과 어긋난 규칙뿐이다: 90판의 " + looked + "번(문제가 막 나온 " + fresh

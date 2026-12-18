@@ -30,7 +30,7 @@ public class SecretTickerCheck {
     static void until(SecretTicker g, int r) {
         while (!g.over && !(g.round == r && g.phase == SecretTicker.P_TRADE && !g.busy)) {
             if (g.phase == SecretTicker.P_TRADE && !g.busy) g.close();
-            g.turn();
+            PlayCheck.turn(g);
         }
     }
 
@@ -60,7 +60,7 @@ public class SecretTickerCheck {
         int[] cash = (int[]) g.cash.clone(), price = (int[]) g.price.clone();
         int[][] hold = new int[P][];
         for (int i = 0; i < P; i++) hold[i] = (int[]) g.hold[i].clone();
-        g.turn();
+        PlayCheck.turn(g);
         for (int i = 0; i < P; i++) {
             int d = g.cash[i] - cash[i];
             for (int s = 0; s < N; s++) d += (g.hold[i][s] - hold[i][s]) * price[s];
@@ -243,7 +243,7 @@ public class SecretTickerCheck {
                     }
                     if (seed == 1 && (at == 1 || st > SecretTicker.stage(at - 1))) opened += " " + all;
                 }
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         ok(counts && hidden && steps.equals(" 1 5 10 15 18") && opened.equals(" 7 14 21 28 35"),

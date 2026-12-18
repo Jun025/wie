@@ -30,7 +30,7 @@ public class ThreeNumberDuelsCheck {
     }
 
     static void work(ThreeNumberDuels g) {
-        for (int n = 0; g.busy && n < CAP; n++) g.turn();
+        for (int n = 0; g.busy && n < CAP; n++) PlayCheck.turn(g);
     }
 
     /**
@@ -42,15 +42,15 @@ public class ThreeNumberDuelsCheck {
         for (int n = 0; n < CAP; n++) {
             if (g.over) return what == OVER;
             if (!g.busy) {
-                if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+                if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
                 boolean asked = g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0;
                 if (what == PICK && g.phase == ThreeNumberDuels.P_PICK && g.cur == 0) return true;
                 if (what == ASKED && asked) return true;
                 if (what == CARD && g.phase == ThreeNumberDuels.P_CARD && (g.cur == 0 || g.opp == 0)) return true;
                 if (what == SHOW && g.phase == ThreeNumberDuels.P_SHOW) return true;
-                if (asked && what != ASKED) g.key('#', 0);
+                if (asked && what != ASKED) PlayCheck.key(g, '#', 0);
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
@@ -135,7 +135,7 @@ public class ThreeNumberDuelsCheck {
         }
         for (int n = 0; n < CAP && !g.over; n++) { // on to the next time the two meet, whoever challenges
             if (!g.busy) {
-                if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+                if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
                 boolean card = g.phase == ThreeNumberDuels.P_CARD && (g.cur == 0 || g.opp == 0);
                 if (card && (g.cur == 3 || g.opp == 3)) {
                     int second = g.cur == 3 ? g.cardCur : g.cardOpp, would = g.pact.keeps(p, 3) ? 1 : 0;
@@ -144,10 +144,10 @@ public class ThreeNumberDuelsCheck {
                     return new int[] {firstCard, second, g.pact.state[p], g.pact.kept[0], g.pact.kept[3], g.pact.broke[3], g.pact.trust[0][3], g.pact.trust[3][0], g.won, would};
                 }
                 if (card) g.play(g.defaultCard());
-                else if (g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) g.key('5', Game.FIRE);
+                else if (g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) PlayCheck.key(g, '5', Game.FIRE);
                 else if (g.phase == ThreeNumberDuels.P_PICK && g.cur == 0) g.pick(g.can(0, 3) ? 3 : g.cs);
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         return null;
     }
@@ -170,14 +170,14 @@ public class ThreeNumberDuelsCheck {
         g.pick(other); // the person's own turn goes to somebody else
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy) {
-                if (g.pact.ui == Pact.U_IN) g.key('#', 0);
-                if (g.cur == 3 && g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) g.key('5', Game.FIRE); // it came: taken
+                if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
+                if (g.cur == 3 && g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) PlayCheck.key(g, '5', Game.FIRE); // it came: taken
                 if (g.pact.state[p] != Pact.LIVE) return new int[] {g.pact.state[p], g.cur == 3 ? g.opp : -9, g.pact.kept[3], g.pact.broke[3], g.pact.trust[0][3]};
                 if (g.phase == ThreeNumberDuels.P_CARD && (g.cur == 0 || g.opp == 0)) g.play(g.defaultCard());
-                else if (g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) g.key('#', 0);
+                else if (g.phase == ThreeNumberDuels.P_ANSWER && g.opp == 0) PlayCheck.key(g, '#', 0);
                 else if (g.phase == ThreeNumberDuels.P_PICK && g.cur == 0) g.pick(other);
             }
-            g.turn();
+            PlayCheck.turn(g);
         }
         return null;
     }
@@ -190,7 +190,7 @@ public class ThreeNumberDuelsCheck {
         for (int seed = 1; seed <= 100; seed++) {
             ThreeNumberDuels g = game(seed, me, others, talk);
             int n = 0;
-            while (!g.over && n++ < CAP) g.turn();
+            while (!g.over && n++ < CAP) PlayCheck.turn(g);
             if (!g.over) hung++;
             if (g.place(0) == 1) first++;
             places += g.place(0);
@@ -297,7 +297,7 @@ public class ThreeNumberDuelsCheck {
             g = game(seed, -1, Game.NORMAL, "");
             if (!until(g, ASKED)) continue;
             int challenger = g.cur;
-            g.key('#', 0);
+            PlayCheck.key(g, '#', 0);
             work(g);
             mine = g.cur == challenger && g.refused == 0 && g.opp > 0 && g.phase == ThreeNumberDuels.P_SEALED;
         }
@@ -362,9 +362,9 @@ public class ThreeNumberDuelsCheck {
                 }
                 while (next < nkeys && at[next] == n) {
                     int k = key[next++];
-                    g.key(k, k == '5' ? Game.FIRE : k == '4' ? Game.LEFT : k == '6' ? Game.RIGHT : k == '2' ? Game.UP : k == '8' ? Game.DOWN : 0);
+                    PlayCheck.key(g, k, k == '5' ? Game.FIRE : k == '4' ? Game.LEFT : k == '6' ? Game.RIGHT : k == '2' ? Game.UP : k == '8' ? Game.DOWN : 0);
                 }
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (run == 0) first = print(g);
             else second = print(g);
@@ -398,8 +398,8 @@ public class ThreeNumberDuelsCheck {
         int shut = 0;
         while (x.phase == ThreeNumberDuels.P_SEALED && shut < 100) {
             same &= painted(x).equals(painted(y));
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
             shut++;
         }
         boolean opened = x.phase == ThreeNumberDuels.P_SHOW && !painted(x).equals(painted(y));

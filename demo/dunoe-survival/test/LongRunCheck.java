@@ -29,7 +29,7 @@ public class LongRunCheck {
 
     /** On until a seat the check plays by hand has to throw, or the round is over. */
     static void toHand(LongRun g) {
-        while (!g.over && (g.busy || g.phase != LongRun.P_THROW || g.bot[g.turn] >= 0)) g.turn();
+        while (!g.over && (g.busy || g.phase != LongRun.P_THROW || g.bot[g.turn] >= 0)) PlayCheck.turn(g);
     }
 
     /** The seat whose turn it is throws {@code a} against a friend made to throw {@code b}; on to the next throw by hand. Returns the result. */
@@ -71,7 +71,7 @@ public class LongRunCheck {
         int[] t = new int[9]; // wins, draws, best of seat 0, best of seat 1, rounds that went on, told, lies, asked to lose, lost as asked
         for (int seed = 1; seed <= 100; seed++) {
             LongRun g = game(seed, me, rival, quiet0, quiet1);
-            while (!g.over) g.turn();
+            while (!g.over) PlayCheck.turn(g);
             if (g.place(0) == 1 && g.place(1) == 2) t[0]++;
             if (g.place(0) == 1 && g.place(1) == 1) t[1]++;
             t[2] += g.best[0];
@@ -141,7 +141,7 @@ public class LongRunCheck {
             String seq = "";
             int last = -1;
             while (!b.over) {
-                b.turn();
+                PlayCheck.turn(b);
                 if (b.phase != LongRun.P_SHOW || b.wait != LongRun.SHOW_T) continue; // a throw was just made
                 games++;
                 if (b.result[b.turn] == DRAW) {
@@ -249,8 +249,8 @@ public class LongRunCheck {
                     u.throwHand(seed % 3);
                     v.throwHand(seed % 3);
                 } else {
-                    u.turn();
-                    v.turn();
+                    PlayCheck.turn(u);
+                    PlayCheck.turn(v);
                 }
             }
             if (alike) screens += turns;
@@ -273,10 +273,10 @@ public class LongRunCheck {
             + " — 쉬움은 아무 손, 보통과 어려움은 믿는 말을 이기는 바위, 아니면 가장 많이 본 손을 이기는 가위");
         g = game(4, Game.HARD, Game.HARD, false, true);
         int greets = 0;
-        while (g.busy || g.phase == LongRun.P_DEAL) g.turn();
+        while (g.busy || g.phase == LongRun.P_DEAL) PlayCheck.turn(g);
         for (int p = 0; p < g.pact.np; p++) if (Pact.kind(g.pact.offer[p]) == Pact.GIFT && g.pact.from[p] == 0) greets++;
         boolean silent = true;
-        while (!g.over) g.turn();
+        while (!g.over) PlayCheck.turn(g);
         for (int p = 0; p < g.pact.np; p++) silent &= g.pact.from[p] != 1;
         ok(greets == 2 && silent && g.greets[0] == 0 && g.asks[1] == LongRun.TALKS, "    어려움은 첫 친구를 만나기 전에 두 친구에게 인사한다. 말을 안 걸게 한 자리는 판이 끝날 때까지 한 번도 안 건다");
 
@@ -284,7 +284,7 @@ public class LongRunCheck {
         g = met(5);
         int t = 0;
         while (g.phase == LongRun.P_THROW) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         ok(t == LongRun.PICK_T && g.hand[0] >= 0 && g.hand[0] < 3, "    시간 초과: " + LongRun.PICK_T + "틱 뒤 아무 손이나 나간다");

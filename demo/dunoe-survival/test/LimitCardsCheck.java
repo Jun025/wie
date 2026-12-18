@@ -21,7 +21,7 @@ public class LimitCardsCheck {
 
     /** Ticks through the pauses, until a seat has to decide or the pot is paid. */
     static void on(LimitCards g) {
-        while (g.phase == LimitCards.P_DEAL || g.phase == LimitCards.P_WAIT || g.phase == LimitCards.P_OPEN) g.turn();
+        while (g.phase == LimitCards.P_DEAL || g.phase == LimitCards.P_WAIT || g.phase == LimitCards.P_OPEN) PlayCheck.turn(g);
     }
 
     static void hand(LimitCards g, int s, int[] c) {
@@ -71,7 +71,7 @@ public class LimitCardsCheck {
             LimitCards g = game(seed, me, others);
             int seen = 0;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 kept &= total(g) == P * LimitCards.CHIPS;
                 for (int s = 0; s < P; s++) kept &= g.chips[s] >= 0;
                 if (g.phase != LimitCards.P_DEAL || g.round == seen) continue;

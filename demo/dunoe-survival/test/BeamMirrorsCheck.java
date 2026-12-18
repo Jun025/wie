@@ -67,12 +67,12 @@ public class BeamMirrorsCheck {
     }
 
     static void until(BeamMirrors g, int phase) {
-        for (int i = 0; i < 3000 && g.phase != phase && !g.over; i++) g.turn();
+        for (int i = 0; i < 3000 && g.phase != phase && !g.over; i++) PlayCheck.turn(g);
     }
 
     /** Runs to the end of the shot under way: the person to move again, the bot's job open, or the round decided. */
     static void shot(BeamMirrors g) {
-        for (int i = 0; i < 3000 && (g.phase == BeamMirrors.P_BEAM || g.phase == BeamMirrors.P_HIT); i++) g.turn();
+        for (int i = 0; i < 3000 && (g.phase == BeamMirrors.P_BEAM || g.phase == BeamMirrors.P_HIT); i++) PlayCheck.turn(g);
     }
 
     /** Whether side u has a move on b whose shot strikes the other side's king (and not its own). */
@@ -105,7 +105,7 @@ public class BeamMirrorsCheck {
             for (int t = 0; !g.over && t < 200000; t++) {
                 boolean was = g.busy;
                 int seat = g.turn;
-                g.turn();
+                PlayCheck.turn(g);
                 if (!was || g.busy || g.bot[seat] != Game.HARD) continue;
                 jobs++;
                 nodesAll += g.lastNodes;
@@ -145,9 +145,9 @@ public class BeamMirrorsCheck {
         // (2) Struck on a face that is no mirror: off the board, whoever it belongs to, and only after the beam has run.
         int[][] two = {{0, 3, SQ, 0, 0}, {7, 7, E, 0, 0}, {7, 4, T, 0, 2}, {1, 7, K, 0, 0}, {4, 4, T, 1, 2}, {0, 0, E, 1, 1}, {5, 1, K, 1, 0}};
         BeamMirrors g = at(Game.EASY, two);
-        g.key('5', Game.FIRE); // the first piece (the 네모 거울 on 24), a quarter turn right offered
+        PlayCheck.key(g, '5', Game.FIRE); // the first piece (the 네모 거울 on 24), a quarter turn right offered
         boolean offered = g.picked && g.pend == (24 | BeamMirrors.TURN_R << 6) && g.preTheirs == 1 && g.preMine == 0 && g.preKing == 0;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         until(g, BeamMirrors.P_HIT);
         boolean still = g.phase == BeamMirrors.P_HIT && g.board[36] != 0 && g.nhit == 1 && g.hit[0] == 36;
         shot(g);
@@ -173,9 +173,9 @@ public class BeamMirrorsCheck {
         // (4) The mover's own king struck loses; the other king struck wins; both at once loses.
         int[][] own = {{0, 3, SQ, 0, 0}, {7, 7, E, 0, 0}, {7, 4, T, 0, 2}, {3, 4, K, 0, 0}, {0, 0, E, 1, 1}, {5, 1, K, 1, 0}};
         g = at(Game.EASY, own);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean warned = (g.preKing & 2) != 0;
-        g.key('0', 0);
+        PlayCheck.key(g, '0', 0);
         until(g, BeamMirrors.P_END);
         boolean ended = g.phase == BeamMirrors.P_END && g.winner == 1 && g.why == 1;
         until(g, -1);
@@ -256,25 +256,25 @@ public class BeamMirrorsCheck {
 
         // The turn clock: 30 s, then the move chosen unless it strikes the person's own king, else a move that spares it.
         g = at(Game.EASY, own);
-        g.key('5', Game.FIRE); // the offered turn would strike the person's own king
-        for (int i = 0; i < BeamMirrors.MOVE_T - 1; i++) g.turn();
+        PlayCheck.key(g, '5', Game.FIRE); // the offered turn would strike the person's own king
+        for (int i = 0; i < BeamMirrors.MOVE_T - 1; i++) PlayCheck.turn(g);
         boolean waiting = g.moves == 0 && g.phase == BeamMirrors.P_MOVE;
-        g.turn();
-        g.turn();
+        PlayCheck.turn(g);
+        PlayCheck.turn(g);
         shot(g);
         ok(waiting && g.moves >= 1 && g.winner < 0 && g.board[24] == BeamMirrors.cell(SQ, 0, 0), "    시간 초과: 300틱 뒤에, 고른 수가 내 임금을 맞히는 수라 그 수 대신 임금이 안 맞는 수를 둔다");
 
         // The keys: 0 alone must be able to finish a round, and the cursor and the steps go where the keys say.
         g = at(Game.EASY, calmBoard);
-        g.key('8', Game.DOWN); // from the 네모 거울 on 24 down to the 임금 on 57
+        PlayCheck.key(g, '8', Game.DOWN); // from the 네모 거울 on 24 down to the 임금 on 57
         boolean cursor = g.csq == 57;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean kingStep = g.picked && g.pend == 57; // an 임금 is offered its first free step: up
-        g.key('3', 0);
+        PlayCheck.key(g, '3', 0);
         boolean slant = g.pend == (57 | 4 << 6);
-        g.key('#', 0);
+        PlayCheck.key(g, '#', 0);
         boolean refused = g.pend == (57 | 4 << 6);
-        g.key(0, Game.SOFT);
+        PlayCheck.key(g, 0, Game.SOFT);
         boolean back = !g.picked && g.soft() == null;
         ok(cursor && kingStep && slant && refused && back, "    키: 8 로 아래 말로 커서가 가고, 5 로 집으면 임금에게는 첫 빈칸이 권해지고, 3 은 오른쪽 위 칸, 임금에게 # 은 안 듣고, 왼쪽 소프트키로 다시 고른다");
         int longest = 0;
@@ -283,8 +283,8 @@ public class BeamMirrorsCheck {
             g = game(seed, -1, Game.NORMAL);
             int t = 0;
             for (; t < 40000 && !g.over; t++) {
-                if (!g.busy && t % 5 == 0) g.key('0', 0);
-                g.turn();
+                if (!g.busy && t % 5 == 0) PlayCheck.key(g, '0', 0);
+                PlayCheck.turn(g);
             }
             all &= g.over;
             longest = Math.max(longest, t);
@@ -297,14 +297,14 @@ public class BeamMirrorsCheck {
         g.play(0, 62 | 3 << 6); // the person's 임금 steps aside: a quiet move, the threat stands
         shot(g);
         boolean threat = canWin(g.board, 0, 63);
-        g.turn(); // 보통's job
+        PlayCheck.turn(g); // 보통's job
         boolean greedy = g.lastFrom == 16 && g.board[16] == BeamMirrors.cell(T, 1, 0);
         shot(g);
         greedy &= g.board[20] == 0;
         BeamMirrors h = at(Game.HARD, trap);
         h.play(0, 62 | 3 << 6);
         shot(h);
-        h.turn();
+        PlayCheck.turn(h);
         shot(h);
         ok(threat && greedy && canWin(g.board, 0, 63) && !canWin(h.board, 0, 63) && h.winner < 0,
             "    봇: 내가 다음 수에 임금을 맞힐 수 있는 판에서 보통은 내 말을 잡는 수를 두고(그 뒤에도 임금이 맞는다), 어려움은 임금이 안 맞는 수를 둔다 (따라가 본 빛 " + h.lastNodes + "번)");
@@ -318,7 +318,7 @@ public class BeamMirrorsCheck {
         int most = 0, calls = 0;
         while (g.busy) {
             int before = g.nodes;
-            if (g.think()) g.busy = false;
+            if (PlayCheck.think(g)) g.busy = false;
             most = Math.max(most, g.nodes - before);
             calls++;
         }

@@ -24,14 +24,14 @@ public class DiceHalvesCheck {
     }
 
     static void until(DiceHalves g, int phase) {
-        for (int i = 0; i < 20000 && !g.over && (g.busy || g.phase != phase); i++) g.turn();
+        for (int i = 0; i < 20000 && !g.over && (g.busy || g.phase != phase); i++) PlayCheck.turn(g);
     }
 
     /** To the person's talk, any offer a bot has put to it turned down. */
     static DiceHalves trading(long seed, int others) {
         DiceHalves g = game(seed, -1, others);
         until(g, DiceHalves.P_TRADE);
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
         return g;
     }
 
@@ -73,7 +73,7 @@ public class DiceHalvesCheck {
         for (int seed = 1; seed <= 100; seed++) {
             DiceHalves g = game(seed, me, others);
             String before = census(g);
-            for (int i = 0; i < 20000 && !g.over; i++) g.turn();
+            for (int i = 0; i < 20000 && !g.over; i++) PlayCheck.turn(g);
             if (!g.over || !before.equals(census(g))) ok(false, "(4) 시드 " + seed + ": 판이 안 끝났거나 반쪽 수가 달라졌다");
             if (g.place(0) == 1) first++;
             places += g.place(0);
@@ -100,7 +100,7 @@ public class DiceHalvesCheck {
         int seen = 0;
         int[] a = new int[6], b = new int[6];
         for (int i = 0; i < 20000 && !g.over; i++) {
-            g.turn();
+            PlayCheck.turn(g);
             if (g.thrown == seen) continue;
             seen = g.thrown;
             s.append(g.shown).append(':').append(g.d1).append('+').append(g.d2).append('+').append(g.d3).append(' ');
@@ -122,19 +122,19 @@ public class DiceHalvesCheck {
         DiceHalves g = trading(seed, Game.NORMAL);
         int[][] keys = {{first, first == '6' ? Game.RIGHT : Game.LEFT}, {'*', 0}, {'5', Game.FIRE}, {'5', Game.FIRE}};
         for (int[] k : keys) {
-            g.key(k[0], k[1]);
-            g.turn();
+            PlayCheck.key(g, k[0], k[1]);
+            PlayCheck.turn(g);
         }
-        for (int i = 0; i < 30; i++) g.turn();
-        g.key('5', Game.FIRE);
+        for (int i = 0; i < 30; i++) PlayCheck.turn(g);
+        PlayCheck.key(g, '5', Game.FIRE);
         until(g, DiceHalves.P_JOIN);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        g.key('5', Game.FIRE);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        g.key('*', 0);
-        for (int i = 0; i < 20000 && !g.over; i++) g.turn();
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '*', 0);
+        for (int i = 0; i < 20000 && !g.over; i++) PlayCheck.turn(g);
         String s = halves(g) + " /";
         for (int p = 0; p < g.pact.np; p++) s += " " + g.pact.from[p] + ">" + g.pact.to[p] + ":" + g.pact.offer[p] + ":" + g.pact.state[p];
         for (int i = 0; i < P; i++) s += " " + g.fin[i] + "," + g.pact.trust[i][0] + "," + g.pact.trust[0][i];
@@ -207,7 +207,7 @@ public class DiceHalvesCheck {
         g.cur = 1;
         int[] buf = new int[Pact.LINES];
         boolean spoken = g.offers(0, t == 1 ? 2 : 1, buf) == 0; // the half is promised: it cannot be offered again
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean swapped = g.phase == DiceHalves.P_SWAPPED && g.hold[0][1] == 0 && g.hold[t][0] == 1 && g.pact.state[p] == Pact.KEPT && g.pact.trust[t][0] == 1 && g.pact.trust[0][t] == 1
             && g.nnews > 0 && g.news[g.nnews - 1].endsWith("받았어요");
         ok(yes && held && spoken && swapped && before.equals(census(g)), "(4) 맞바꾼 뒤 반쪽 수 보존: " + g.seat(t) + "에게 4 5 6 을 주고 1 2 3 을 받기로 하면 말이 끝날 때 한꺼번에 바뀐다 (그 전에는 그대로이고 약속한 반쪽은 또 내놓지 못한다). "
@@ -227,7 +227,7 @@ public class DiceHalvesCheck {
         boolean means = !h.pact.keeps(p, t);
         int others = 0;
         for (int q = 0; q < h.pact.np; q++) if (q != p && h.pact.state[q] == Pact.LIVE) others++;
-        h.key('5', Game.FIRE);
+        PlayCheck.key(h, '5', Game.FIRE);
         boolean same = others > 0 || before.equals(halves(h));
         ok(yes && means && h.hold[0][1] == 1 && h.hold[t][0] == 0 && same && h.pact.state[p] == Pact.BROKEN && h.pact.trust[0][t] == -2 && h.pact.trust[t][0] == 1 && h.pact.broke[t] >= 1
             && h.news[h.nnews - 1].endsWith("약속을 깼어요"), "    약속의 뜻: 깨기로 한 봇은 약속한 반쪽을 건네지 않는다. 그러면 맞바꾸기가 통째로 없던 일이 되어 내 4 5 6 도 그대로이고(가져가기만 하는 일은 없다), "
@@ -240,16 +240,16 @@ public class DiceHalvesCheck {
             "    덤 주사위의 판돈: 뽑고 1등을 못 하면 2점을 잃고(5점이 3점), 1등이면(공동 1등도) 그대로다. 안 뽑았으면 잃을 것이 없다");
         g = game(21, -1, Game.EASY);
         until(g, DiceHalves.P_THROW);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean refused = g.extra[0] < 0 && g.why == 2;
-        while (g.thrown < 2 * P) g.turn();
+        while (g.thrown < 2 * P) PlayCheck.turn(g);
         g.pts[0] = g.fin[0] = 2;
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         boolean taken = g.extra[0] >= 0 && g.table.said(0).endsWith("덤");
         int mine = 0, third = 0, twice = 0;
         while (!g.over) {
             int had = g.pts[0], n = g.thrown;
-            g.turn();
+            PlayCheck.turn(g);
             if (g.thrown > n && g.shown == 0) {
                 mine++;
                 if (g.d3 > 0) third++;
@@ -277,8 +277,8 @@ public class DiceHalvesCheck {
         boolean found = false, samePaint = true, sameBots = true, differs = false;
         for (int seed = 1; seed <= 12; seed++) {
             DiceHalves m = trading(seed, Game.HARD), n = trading(seed, Game.HARD);
-            m.key('5', Game.FIRE);
-            n.key('5', Game.FIRE);
+            PlayCheck.key(m, '5', Game.FIRE);
+            PlayCheck.key(n, '5', Game.FIRE);
             until(m, DiceHalves.P_JOIN);
             until(n, DiceHalves.P_JOIN);
             for (int s = 1; s < P; s++) { // every other seat joins its halves another way and marks other sums: nothing of that is open
@@ -288,11 +288,11 @@ public class DiceHalvesCheck {
                 differs |= n.mark[s][0] != m.mark[s][0];
             }
             samePaint &= painted(m).equals(painted(n));
-            m.key('5', Game.FIRE);
-            n.key('5', Game.FIRE);
+            PlayCheck.key(m, '5', Game.FIRE);
+            PlayCheck.key(n, '5', Game.FIRE);
             samePaint &= m.phase == DiceHalves.P_MARK && painted(m).equals(painted(n));
-            m.key('*', 0);
-            n.key('*', 0);
+            PlayCheck.key(m, '*', 0);
+            PlayCheck.key(n, '*', 0);
             samePaint &= m.phase == DiceHalves.P_THROW && painted(m).equals(painted(n));
             for (int round = 0; round < DiceHalves.THROWS; round++) { // the same open scores: every bot decides the same about the extra die
                 for (int s = 0; s < P; s++) m.pts[s] = n.pts[s] = (seed * 7 + s * 3 + round * 5) % 7;
@@ -315,7 +315,7 @@ public class DiceHalvesCheck {
         int ticks = 0;
         boolean stayed = true;
         while (!g.over && ticks < 20000) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
             if (g.phase == DiceHalves.P_MARK) stayed &= g.way[0] == 0;
         }
@@ -324,25 +324,25 @@ public class DiceHalvesCheck {
             + top[0] + ", " + top[1] + ")에 놓인다");
         g = game(9, -1, Game.NORMAL);
         until(g, DiceHalves.P_TRADE);
-        if (g.pact.ui == Pact.U_IN) g.key('#', 0);
-        g.key('5', Game.FIRE);
+        if (g.pact.ui == Pact.U_IN) PlayCheck.key(g, '#', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
         until(g, DiceHalves.P_JOIN);
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE);
-        g.key('5', Game.FIRE); // square 7
-        g.key('8', Game.DOWN);
-        g.key('5', Game.FIRE); // square 13
-        g.key('6', Game.RIGHT);
-        g.key('5', Game.FIRE); // a third: refused
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE); // square 7
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '5', Game.FIRE); // square 13
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '5', Game.FIRE); // a third: refused
         boolean third3 = g.why == 1 && g.mark[0][0] == 7 && g.mark[0][1] == 13;
-        g.key('4', Game.LEFT);
-        g.key('5', Game.FIRE); // 13 again: taken off
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '5', Game.FIRE); // 13 again: taken off
         boolean off = g.mark[0][1] == 0;
-        g.key('2', Game.UP);
-        g.key('2', Game.UP);
-        g.key('5', Game.FIRE); // square 1, the row above the first is the last row: 19 + 0 ... the board runs round
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE); // square 1, the row above the first is the last row: 19 + 0 ... the board runs round
         int put = g.mark[0][1];
-        g.key('*', 0);
+        PlayCheck.key(g, '*', 0);
         ok(third3 && off && put == 1 && g.way[0] == 1 && g.phase == DiceHalves.P_THROW, "    키: 6 으로 다시 짜고 5 로 정한 뒤, 판에서 5 로 표식 둘(7, 13)을 놓는다. 셋째는 안 놓이고, 놓인 칸에서 5 는 표식을 뗀다. 2 4 6 8 은 판 끝에서 이어지고 * 로 정하면 던지기가 시작된다");
 
         String line = series(Game.HARD, Game.EASY);

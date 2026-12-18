@@ -15,7 +15,7 @@ public class BidOmokCheck {
     static BidOmok game(long seed, int me, int other) {
         BidOmok g = new BidOmok();
         g.start(seed, new int[] {me, other});
-        while (g.busy && !g.over) g.turn();
+        while (g.busy && !g.over) PlayCheck.turn(g);
         return g;
     }
 
@@ -39,12 +39,12 @@ public class BidOmokCheck {
 
     /** Up to the moment the stones are shown. Bounded, so a broken rule fails a check instead of hanging the build. */
     static void shown(BidOmok g) {
-        for (int n = 0; n < 1000 && g.phase != BidOmok.P_SHOW && !g.over; n++) g.turn();
+        for (int n = 0; n < 1000 && g.phase != BidOmok.P_SHOW && !g.over; n++) PlayCheck.turn(g);
     }
 
     /** Past the shown stones: into the next round (or the end). */
     static void on(BidOmok g) {
-        while (g.phase == BidOmok.P_SHOW || g.busy && !g.over) g.turn();
+        while (g.phase == BidOmok.P_SHOW || g.busy && !g.over) PlayCheck.turn(g);
     }
 
     static int rounds, draws;
@@ -57,7 +57,7 @@ public class BidOmokCheck {
             BidOmok g = new BidOmok();
             g.start(seed, new int[] {a, b});
             for (int n = 0; !g.over && n < 100000; n++) {
-                g.turn();
+                PlayCheck.turn(g);
                 // what each side works out of the other's points must hold the truth, and nobody holds under 10 or over 16
                 for (int s = 0; s < 2; s++) {
                     inside &= g.olo[s] <= g.pts[1 - s] && g.pts[1 - s] <= g.ohi[s];
@@ -153,23 +153,23 @@ public class BidOmokCheck {
         // out of time: the first three free points from the top left, and 1 point each
         long seed = 1;
         do g = game(seed++, -1, Game.EASY); while (g.picker != 0);
-        for (int i = 0; i < BidOmok.PICK_T; i++) g.turn();
+        for (int i = 0; i < BidOmok.PICK_T; i++) PlayCheck.turn(g);
         ok(g.phase == BidOmok.P_BID && g.tri[0] == 0 && g.tri[1] == 1 && g.tri[2] == 2, "    고르기 30초를 넘기면 왼쪽 위부터 첫 빈 세 점: 빈 판에서 (0,0) (1,0) (2,0)");
         ok(g.bid[0][0] == 3 && g.bid[0][1] == 3 && g.bid[0][2] == 3, "    입찰은 가진 점수를 셋으로 나눈 값에서 고친다: 10점이면 3 3 3");
-        g.key('8', Game.DOWN);
-        g.key('8', Game.DOWN);
-        g.key('8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '8', Game.DOWN);
         ok(g.bid[0][0] == 1, "    8 로 내려도 1점 아래로는 안 내려간다");
-        for (int i = 0; i < 9; i++) g.key('2', Game.UP);
+        for (int i = 0; i < 9; i++) PlayCheck.key(g, '2', Game.UP);
         ok(g.bid[0][0] == 4, "    2 로 올려도 세 점의 합이 가진 점수를 못 넘는다: 4 3 3");
-        for (int i = 0; i < BidOmok.BID_T; i++) g.turn();
-        while (g.busy) g.turn();
+        for (int i = 0; i < BidOmok.BID_T; i++) PlayCheck.turn(g);
+        while (g.busy) PlayCheck.turn(g);
         ok(g.phase == BidOmok.P_HIDE && g.bid[0][0] == 1 && g.bid[0][1] == 1 && g.bid[0][2] == 1, "    입찰 30초를 넘기면 점마다 1점");
         // two rounds on (the bot names the second), nothing pressed: again the first three free points, whatever is on the board by then
-        for (int n = 0; n < 5000 && !g.over && !(g.round == 3 && g.phase == BidOmok.P_PICK && !g.busy); n++) g.turn();
+        for (int n = 0; n < 5000 && !g.over && !(g.round == 3 && g.phase == BidOmok.P_PICK && !g.busy); n++) PlayCheck.turn(g);
         int want = -1;
         for (int a = 0; a < N * N && want < 0; a++) if (a % N < N - 2 && g.triple(a, a + 1, a + 2)) want = a;
-        for (int i = 0; i < BidOmok.PICK_T; i++) g.turn();
+        for (int i = 0; i < BidOmok.PICK_T; i++) PlayCheck.turn(g);
         ok(g.over || g.tri[0] == want && g.tri[1] == want + 1 && g.cell[0] != 0, "    돌이 놓인 뒤에도 왼쪽 위부터 첫 빈 세 점: (" + want % N + "," + want / N + ") 부터 가로로");
 
         // no three free points in a row left: drawn
@@ -179,7 +179,7 @@ public class BidOmokCheck {
         g.bidIn(1, 1, 1, 1);
         for (int i = 3; i < N * N; i++) g.cell[i] = (byte) (1 + (i % N / 2 + i / N) % 2);
         g.cell[at(12, 12)] = g.cell[at(10, 12)] = g.cell[at(11, 10)] = 0;
-        for (int n = 0; n < 1000 && !g.over && (g.round == 1 || g.busy); n++) g.turn();
+        for (int n = 0; n < 1000 && !g.over && (g.round == 1 || g.busy); n++) PlayCheck.turn(g);
         ok(g.over && g.winner == 2 && g.place(0) == 1 && g.place(1) == 1, "    한 줄로 붙은 빈 점 셋이 없으면 무승부: 빈 점 3개가 떨어져 있다");
 
         // someone who only ever presses #: the round still ends (keys/g11-bid-omok.keys plays this way)
@@ -188,8 +188,8 @@ public class BidOmokCheck {
             g = new BidOmok();
             g.start(seed, new int[] {-1, Game.NORMAL});
             for (int t = 0; !g.over && t < 100000; t++) {
-                if (!g.busy && t % 4 == 0) g.key('#', 0);
-                g.turn();
+                if (!g.busy && t % 4 == 0) PlayCheck.key(g, '#', 0);
+                PlayCheck.turn(g);
             }
             if (!g.over) g.round = 999;
             longest = Math.max(longest, g.round);

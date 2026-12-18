@@ -25,15 +25,15 @@ public class HandBetsCheck {
 
     /** On until a seat the check plays by hand has to choose, or the game is over. */
     static void toMine(HandBets g) {
-        while (!g.over && (g.busy || g.phase != HandBets.P_ROLE && g.phase != HandBets.P_HAND && g.phase != HandBets.P_BET)) g.turn();
+        while (!g.over && (g.busy || g.phase != HandBets.P_ROLE && g.phase != HandBets.P_HAND && g.phase != HandBets.P_BET)) PlayCheck.turn(g);
     }
 
     static void toRest(HandBets g) {
-        while (!g.over && g.phase != HandBets.P_REST) g.turn();
+        while (!g.over && g.phase != HandBets.P_REST) PlayCheck.turn(g);
     }
 
     static void endRest(HandBets g) {
-        while (!g.over && g.phase == HandBets.P_REST) g.turn();
+        while (!g.over && g.phase == HandBets.P_REST) PlayCheck.turn(g);
     }
 
     /**
@@ -75,7 +75,7 @@ public class HandBetsCheck {
             int was = -1;
             played[0]++;
             while (!g.over) {
-                g.turn();
+                PlayCheck.turn(g);
                 if (g.phase == HandBets.P_REST && was != HandBets.P_REST) { // a round has just been settled
                     int b = 1 - g.player, beat = (g.thrown - g.hand[g.round] + 3) % 3; // 0 draw, 1 the one who plays wins, 2 loses
                     int band = g.round < 3 ? 1 : g.round < 6 ? 2 : g.round < 9 ? 3 : 4;
@@ -277,8 +277,8 @@ public class HandBetsCheck {
             y.pick(PLAY);
             x.put(0);
             y.put(1); // another hand face down: the rival bets the same
-            x.turn();
-            y.turn();
+            PlayCheck.turn(x);
+            PlayCheck.turn(y);
             if (x.on == y.on && x.bet == y.bet) stakes++;
             HandBets a = game(seed, -1, Game.HARD, 0), b = game(seed, -1, Game.HARD, 0);
             toMine(a);
@@ -292,12 +292,12 @@ public class HandBetsCheck {
             a.stake(WIN, 1);
             b.stake(WIN, 1);
             for (int t = 0; t < HandBets.SHOW_T / 2 - 1; t++) {
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
                 hid &= painted(a).equals(painted(b));
             }
-            a.turn();
-            b.turn();
+            PlayCheck.turn(a);
+            PlayCheck.turn(b);
             n++;
             if (hid) faces++;
             if (!painted(a).equals(painted(b))) opened++;
@@ -349,49 +349,49 @@ public class HandBetsCheck {
         toMine(g);
         int t = 0;
         while (g.phase == HandBets.P_ROLE) {
-            g.turn();
+            PlayCheck.turn(g);
             t++;
         }
         boolean roleT = t == HandBets.ROLE_T && g.player == 0 && g.phase == HandBets.P_HAND;
-        for (t = 0; g.phase == HandBets.P_HAND; t++) g.turn();
+        for (t = 0; g.phase == HandBets.P_HAND; t++) PlayCheck.turn(g);
         boolean handT = t == HandBets.HAND_T && g.thrown == 0;
         g = game(5, -1, -1, 1);
         toMine(g);
         g.chips[0] = 5;
         g.pick(PLAY);
         g.put(1);
-        g.key('8', Game.DOWN);
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
         boolean cursor = g.co == LOSE && g.cb == 3;
-        for (t = 0; g.phase == HandBets.P_BET; t++) g.turn();
+        for (t = 0; g.phase == HandBets.P_BET; t++) PlayCheck.turn(g);
         ok(roleT && handT && cursor && t == HandBets.BET_T && g.on == LOSE && g.bet == 1, "    시간 초과: 고르기는 " + HandBets.ROLE_T + "틱 뒤 커서가 있는 겨루기, 손은 " + HandBets.HAND_T + "틱 뒤 커서가 있는 가위, 걸기는 "
             + HandBets.BET_T + "틱 뒤 커서가 있는 곳(짐)에 1개만 건다 (3개까지 올려 두었어도)");
         g = game(6, -1, -1, 0);
         toMine(g);
-        g.key('8', Game.DOWN);
-        g.key('#', 0);
+        PlayCheck.key(g, '8', Game.DOWN);
+        PlayCheck.key(g, '#', 0);
         boolean keyRole = g.player == 1 && g.phase == HandBets.P_HAND;
         g = game(6, -1, -1, 0);
         toMine(g);
         g.chips[1] = 5;
-        g.key('5', Game.FIRE);
-        g.key('3', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '3', 0);
         boolean keyHand = g.ch == 2;
-        g.key('2', Game.UP);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '5', Game.FIRE);
         keyHand &= g.thrown == 1 && g.phase == HandBets.P_BET;
         g = game(6, -1, -1, 1);
         toMine(g);
         g.chips[0] = 5;
         g.pick(PLAY);
         g.put(0);
-        g.key('2', Game.UP);
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
-        g.key('6', Game.RIGHT);
-        g.key('4', Game.LEFT);
-        g.key('#', 0);
+        PlayCheck.key(g, '2', Game.UP);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        PlayCheck.key(g, '4', Game.LEFT);
+        PlayCheck.key(g, '#', 0);
         ok(keyRole && keyHand && g.on == DRAW && g.bet == 3 && g.phase == HandBets.P_SHOW, "    키: 2 8 로 겨루기와 걸기를 바꾸고, 1 2 3 이 손이고(2 는 바위), 걸 때는 2 8 이 이김 짐 비김, 4 6 이 칩 수다. 5 와 # 이 정하기다");
 
         // ---- the three levels ----
@@ -432,9 +432,9 @@ public class HandBetsCheck {
     static String talked(long seed) {
         HandBets g = game(seed, -1, -1, 0);
         toMine(g);
-        g.key('*', 0);
-        g.key('5', Game.FIRE);
-        g.key('5', Game.FIRE);
+        PlayCheck.key(g, '*', 0);
+        PlayCheck.key(g, '5', Game.FIRE);
+        PlayCheck.key(g, '5', Game.FIRE);
         String s = g.pact.talks + " ";
         for (int k = 0; k < HandBets.KEEPERS; k++) {
             int answer = g.heard[0][k] >= 0 ? Pact.YES : g.pact.ask(0, 2 + k, TELL);

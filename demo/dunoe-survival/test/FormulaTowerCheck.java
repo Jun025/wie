@@ -46,7 +46,7 @@ public class FormulaTowerCheck {
             g.tw[i] = code(t[i]);
             g.ht[i] = t[i].length;
         }
-        g.turn(); // the search runs from the towers as they stand now
+        PlayCheck.turn(g); // the search runs from the towers as they stand now
         return g;
     }
 
@@ -131,7 +131,7 @@ public class FormulaTowerCheck {
     // ---- playing ----
     /** Loop turns until the game is in that phase (or over). */
     static void until(FormulaTower g, int phase) {
-        for (int i = 0; i < 100000 && !g.over && g.phase != phase; i++) g.turn();
+        for (int i = 0; i < 100000 && !g.over && g.phase != phase; i++) PlayCheck.turn(g);
     }
 
     /** A new problem that takes at least {@code least} moves, with both bots silent unless told otherwise. */
@@ -146,8 +146,8 @@ public class FormulaTowerCheck {
     }
 
     static void type(FormulaTower g, int n) {
-        g.key('0' + n, n == 5 ? Game.FIRE : 0);
-        g.key('#', 0);
+        PlayCheck.key(g, '0' + n, n == 5 ? Game.FIRE : 0);
+        PlayCheck.key(g, '#', 0);
     }
 
     /** The person plays the way the search found, n moves of it. */
@@ -173,7 +173,7 @@ public class FormulaTowerCheck {
             while (!g.over) {
                 int before = g.phase;
                 if (!g.busy) t++;
-                g.turn();
+                PlayCheck.turn(g);
                 if (before != FormulaTower.P_TRY || g.phase != FormulaTower.P_REST) continue;
                 tries++;
                 if (g.won) wins++;
@@ -248,10 +248,10 @@ public class FormulaTowerCheck {
                     boolean job = p.busy;
                     int calls = 0;
                     if (job) {
-                        while (!p.think()) calls++;
+                        while (!PlayCheck.think(p)) calls++;
                         p.busy = false;
                     } else {
-                        p.tick();
+                        PlayCheck.tick(p);
                     }
                     if (!job || p.over) continue;
                     problems++;
@@ -284,9 +284,9 @@ public class FormulaTowerCheck {
         g = problem(1);
         g.bel[1] = g.need + 1;
         g.at[1] = g.elapsed + 1;
-        g.turn();
+        PlayCheck.turn(g);
         boolean bot = g.phase == FormulaTower.P_CUT && g.first == 1 && g.lowN == g.need + 1;
-        g.key('0' + g.need + 1, 0);
+        PlayCheck.key(g, '0' + g.need + 1, 0);
         boolean same = g.typed == 0 && g.low == 1; // not lower: refused
         type(g, g.need);
         boolean lower = g.low == 0 && g.lowN == g.need;
@@ -298,7 +298,7 @@ public class FormulaTowerCheck {
         g = problem(3);
         g.bel[1] = g.need;
         g.at[1] = g.elapsed + 1;
-        g.turn();
+        PlayCheck.turn(g);
         type(g, g.need - 1);
         until(g, FormulaTower.P_TRY);
         fumble(g, g.need - 1);
@@ -339,7 +339,7 @@ public class FormulaTowerCheck {
         g = game(5, Game.EASY, Game.EASY, Game.EASY);
         while (!g.over) {
             if (g.phase == FormulaTower.P_ASK) g.bel[0] = g.bel[1] = g.bel[2] = 0;
-            g.turn();
+            PlayCheck.turn(g);
         }
         ok(g.rounds == 3 && g.idle == 3, "    세 번 내리 아무도 부르지 않으면 끝난다: " + g.rounds + "문제");
 
