@@ -44,7 +44,7 @@ public class ColdSpreadCheck {
     }
 
     static boolean finish(ColdSpread g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -52,13 +52,13 @@ public class ColdSpreadCheck {
     static boolean toPick(ColdSpread g) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (g.busy && g.phase == ColdSpread.P_JOB && g.job == ColdSpread.J_PICK) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
 
     static void press(ColdSpread g, char c) {
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -95,7 +95,7 @@ public class ColdSpreadCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     // ---- what is hidden, taken out and put back ----
@@ -194,7 +194,7 @@ public class ColdSpreadCheck {
             g.start(seed, b);
             int turns = 0;
             while (!g.over && turns < CAP) {
-                g.turn();
+                PlayCheck.turn(g);
                 turns++;
             }
             if (!g.over) v[11]++;
@@ -266,7 +266,7 @@ public class ColdSpreadCheck {
         String did = "시드 " + seed + ": 20번 가운데 약속한 자리를 고른 것 " + asks + " (약속 없이 " + bareAsks + "), 그 자리가 받은 것 " + takes + " (약속 없이 " + bareTakes + ")";
         if (bareAsks != 0 || bareTakes != (how == 2 ? 20 : 0)) return did;
         if (asks != (how == 1 ? 0 : 20) || takes != (how == 2 ? 0 : 20)) return did;
-        for (int n = 0; n < CAP && g.stepNo == lap && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && g.stepNo == lap && !g.over; n++) PlayCheck.turn(g);
         boolean right = how == 0 ? g.met[a][b] && p.state[q] == Pact.KEPT && p.trust[a][b] == 1 && p.trust[b][a] == 1
             : how == 1 ? p.state[q] == Pact.BROKEN && p.broke[a] == 1 && p.broke[b] == 0 && p.trust[b][a] == -2 && p.grudge[b][a]
             : !g.met[a][b] && p.state[q] == Pact.BROKEN && p.broke[b] == 1 && p.broke[a] == 0 && p.trust[a][b] == -2 && p.grudge[a][b];
@@ -351,13 +351,13 @@ public class ColdSpreadCheck {
                         if (key.startsWith("NUM")) press(g, key.charAt(3));
                         else if (key.equals("STAR")) press(g, '*');
                         else if (key.equals("HASH")) press(g, '#');
-                        else if (key.equals("LSOFT")) g.key(0, Game.SOFT);
+                        else if (key.equals("LSOFT")) PlayCheck.key(g, 0, Game.SOFT);
                     }
                 }
                 for (int n = 0; n < tenths; n++) {
                     at++;
                     if (menu) continue;
-                    if (!g.over) g.turn();
+                    if (!g.over) PlayCheck.turn(g);
                     if (opened < 0 && g.phase == ColdSpread.P_REVEAL) opened = at / 10;
                     if (over < 0 && g.over) over = at / 10;
                 }
@@ -386,7 +386,7 @@ public class ColdSpreadCheck {
                 int sum = 0, after = 0, round = g.round, a = -1, b = -1, pairs = 0;
                 for (int s = 0; s < P; s++) sum += g.meets[s];
                 boolean close = g.busy && g.job == ColdSpread.J_CURE;
-                g.turn();
+                PlayCheck.turn(g);
                 for (int s = 0; s < P; s++) {
                     after += g.meets[s];
                     if (close && sick[s] && !g.sick[s]) lateCure++; // 쉬움 takes its medicine as the round closes
@@ -436,7 +436,7 @@ public class ColdSpreadCheck {
                     picks++;
                     if (t >= 0 && (v.met[v.asker][t] || v.mate[t] >= 0 || t == v.asker)) never++;
                 }
-                v.turn();
+                PlayCheck.turn(v);
             }
         }
         int cursors = 0, offCursor = 0, myMeets = 0;
@@ -467,7 +467,7 @@ public class ColdSpreadCheck {
         if (idle.origin[0]) idle = game(6, -1, Game.NORMAL);
         for (int n = 0; n < CAP && idle.phase != ColdSpread.P_COUNT; n++) { // the person rests on every lap and turns every ask down
             if (!idle.busy && (idle.phase == ColdSpread.P_MINE || idle.phase == ColdSpread.P_ASKME)) press(idle, '1');
-            idle.turn();
+            PlayCheck.turn(idle);
         }
         ok(g.sick[2] && stillWell == 7 && g.sickN == 3 && noDose && g.phase == ColdSpread.P_COUNT && idle.sick[0] && !idle.origin[0] && idle.nlog == 0 && !idle.curable(0) && "한 번도 못 만나서 걸렸어요".equals(idle.msg),
             "(3) 안 만나면 걸림: 한 라운드에 한 번도 안 만난 멀쩡한 자리는 그 라운드가 닫힐 때 걸리고(멀쩡 " + stillWell + ", 걸림 " + g.sickN + "), 그 감기에는 약이 안 듣는다. 한 번이라도 만난 자리는 그대로다. 판에서: 차례마다 쉬고 청마다 거절한 나는 1라운드 끝에 걸린다");
@@ -484,7 +484,7 @@ public class ColdSpreadCheck {
         boolean tooLate = !g.curable(2) && !g.cure(2) && g.sick[2] && g.drug[2];
         ColdSpread mine = game(1, -1, Game.NORMAL);
         if (mine.origin[0]) mine = game(2, -1, Game.NORMAL);
-        while (mine.busy) mine.turn();
+        while (mine.busy) PlayCheck.turn(mine);
         if (mine.pact.ui == Pact.U_IN) press(mine, '#');
         mine.sick[0] = true;
         mine.caught[0] = mine.round;
@@ -513,12 +513,12 @@ public class ColdSpreadCheck {
         for (int s = 0; s < P; s++) all += g.place(s) + (s < P - 1 ? " " : "");
         ColdSpread early = game(9, Game.NORMAL, Game.NORMAL);
         for (int s = 0; s < P; s++) early.sick[s] = true;
-        while (early.busy) early.turn();
+        while (early.busy) PlayCheck.turn(early);
         early.closeRound();
         boolean endsAtOnce = early.phase == ColdSpread.P_COUNT && early.sickN == P;
         int shown = 0;
         for (int n = 0; n < CAP && !early.over; n++) {
-            early.turn();
+            PlayCheck.turn(early);
             if (early.phase == ColdSpread.P_REVEAL) shown++;
         }
         endsAtOnce &= early.over && early.round == 1 && early.stepNo == 0 && early.score() == (early.origin[0] ? 30 : early.score[0]);
@@ -545,7 +545,7 @@ public class ColdSpreadCheck {
                     if (changed > 0) moved++;
                     if (!a.equals(b) && differ++ == 0) where = "시드 " + seed + " 만남 " + g.stepNo + " 자리 " + w;
                 }
-                g.turn();
+                PlayCheck.turn(g);
             }
         }
         // The same seed twice, nobody speaking, 쉬움 or 보통 round the table: in the second round the first two are other
@@ -567,8 +567,8 @@ public class ColdSpreadCheck {
                 if (!seen(a).equals(seen(b))) apartEarly++;
                 if (!painted(a).equals(painted(b))) shotsApart++;
                 sameLaps++;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             pairs++;
             finish(a);
@@ -644,7 +644,7 @@ public class ColdSpreadCheck {
 
         // ---- the keys ----
         g = game(4, -1, Game.NORMAL);
-        while (g.busy) g.turn();
+        while (g.busy) PlayCheck.turn(g);
         if (g.pact.ui == Pact.U_IN) press(g, '#');
         press(g, '9');
         boolean keys = g.table.scores;
@@ -671,7 +671,7 @@ public class ColdSpreadCheck {
             int ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             idleMeets += g.nlog;
             if (!g.over) ticks = CAP;

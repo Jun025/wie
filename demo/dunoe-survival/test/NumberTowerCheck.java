@@ -33,7 +33,7 @@ public class NumberTowerCheck {
     }
 
     static boolean finish(NumberTower g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -41,7 +41,7 @@ public class NumberTowerCheck {
     static boolean to(NumberTower g, int phase) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy && g.phase == phase) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return !g.busy && g.phase == phase;
     }
@@ -51,9 +51,9 @@ public class NumberTowerCheck {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (g.busy) {
                 if (g.job == NumberTower.J_MOVE) return true;
-                if (g.think()) g.busy = false;
+                if (PlayCheck.think(g)) g.busy = false;
             } else {
-                g.tick();
+                PlayCheck.tick(g);
             }
         }
         return false;
@@ -63,13 +63,13 @@ public class NumberTowerCheck {
     static boolean toDeal(NumberTower g) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (g.busy && g.job == NumberTower.J_EXPECT && g.jobAt == 0) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
 
     static void press(NumberTower g, char c) {
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     static void type(NumberTower g, String keys) {
@@ -187,7 +187,7 @@ public class NumberTowerCheck {
                     g.busy = false;
                 } else if (g.busy) {
                     if (was == NumberTower.P_CROWN) System.arraycopy(g.locked, 0, sat, 0, P);
-                    if (g.think()) g.busy = false;
+                    if (PlayCheck.think(g)) g.busy = false;
                     if (was == NumberTower.P_CROWN && g.phase == NumberTower.P_LOCKED) { // a bot king has locked its two up
                         int a = g.pick[0], b = g.pick[1], now = 0;
                         if (a == b || a == g.king || b == g.king || !g.last && (sat[a] || sat[b])) v[8]++;
@@ -195,7 +195,7 @@ public class NumberTowerCheck {
                         if (now != 2 || !g.locked[a] || !g.locked[b]) v[9]++;
                     }
                 } else {
-                    g.tick();
+                    PlayCheck.tick(g);
                     if (was == NumberTower.P_OPEN && g.phase == NumberTower.P_CROWN) { // a king has been voted: those locked up are still the lap's
                         v[5]++;
                         if (g.last) v[12]++;
@@ -255,7 +255,7 @@ public class NumberTowerCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     static String avg(int sum) {
@@ -269,7 +269,7 @@ public class NumberTowerCheck {
             int ticks = 0;
             for (int n = 0; n < CAP && !g.over; n++) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (!g.over) v[10]++;
             if (g.ended == NumberTower.E_FULL) v[0]++;
@@ -354,8 +354,8 @@ public class NumberTowerCheck {
             if (c != 0 && !g.busy && !g.over) press(g, c);
             for (int t = 0; t < wait; t++, ticks++) {
                 if (g.over) continue;
-                g.turn();
-                while (g.busy) g.turn(); // a bot's job is over within its loop turn
+                PlayCheck.turn(g);
+                while (g.busy) PlayCheck.turn(g); // a bot's job is over within its loop turn
                 if (g.over) overAt = ticks;
             }
         }
@@ -473,25 +473,25 @@ public class NumberTowerCheck {
         lay(g, 0, 3, 8);
         lay(g, 1, 5);
         deal(g, s, 0, 0, 0, 0);
-        g.turn();
+        PlayCheck.turn(g);
         boolean passed = g.passes == 1 && g.phase == NumberTower.P_SHOW && tower(g, 0).equals("3 8") && tower(g, 1).equals("5");
-        g.turn();
+        PlayCheck.turn(g);
         at &= toDeal(g) && g.now == (s + 1) % P;
         lay(g, 0, 3, 999);
         lay(g, 1, 5, 50, 1000);
         deal(g, g.now, 1, 2, 3, 4);
-        g.turn();
+        PlayCheck.turn(g);
         boolean must = g.passes == 1 && g.ended == NumberTower.E_OVER && g.fill[0] + g.fill[1] == 6;
         z = game(5, -1, Game.NORMAL);
         boolean mine = toDeal(z);
         while (mine && z.now != 0) {
-            z.turn();
+            PlayCheck.turn(z);
             mine = toDeal(z);
         }
         lay(z, 0, 3, 8);
         lay(z, 1, 5);
         deal(z, 0, 0, 0, 0, 0);
-        z.turn();
+        PlayCheck.turn(z);
         ok(at && passed && must && mine && z.passes == 1 && z.phase == NumberTower.P_SHOW, "    넘기기: 두 줄이 3 8 과 5 인데 0 0 0 0 을 받은 자리는 넣을 수 있는 수가 없어 차례가 넘어가고(나도 고르는 화면 없이 넘어간다) 탑은 그대로다. 두 줄이 999 와 1000 인데 1 2 3 4 를 받은 자리는 1000 을 넘는 수뿐이어도 넣어야 한다");
 
         // ---- the ranking ----
@@ -545,7 +545,7 @@ public class NumberTowerCheck {
         at = to(g, NumberTower.P_MINE);
         int want = g.least(g.hand[0]), ticks = 0, cellsBefore = g.fill[0] + g.fill[1];
         while (g.phase == NumberTower.P_MINE && ticks < 1000) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean turnOut = ticks == NumberTower.TURN_T && g.fill[0] + g.fill[1] == cellsBefore + 1 && g.cell[want / 10000][g.fill[want / 10000] - 1] == want % 10000 && g.by[want / 10000][g.fill[want / 10000] - 1] == 0;
@@ -553,12 +553,12 @@ public class NumberTowerCheck {
         int cool = g.cur;
         boolean coolest = true;
         for (int i = 1; i < P; i++) coolest &= g.heat[cool] <= g.heat[i];
-        for (ticks = 0; g.phase == NumberTower.P_VOTE && ticks < 1000; ticks++) g.turn();
+        for (ticks = 0; g.phase == NumberTower.P_VOTE && ticks < 1000; ticks++) PlayCheck.turn(g);
         boolean voteOut = ticks == NumberTower.VOTE_T && g.vote[0] == cool && coolest;
         for (int i = 1; i < P; i++) g.vote[i] = 0; // every bot's ballot for the person, behind the table's back: the person is king
         at &= to(g, NumberTower.P_LOCK) && g.king == 0;
         int hot = g.cur;
-        for (ticks = 0; g.phase == NumberTower.P_LOCK && ticks < 1000; ticks++) g.turn();
+        for (ticks = 0; g.phase == NumberTower.P_LOCK && ticks < 1000; ticks++) PlayCheck.turn(g);
         boolean lockOut = ticks == 2 * NumberTower.LOCK_T && g.pick[0] == hot && g.pick[1] != hot && g.pick[1] > 0 && g.locked[g.pick[0]] && g.locked[g.pick[1]] && g.locks[hot] == 1;
         for (int i = 1; i < P; i++) lockOut &= g.heat[hot] >= g.heat[i] && (i == hot || g.heat[g.pick[1]] >= g.heat[i]);
         ok(at && turnOut && voteOut && lockOut, "    시간 초과: 내 차례 " + NumberTower.TURN_T + "틱이 지나면 넣을 수 있는 가장 덜 오르는 수(" + want % 10000 + ")가 들어가고, 표는 " + NumberTower.VOTE_T + "틱 뒤 의심이 가장 낮은 자리에, 내가 임금이면 " + NumberTower.LOCK_T
@@ -582,7 +582,7 @@ public class NumberTowerCheck {
             ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (!g.over) unended++;
             if (ticks > idle) {
@@ -594,12 +594,12 @@ public class NumberTowerCheck {
 
         // ---- the end is shown ----
         g = game(12, Game.NORMAL, Game.NORMAL);
-        for (int i = 0; i < CAP && g.phase != NumberTower.P_REVEAL; i++) g.turn();
+        for (int i = 0; i < CAP && g.phase != NumberTower.P_REVEAL; i++) PlayCheck.turn(g);
         boolean hidden = g.shown() == 0, oneByOne = true;
         for (int i = 0; i < P; i++) hidden &= !g.table.said(i).equals("방해꾼") && !g.table.said(i).equals("쌓기");
         int open = 0;
         for (ticks = 0; !g.over && ticks < 1000; ticks++) {
-            g.turn();
+            PlayCheck.turn(g);
             int now = 0;
             for (int i = 0; i < P; i++) if (g.table.said(i).equals(g.spoiler[i] ? "방해꾼" : "쌓기")) now++;
             oneByOne &= now == g.shown() && now >= open && now <= open + 1;
@@ -671,8 +671,8 @@ public class NumberTowerCheck {
                     if (!x.put(x.now, c / 10000, c % 10000) || !y.put(y.now, d / 10000, d % 10000)) apart++;
                     x.busy = y.busy = false;
                 } else if (x.busy) {
-                    if (x.think()) x.busy = false;
-                    if (y.think()) y.busy = false;
+                    if (PlayCheck.think(x)) x.busy = false;
+                    if (PlayCheck.think(y)) y.busy = false;
                 } else {
                     step(x, kx);
                     step(y, ky);

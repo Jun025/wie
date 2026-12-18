@@ -39,23 +39,23 @@ public class HiddenSideTrialCheck {
     static boolean to(HiddenSideTrial g, int phase) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy && g.phase == phase) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return !g.busy && g.phase == phase;
     }
 
     static boolean finish(HiddenSideTrial g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
     /** A key as the hub hands it over: 2 4 6 8 5 folded into an action, S the left soft key (heard only while the game labels it). */
     static void press(HiddenSideTrial g, char c) {
         if (c == 'S') {
-            if (g.soft() != null) g.key(0, Game.SOFT);
+            if (g.soft() != null) PlayCheck.key(g, 0, Game.SOFT);
             return;
         }
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -91,7 +91,7 @@ public class HiddenSideTrialCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     static String avg(int sum) {
@@ -222,7 +222,7 @@ public class HiddenSideTrialCheck {
             int ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (!g.over) {
                 v[15]++;
@@ -275,10 +275,10 @@ public class HiddenSideTrialCheck {
         for (int i = 0; i < steps.length; i++) {
             String name = steps[i].substring(0, steps[i].indexOf(':'));
             int turns = (int) Math.round(Double.parseDouble(steps[i].substring(name.length() + 1)) * 10);
-            while (g.busy) g.turn(); // the hub holds a key back while a bot job runs
+            while (g.busy) PlayCheck.turn(g); // the hub holds a key back while a bot job runs
             if (!g.over) {
                 int act = name.equals("RIGHT") ? Game.RIGHT : name.equals("LEFT") ? Game.LEFT : name.equals("UP") ? Game.UP : name.equals("DOWN") ? Game.DOWN : -1;
-                if (act >= 0) g.key(0, act);
+                if (act >= 0) PlayCheck.key(g, 0, act);
                 else if (name.equals("STAR")) press(g, '*');
                 else if (name.equals("HASH")) press(g, '#');
                 else if (name.startsWith("NUM")) press(g, name.charAt(3));
@@ -287,9 +287,9 @@ public class HiddenSideTrialCheck {
             }
             for (int t = 0; t < turns; t++) {
                 if (g.over) continue;
-                while (g.busy) g.turn();
+                while (g.busy) PlayCheck.turn(g);
                 if (g.phase == HiddenSideTrial.P_REVEAL) shown++;
-                g.turn();
+                PlayCheck.turn(g);
                 ticks++;
                 if (g.over) end = ticks;
             }
@@ -396,7 +396,7 @@ public class HiddenSideTrialCheck {
             g.yes = 31; // five say yes, five no
             g.tally();
             boolean no = !g.passed && g.logYes[0] == 31 && g.nlog == 1;
-            g.turn();
+            PlayCheck.turn(g);
             level = no && to(g, HiddenSideTrial.P_OPEN) && g.tries == 1 && g.round == 0 && g.judge == (judge + 1) % P && g.verdict[0] == 0 && g.times[judge] == 0;
             panel = g.panel;
             g.yes = 63; // six say yes
@@ -408,9 +408,9 @@ public class HiddenSideTrialCheck {
         for (int k = 0; k < 3 && to(g, HiddenSideTrial.P_OPEN); k++, asked++) { // three panels in a row, each turned down ten to nothing
             g.yes = 0;
             g.tally();
-            g.turn();
+            PlayCheck.turn(g);
         }
-        while (g.phase == HiddenSideTrial.P_TALLY && !g.busy && !g.over) g.turn(); // the third no is read out
+        while (g.phase == HiddenSideTrial.P_TALLY && !g.busy && !g.over) PlayCheck.turn(g); // the third no is read out
         if (asked == 3 && to(g, HiddenSideTrial.P_TALLY)) {
             int panel = g.panel, judge = g.judge;
             fourth = g.tries == 3 && g.passed && g.nlog == 4 && g.logYes[3] == -1 && g.logYes[2] == 0 && judge == (g.first + 3) % P && to(g, HiddenSideTrial.P_COUNT) && g.trialPanel[0] == panel && g.round == 0;
@@ -474,7 +474,7 @@ public class HiddenSideTrialCheck {
                     if (painted(g).equals(shot)) sameScreens++;
                 }
                 g.castNo[r] = was;
-                while (g.phase == HiddenSideTrial.P_VERDICT && !g.over) g.turn();
+                while (g.phase == HiddenSideTrial.P_VERDICT && !g.over) PlayCheck.turn(g);
             }
         }
         ok(refused && taken && wrongCount == 0 && counts >= 36 && otherScreens >= 10 && sameScreens == otherScreens,
@@ -507,11 +507,11 @@ public class HiddenSideTrialCheck {
             g = game(seed, seed % 2 == 0 ? Game.NORMAL : Game.HARD, seed % 3 == 0 ? Game.NORMAL : Game.HARD);
             for (int n = 0; n < CAP && !g.over; n++) {
                 if (!g.busy) {
-                    g.tick();
+                    PlayCheck.tick(g);
                     continue;
                 }
                 probe(g);
-                if (g.think()) g.busy = false;
+                if (PlayCheck.think(g)) g.busy = false;
             }
         }
         ok(seen[0][0] > 1000 && seen[0][1] > seen[0][0] && seen[0][2] == 0, "정보 구조: 시민 봇의 판단 입력에 남의 편이 없다 — 봇 40판에서 우두머리가 아닌 시민 봇이 판정단을 고르고 찬반을 낼 때마다 그 봇만 빼고 다른 자리들의 편과 우두머리, 「없다」를 낸 자리를 몰래 옮겨도(범인 수와 표 수는 그대로) 고른 판정단과 표가 같다 (견준 판단 "
@@ -626,8 +626,8 @@ public class HiddenSideTrialCheck {
                         p.roll[q] = 4;
                     }
                 }
-                while (g.phase == HiddenSideTrial.P_INTRO && !g.busy) g.tick();
-                g.think(); // the judge names its panel: the votes are the slices after this one
+                while (g.phase == HiddenSideTrial.P_INTRO && !g.busy) PlayCheck.tick(g);
+                PlayCheck.think(g); // the judge names its panel: the votes are the slices after this one
                 if (!g.fixed || g.job != HiddenSideTrial.J_VOTE) {
                     w = "판정단이 정해지지 않았다";
                     break;
@@ -685,7 +685,7 @@ public class HiddenSideTrialCheck {
             int ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (g.over) ended++;
             longest = Math.max(longest, ticks);

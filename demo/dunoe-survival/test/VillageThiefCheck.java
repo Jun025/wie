@@ -32,18 +32,18 @@ public class VillageThiefCheck {
     static boolean to(VillageThief g, int phase) {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy && g.phase == phase) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return !g.busy && g.phase == phase;
     }
 
     static boolean finish(VillageThief g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
     static void press(VillageThief g, char c) {
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -89,7 +89,7 @@ public class VillageThiefCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     /**
@@ -172,7 +172,7 @@ public class VillageThiefCheck {
             while (!g.over && ticks < CAP) {
                 boolean job = g.busy;
                 int ph = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 if (!job) ticks++;
                 if (ph == VillageThief.P_SHOW && g.phase == VillageThief.P_NIGHT && g.isOut(g.thief)) v[2]++;
             }
@@ -301,7 +301,7 @@ public class VillageThiefCheck {
                 String name = steps[k].substring(0, steps[k].indexOf(':'));
                 int n = ticksOf(steps[k]);
                 if (first && k < steps.length - 1) continue; // the first line is the hub's, up to the 5 that starts the round
-                if (g.busy) g.turn();
+                if (g.busy) PlayCheck.turn(g);
                 if (g.phase == VillageThief.P_REVEAL) shown++;
                 boolean five = name.equals("NUM5") || name.equals("LSOFT") || name.equals("CLR");
                 if (!first) {
@@ -310,12 +310,12 @@ public class VillageThiefCheck {
                     if (name.equals("STAR")) press(g, '*');
                     else if (name.equals("HASH")) press(g, '#');
                     else if (name.startsWith("NUM")) press(g, name.charAt(3));
-                    else if (name.equals("LSOFT")) g.key(0, Game.SOFT);
+                    else if (name.equals("LSOFT")) PlayCheck.key(g, 0, Game.SOFT);
                 }
                 for (int j = 0; j < n; j++) {
                     if (g.over) continue;
-                    if (g.busy) g.turn();
-                    g.turn();
+                    if (g.busy) PlayCheck.turn(g);
+                    PlayCheck.turn(g);
                     at++;
                     if (g.over) over = at;
                 }
@@ -380,7 +380,7 @@ public class VillageThiefCheck {
             int[] before = (int[]) g.gold.clone(), home = (int[]) g.vil.clone();
             for (int n = 0; n < CAP && !g.over; n++) {
                 int ph = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 int inBig = 0;
                 for (int s = 0; s < P; s++) {
                     if (g.vil[s] == BIG) inBig++;
@@ -539,7 +539,7 @@ public class VillageThiefCheck {
                 restore(g);
             }
             if (g.thief == 0) mine++;
-            for (int n = 0; n < VillageThief.GOLD_T + 2; n++) g.turn();
+            for (int n = 0; n < VillageThief.GOLD_T + 2; n++) PlayCheck.turn(g);
             String before = painted(g);
             shuffled(g);
             if (g.phase == VillageThief.P_REVEAL && !before.equals(painted(g))) shown++;
@@ -724,7 +724,7 @@ public class VillageThiefCheck {
             int ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (g.over) idle++;
             longest = Math.max(longest, ticks);

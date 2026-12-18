@@ -72,7 +72,7 @@ public class HungryForestCheck {
     }
 
     static boolean finish(HungryForest g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -81,13 +81,13 @@ public class HungryForestCheck {
         for (int n = 0; n < CAP && !g.over; n++) {
             if (!g.busy && g.phase == phase) return true;
             if (!g.busy && (g.phase == HungryForest.P_PEEK || g.phase == HungryForest.P_SEER)) press(g, '5');
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
 
     static void press(HungryForest g, char c) {
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** Everything a painting of the game puts on screen, as text. */
@@ -130,7 +130,7 @@ public class HungryForestCheck {
         boolean key = keys.nextInt(3) == 0;
         char c = KEYS[keys.nextInt(KEYS.length)];
         if (key && !g.busy && !g.over) press(g, c);
-        if (!g.over) g.turn();
+        if (!g.over) PlayCheck.turn(g);
     }
 
     /** A line of a key list put in as the hub would: the key, then ten loop turns a second. Returns false if a 5 fell after the round was over. */
@@ -140,12 +140,12 @@ public class HungryForestCheck {
         for (int i = 0; i < steps.length; i++) {
             String[] kv = steps[i].split(":");
             char c = kv[0].equals("STAR") ? '*' : kv[0].equals("HASH") ? '#' : kv[0].startsWith("NUM") ? kv[0].charAt(3) : 0;
-            if (g.busy) g.turn(); // keys wait for a bot job
+            if (g.busy) PlayCheck.turn(g); // keys wait for a bot job
             if (c == '5' && g.over) safe = false;
             if (c != 0 && !g.over) press(g, c);
             for (int n = Math.round(Float.parseFloat(kv[1]) * 10); n > 0; n--) {
-                if (g.busy) g.turn();
-                if (!g.over) g.turn();
+                if (g.busy) PlayCheck.turn(g);
+                if (!g.over) PlayCheck.turn(g);
             }
         }
         return safe;
@@ -169,7 +169,7 @@ public class HungryForestCheck {
             g.start(seed, b);
             for (int n = 0; n < CAP && !g.over; n++) {
                 if (!g.busy) v[TICKS]++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (!g.over) v[UNENDED]++;
             if (g.won[0]) v[WIN0]++;
@@ -399,11 +399,11 @@ public class HungryForestCheck {
         g.phase = HungryForest.P_SHOW; // the last night has been shown: on to the roles
         g.wait = 1;
         g.busy = false;
-        g.turn();
+        PlayCheck.turn(g);
         String places = "", notes = g.note(SCAVENGER) + " / " + g.note(FLOCK) + " / " + g.note(HANGER);
         for (int s = 0; s < P; s++) places += g.place(s) == 10 ? "X" : "" + g.place(s);
         int ticks = 0;
-        while (!g.over && ticks++ < 1000) g.turn();
+        while (!g.over && ticks++ < 1000) PlayCheck.turn(g);
         ok(g.phase == HungryForest.P_END && flags(g.won).equals("0111000101") && places.equals("X111686181") && g.score() == 1 && g.scoreText(104).equals("이김, 끝까지 살았어요") && g.scoreText(2).equals("짐, 2밤을 넘겼어요")
             && notes.startsWith("담비 이김 ") && notes.indexOf("/ 참새 3밤 ") > 0 && notes.indexOf("/ 까치 짐 ") > 0,
             "(5) 등수: 이긴 자리는 모두 1등이고, 진 자리는 끝까지 살고도 진 쪽(지네 까치)이 앞, 그다음은 늦게 죽은 순이다 (2밤에 죽은 범 10등 = X, 3밤에 죽은 나방과 참새 8등): " + places + ". 기록 값은 이기면 100 에 넘긴 밤 수를 더한다 (" + notes + ")");
@@ -439,8 +439,8 @@ public class HungryForestCheck {
                     System.arraycopy(keep, 0, b.role, 0, P);
                 }
                 if (go || hunt) points++;
-                a.turn();
-                b.turn();
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
             }
             // and that the roles matter: the same seed with the roles handed round from the start ends otherwise
             HungryForest c = game(seed, me, others);
@@ -586,7 +586,7 @@ public class HungryForestCheck {
             ticks = 0;
             while (!h.over && ticks < CAP) {
                 if (!h.busy) ticks++;
-                h.turn();
+                PlayCheck.turn(h);
             }
             if (h.over) idle++;
             longest = Math.max(longest, ticks);

@@ -38,27 +38,27 @@ public class DudCardPassCheck {
 
     /** One tick, with whatever bot job stands before it done first: what a loop turn of the hub comes to. */
     static void tick(DudCardPass g) {
-        if (g.busy) g.turn();
-        if (!g.over) g.turn();
+        if (g.busy) PlayCheck.turn(g);
+        if (!g.over) PlayCheck.turn(g);
     }
 
     static void press(DudCardPass g, char c) {
-        if (g.busy) g.turn();
-        g.key(c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
+        if (g.busy) PlayCheck.turn(g);
+        PlayCheck.key(g, c, c == '2' ? Game.UP : c == '8' ? Game.DOWN : c == '4' ? Game.LEFT : c == '6' ? Game.RIGHT : c == '5' ? Game.FIRE : 0);
     }
 
     /** On to {@code phase} with no bot job open. False if the round ended first. */
     static boolean to(DudCardPass g, int phase) {
         for (int n = 0; n < CAP && !g.over; n++) {
-            if (g.busy) g.turn();
+            if (g.busy) PlayCheck.turn(g);
             if (g.phase == phase) return true;
-            g.turn();
+            PlayCheck.turn(g);
         }
         return false;
     }
 
     static boolean toEnd(DudCardPass g) {
-        for (int n = 0; n < CAP && !g.over; n++) g.turn();
+        for (int n = 0; n < CAP && !g.over; n++) PlayCheck.turn(g);
         return g.over;
     }
 
@@ -145,13 +145,13 @@ public class DudCardPassCheck {
     static DudCardPass idle(long seed, int lvl, int from, int kind) {
         DudCardPass g = game(seed, -1, lvl);
         for (int n = 0; n < CAP && !g.over; n++) {
-            if (g.busy) g.turn();
+            if (g.busy) PlayCheck.turn(g);
             boolean others = g.oFrom > 0 && g.oTo > 0;
             if (g.turnNo >= from && (kind == 0 && g.phase == DudCardPass.P_MINE || kind == 1 && g.phase == DudCardPass.P_ASKME
                 || kind == 2 && g.phase == DudCardPass.P_SHOW && g.oRes == YES && others || kind == 3 && g.phase == DudCardPass.P_OFFER && others)) return g;
             if (g.phase == DudCardPass.P_MINE) press(g, '1');
             else if (g.phase == DudCardPass.P_ASKME) press(g, '#');
-            else g.turn();
+            else PlayCheck.turn(g);
         }
         return null;
     }
@@ -188,7 +188,7 @@ public class DudCardPassCheck {
             int ticks = 0;
             while (!g.over && ticks < CAP) {
                 if (!g.busy) ticks++;
-                g.turn();
+                PlayCheck.turn(g);
             }
             if (!g.over) {
                 v[11]++;
@@ -386,7 +386,7 @@ public class DudCardPassCheck {
         int openTicks = 0;
         boolean shut = !g.isOpen(3) && g.isOpen(4) && g.opened() == 1; // the seat after the 꽝 first, the 꽝 last
         while (!g.over && openTicks < 1000) {
-            g.turn();
+            PlayCheck.turn(g);
             openTicks++;
         }
         DudCardPass still = game(3, Game.EASY, Game.EASY);
@@ -432,7 +432,7 @@ public class DudCardPassCheck {
         before = cards(g);
         int turn = g.turnNo, ticks = 0;
         while (g.phase == DudCardPass.P_MINE && ticks < 1000) {
-            g.turn();
+            PlayCheck.turn(g);
             ticks++;
         }
         boolean passed = ticks == DudCardPass.MINE_T && g.oRes == PASS && cards(g).equals(before) && g.turnNo == turn;
@@ -443,7 +443,7 @@ public class DudCardPassCheck {
             before = cards(g);
             asked = 0;
             while (g.phase == DudCardPass.P_ASKME && asked < 1000) {
-                g.turn();
+                PlayCheck.turn(g);
                 asked++;
             }
             if (g.oRes != NO || !cards(g).equals(before) || !g.sour[g.oFrom][0]) asked = -2;
@@ -455,9 +455,9 @@ public class DudCardPassCheck {
             g = game(seed, -1, seed % 3);
             ticks = 0;
             while (!g.over && ticks < CAP) {
-                if (g.busy) g.turn();
+                if (g.busy) PlayCheck.turn(g);
                 int was = g.phase;
-                g.turn();
+                PlayCheck.turn(g);
                 ticks++;
                 if (was != DudCardPass.P_ASKME && g.phase == DudCardPass.P_ASKME) asks++;
             }
