@@ -1,0 +1,16 @@
+# The lines of test/*.java that may call .turn() .tick() .think() .key( directly — everything else goes through
+# PlayCheck (../check-direct-calls.sh reads this; README 「새 게임 붙이기」 3). One "File.java:the line, trimmed"
+# per line. These are not a game run in a waiting loop: the hub's own turn() (HubCheck · LookCheck · SeasonCheck ·
+# PactCheck's last), the adapter in PactCheck that passes a game's calls on to a Pact, and Table.key(), which is
+# the seat table's and not a game's.
+HubCheck.java:if (h.state == Hub.PLAY) h.turn();
+HubCheck.java:while (h.state == Hub.PLAY && h.game.busy) h.turn();
+LookCheck.java:a.turn();
+LookCheck.java:while (a.state == Hub.PLAY && a.game.busy) a.turn(); // a bot's job to its end, as HubCheck.play does: the hub slices one by the clock, and which tick is painted must not hang on that
+PactCheck.java:pact.key(code, act);
+PactCheck.java:pact.tick();
+PactCheck.java:return pact.think();
+PactCheck.java:h.turn();
+SeasonCheck.java:for (int guard = 0; h.state == Hub.PLAY && guard < 2000000; guard++) h.turn();
+TableCheck.java:boolean keys = !t.key('5') && t.key('#') && t.scores && t.key('5') && t.key('0') && t.scores && !t.all && t.key('#') && !t.scores && t.key('0') && t.all && t.key('0') && !t.all;
+TableCheck.java:t.key('#');

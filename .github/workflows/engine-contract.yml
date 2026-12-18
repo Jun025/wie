@@ -309,6 +309,14 @@ jobs:
       - name: Audio worklet behaviour (docs/worklog/2026-09-27-featurephone-audio-midi-bgm.json)
         run: node scripts/check-audio-worklet.mjs
 
+      # demo/dunoe-survival's checks run a game through PlayCheck, which counts steps so that a game that
+      # never ends is a red line and not a hung build. Nothing in CI runs that demo's build.sh (it needs a
+      # JDK and takes ~45 s), so the one part that is a text search runs here: a direct g.turn() in
+      # test/*.java outside the allow list fails. awk only, ~10 ms — every PR, not behind the engine filter
+      # (a PR that adds such a check touches no engine path).
+      - name: dunoe-survival checks run games through PlayCheck (demo/dunoe-survival/check-direct-calls.sh)
+        run: bash demo/dunoe-survival/check-direct-calls.sh
+
       # Detect whether this diff touches anything that can change the built
       # artifact or the pinned surface. If not, the job short-circuits to success
       # (see the wrapper note in the header). Same list as publish-artifact.yml.
