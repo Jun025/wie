@@ -2,11 +2,11 @@
 # PlayCheck (../check-direct-calls.sh reads this; README 「새 게임 붙이기」 3). One "File.java:the line, trimmed"
 # per line. These are not a game run in a waiting loop: the hub's own turn() (HubCheck · LookCheck · SeasonCheck ·
 # PactCheck's last), the adapter in PactCheck that passes a game's calls on to a Pact, and Table.key(), which is
-# the seat table's and not a game's.
+# the seat table's and not a game's. A bot job run through the hub goes to its end in HubCheck.job(), the one
+# line that waits on a game there, and that loop has a cap of its own.
 HubCheck.java:if (h.state == Hub.PLAY) h.turn();
-HubCheck.java:while (h.state == Hub.PLAY && h.game.busy) h.turn();
+HubCheck.java:h.turn();
 LookCheck.java:a.turn();
-LookCheck.java:while (a.state == Hub.PLAY && a.game.busy) a.turn(); // a bot's job to its end, as HubCheck.play does: the hub slices one by the clock, and which tick is painted must not hang on that
 PactCheck.java:pact.key(code, act);
 PactCheck.java:pact.tick();
 PactCheck.java:return pact.think();

@@ -58,7 +58,7 @@ final class Season {
     int wins, losses;
     /** Times knocked out this season (on 열 고개: passes played again), and seasons won ever (the ten passes done). */
     int outs, crowns;
-    /** 열 고개 only: the fewest passes played again in a finished run, plus one; 0 = none finished yet. */
+    /** 열 고개 only: the fewest passes played again in a finished run, plus one (255 at the most: put() keeps it in a byte); 0 = none finished yet. */
     int best;
     /** A match of the season is in play, or kept paused as the hub's 이어하기 round. */
     boolean playing;
@@ -105,7 +105,8 @@ final class Season {
                 return OVER_IT;
             }
             crowns = Math.min(crowns + 1, 255);
-            best = best == 0 ? outs + 1 : Math.min(best, outs + 1);
+            int run = Math.min(outs + 1, 255); // the record is a byte: a run of 254 passes again or more is kept as 254
+            best = best == 0 ? run : Math.min(best, run);
             day = 0;
             return SUMMIT;
         }

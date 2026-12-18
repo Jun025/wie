@@ -145,8 +145,14 @@ final class Pact {
         return s == 0 && game.bot[0] < 0;
     }
 
-    private void bump(int who, int whom, int by) {
+    /** Seat {@code who}'s trust in {@code whom} moves by {@code by} and stays within TRUST_MAX either way. A game's own reasons to trust go through here too (a favour, a lie found out). */
+    void bump(int who, int whom, int by) {
         trust[who][whom] = Math.max(-TRUST_MAX, Math.min(TRUST_MAX, trust[who][whom] + by));
+    }
+
+    /** Seat {@code who} was let down by {@code whom}: a loyal seat bears a grudge, and takes nothing from that seat again. */
+    void resent(int who, int whom) {
+        if (temper[who] == LOYAL) grudge[who][whom] = true;
     }
 
     /** How many stand with seat {@code s}: itself, the promises it has standing, and the greetings it gave. */
@@ -274,7 +280,7 @@ final class Pact {
                 continue;
             }
             broke[who]++;
-            if (temper[whom] == LOYAL) grudge[whom][who] = true;
+            resent(whom, who);
             rumour(game.who(who) + " " + with(whom) + "의 약속을 깼어요", false);
         }
     }
@@ -287,6 +293,55 @@ final class Pact {
         bump(from[p], to[p], honest ? 1 : -2);
         if (honest) kept[to[p]]++;
         else broke[to[p]]++;
+    }
+
+    // ---- what a game does to a promise and to the talk besides asking and settling ----
+    // A game calls these and never writes state[], ui, trust[][] or grudge[][] itself (../check-direct-calls.sh reads the
+    // games for it): what they hold to is in one place, and ../test/PactCheck.java checks it there.
+    /**
+     * Promise {@code p} falls away: it can no longer be kept, or it came to stand too late to mean anything. It is turned
+     * down as it stands. Nobody kept it and nobody broke it: the counts and the trust stay as they are.
+     */
+    void lapse(int p) {
+        state[p] = OFF;
+    }
+
+    /**
+     * A promise that stands without having been asked for (a debt the game's rule makes), written as it stands:
+     * {@code f} holds {@code t} to {@code o}. {@code roll} is the number drawn for it, by the game and before this is
+     * called, so that a full list draws the same. Returns the promise, -1 if no more can be kept.
+     */
+    int owed(int f, int t, int o, int roll) {
+        if (np == MAX) return -1;
+        int p = np++;
+        from[p] = f;
+        to[p] = t;
+        offer[p] = o;
+        state[p] = LIVE;
+        this.roll[p] = roll;
+        told[p] = -1;
+        return p;
+    }
+
+    /** The person's own 말 걸기 shuts (who, what). An offer put to the person stays up, and so does an answer on show. */
+    void closeAsking() {
+        if (ui == U_SEAT || ui == U_OFFER) ui = U_NONE;
+    }
+
+    /**
+     * The talk is over for now: the person's 말 걸기 shuts, and an offer put to the person and not answered is turned
+     * down with its window. An answer on show stays its ticks. No promise is left «put to the person» without a
+     * window: that one could never be answered.
+     */
+    void closeTalk() {
+        if (ui == U_IN) state[uP] = OFF;
+        if (ui != U_SAY) ui = U_NONE;
+    }
+
+    /** Nothing of the talk stays on screen (a round's last screen): as closeTalk(), and an answer on show goes too. */
+    void closeAll() {
+        if (ui == U_IN) state[uP] = OFF;
+        ui = U_NONE;
     }
 
     // ---- a stretch of talk ----

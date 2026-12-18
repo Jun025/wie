@@ -223,15 +223,14 @@ final class DarkCrossing extends Game implements Pact.Host {
         wait = ROUND_T;
         hold = HOLD_T;
         for (int p = 0; p < pact.np; p++) // a word still unanswered is about this round's pick: not if one of the two no longer picks, or no red is left
-            if (pact.state[p] == Pact.WAITING && (reds == 0 || !live(pact.from[p]) || !live(pact.to[p]))) pact.state[p] = Pact.OFF;
+            if (pact.state[p] == Pact.WAITING && (reds == 0 || !live(pact.from[p]) || !live(pact.to[p]))) pact.lapse(p);
         pact.phase(1);
         job = J_TALK;
         busy = true;
     }
 
     private void closeTalk() {
-        if (pact.ui == Pact.U_IN) pact.state[pact.uP] = Pact.OFF; // an offer nobody answered
-        if (pact.ui != Pact.U_SAY) pact.ui = Pact.U_NONE;
+        pact.closeTalk(); // an offer nobody answered is turned down
     }
 
     /** The light goes off: the person picks first (the talk stays open meanwhile), then the bots as a job. */
@@ -301,7 +300,7 @@ final class DarkCrossing extends Game implements Pact.Host {
         for (int p = 0; p < pact.np; p++) {
             if (pact.state[p] != Pact.LIVE) continue;
             int f = pact.from[p], t = pact.to[p], want = Pact.kind(pact.offer[p]) == ALL ? 1 : 0;
-            if (pick[f] < 0 || pick[t] < 0) pact.state[p] = Pact.OFF;
+            if (pick[f] < 0 || pick[t] < 0) pact.lapse(p);
             else pact.settle(p, pick[f] == want, pick[t] == want);
         }
         for (int s = 0; s < P; s++) table.seal(s, false);
@@ -381,9 +380,9 @@ final class DarkCrossing extends Game implements Pact.Host {
     void finish() {
         int a = sum(0), b = sum(1);
         winner = a > b ? 0 : b > a ? 1 : -1;
-        table.scores = table.all = false; // no key is heard from here on: a board left up would hide the last screen
+        table.hide(); // no key is heard from here on: a board left up would hide the last screen
         closeTalk();
-        pact.ui = Pact.U_NONE;
+        pact.closeAll();
         table.lit(-1);
         time = full = 0;
         phase = P_REVEAL;

@@ -416,7 +416,7 @@ final class CollectAll extends Game implements Pact.Host {
     private void leaveMine() {
         time = full = 0;
         table.lit(cur);
-        if (pact.talking()) pact.ui = Pact.U_NONE; // the turn is over: the talk goes with it
+        pact.closeTalk(); // the turn is over: the talk goes with it
     }
 
     /**

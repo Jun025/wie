@@ -202,7 +202,7 @@ final class DudCardPass extends Game implements Pact.Host {
             return;
         }
         phase = P_MINE;
-        table.scores = table.all = false; // the person has something to do: a board that is up comes down
+        table.hide(); // the person has something to do: a board that is up comes down
         clock(MINE_T);
         sound(Sound.TOGGLE);
     }
@@ -376,7 +376,7 @@ final class DudCardPass extends Game implements Pact.Host {
      */
     void conclude(int res) {
         int f = oFrom, t = oTo;
-        if (pact.talking()) pact.ui = Pact.U_NONE; // the turn is over: the talk goes with it
+        pact.closeTalk(); // the turn is over: the talk goes with it
         time = full = 0;
         if (res == R_YES && !may(f, t)) res = R_NO;
         oRes = res;
@@ -408,7 +408,7 @@ final class DudCardPass extends Game implements Pact.Host {
                 if (f == a && t == b || f == b && t == a) pact.settle(p, true, true); // they have swapped: done as agreed
             } else if (pact.told[p] >= 0 && (t == a || t == b)) {
                 if (f != (t == a ? b : a)) {
-                    pact.state[p] = Pact.OFF; // a word about a card that is gone
+                    pact.lapse(p); // a word about a card that is gone
                     continue;
                 }
                 pact.check(p, t == a ? ca : cb); // the word is held against the card handed over
@@ -460,8 +460,8 @@ final class DudCardPass extends Game implements Pact.Host {
             pact.check(p, card[pact.to[p]]);
             if (pact.state[p] == Pact.BROKEN && pact.person(pact.from[p])) lied[pact.to[p]] = true;
         }
-        pact.ui = Pact.U_NONE;
-        table.scores = table.all = false;
+        pact.closeAll();
+        table.hide();
         time = full = 0;
         phase = P_OPEN;
         wait = OPEN_T;
@@ -528,7 +528,7 @@ final class DudCardPass extends Game implements Pact.Host {
                 conclude(oAns ? R_YES : R_NO);
             } else {
                 phase = P_ASKME;
-                table.scores = table.all = false;
+                table.hide();
                 clock(ASK_T);
                 sound(Sound.TOGGLE);
             }

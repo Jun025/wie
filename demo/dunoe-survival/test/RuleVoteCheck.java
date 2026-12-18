@@ -395,6 +395,38 @@ public class RuleVoteCheck {
         return v != null && v[0] == yes && v[1] == state && v[2] == trust && v[3] == half;
     }
 
+    /** (4) again, by hand: the nine secret rules on both sides of where each begins to count. */
+    static void nineSecrets() {
+        // ---- (4) the nine secret rules, each on both sides of where it begins to count: laid by hand, the numbers written out ----
+        int[] bare = new int[RuleVote.CAP];
+        String nineEdges = "";
+        boolean nine = true;
+        for (int k = 0; k < C; k++) { // a colour counts twice: once more what the board makes it worth, and only that colour
+            int[] two = new int[C], other = new int[C];
+            two[k] = 2;
+            two[(k + 1) % C] = 3;
+            other[(k + 1) % C] = 3;
+            int[] three = {RuleVote.rule(RuleVote.F_WORTH, k, 3, 1)}, zero = {RuleVote.rule(RuleVote.F_WORTH, k, 3, 1), RuleVote.rule(RuleVote.F_WORTH, k, 0, 2)}, next = {RuleVote.rule(RuleVote.F_WORTH, (k + 1) % C, 3, 1)};
+            int plain = RuleVote.secretPts(k, 0, two, bare, 0), tripled = RuleVote.secretPts(k, 0, two, three, 1), nil = RuleVote.secretPts(k, 0, two, zero, 2), aside = RuleVote.secretPts(k, 0, two, next, 1), absent = RuleVote.secretPts(k, 0, other, bare, 0);
+            nine &= plain == 2 && tripled == 6 && nil == 0 && aside == 2 && absent == 0;
+            if (k == 0) nineEdges += "「" + RuleVote.secretText(k) + "」 빨강 둘에 파랑 셋이면 " + plain + "점, 「빨강 하나는 3점」이 서면 " + tripled + "점, 그 뒤에 0점이 서면 " + nil + "점, 파랑 값만 서면 " + aside + "점, 빨강이 없으면 " + absent + "점(네 색 모두 같다)";
+        }
+        int[][] hands = {{2, 2, 0, 0}, {2, 2, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 1}, {3, 2, 0, 0}, {3, 2, 1, 0}, {5, 0, 0, 0}, {2, 1, 1, 0}};
+        // {the rule, the hand below the line, the hand over it, what each gives}
+        int[][] lines9 = {{RuleVote.S_MANY, 0, 1, 0, 4}, {RuleVote.S_FEW, 2, 3, 4, 0}, {RuleVote.S_TWO, 4, 5, 4, 0}, {RuleVote.S_TWO, 6, 5, 4, 0}, {RuleVote.S_ALL, 7, 3, 0, 5}};
+        String[] told9 = {"칩 넷이면 0점 다섯이면 4점", "칩 셋이면 4점 넷이면 0점", "두 색이면 4점 세 색이면 0점", "한 색이면 4점", "세 색이면 0점 네 색이면 5점"};
+        for (int i = 0; i < lines9.length; i++) {
+            int k = lines9[i][0], under = RuleVote.secretPts(k, 0, hands[lines9[i][1]], bare, 0), over = RuleVote.secretPts(k, 0, hands[lines9[i][2]], bare, 0);
+            nine &= under == lines9[i][3] && over == lines9[i][4];
+            nineEdges += (i == 3 ? ", " : ", 「" + RuleVote.secretText(k) + "」 ") + told9[i];
+        }
+        int[] stands = {RuleVote.rule(RuleVote.F_WORTH, 0, 2, 4), RuleVote.rule(RuleVote.F_DROP, 1, 0, 7)};
+        int own7 = RuleVote.secretPts(RuleVote.S_OWN, 7, hands[0], stands, 2), own4 = RuleVote.secretPts(RuleVote.S_OWN, 4, hands[0], stands, 2), gone = RuleVote.secretPts(RuleVote.S_OWN, 7, hands[0], stands, 1), others = RuleVote.secretPts(RuleVote.S_OWN, 5, hands[0], stands, 2),
+            empty = RuleVote.secretPts(RuleVote.S_OWN, 7, hands[0], bare, 0);
+        nine &= own7 == 3 && own4 == 3 && gone == 0 && others == 0 && empty == 0;
+        ok(nine, "(4) 나만의 규칙 아홉 가지를 경계 양쪽에서 손으로 놓고 본다: " + nineEdges + ", 「" + RuleVote.secretText(RuleVote.S_OWN) + "」 내가 올린 규칙이 서 있으면 " + own7 + "점, 그 규칙이 밀려나 없으면 " + gone + "점, 남의 규칙만 서 있으면 " + others + "점, 판이 비었으면 " + empty + "점");
+    }
+
     public static void main(String[] args) throws Exception {
         final int CAPB = RuleVote.CAP, FEW = RuleVote.F_FEW_GAIN, MANY = RuleVote.F_MANY_LOSE, TOPL = RuleVote.F_TOP_LOSE, TOPG = RuleVote.F_TOP_GAIN, NONE = RuleVote.F_NONE_GAIN, ALL = RuleVote.F_ALL_GAIN;
         final int DROP = RuleVote.F_DROP, HAND = RuleVote.F_HAND, TAKE = RuleVote.F_TAKE;
@@ -620,6 +652,8 @@ public class RuleVoteCheck {
             "(4) 나만의 규칙은 끝에: 칩 둘인 자리(나만의 규칙 「" + RuleVote.secretText(RuleVote.S_FEW) + "」)의 점수는 판이 끝나기 전에 2점이고 # 점수판에도 공개 점수만 뜬다(" + shownBoard + "). 끝나면 " + g.fin[0] + "점이 되고, 네 색을 쥔 자리는 4점에서 " + g.fin[1]
                 + "점이 되어 1등이다. 등수는 나만의 규칙을 더한 점수 순이다. 봇 60판에서 끝나기 전 " + early + "걸음 동안 점수는 늘 오른 규칙만으로 센 값이고(어긋난 것 " + earlyWrong + "), 끝난 뒤 540자리의 점수는 그 값에 나만의 규칙을 더한 것이며(어긋난 것 " + lateWrong
                 + ") 나만의 규칙으로 얻은 점수는 모두 " + extras + "점, 그 때문에 등수가 바뀐 자리는 " + reranked + "곳이다");
+
+        nineSecrets();
 
         // ---- information: the deal ----
         int deals = 0, wrongDeal = 0;

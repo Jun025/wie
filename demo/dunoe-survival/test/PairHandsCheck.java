@@ -96,6 +96,27 @@ public class PairHandsCheck {
         return null;
     }
 
+    /** A game the person plays by hand(), stopped as the {@code nth} race the person sits out opens: the problem is on the table and nobody has answered. Null if the game ended first. */
+    static PairHands atRace(long seed, int lvl, int nth) {
+        PairHands g = game(seed, -1, lvl);
+        int was = -1, seen = 0;
+        for (int n = 0; n < CAP && !g.over; n++) {
+            if (!g.busy && g.phase == PUZ && was != PUZ && !g.solving() && seen++ == nth) return g;
+            if (!g.busy) was = g.phase;
+            hand(g);
+        }
+        return null;
+    }
+
+    /** Every word the game has made so far, on screen now or not: the rumours kept, the line under the board, each seat's line on the strip. */
+    static String words(PairHands g) {
+        StringBuffer s = new StringBuffer();
+        for (int i = 0; i < g.table.rumours(); i++) s.append(g.table.rumour(i)).append('|');
+        s.append(g.says).append('|');
+        for (int seat = 0; seat < P; seat++) s.append(g.table.said(seat)).append('|');
+        return s.toString();
+    }
+
     /** Everything a painting of the game puts on screen, as text. */
     static String painted(PairHands g) {
         Graphics gr = new Graphics();
@@ -726,6 +747,80 @@ public class PairHandsCheck {
         ok(apartScreens == 0 && screens >= 500 && spots >= 80 && hidden > 800 && shownApart == faceSpots && faceSpots >= 40 && seenAtBalance == balanceSpots && balanceSpots >= 20,
             "정보 구조: 족보 자리에 앉은 내 화면에 남의 카드와 누가 깔았는지가 없다. 다른 세 편의 카드, 두 카드를 깐 편, 문제 자리 봇들이 답할 틱과 맞고 틀림을 바꿔 넣어도(바꾼 수 " + hidden + "개) 내 차례, 봇의 차례, 문제를 푸는 동안, 카드가 깔린 화면, 자리 고르기, 점수판과 소문을 여닫은 화면이 글자와 칠까지 같다 (화면 " + screens
                 + "장, 어긋난 화면 " + apartScreens + "장). 문제 자리에 앉았을 때도 봇이 답할 틱과 깐 편은 화면에 없다(그 " + balanceSpots + "곳에서는 네 카드가 규칙대로 보인다 — 한 장을 바꾸면 화면이 달라진다 " + seenAtBalance + "/" + balanceSpots + "). 족보 자리에서는 카드를 열어야 달라진다 (" + shownApart + "/" + faceSpots + ")");
+
+        // ---- what is hidden, from the moment it is made: who laid a card ----
+        // A word made from a hidden number (a rumour, the line under the board) does not change when the number is changed
+        // afterwards, so the line above cannot see one. Here the same card is laid by hand in five games of one seed, by each
+        // of the four pairs and by nobody, and the five are played on with the same keys until the hand is over.
+        int laysBy = 0, laidShots = 0, laidOff = 0, wordsApart = 0, byApart = 0, cardsLaid = 0;
+        for (int seed = 1; seed <= 9; seed++) for (int nth = 0; nth < 6; nth++) {
+            PairHands[] five = new PairHands[PAIRS + 1];
+            for (int k = 0; k <= PAIRS; k++) five[k] = atRace(seed, seed % 3, nth);
+            if (five[0] == null) continue;
+            laysBy++;
+            int v = 1 + (seed * 3 + nth) % TOP, card = five[0].which;
+            cardsLaid |= 1 << card;
+            for (int k = 0; k <= PAIRS; k++) {
+                five[k].lay(k - 1, v); // the first by nobody (drawn), then by pair 0, 1, 2, 3
+                if (five[k].laidBy[card] != k - 1) byApart++;
+            }
+            String keys = "0*"; // every rumour up, then the score board
+            for (int n = 0; n < 3000 && !five[1].over && five[1].laidBy[card] == 0; n++) { // until the next deal clears who laid it
+                for (int k = 0; k <= PAIRS; k++) {
+                    if (n % 9 == 4 || n % 9 == 5) press(five[k], keys.charAt(n / 9 % 2)); // a board up for a step, and down again
+                    else hand(five[k]);
+                }
+                String shot = painted(five[0]), said = words(five[0]);
+                for (int k = 1; k <= PAIRS; k++, laidShots++) {
+                    if (!painted(five[k]).equals(shot)) laidOff++;
+                    if (!words(five[k]).equals(said)) wordsApart++;
+                }
+            }
+        }
+        ok(laidOff == 0 && wordsApart == 0 && byApart == 0 && laysBy >= 30 && laidShots >= 20000 && cardsLaid == 3,
+            "정보 구조(깔리는 때부터): 깐 편에서 만든 글이 없다 — 같은 시드의 다섯 판에서 같은 카드를 한 판은 뽑아서, 네 판은 네 편이 저마다 깔게 하고(깐 편만 다르다) 같은 키로 그 손이 끝날 때까지 두어도, 걸음마다 내 화면(소문과 점수판을 올린 화면까지)과 그동안 생긴 글 전부(소문 열두 줄, 판 아래 한 줄, 자리 띠 여덟 줄)가 다섯 판에서 같다 (카드를 깐 곳 "
+                + laysBy + "곳, 견준 화면 " + laidShots + "장, 어긋난 화면 " + laidOff + "장, 어긋난 글 " + wordsApart + "번)");
+
+        // ---- what is hidden: who is out of the problem ----
+        int outSpots = 0, outShots = 0, outApart = 0, outSays = 0, outSaysApart = 0, ownSeen = 0, ownSpots = 0, othersApart = 0;
+        for (int seed = 1; seed <= 9; seed++) for (int nth = 0; nth < 6; nth++) {
+            PairHands a = atRace(seed, seed % 3, nth), b = atRace(seed, seed % 3, nth);
+            if (a == null) continue;
+            outSpots++;
+            for (int t = 0; t < 4 + seed; t++) { // a few ticks into the race: nobody has laid a card yet
+                if (a.phase != PUZ) break;
+                PlayCheck.turn(a);
+                PlayCheck.turn(b);
+            }
+            for (int p = 0; p < PAIRS; p++) b.outOf[p] = !b.outOf[p];
+            String keys = "x0*0*"; // as it stands, then the rumours and the score board up and down
+            for (int k = 0; k < keys.length(); k++, outShots++) {
+                if (k > 0) {
+                    press(a, keys.charAt(k));
+                    press(b, keys.charAt(k));
+                }
+                if (!painted(a).equals(painted(b))) outApart++;
+            }
+        }
+        for (int seed = 1; seed <= 12; seed++) { // a bot about to speak at the 족보 자리: its say with every pair's «out of the problem» turned over
+            PairHands a = at(seed, seed % 3, 1, seed % 3), b = at(seed, seed % 3, 1, seed % 3);
+            if (a == null) continue;
+            for (int p = 0; p < PAIRS; p++) b.outOf[p] = !b.outOf[p];
+            for (int r = 0; r < 1000; r++, outSays++) if (a.sayOf(a.turnPair(), r) != b.sayOf(b.turnPair(), r)) outSaysApart++;
+        }
+        for (int seed = 1; seed <= 9; seed++) for (int from = 3; from < ROUNDS; from += 3) { // at the balance: the person's own is on screen, the other three are not
+            PairHands a = at(seed, seed % 3, 4, from), b = at(seed, seed % 3, 4, from), c = at(seed, seed % 3, 4, from);
+            if (a == null) continue;
+            ownSpots++;
+            for (int p = 1; p < PAIRS; p++) b.outOf[p] = !b.outOf[p];
+            if (!painted(a).equals(painted(b))) othersApart++;
+            c.outOf[0] = !c.outOf[0];
+            if (!painted(a).equals(painted(c))) ownSeen++;
+        }
+        ok(outApart == 0 && outSaysApart == 0 && othersApart == 0 && outSpots >= 30 && outShots >= 150 && outSays >= 8000 && ownSeen == ownSpots && ownSpots >= 10,
+            "정보 구조(문제에서 빠진 편): 누가 틀려서 빠졌는지는 족보 자리의 화면에도 봇의 말에도 없다 — 내가 족보 자리에 앉아 문제를 기다리는 " + outSpots + "곳에서 네 편의 «빠짐»을 모두 뒤집어도 화면이 글자와 칠까지 같고(소문과 점수판을 여닫은 화면까지 " + outShots
+                + "장, 어긋난 화면 " + outApart + "장), 봇이 말할 차례에 뒤집어도 그 말이 같다(견준 말 " + outSays + "개, 달라진 말 " + outSaysApart + "). 문제 자리에 앉았을 때 화면에 있는 것은 내 것뿐이다: 다른 세 편의 것을 뒤집으면 그대로이고(어긋난 화면 " + othersApart
+                + "장) 내 것을 뒤집으면 달라진다 (" + ownSeen + "/" + ownSpots + ")");
 
         // ---- the showdown opens one card after another ----
         g = null;

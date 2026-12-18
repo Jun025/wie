@@ -530,7 +530,7 @@ final class PriceMarket extends Game implements Pact.Host {
             if (pact.state[p] != Pact.LIVE) continue;
             int k = Pact.a(pact.offer[p]), f = pact.from[p], t = pact.to[p];
             if (hid[round][k]) { // hidden: nobody saw, nobody is judged
-                pact.state[p] = Pact.OFF;
+                pact.lapse(p);
                 continue;
             }
             int pf = slot(f, k) < 0 ? 0 : price[f][slot(f, k)], pt = slot(t, k) < 0 ? 0 : price[t][slot(t, k)];

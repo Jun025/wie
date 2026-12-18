@@ -247,7 +247,7 @@ public class LookCheck {
                 a.game.start(2000 + seed, bots);
                 for (int t = 0; t < 30000 && a.state == Hub.PLAY; t++) {
                     a.turn();
-                    while (a.state == Hub.PLAY && a.game.busy) a.turn(); // a bot's job to its end, as HubCheck.play does: the hub slices one by the clock, and which tick is painted must not hang on that
+                    HubCheck.job(a); // a bot's job to its end, as HubCheck.play does: the hub slices one by the clock, and which tick is painted must not hang on that
                     if (t % 9 == 0) shot(a, name);
                 }
                 if (a.state == Hub.OVER) {

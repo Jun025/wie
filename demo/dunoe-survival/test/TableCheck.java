@@ -122,6 +122,18 @@ public class TableCheck {
         t = new Table(9);
         boolean keys = !t.key('5') && t.key('#') && t.scores && t.key('5') && t.key('0') && t.scores && !t.all && t.key('#') && !t.scores && t.key('0') && t.all && t.key('0') && !t.all;
         ok(keys, "# 은 점수판을, 0 은 소문 전체를 열고 닫는다. 하나가 떠 있는 동안 다른 키는 판에 가지 않는다");
+        Table up9 = new Table(9);
+        up9.rumour("들은 말");
+        up9.scores = true;
+        up9.hide();
+        boolean down = !up9.scores && !up9.all;
+        up9.all = true;
+        up9.hide();
+        down &= !up9.scores && !up9.all;
+        up9.scores = up9.all = true;
+        up9.hide();
+        down &= !up9.scores && !up9.all && up9.rumours() == 1 && up9.rumour(0).equals("들은 말");
+        ok(down, "게임이 판을 내리는 길(hide): 점수판이든 소문 전체든 둘 다든 떠 있던 것이 내려간다. 들은 소문은 그대로 남는다");
         for (int i = 1; i <= Table.KEPT + 3; i++) t.rumour("소문 " + i);
         Graphics g = new Graphics();
         t.paintRumours(g, 100, lineH);

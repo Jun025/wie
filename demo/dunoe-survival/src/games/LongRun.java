@@ -240,7 +240,7 @@ final class LongRun extends Game implements Pact.Host {
         if (result[d] == WIN) best[d] = Math.max(best[d], ++run[d]);
         else if (result[d] == LOSE) run[d] = 0;
         if (result[d] != DRAW) mark[d][k] = result[d];
-        if (d == 0 && pact.talking()) pact.ui = Pact.U_NONE;
+        if (d == 0) pact.closeTalk();
         phase = P_SHOW;
         wait = SHOW_T;
         time = full = 0;

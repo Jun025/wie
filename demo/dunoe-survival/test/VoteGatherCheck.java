@@ -251,6 +251,26 @@ public class VoteGatherCheck {
         seen[kind][0] += 3;
         seen[kind][1] += saved[9][0][0];
         if (!before.equals(after)) seen[kind][2]++;
+        int[] leftWas = (int[]) g.left.clone(); // and what the other runners have left, which swap() leaves alone
+        seenLeft[kind][1] += otherLeft(g, x);
+        String blind = decide(g, x);
+        System.arraycopy(leftWas, 0, g.left, 0, P);
+        seenLeft[kind][0] += 3;
+        if (!before.equals(blind)) seenLeft[kind][2]++;
+    }
+
+    /** As seen[][], for what a runner has left. */
+    static final int[][] seenLeft = new int[2][3];
+
+    /** What every runner but seat x has left (one that stepped back too) is made up, within what a runner can hold. Returns how many changed. */
+    static int otherLeft(VoteGather g, int x) {
+        int n = 0;
+        for (int s = 0; s < P; s++) {
+            if (s == x || g.role[s] == VOTER) continue;
+            g.left[s] = (g.left[s] * 7 + 3 + s) % (VoteGather.CHIPS + 1);
+            n++;
+        }
+        return n;
     }
 
     // ---- 100 rounds of bots ----
@@ -613,7 +633,7 @@ public class VoteGatherCheck {
         ok(endsApart > pairs / 2, "정보 구조: 바꿔 넣은 것은 판에 뜻이 있다 — 같은 시드에서 첫 지지율이 뜬 뒤 나선 봇 하나만 빼고 성향과 받은 칩을 돌려 놓은 채 끝까지 두면 " + pairs + "판 가운데 " + endsApart + "판의 끝(뽑힌 사람, 표 수, 등수)이 달라진다");
 
         // ---- information: the person's screen ----
-        int shots = 0, apart = 0, movedShots = 0, shown = 0, ranRounds = 0;
+        int shots = 0, apart = 0, movedShots = 0, shown = 0, ranRounds = 0, leftShots = 0, leftApart = 0, leftMoved = 0;
         rounds = 0;
         String where = "";
         for (int seed = 1; seed <= 12; seed++, rounds++) {
@@ -631,6 +651,12 @@ public class VoteGatherCheck {
                     if (!painted(g).equals(shot) && apart++ == 0) where = "시드 " + seed + " " + n + "째 바퀴";
                     restore(g, saved);
                     shots++;
+                    int[] leftWas = (int[]) g.left.clone(); // what the other runners have left: never on the person's screen
+                    int n2 = otherLeft(g, 0);
+                    if (n2 > 0) leftShots++;
+                    leftMoved += n2;
+                    if (!painted(g).equals(shot)) leftApart++;
+                    System.arraycopy(leftWas, 0, g.left, 0, P);
                 }
                 step(g, keys);
             }
@@ -644,6 +670,18 @@ public class VoteGatherCheck {
         ok(apart == 0 && movedShots == shots && shots > 3000 && shown == rounds && ranRounds > 0 && ranRounds < rounds,
             "정보 구조: 그리기 상태에 숨은 값이 없다 — 내가 준 칩과 받은 칩만 그대로 두고 남의 성향, 남이 주고받은 칩, 속마음과 표를 몰래 돌려 놓아도 밝히기 전까지 내 화면이 글자와 칠까지 같고(" + rounds + "판 " + shots + "장, 내가 나선 판 " + ranRounds + "), 밝히는 화면부터 달라진다 (" + shown + "판)"
                 + (apart == 0 ? "" : " — 달라진 곳: " + where));
+
+        g = game(4, -1, Game.NORMAL); // the person's own is on screen: a runner sees what it has left
+        press(g, '6');
+        press(g, '5');
+        boolean ownLeft = to(g, VoteGather.P_GIVE, 0) && g.role[0] == RUN;
+        String own = painted(g);
+        g.left[0] -= 3;
+        ownLeft &= !painted(g).equals(own);
+        ok(seenLeft[0][0] > 900 && seenLeft[0][1] > seenLeft[0][0] / 3 && seenLeft[0][2] == 0 && seenLeft[1][0] > 3000 && seenLeft[1][1] > seenLeft[1][0] / 3 && seenLeft[1][2] == 0 && leftApart == 0 && leftShots > 3000 && ownLeft,
+            "정보 구조: 나선 사람의 남은 칩은 제 것만 안다 — 나선 봇이 칩을 나누거나 물러날 때마다 다른 나선 자리들의 남은 칩을 꾸며 넣어도 판단이 같고(견준 판단 " + seenLeft[0][0] + "번, 바꿔 넣은 값 " + seenLeft[0][1] + "개, 달라진 판단 " + seenLeft[0][2]
+                + "), 뽑는 봇이 지지율에 답하고 표를 낼 때마다 나선 자리 모두의 남은 칩을 꾸며 넣어도 찍는 사람이 같다(견준 판단 " + seenLeft[1][0] + "번, 바꿔 넣은 값 " + seenLeft[1][1] + "개, 달라진 판단 " + seenLeft[1][2] + "). 내 화면에도 남의 남은 칩은 없다(" + leftShots
+                + "장에서 꾸며 넣은 값 " + leftMoved + "개, 어긋난 화면 " + leftApart + "장). 내가 나섰을 때 내 남은 칩은 화면에 있다(바꾸면 달라진다)");
 
         // ---- promises ----
         int words = 0, wordReds = 0;
