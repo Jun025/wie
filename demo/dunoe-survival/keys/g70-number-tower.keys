@@ -1,0 +1,43 @@
+# wie_validate --keys: 숫자 탑과 방해꾼 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Which seat goes first is drawn from the seed, and a row can go over 1000 on any turn, so the round can end at
+# any time and the list is played blind, with no key the result card hears: in this game 7 does what 5 does
+# (fix the number, put it, cast the vote, lock a seat up), and the card hears neither 7 nor 1 ~ 4, 6, *, # or 0.
+# - the second line looks at the score board (# twice: every seat's suspicion) and the rumours (0 twice);
+# - then four times three tries, about five seconds each. Five * first (back from the row to the number, then
+#   every digit taken back), then a number of one digit (the first of my four), of two (the second and the
+#   first) or of three (the third, second and fourth), 7 to fix it, 7 to put it, and 4 or 6 with one more 7 in
+#   case the other row is wanted. A try whose number no row takes only leaves a line saying so, and the next
+#   try starts over; if none of them fits, the turn runs out after 25 s and the smallest rise goes in by itself.
+#   Where the person is not on turn these keys do nothing, except in a vote: there 7 casts the vote for the seat
+#   the cursor starts on (4 and 6 move it), and for a person who is king it locks that seat up;
+# - from 66 s into the round on (75 s into this list) only waits, three seconds each, so that two screenshots
+#   in a row fall into the eight seconds in which the seats' sides are shown one at a time. Left alone a round
+#   is over within 4 min 21 s at the very most (four laps of a 25 s turn and eight bots, four votes of 8 s, a
+#   king's two picks of 8 s each time), so the waits run to 5 min 33 s into the round.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(70), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM7:0.6 NUM0:1 NUM5:2
+WAIT:1 HASH:1.5 HASH:1 NUM0:1.5 NUM0:1
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM2:0.5 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM4:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM3:0.5 NUM2:0.5 NUM4:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM2:0.5 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM4:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM3:0.5 NUM2:0.5 NUM4:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM2:0.5 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM4:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM3:0.5 NUM2:0.5 NUM4:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM2:0.5 NUM1:0.5 NUM7:0.8 NUM7:0.8 NUM4:0.6 NUM7:0.8
+STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 STAR:0.2 NUM3:0.5 NUM2:0.5 NUM4:0.5 NUM7:0.8 NUM7:0.8 NUM6:0.6 NUM7:0.8
+# From here on only waits: the turns and the votes run out by their clocks.
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+# The last short wait is only there so that its screenshot (taken as a step begins) shows the result card.
+WAIT:3

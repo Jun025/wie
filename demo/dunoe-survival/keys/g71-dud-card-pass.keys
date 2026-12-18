@@ -1,0 +1,35 @@
+# wie_validate --keys: 꽝 카드 돌리기 from the list to the result card. 보통.
+# The first line goes from the logo to the round (the whole list, then 0 and the game's two-digit code, 5 starts).
+# Who goes first is drawn from the seed, so the list does not know when the person's first turn begins: after
+# at most nine bots' turns, 1.2 s each (a bot that asks the person to swap waits for an answer).
+# - The second line is twelve seconds of 6 and #: 6 moves the person's choice of seat one on (it is only ever
+#   a choice until 5), # says no to a bot that asks the person to swap and does nothing else. A turn is 20 s, so
+#   after that line the person's first turn is on whoever went first, unless several bots asked the person.
+# - The third line is that turn, by hand: 말 걸기 (*, 5 picks the seat, 5 asks 「무슨 카드예요」) and its answer, a
+#   question mark on the chosen seat (3), the board of swaps so far (9 twice: # is «no» in this game, so the
+#   board is on 9), then 5: the person asks the chosen seat to swap, and the answer is shown for two seconds.
+#   Should it not be the person's turn yet, * and 3 and 9 do the same or nothing, and 5 takes a bot's ask.
+# - Then the rumours (0 twice), and from there on only keys the result card does not hear: 1 lets the
+#   person's turn go by, # says no to a bot's ask. Played this way the eighty turns are over 94 s to 120 s into
+#   the round on the twenty seeds the check plays this list on (160 s at the most: 72 bots' turns, eight of the
+#   person's at 2.4 s, nine asks to the person at most), and the cards are then opened for ten seconds: the keys
+#   are a second apart, so ten screenshots in a row fall in it. Nothing is heard while the cards are being
+#   opened, and 1 and # are not the result card's keys.
+# - The waits at the end are three seconds each; the last one is only there so that its screenshot (taken as
+#   a step begins) shows the result card.
+# 자유 대전에서 게임까지: 갈래 화면에서 왼쪽 소프트키로 「전체」 목록을 열고, 0 과 번호 두 자리(71), 그리고 5. 목록에서 몇 째인지와 무관하다.
+WAIT:3 NUM5:1 NUM5:1 LSOFT:1 NUM0:0.6 NUM7:0.6 NUM1:1 NUM5:2
+NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5 NUM6:0.5 HASH:0.5
+STAR:0.6 NUM5:0.6 NUM5:1.5 NUM3:0.5 NUM9:0.9 NUM9:0.5 NUM5:0.6 WAIT:2
+NUM0:1.2 NUM0:0.8
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1 NUM1:1 HASH:1
+WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3 WAIT:3
+WAIT:3
