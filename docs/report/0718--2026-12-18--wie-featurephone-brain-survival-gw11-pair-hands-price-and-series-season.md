@@ -8,7 +8,7 @@
 
 - 증적(git 밖): 총괄 저장소의 `reports/evidence/wie-featurephone-brain-survival-gw11-pair-hands-price-and-series-season/` — 시험 출력(`checks/`) · 돌연변이 목록과 기록(`mutations/`) · jar 목록 전과 후(`jar/`) · 에뮬 실행 결과와 캡처(`emu/` · `shots/`) · «세부기획 문서와 달라진 점» 전부(`notes/deviations.md`) · 스크래치 도구(`tools/`).
 - `origin/main` 46cf30890(1.24.0 · 일흔여덟 가지)에서 시작했다. 버전 **1.25.0** 은 push 직전에 잰 «main 과 열린 형제 PR 의 가장 큰 값 + 1»이다(main 1.24.0 · 열린 형제 PR 0건).
-- 커밋: `1446483df`(게임 둘 · 목록 · README 절 · DESIGN 수치 · 버전) · `013b7e8c6`(둘째 일정 · 레코드 형식 3 · 허브와 시험). 둘째 커밋만 되돌리면 일정이 빠지고 게임 둘은 남는다.
+- 커밋: `1446483df`(게임 둘 · 목록 · README 절 · DESIGN 수치 · 버전) · `013b7e8c6`(둘째 일정 · 레코드 형식 3 · 허브와 시험). 둘째 커밋만 되돌리면 일정이 빠지고 게임 둘은 남는다 — 소스 · 시험 · 키 목록은 그대로 되돌려지고, `README.md` 한 파일은 뒤의 문서 커밋이 그 절을 고쳐서 충돌한다(`git revert --no-commit 013b7e8c6` 뒤 `git checkout 1446483df -- demo/dunoe-survival/README.md`). 그렇게 되돌린 트리를 빌드해 봤다: 1,823줄 ok · FAIL 0 · jar 가 게임만 있던 때와 같은 바이트다.
 
 ### 1. 두 게임
 
@@ -142,5 +142,3 @@
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 더하거나 고친 20파일): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍) — 표식은 이 문서의 마지막 줄이다. 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다).
-
-<!-- corpus-name-inflow v1 subjects=20 tree=feca25fcaad79fc2 B=0/0 P=0/0 S=0/0 -->
