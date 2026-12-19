@@ -1,0 +1,30 @@
+{
+ "date": "2026-12-19",
+ "task": "wie-featurephone-brain-survival-g67-hard-bot-pact-loss-tune",
+ "title": "두뇌 서바이벌: 감기 옮기기의 어려움 봇도 깨진 「다음에 만나요」를 만날 상대를 고를 때 담아 두지 않는다",
+ "summary": "감기 옮기기(G67)의 어려움 봇에 1.29.0 이 보통 봇에 준 판단을 그대로 줬다 — 청할 자리를 고르고 청을 받을 때 0 아래의 믿음을 0 으로 치고 앙금으로 만남을 막지 않는다. 2만 판에서 어려움 열이 쓰면 4.695등 / 안 쓰면 4.656등(+0.039)에서 4.626등 / 4.810등(−0.184)이 됐고 보통 열(4.504 / 4.564)은 글자까지 그대로다. 서열은 두 열에서 선다. 규칙 · 약속 틀 · 보통과 쉬움 봇은 그대로이고 MIDlet-Version 은 1.31.0 이다.",
+ "report": "docs/report/0724--2026-12-19--wie-featurephone-brain-survival-g67-hard-bot-pact-loss-tune.md",
+ "changes": [
+  "demo/dunoe-survival/src/games/ColdSpread.java — trust() 의 수준 조건을 뺐고 항상 거짓이 된 grudge() 도우미를 지웠다(pick() · accepts() 의 부르는 곳 둘을 그만큼 줄였다)",
+  "demo/dunoe-survival/test/ColdSpreadCheck.java — PINNED · PINNED_TALK 두 문자열만 다시 박았다(판정의 식과 PINNED_NORMAL 은 그대로)",
+  "demo/dunoe-survival/MANIFEST.MF 1.31.0 · README.md 「사슬 뒤 손질 — 봇 밸런스」 절에 한 줄",
+  "docs/report/0724--2026-12-19--wie-featurephone-brain-survival-g67-hard-bot-pact-loss-tune.md · 이 파일"
+ ],
+ "verification": [
+  "tools/Ladder.java 20000 67 — 어려움 열 쓰면 4.626 / 안 쓰면 4.810(전 4.695 / 4.656) · 보통 열 4.504 / 4.564 그대로 · 서열 보통 사이 7.326 / 4.504 / 4.026 · 어려움 사이 7.714 / 5.782 / 4.626",
+  "demo/dunoe-survival/build.sh — ok 1849 · FAIL 0(전도 1849). 전 · 후 출력에서 바뀐 30줄은 jar 한 줄 · ColdSpreadCheck 10줄 · 판을 도는 횟수가 글에 든 19줄이고 다른 게임의 판정식 · 고정 줄은 글자까지 같다",
+  "되돌려 보기 — 고친 소스에 옛 고정 줄을 두면 PINNED · PINNED_TALK 두 줄이 빨강(빌드 rc 1)",
+  "wie_validate — 후 jar 가 뜨고 keys/g67-cold-spread.keys 로 결과 카드까지 간다(회차 기록 4절)",
+  "네 게이트 + beta clippy(Rust 소스 변경 0)"
+ ],
+ "limits": [
+  "모든 수는 봇끼리 잰 것이다 — 사람이 앉았을 때의 값은 재지 않았다",
+  "어려움 판에서도 약속을 깬 자리(사람 포함)를 의리형 봇이 만남에서는 다시 받아 준다(말은 그전처럼 받지 않는다)",
+  "규칙 · 틀을 고쳐야 하는 것(약속한 자리에 청했다 거절당한 자리의 다시 청하기 · 약속으로 만난 멀쩡한 둘의 덤)은 0722 에 적힌 그대로이고 손대지 않았다"
+ ],
+ "proposals": [],
+ "adoptedProposals": [
+  "2026-12-19-brain-survival-g67-normal-bot-pact-loss-tune#p0"
+ ],
+ "declinedProposals": []
+}

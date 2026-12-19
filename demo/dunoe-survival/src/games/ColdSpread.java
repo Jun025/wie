@@ -37,10 +37,10 @@
  * not says it is well; held against the meeting of the two if there is one, else against the end) and 「다음에
  * 만나요」 (at the next meeting whichever of the two is up first asks the other, who takes it; asking or taking
  * someone else while the other is still free breaks it). Meeting itself is the lap's deed, not a promise; whether
- * an ask is taken reads the doubt, the trust and the temperament. 보통 does not hold a broken 「다음에 만나요」 against
+ * an ask is taken reads the doubt, the trust and the temperament. No bot holds a broken 「다음에 만나요」 against
  * a seat when it chooses whom to meet: trust below 0 counts as none and a grudge does not stop a meeting.
  * Two seats meet once a game, so a seat shunned is a meeting lost, and a broken word is no sign of the cold (a
- * meeting is what a seat with the cold wants). 어려움 holds it as before.
+ * meeting is what a seat with the cold wants).
  *
  * Keys, the plan's first: 4 6 who, 5 meet, 0 medicine, # my meetings. So the table's score board is 9 and its
  * rumours 7 here. 1 is «not now»: it rests on the person's lap and turns an ask down. The person has 10 s to
@@ -303,13 +303,9 @@ final class ColdSpread extends Game implements Pact.Host {
         return BOLD + (drug[s] ? DRUG_BOLD[lvl(s)] : 0);
     }
 
-    /** Seat s's trust in t, and whether it will not meet t at all, as s chooses whom to meet. 보통 lets a broken word go: no trust below 0, no grudge. */
+    /** Seat s's trust in t as s chooses whom to meet. A broken word is let go at every level: no trust below 0, and a grudge does not stop a meeting. */
     private int trust(int s, int t) {
-        return lvl(s) == NORMAL ? Math.max(0, pact.trust[s][t]) : pact.trust[s][t];
-    }
-
-    private boolean grudge(int s, int t) {
-        return lvl(s) != NORMAL && pact.grudge[s][t];
+        return Math.max(0, pact.trust[s][t]);
     }
 
     /** The 「다음에 만나요」 of seat s that is for lap {@code step}, -1 if it has none. */
@@ -348,7 +344,7 @@ final class ColdSpread extends Game implements Pact.Host {
             if (t == skip || mate[t] >= 0 || met[s][t]) continue;
             if (lvl(s) == EASY) return t;
             int d = doubt(s, t);
-            if (sick[s] ? d == SURE : grudge(s, t)) continue;
+            if (sick[s] && d == SURE) continue;
             if (!sick[s]) d -= Pact.TRUST_W * trust(s, t);
             if (d < least) {
                 least = d;
@@ -371,7 +367,6 @@ final class ColdSpread extends Game implements Pact.Host {
         }
         if (lvl(t) == EASY) return r < EASY_TAKES;
         if (sick[t]) return true;
-        if (grudge(t, f)) return false;
         return doubt(t, f) - Pact.TRUST_W * trust(t, f) - pact.leaning(t, f, r) <= bold(t);
     }
 
