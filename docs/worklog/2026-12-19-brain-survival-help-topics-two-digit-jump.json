@@ -1,0 +1,43 @@
+{
+ "date": "2026-12-19",
+ "task": "wie-featurephone-brain-survival-help-topics-two-digit-jump",
+ "title": "두뇌 서바이벌: 「게임 방법」 목차에서 0 과 번호 두 자리로 그 게임의 줄에 선다",
+ "summary": "메인 메뉴 「게임 방법」의 목차가 자유 대전 목록과 같은 번호 키를 듣는다: 0 다음 번호 두 자리로 그 게임의 줄에 서고 5 가 쪽을 연다. 없는 번호는 알림만 뜨고 줄은 그대로다. 앞 회차의 제안 2026-12-18-brain-survival-gw11-two-games-and-second-calendar#p1 을 적정성 검토의 shrink 판정대로 줄여서 채택했다 — 번호 키만 들이고 갈래 탭과 목차 재배열은 뺐다. 목차의 순서가 그대로라 도움말 키 목록 열두 개는 고치지 않았다. MIDlet-Version 은 1.28.0 이다.",
+ "report": "docs/report/0721--2026-12-19--wie-featurephone-brain-survival-help-topics-two-digit-jump.md",
+ "changes": [
+  "demo/dunoe-survival/src/Hub.java — case HELP 가 0 과 두 자리를 받는다(findN · findV 재사용) · coded(): 번호에서 자리를 찾고 없으면 알림(find() 와 함께 쓴다) · codeLine(): 목록과 목차의 아래 줄 · paintTopics 가 아래 줄의 자리를 낸다",
+  "demo/dunoe-survival/test/HubCheck.java — helpByCode(): 판정 줄 둘(여든 가지 모두 키 세 번 · 없는 번호와 치다가 다른 키)",
+  "demo/dunoe-survival/MANIFEST.MF 1.28.0 · README.md 「번호로 찾기」의 게임 방법 문단 · DESIGN.md 「게임 고르기」 한 줄",
+  "docs/report/0721--2026-12-19--wie-featurephone-brain-survival-help-topics-two-digit-jump.md · 이 파일"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 1848 · FAIL 0 (main 1846 + 새 줄 둘). Hub.java 만 main 의 것으로 되돌리면 새 줄 둘이 빨강",
+  "keys/help-*.keys 열두 개 무수정 — HubCheck 의 「도움말 키 목록」 줄이 전과 글자까지 같다",
+  "wie_validate: 전 jar 목차 · 후 jar 번호 키(0 7 9 · 0 9 9 · 0 4 0 5 · 0 0 1) · 후 jar 에 옛 목록 help-g79-g80 — 셋 다 PASS · 예외 0",
+  "네 게이트 + beta clippy rc 0(Rust 소스 변경 0)"
+ ],
+ "limits": [
+  "목차 한 화면의 줄이 열두 줄에서 열한 줄이 됐다(안내 한 줄의 자리)",
+  "목차의 줄에는 번호가 적혀 있지 않다 — 번호는 자유 대전 목록에서 본다(후속 제안)",
+  "jar 는 배포하지 않았다(법률 자문 카드가 열려 있다)"
+ ],
+ "proposals": [
+  {
+   "title": "게임 방법 목차의 줄에 번호를 적는다 — 번호 키를 목차만 보고 쓸 수 있게",
+   "plainSummary": "「게임 방법」 목차에서 0 과 번호 두 자리로 그 게임의 줄에 설 수 있게 됐는데, 목차의 줄에는 게임 이름과 갈래 색 점만 있고 번호가 없다. 번호는 자유 대전 목록의 줄에만 적혀 있다. 목차의 줄에도 번호 두 자리를 적는다.",
+   "userBenefit": "번호를 외우지 않은 사람도 목차를 한 번 훑으면 다음부터 그 번호로 바로 간다. 지금은 목차 아래 줄이 «0 과 번호 두 자리»라고 알려 주지만 그 번호를 목차에서는 알 수 없다.",
+   "why": "이 회차의 에뮬 캡처에서 확인했다: 목차 화면에는 줄마다 색 점과 이름뿐이고(Hub.paintTopics), 번호는 paintGames 의 보조 글 맨 앞에만 그린다. 티켓의 범위가 «치는 중 표시만 · 목차 샷의 차이는 안내 줄만»이라 이 회차에는 넣지 않았다.",
+   "tradeoff": "목차 화면의 모든 줄이 바뀐다(LookCheck 가 그리는 목차 81장). 이름이 가장 긴 줄에 번호 두 자리가 더 들어가는지 240 폭에서 재야 한다. 줄의 순서와 키는 그대로라 도움말 키 목록은 고치지 않는다.",
+   "effort": "S — Hub.paintTopics 의 글 한 줄과 가장 긴 이름의 폭 확인",
+   "target": "demo/dunoe-survival/src/Hub.java",
+   "kind": "product"
+  }
+ ],
+ "adoptedProposals": [
+  "2026-12-18-brain-survival-gw11-two-games-and-second-calendar#p1"
+ ],
+ "adoptedNotes": {
+  "2026-12-18-brain-survival-gw11-two-games-and-second-calendar#p1": "shrink 로 줄인 범위 — 목차에 번호 키(0 과 두 자리)만 들였다. 갈래 탭 · 갈래 묶음 · 목차 재배열은 뺐다(적정성 검토 adoptfit-wie-2026-12-18-brain-survival-gw11-two-games-and-second-calendar-p1)."
+ },
+ "declinedProposals": []
+}
