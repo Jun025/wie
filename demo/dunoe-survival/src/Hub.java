@@ -514,15 +514,18 @@ final class Hub extends Canvas implements Runnable {
         state = GAMES;
     }
 
+    /** A code typed whole (0 and two digits, on the list and on the topics of 게임 방법): where its game stands in games, or a word that there is none and -1. */
+    private int coded(int id) {
+        findN = -1;
+        for (int i = 0; i < games.length; i++) if (games[i].id() == id) return i;
+        toast("그 번호의 게임이 없어요");
+        return -1;
+    }
+
     /** The list's 0 and two digits: straight to the game of that code, wherever it stands on the list. */
     private void find(int id) {
-        findN = -1;
-        int at = -1;
-        for (int i = 0; i < games.length; i++) if (games[i].id() == id) at = i;
-        if (at < 0) {
-            toast("그 번호의 게임이 없어요");
-            return;
-        }
+        int at = coded(id);
+        if (at < 0) return;
         pick = at;
         boolean here = false;
         for (int i = 0; i < shown.length; i++) here |= shown[i] == at;
@@ -730,7 +733,22 @@ final class Hub extends Canvas implements Runnable {
                 break;
             case HELP:
                 n = games.length + 1;
-                if (upDown) {
+                if (findN >= 0 && key >= KEY_NUM0 && key <= KEY_NUM9) { // a code being typed, as on the list: to that game's line, and the order of the lines is as it was
+                    findV = findV * 10 + key - KEY_NUM0;
+                    if (++findN == 2) {
+                        int at = coded(findV);
+                        if (at >= 0) {
+                            topic = at + 1;
+                            sound.play(Sound.MOVE);
+                        }
+                    }
+                    break;
+                }
+                findN = -1; // any other key ends the typing, and does what it does
+                if (key == KEY_NUM0) {
+                    findN = findV = 0;
+                    sound.play(Sound.MOVE);
+                } else if (upDown) {
                     topic = (topic + (action == UP ? n - 1 : 1)) % n;
                     sound.play(Sound.MOVE);
                 } else if (fire) {
@@ -1216,12 +1234,17 @@ final class Hub extends Canvas implements Runnable {
             g.setColor(Ui.SUB);
             g.fillRect(w - 6, 52 + track * top / n, 3, Math.max(8, track * fit / n));
         }
-        if (findN >= 0) { // a code being typed: the two digits, the ones still to come as bars
+        codeLine(g, w, h, "* 즐겨찾기  # 인원  4 6 갈래  0 번호");
+    }
+
+    /** The line under the list and under the topics: what the keys do, or the code being typed (the digits still to come as bars). */
+    private void codeLine(Graphics g, int w, int h, String keys) {
+        if (findN >= 0) {
             g.setColor(Ui.ACCENT);
             Arcade.bold(g, "번호 " + (findN == 1 ? findV + "_" : "__") + "  두 자리를 눌러요", w / 2, h - lineH - 4, TC);
         } else {
             g.setColor(Ui.SUB);
-            g.drawString("* 즐겨찾기  # 인원  4 6 갈래  0 번호", w / 2, h - lineH - 4, TC);
+            g.drawString(keys, w / 2, h - lineH - 4, TC);
         }
     }
 
@@ -1294,7 +1317,7 @@ final class Hub extends Canvas implements Runnable {
 
     private void paintTopics(Graphics g, int w, int h) {
         int y = header(g, w, "게임 방법", null) + 4, rh = lineH + 10, n = games.length + 1;
-        int fit = Math.max(1, (h - y) / rh), first = Math.max(0, Math.min(topic - fit / 2, n - fit));
+        int fit = Math.max(1, (h - y - lineH - 6) / rh), first = Math.max(0, Math.min(topic - fit / 2, n - fit));
         int[] at = glide(HELP, 8, y + (topic - first) * rh, w - 20, rh - 2);
         Ui.pill(g, at[0], at[1], at[2], at[3], Ui.RAISED);
         for (int i = first; i < n && i < first + fit; i++, y += rh) {
@@ -1309,6 +1332,7 @@ final class Hub extends Canvas implements Runnable {
         g.fillRect(w - 6, top, 3, track);
         g.setColor(Ui.SUB);
         g.fillRect(w - 6, top + track * first / n, 3, Math.max(8, track * fit / n));
+        codeLine(g, w, h, "0 과 번호 두 자리는 그 게임이에요");
     }
 
     private void paintHelpPage(Graphics g, int w, int h) {

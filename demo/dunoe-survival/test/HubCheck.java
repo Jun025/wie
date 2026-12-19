@@ -221,6 +221,7 @@ public class HubCheck {
         keeping(n);
         rows(n);
         byCode(n);
+        helpByCode(n);
         String done = jobLine(400, 3), stuck = jobLine(-1, 3);
         ok(done == null && stuck != null && stuck.equals("FAIL 봇 계산 상한: 시험용 판의 봇 계산 하나가 허브의 3바퀴(한 바퀴 " + Hub.THINK_MS + "ms) 안에 끝나지 않았다") && JOB_TURNS * Hub.THINK_MS == 60000,
             "허브로 돌리는 판의 봇 계산에도 상한이 있다: think() 400번에 끝나는 계산은 끝까지 가고, 끝나지 않는 계산은 상한(시험에서는 3바퀴, 빌드에서는 " + JOB_TURNS + "바퀴 = 1분)에서 빨강 한 줄로 멈춘다 — 멈춘 게임의 이름을 적는다");
@@ -572,6 +573,57 @@ public class HubCheck {
         k.keyPressed('8'); // and 8 is 8 again
         ended &= k.state == Hub.GAMES && k.tab == tab && (k.shown.length < 2 || k.row == 1);
         ok(none && ended && row == 0, "번호로 찾기: 없는 번호(99, 00)는 목록에 남아 알림을 띄우고, 번호를 치다가 다른 키를 누르면 그 키가 제 일을 한다");
+    }
+
+    /** 게임 방법's 0 and two digits: to that game's line on the topics, which stand in the order they stood in. */
+    static void helpByCode(int n) {
+        Hub h = new Hub(null);
+        h.keyPressed('5');
+        h.keyPressed('5');
+        while (h.items[h.menu] != Hub.HOWTO) h.keyPressed('8');
+        h.keyPressed('5'); // 게임 방법: the topics, the collection's own first
+        boolean opened = h.state == Hub.HELP && h.topic == 0;
+        String miss = "", named = "";
+        for (int i = 0; i < n; i++) {
+            int id = h.games[i].id();
+            h.keyPressed('0');
+            h.keyPressed('0' + id / 10);
+            boolean typing = h.state == Hub.HELP && h.findN == 1; // a 2, a 5 or an 8 here is a digit: the line and the screen stay
+            h.keyPressed('0' + id % 10);
+            boolean there = typing && h.state == Hub.HELP && h.findN < 0 && h.topic == i + 1 && h.toast == null; // three keys
+            h.keyPressed('5'); // and 5 opens the pages of that game
+            there &= h.state == Hub.PAGE && h.topic == i + 1;
+            h.keyPressed(-Arcade.KEY_CLR);
+            there &= h.state == Hub.HELP && h.topic == i + 1;
+            if (!there) miss += " " + h.games[i].name();
+            else if (id == 1 || id == 40 || id == 79) named += " G" + (id < 10 ? "0" : "") + id;
+        }
+        ok(opened && miss.length() == 0 && named.equals(" G01 G40 G79"), "게임 방법에서 번호로: 목차에서 0 과 번호 두 자리, 키 세 번으로 그 게임의 줄에 서고(" + n + "가지 모두 ·" + named
+            + " 포함) 5 는 그 게임의 쪽을 연다" + (miss.length() == 0 ? "" : " — 못 간 게임:" + miss));
+        h.keyPressed('0');
+        h.keyPressed('7');
+        h.keyPressed('9');
+        int at = h.topic, lines = n + 1;
+        boolean none = h.games[at - 1].id() == 79;
+        h.keyPressed('0');
+        h.keyPressed('9');
+        h.keyPressed('9');
+        none &= h.state == Hub.HELP && h.findN < 0 && h.toast != null && h.topic == at;
+        h.toast = null;
+        h.keyPressed('0');
+        h.keyPressed('0');
+        h.keyPressed('0');
+        none &= h.state == Hub.HELP && h.findN < 0 && h.toast != null && h.topic == at;
+        h.keyPressed('0');
+        h.keyPressed('7');
+        h.keyPressed(-2); // not a digit: the typing ends, and DOWN does what DOWN does
+        boolean ended = h.findN < 0 && h.state == Hub.HELP && h.topic == (at + 1) % lines;
+        h.keyPressed('8'); // and 8 is 8 again: the topics go round as they did
+        ended &= h.topic == (at + 2) % lines;
+        h.keyPressed('2');
+        h.keyPressed(-1);
+        ended &= h.state == Hub.HELP && h.topic == at;
+        ok(none && ended, "게임 방법에서 번호로: 없는 번호(99, 00)는 알림만 띄우고 서 있던 줄(G79)에 남으며, 번호를 치다가 다른 키를 누르면 그 키가 제 일을 한다(목차는 번호 순으로 위아래로 감아 돈다)");
     }
 
     static String a(int i) {
