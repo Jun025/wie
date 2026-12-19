@@ -58,3 +58,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 6개): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍).
 
+<!-- corpus-name-inflow v1 subjects=6 tree=abaab686ce6e163e B=0/0 P=0/0 S=0/0 -->
