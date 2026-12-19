@@ -1,0 +1,28 @@
+{
+ "date": "2026-12-19",
+ "task": "wie-featurephone-brain-survival-help-topics-row-numbers",
+ "title": "두뇌 서바이벌: 「게임 방법」 목차의 게임 줄마다 번호 두 자리를 적는다",
+ "summary": "메인 메뉴 「게임 방법」 목차의 게임 줄에 이름 앞에 그 게임의 번호 두 자리(01 ~ 80)를 적었다. 목차 아래 안내 줄 「0 과 번호 두 자리는 그 게임이에요」를 목차만 보고 쓸 수 있다. 「모음 안내」 줄은 게임이 아니라 번호가 없다. 줄의 순서 · 개수 · 키는 그대로이고 도움말 키 목록 열두 개는 고치지 않았다. 앞 회차의 제안 2026-12-19-brain-survival-help-topics-two-digit-jump#p0 을 채택으로 닫았다. MIDlet-Version 은 1.30.0 이다.",
+ "report": "docs/report/0723--2026-12-19--wie-featurephone-brain-survival-help-topics-row-numbers.md",
+ "changes": [
+  "demo/dunoe-survival/src/Hub.java — code(id): 번호 두 자리 글자(paintGames 와 paintTopics 가 함께 쓴다) · paintTopics 가 게임 줄의 이름 앞(x 30)에 번호를 보조 글 색으로 그리고 이름은 x 48 에서 시작한다",
+  "demo/dunoe-survival/test/HubCheck.java — topicCodes(): 판정 줄 하나(목차 81장에 그려진 번호가 그 게임의 것이고 이름 · 스크롤 막대와 겹치지 않는다)",
+  "demo/dunoe-survival/MANIFEST.MF 1.30.0 · README.md 「번호로 찾기」의 게임 방법 문단 · DESIGN.md 「게임 고르기」 한 줄",
+  "docs/report/0723--2026-12-19--wie-featurephone-brain-survival-help-topics-row-numbers.md · 이 파일"
+ ],
+ "verification": [
+  "demo/dunoe-survival/build.sh — ok 1849 · FAIL 0 (main 1848 + 새 줄 하나). Hub.java 만 main 의 것으로 되돌리면 새 줄이 빨강",
+  "keys/help-*.keys 열두 개 무수정 — HubCheck 의 「도움말 키 목록」 줄이 전과 글자까지 같다",
+  "wie_validate: 전 jar 목차 · 후 jar 목차 · 후 jar 에서 0 7 6 으로 G76 줄 — 셋 다 PASS · 예외 0. 240 폭 화면에서 G76 줄의 번호 잉크 x 30.0 ~ 40.7 · 이름 잉크 x 48.7 ~ 152.7 · 스크롤 막대 x 234",
+  "네 게이트 + beta clippy rc 0(Rust 소스 변경 0)"
+ ],
+ "limits": [
+  "「모음 안내」의 「게임 찾기」 쪽 글은 목록의 번호 키만 말한다(목차의 키는 목차 아래 줄이 말한다) — 고치지 않았다",
+  "jar 는 배포하지 않았다(법률 자문 카드가 열려 있다)"
+ ],
+ "proposals": [],
+ "adoptedProposals": [
+  "2026-12-19-brain-survival-help-topics-two-digit-jump#p0"
+ ],
+ "declinedProposals": []
+}
