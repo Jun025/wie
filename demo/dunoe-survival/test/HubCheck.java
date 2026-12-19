@@ -222,6 +222,7 @@ public class HubCheck {
         rows(n);
         byCode(n);
         helpByCode(n);
+        topicCodes(n);
         String done = jobLine(400, 3), stuck = jobLine(-1, 3);
         ok(done == null && stuck != null && stuck.equals("FAIL 봇 계산 상한: 시험용 판의 봇 계산 하나가 허브의 3바퀴(한 바퀴 " + Hub.THINK_MS + "ms) 안에 끝나지 않았다") && JOB_TURNS * Hub.THINK_MS == 60000,
             "허브로 돌리는 판의 봇 계산에도 상한이 있다: think() 400번에 끝나는 계산은 끝까지 가고, 끝나지 않는 계산은 상한(시험에서는 3바퀴, 빌드에서는 " + JOB_TURNS + "바퀴 = 1분)에서 빨강 한 줄로 멈춘다 — 멈춘 게임의 이름을 적는다");
@@ -624,6 +625,62 @@ public class HubCheck {
         h.keyPressed(-1);
         ended &= h.state == Hub.HELP && h.topic == at;
         ok(none && ended, "게임 방법에서 번호로: 없는 번호(99, 00)는 알림만 띄우고 서 있던 줄(G79)에 남으며, 번호를 치다가 다른 키를 누르면 그 키가 제 일을 한다(목차는 번호 순으로 위아래로 감아 돈다)");
+    }
+
+    /** 게임 방법's topics as painted: each game's line carries that game's two digits before its name, clear of the name and of the bar. */
+    static void topicCodes(int n) {
+        Hub h = new Hub(null);
+        h.motion = 2; // no glide: a screen is what it is
+        h.keyPressed('5');
+        h.keyPressed('5');
+        while (h.items[h.menu] != Hub.HOWTO) h.keyPressed('8');
+        h.keyPressed('5');
+        int bar = h.getWidth() - 6, hubLines = 0, widest = -1, codeL = 0, codeR = 0, nameL = 0, nameR = 0;
+        int[] seen = new int[n];
+        String off = "", wide = "";
+        for (int t = 0; t <= n; t++, h.keyPressed('8')) { // every line lit once: 81 paints
+            javax.microedition.lcdui.Graphics g = new javax.microedition.lcdui.Graphics();
+            h.paint(g);
+            for (int i = -1; i < n; i++) {
+                String name = i < 0 ? Hub.HELP_HUB[0][0] : h.games[i].name(), code = "";
+                int[] nb = null;
+                int right = 0, others = 0, cr = 0, cl = 0;
+                for (Object[] x : g.texts) if (x[0].equals(name)) {
+                    int[] b = (int[]) x[1];
+                    if (nb == null) nb = b;
+                    right = Math.max(right, b[0] + b[2]); // the lit line is written twice, a pixel apart
+                }
+                if (nb == null) continue; // not on this screen
+                for (Object[] x : g.texts) {
+                    int[] b = (int[]) x[1];
+                    if (b[1] != nb[1] || x[0].equals(name)) continue;
+                    others++;
+                    code = (String) x[0];
+                    cl = b[0];
+                    cr = b[0] + b[2];
+                }
+                if (i < 0) {
+                    hubLines++;
+                    if (others != 0) off += " " + name + "(번호 «" + code + "»)";
+                    continue;
+                }
+                int id = h.games[i].id();
+                seen[i]++;
+                if ((others != 1 || !code.equals("" + id / 10 + id % 10) || cr > nb[0] || right > bar) && off.indexOf(" " + name + "(") < 0) off += " " + name + "(«" + code + "» " + cl + "~" + cr + " · 이름 " + nb[0] + "~" + right + ")";
+                if (right - nb[0] > widest) {
+                    widest = right - nb[0];
+                    wide = "G" + code + " 「" + name + "」";
+                    codeL = cl;
+                    codeR = cr;
+                    nameL = nb[0];
+                    nameR = right;
+                }
+            }
+        }
+        int all = 0;
+        for (int i = 0; i < n; i++) if (seen[i] > 0) all++;
+        ok(h.topic == 0 && all == n && hubLines > 0 && off.length() == 0, "게임 방법 목차의 번호: 목차를 한 바퀴 그린 " + (n + 1) + "장에서 게임 줄마다 이름 앞에 그 게임의 번호 두 자리가 적혀 있고(" + all + "가지 모두) 「" + Hub.HELP_HUB[0][0]
+            + "」 줄에는 없다 — 가장 넓은 줄 " + wide + " 은 번호 x " + codeL + "~" + codeR + " · 이름 x " + nameL + "~" + nameR + " 이라 겹치지 않고 스크롤 막대(x " + bar + ")에 닿지 않는다" + (off.length() == 0 ? "" : " — 어긋난 줄:" + off));
     }
 
     static String a(int i) {

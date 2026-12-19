@@ -1224,7 +1224,7 @@ final class Hub extends Canvas implements Runnable {
             if (i == sel) Arcade.bold(g, gm.name(), 46, y + 3, TL);
             else g.drawString(gm.name(), 46, y + 3, TL);
             g.setColor(Ui.SUB);
-            g.drawString((gm.id() < 10 ? "0" : "") + gm.id() + "  " + seatsText(gm) + "  " + Game.KINDS[gm.kind() - 1] + (gm.also() > 0 ? " " + Game.KINDS[gm.also() - 1] : ""), 46, y + 16, TL);
+            g.drawString(code(gm.id()) + "  " + seatsText(gm) + "  " + Game.KINDS[gm.kind() - 1] + (gm.also() > 0 ? " " + Game.KINDS[gm.also() - 1] : ""), 46, y + 16, TL);
             if (fav[shown[i]]) Ui.star(g, w - 26 - (n > fit ? 4 : 0), y + 16, Ui.ACCENT);
         }
         if (n > fit) { // where the list stands
@@ -1235,6 +1235,11 @@ final class Hub extends Canvas implements Runnable {
             g.fillRect(w - 6, 52 + track * top / n, 3, Math.max(8, track * fit / n));
         }
         codeLine(g, w, h, "* 즐겨찾기  # 인원  4 6 갈래  0 번호");
+    }
+
+    /** A game's number as the list and the topics write it and as 0 takes it: two digits. */
+    static String code(int id) {
+        return (id < 10 ? "0" : "") + id;
     }
 
     /** The line under the list and under the topics: what the keys do, or the code being typed (the digits still to come as bars). */
@@ -1318,14 +1323,19 @@ final class Hub extends Canvas implements Runnable {
     private void paintTopics(Graphics g, int w, int h) {
         int y = header(g, w, "게임 방법", null) + 4, rh = lineH + 10, n = games.length + 1;
         int fit = Math.max(1, (h - y - lineH - 6) / rh), first = Math.max(0, Math.min(topic - fit / 2, n - fit));
+        int nameX = 48; // past the dot and the two digits (30 + 12 at the engine's digit width) and a gap
         int[] at = glide(HELP, 8, y + (topic - first) * rh, w - 20, rh - 2);
         Ui.pill(g, at[0], at[1], at[2], at[3], Ui.RAISED);
         for (int i = first; i < n && i < first + fit; i++, y += rh) {
             g.setColor(i == 0 ? Ui.ACCENT : games[i - 1].tint()); // the kind's colour, as a dot
             g.fillRoundRect(16, y + rh / 2 - 5, 8, 8, 4, 4);
+            if (i > 0) { // the number 0 takes, before the name: the collection's own line is no game and has none
+                g.setColor(Ui.SUB);
+                g.drawString(code(games[i - 1].id()), 30, y + 4, TL);
+            }
             g.setColor(Ui.TEXT);
-            if (i == topic) Arcade.bold(g, i == 0 ? HELP_HUB[0][0] : games[i - 1].name(), 32, y + 4, TL);
-            else g.drawString(i == 0 ? HELP_HUB[0][0] : games[i - 1].name(), 32, y + 4, TL);
+            if (i == topic) Arcade.bold(g, i == 0 ? HELP_HUB[0][0] : games[i - 1].name(), nameX, y + 4, TL);
+            else g.drawString(i == 0 ? HELP_HUB[0][0] : games[i - 1].name(), nameX, y + 4, TL);
         }
         int track = fit * rh - 2, top = lineH + 16;
         g.setColor(Ui.CARD);
