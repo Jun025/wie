@@ -110,3 +110,7 @@ PR #752. 코드 커밋 `4f2a18790` 의 트리에서 돌렸다.
 - §4 의 실행은 `wie_validate` 기본값(네이티브 AOT)이다. 제품의 엔진인 인터프리터(`WIE_AOT=off`)로 `k0` · `k1` · `k2` · `k6` 을 다시 돌렸다 — 넷 다 `PASS` · rc=0 · paints 79. `k4` 는 rc=1.
 - WASM export 표면은 그대로다(`docs/contracts/featurephone-engine-contract.json` 무수정). `compat.json` 무수정 — 착지 기준 바뀐 행 0.
 - 이용자 소식 `docs/player-updates/2026-12-23-ktf-bundle-body-under-private-folder-runs.json`(특정 게임이 아닌 전체 소식 · 종전에 멈추던 모양이 실행되는 것만 적었다). 후속 제안 0.
+
+### 8. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 5파일의 본문 전체 · 이 절을 쓰기 전에 잰 값이고 이 절은 이름을 적지 않는다): BOUNDED 6회 / 4쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 그 4쌍은 게임이 아니라 `test_data/` 의 커밋된 픽스처 이름 넷이다(코퍼스에 같은 이름의 사본이 있다) — 둘은 이 기록의 §4 · 머리말에, 넷은 `wie_identify/src/lib.rs` 의 기존 `include_bytes!` 줄과 주석에 있다. 게임 제목은 없다.
