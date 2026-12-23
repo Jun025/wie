@@ -114,3 +114,5 @@ PR #752. 코드 커밋 `4f2a18790` 의 트리에서 돌렸다.
 ### 8. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 5파일의 본문 전체 · 이 절을 쓰기 전에 잰 값이고 이 절은 이름을 적지 않는다): BOUNDED 6회 / 4쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 그 4쌍은 게임이 아니라 `test_data/` 의 커밋된 픽스처 이름 넷이다(코퍼스에 같은 이름의 사본이 있다) — 둘은 이 기록의 §4 · 머리말에, 넷은 `wie_identify/src/lib.rs` 의 기존 `include_bytes!` 줄과 주석에 있다. 게임 제목은 없다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=8dea423f9bded0ab B=6/4 P=0/0 S=0/0 -->
