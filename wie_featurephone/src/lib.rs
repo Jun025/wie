@@ -508,6 +508,8 @@ fn build_emulator(
     data: Vec<u8>,
     options: Options,
 ) -> Result<(Box<dyn Emulator>, &'static str, Option<&'static str>), String> {
+    // The extension in lower case, as `identify` reads it — `GAME.ZIP` boots, and as `GAME.zip` would.
+    let filename = &wie_identify::dispatch_name(filename);
     let name = &filename[filename.rfind('/').map(|i| i + 1).unwrap_or(0)..];
 
     if filename.ends_with("zip") {

@@ -38,6 +38,10 @@
 // Scenario I (the three fixtures above, BEFORE each boot — identify(), ASSERTED):
 //   `identify(filename, bytes)` answers platform/model as the booted instance does, keys the
 //   bare jar by the file's own MD5 (computed in Node), and leaves the caller's bytes unchanged.
+// Scenario U (the same three fixtures under an upper- or mixed-case extension — ASSERTED):
+//   `GAME.ZIP` · `Game.Zip` · `GAME.JAR` get the identify() answer, the platform/model and the end of the
+//   run their lower-case names get; `X.JAD` is refused with the sentence `x.jad` is. The rule is one
+//   function (`wie_identify::dispatch_name`) that identify() and the constructor both start with.
 // Scenario D (same J2ME instance — KEY DELIVERY, ASSERTED):
 //   Scenario A's sweep only proves key_down/key_up don't throw, which an engine
 //   that drops every event also passes. Here the fixture's keyPressed() paints a
@@ -448,19 +452,20 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     }
     return { frames, threw, pixels: nonBlackPixels(canvas) };
   };
-  const bootFixture = async (mod, fixture) => {
+  // `name` = the file name the engine is told (Scenario U hands the same bytes under another spelling).
+  const bootFixture = async (mod, fixture, name = fixture) => {
     const bytes = new Uint8Array(await (await fetch(`/fixtures/${fixture}`)).arrayBuffer());
     const canvas = document.createElement("canvas");
     document.body.appendChild(canvas);
     // Exact featurephone constructor shape: audio ctx/gain omitted = silent mode.
-    const emu = new mod.WieEmulator(fixture, bytes, canvas, undefined, undefined, contract.screen.width, contract.screen.height);
+    const emu = new mod.WieEmulator(name, bytes, canvas, undefined, undefined, contract.screen.width, contract.screen.height);
     return { emu, canvas };
   };
   // Scenario I: identify() says BEFORE boot what the booted instance says after, and only reads the bytes.
-  const identifyFixture = async (mod, fixture) => {
+  const identifyFixture = async (mod, fixture, name = fixture) => {
     const bytes = new Uint8Array(await (await fetch(`/fixtures/${fixture}`)).arrayBuffer());
     const copy = bytes.slice();
-    const id = mod.identify(fixture, bytes);
+    const id = mod.identify(name, bytes);
     return { ...id, untouched: bytes.length === copy.length && bytes.every((v, i) => v === copy[i]) };
   };
 
@@ -659,6 +664,48 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
 
     c.emu.free();
     check("C: free() (no throw)", true);
+
+    // ── Scenario U: the extension in another case (ASSERTED) ─────────────────
+    // A file named `GAME.ZIP` was refused by identify() and by the constructor alike (both tested
+    // `ends_with("zip")`), so the shell could neither name it nor run it. Each fixture is handed over again
+    // under an upper- or mixed-case extension — the same bytes — and must answer and run as its lower-case
+    // name did above: the same identify() answer, the same platform and model, and the same END of the run
+    // (the hello fixtures exit; the draw jar reaches the picture Scenario C-img waited for).
+    for (const [fixture, name, kind, model] of [
+      ["helloworld_ktf.zip", "HELLOWORLD_KTF.ZIP", "KTF", undefined],
+      ["helloworld_lgt.zip", "helloworld_lgt.Zip", "LGT", "clet"],
+      ["draw_j2me.jar", "DRAW_J2ME.JAR", "J2ME", undefined],
+    ]) {
+      const [lower, upper] = [await identifyFixture(mod2, fixture), await identifyFixture(mod2, fixture, name)];
+      check(`U: identify("${name}") answers as "${fixture}" does`, upper.platform === kind && JSON.stringify(upper) === JSON.stringify(lower), `${JSON.stringify(upper)} vs ${JSON.stringify(lower)}`);
+      let u;
+      try {
+        u = await bootFixture(mod2, fixture, name);
+      } catch (e) {
+        check(`U: new WieEmulator("${name}") boots`, false, String(e));
+        continue;
+      }
+      check(`U: new WieEmulator("${name}") boots — platform_kind() ${kind} · lgt_compile_model() ${model}`, u.emu.platform_kind() === kind && u.emu.lgt_compile_model() === model, `got ${u.emu.platform_kind()} · ${u.emu.lgt_compile_model()}`);
+      const draws = kind === "J2ME";
+      const runU = await tickLoop(u.emu, u.canvas, 30_000, draws ? (px) => px === img.base + img.px : null);
+      check(
+        `U: "${name}" runs to the end "${fixture}" reached — ${draws ? "the same picture" : "a clean exit"}`,
+        runU.threw === null && (draws ? runU.pixels === img.base + img.px : u.emu.has_exited() === true),
+        runU.threw ?? `${runU.frames} frames, ${runU.pixels} px${draws ? ` (expected ${img.base + img.px})` : ""}, has_exited ${u.emu.has_exited()}`,
+      );
+      u.emu.free();
+    }
+    // A descriptor on its own is refused with the same sentence in either case (it used to fall through to «unknown format»).
+    const refusal = (name) => {
+      try {
+        new mod2.WieEmulator(name, new Uint8Array([1]), document.createElement("canvas"), undefined, undefined, contract.screen.width, contract.screen.height).free();
+        return "(booted)";
+      } catch (e) {
+        return String(e);
+      }
+    };
+    const [jadLower, jadUpper] = [refusal("x.jad"), refusal("X.JAD")];
+    check('U: "X.JAD" is refused as "x.jad" is — and identify() gives undefined for both', jadLower.includes(".jad") && jadUpper === jadLower && mod2.identify("X.JAD", new Uint8Array([1])) === undefined, `${jadUpper} vs ${jadLower}`);
 
     // ── Scenario C-rgb: does the blit keep the CHANNEL ORDER? (ASSERTED) ──────
     // Exact RGBA at each swatch's centre: the guest's 0xRRGGBB, opaque. The back

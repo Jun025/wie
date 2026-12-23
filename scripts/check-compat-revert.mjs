@@ -39,7 +39,7 @@ const ABSENT = "∅";
 
 function flatten(e) {
   const f = { "(row)": "present" };
-  for (const k of ["status", "title", "model", "fileTitle", "knownIssues_ko", "playTips_ko", "changes"]) f[k] = JSON.stringify(e[k] ?? null);
+  for (const k of ["status", "locked", "title", "model", "fileTitle", "knownIssues_ko", "playTips_ko", "changes"]) f[k] = JSON.stringify(e[k] ?? null);
   for (const [k, v] of Object.entries(e.axes ?? {})) f[`axes.${k}`] = String(v);
   return f;
 }

@@ -8,7 +8,10 @@
 #![no_std]
 extern crate alloc;
 
-use alloc::{format, string::String};
+use alloc::{
+    format,
+    string::{String, ToString},
+};
 
 use wie_backend::extract_zip;
 use wie_ktf::KtfEmulator;
@@ -32,8 +35,24 @@ pub struct Identity {
     pub content_key: Option<String>,
 }
 
-/// `None` = no loader takes this file. Same dispatch order as the hosts' loaders.
+/// The file name as [`identify`] and the hosts' loaders read it: an extension they pick a container by
+/// (zip · jar · jad) in lower case, everything else as given — `GAME.ZIP` is `GAME.zip` to all of them.
+/// The one place that rule is written: `identify`, the browser constructor (`wie_featurephone`) and
+/// `wie_validate` each start here, so a name one of them takes the others take, and a bare `GAME.JAR` is
+/// mounted — and keeps its saves — under the name `GAME.jar` is. A name already in lower case comes back
+/// as it went in; the file itself is never renamed.
+pub fn dispatch_name(filename: &str) -> String {
+    match filename.len().checked_sub(3).and_then(|at| filename.split_at_checked(at)) {
+        Some((stem, extension)) if ["zip", "jar", "jad"].iter().any(|known| extension.eq_ignore_ascii_case(known)) => {
+            format!("{stem}{}", extension.to_ascii_lowercase())
+        }
+        _ => filename.to_string(),
+    }
+}
+
+/// `None` = no loader takes this file. Same dispatch order as the hosts' loaders, on the same name ([`dispatch_name`]).
 pub fn identify(filename: &str, data: &[u8]) -> Option<Identity> {
+    let filename = &dispatch_name(filename);
     if filename.ends_with("zip") {
         let files = extract_zip(data).ok()?;
         let (platform, jar) = if KtfEmulator::loadable_archive(&files) {
@@ -90,7 +109,7 @@ mod tests {
     use wie_backend::extract_zip;
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-    use super::identify;
+    use super::{dispatch_name, identify};
 
     const KTF: &[u8] = include_bytes!("../../test_data/helloworld_ktf.zip");
     const LGT: &[u8] = include_bytes!("../../test_data/helloworld_lgt.zip");
@@ -203,6 +222,49 @@ mod tests {
         assert!(identify("a.zip", &stray).is_none());
         assert!(identify("a.zip", b"not a zip").is_none());
         assert!(identify("a.jad", b"MIDlet-Name: g\n").is_none());
+    }
+
+    // `GAME.ZIP` is the same file as `GAME.zip`: every spelling of the extension gets the lower-case answer.
+    #[test]
+    fn the_extension_is_read_whatever_its_case() {
+        let answer = |filename: &str, data: &[u8]| identify(filename, data).map(|x| (x.platform, x.model, x.content_key));
+
+        for upper in ["a.ZIP", "a.Zip", "a.zIp"] {
+            assert_eq!(answer(upper, KTF), answer("a.zip", KTF), "{upper}");
+            assert_eq!(answer(upper, LGT), answer("a.zip", LGT), "{upper}");
+        }
+        assert_eq!(answer("a.ZIP", KTF).unwrap().0, "KTF");
+
+        let j2me = the_jar(&extract_zip(J2ME).unwrap()).clone();
+        let lgt = the_jar(&extract_zip(LGT).unwrap()).clone();
+        for upper in ["a.JAR", "a.Jar", "a.jaR"] {
+            assert_eq!(answer(upper, &j2me), answer("a.jar", &j2me), "{upper}");
+            assert_eq!(answer(upper, &lgt), answer("a.jar", &lgt), "{upper}");
+        }
+        assert_eq!(answer("a.JAR", &lgt).unwrap().0, "LGT");
+
+        // A descriptor is still no loader's file, and the container still comes from the name: a zip called `.JAR` is read as a jar.
+        assert_eq!(answer("a.JAD", b"MIDlet-Name: g\n"), None);
+        assert_eq!(answer("a.JAR", KTF), answer("a.jar", KTF));
+    }
+
+    #[test]
+    fn only_a_known_extension_is_lowered_and_nothing_else_of_the_name() {
+        for (given, read) in [
+            ("GAME.ZIP", "GAME.zip"),
+            ("dir/Game.Jar", "dir/Game.jar"),
+            ("게임.JAD", "게임.jad"),
+            ("GAME.jar", "GAME.jar"),
+            ("GAME.TXT", "GAME.TXT"),
+            ("GAME.ZIP.bak", "GAME.ZIP.bak"),
+            ("ZIP", "zip"), // no dot is asked for, as before: the loaders test the last three letters
+            ("ab", "ab"),
+            ("", ""),
+            ("게", "게"), // three bytes, one letter
+            ("a게임", "a게임"),
+        ] {
+            assert_eq!(dispatch_name(given), read, "{given}");
+        }
     }
 
     // Hand-made archives with more than one jar: the corpus barely has any (2 of 429 rows, both SKT),

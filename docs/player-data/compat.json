@@ -4363,6 +4363,7 @@
    "model": null,
    "title": "절묘한타이밍",
    "status": "not-yet",
+   "locked": "drm",
    "axes": {
     "boot": "no",
     "render": "no",
@@ -4456,6 +4457,7 @@
    "model": null,
    "title": "정통맞고2007",
    "status": "not-yet",
+   "locked": "drm",
    "axes": {
     "boot": "no",
     "render": "no",

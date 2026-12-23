@@ -1277,6 +1277,7 @@ if (cmd === 'run') {
       model: j.A.lgt_compile_model ?? null,
       title,
       status: st,
+      ...(lock ? { locked: lock } : {}), // the verdict as a code — the sentence below says the same to the player (public-data contract §1)
       axes: j.ax,
       knownIssues_ko: issues,
       ...(tips.length ? { playTips_ko: tips } : {}),

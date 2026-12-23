@@ -1363,7 +1363,7 @@ fn main() {
 }
 
 fn lgt_compile_model(platform: &str, filename: &str) -> Option<&'static str> {
-    if platform != "lgt" || !filename.ends_with("zip") {
+    if platform != "lgt" || !wie_identify::dispatch_name(filename).ends_with("zip") {
         return None;
     }
     let files = extract_zip(&fs::read(filename).ok()?).ok()?;
@@ -2266,6 +2266,9 @@ fn build_emulator(
         profile,
     };
 
+    // The extension in lower case, the rule `identify` and the browser constructor share: `GAME.ZIP` is measured
+    // as `GAME.zip` is. (A `.JAD` therefore looks for its jar as `.jar` — on disk that is the caller's to match.)
+    let filename = &wie_identify::dispatch_name(filename);
     if filename.ends_with("zip") {
         let files = extract_zip(&buf).map_err(|e| ("unknown".to_string(), format!("{e}")))?;
         if KtfEmulator::loadable_archive(&files) {
