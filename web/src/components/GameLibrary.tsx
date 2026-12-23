@@ -447,7 +447,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
                         : u.status === "uploading"
                           ? { t: "업로드중…", c: "text-accent" }
                           : u.status === "failed"
-                            ? { t: "실패", c: "text-red-500" }
+                            ? { t: "실패", c: "text-red-700 dark:text-red-300" }
                             : { t: "대기", c: "text-fg-dim" };
                   return (
                     <li key={u.hash} className="flex items-center gap-2 text-xs">
@@ -463,7 +463,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
                 })}
               </ul>
               {uploads.some((u) => u.status === "failed") && (
-                <p className="mt-1 text-[11px] text-red-500/90">실패한 항목은 이 기기에 그대로 보존되었습니다. 다시 시도할 수 있습니다.</p>
+                <p className="mt-1 text-[11px] text-red-700 dark:text-red-300">실패한 항목은 이 기기에 그대로 보존되었습니다. 다시 시도할 수 있습니다.</p>
               )}
             </div>
           )}

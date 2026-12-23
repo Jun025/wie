@@ -75,7 +75,8 @@ export function KeyRemap({ onChange }: KeyRemapProps) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+      {/* one column on a phone: two could not hold LEFT_SOFT_KEY beside its binding at 390 */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
         {ALL_KEYS.map((key) => (
           <div key={key} className="flex items-center justify-between gap-2 py-0.5">
             <span className="text-fg-dim">{key}</span>

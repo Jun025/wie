@@ -55,6 +55,18 @@ const MODE = {
   3: { joy: "h-28 w-28", ok: "h-10 text-sm", num: "h-12 text-xl", ngrid: "w-48" },
 } as const;
 
+// The three filled keys: fill · white ink · an edge and a pressed state one step
+// darker. The same in both themes, like the keys of a handset, and each fill holds
+// white at 4.5:1 — which is why 통화 is green-700 (white on green-600 is 3.2:1) and
+// OK is blue-600, not the accent token (white on the dark theme's accent is 3.7:1).
+// Their labels are words, not 📞 · ⛔: a colour emoji ignores the ink, and on its own
+// colour it disappears (the red disc on the red key left only its white bar).
+const FILL = {
+  call: "bg-green-700 text-white border-green-800 active:bg-green-800",
+  hangup: "bg-red-600 text-white border-red-700 active:bg-red-700",
+  ok: "bg-blue-600 text-white border-blue-700 active:bg-blue-700",
+} as const;
+
 export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme, toggleTheme }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<EmulatorSession | null>(null);
@@ -300,7 +312,7 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
 
           <div className="flex flex-col items-center gap-1.5">
             <GameButton label="◀L" title="왼쪽 소프트키" {...gkey("LEFT_SOFT_KEY")} className={side} />
-            <GameButton label="📞" title="통화" {...gkey("CALL")} className={`${side} bg-green-600 text-white border-green-700`} />
+            <GameButton label="통화" title="통화" {...gkey("CALL")} className={`${side} ${FILL.call}`} />
           </div>
         </div>
 
@@ -378,7 +390,7 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
 
           <div className="flex flex-col items-center gap-1.5">
             <GameButton label="R▶" title="오른쪽 소프트키" {...gkey("RIGHT_SOFT_KEY")} className={side} />
-            <GameButton label="⛔" title="종료(게임 키)" {...gkey("HANGUP")} className={`${side} bg-red-600 text-white border-red-700`} />
+            <GameButton label="종료" title="종료(게임 키)" {...gkey("HANGUP")} className={`${side} ${FILL.hangup}`} />
           </div>
         </div>
       </div>
@@ -405,7 +417,7 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
             CLR moved up from the side rail for reach. */}
         <div className="flex flex-col justify-center gap-1">
           <GameButton label="CLR" title="지우기" repeat {...gkey("CLEAR")} className={`${m.ok} w-14`} />
-          <GameButton label="OK" title="확인" {...gkey("OK")} className={`${m.ok} w-14 bg-accent text-accent-fg`} />
+          <GameButton label="OK" title="확인" {...gkey("OK")} className={`${m.ok} w-14 ${FILL.ok}`} />
         </div>
       </div>
 
