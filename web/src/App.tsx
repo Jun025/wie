@@ -267,7 +267,7 @@ export default function App() {
   if (running) {
     return (
       <>
-        <Player game={running} user={authState.user} onExit={exitPlayer} toast={showToast} onMenu={() => setOverlay("menu")} onReportCrash={onReportCrash} />
+        <Player game={running} user={authState.user} onExit={exitPlayer} toast={showToast} onMenu={() => setOverlay("menu")} onReportCrash={onReportCrash} theme={theme} toggleTheme={toggleTheme} />
 
         {overlay === "menu" && (
           <Overlay title="메뉴" onClose={() => setOverlay(null)}>

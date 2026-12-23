@@ -6,7 +6,7 @@ import { Joystick } from "./Joystick";
 import { KeyRemap } from "./KeyRemap";
 import { Overlay } from "./Overlay";
 import { deviceName } from "../lib/saveSync";
-import { useTheme } from "../hooks/useTheme";
+import type { Theme } from "../hooks/useTheme";
 import { audioState, getAudioContext, unlockAudio } from "../lib/audio";
 import type { User } from "../lib/api";
 
@@ -26,6 +26,8 @@ interface Props {
   onMenu: () => void;
   toast: (msg: string, kind?: "ok" | "err") => void;
   onReportCrash: (payload: CrashReport) => void;
+  theme: Theme;
+  toggleTheme: () => void;
 }
 
 // Keyset mode = onscreen control LAYOUT preset (NOT key remapping — that lives in
@@ -53,11 +55,10 @@ const MODE = {
   3: { joy: "h-28 w-28", ok: "h-10 text-sm", num: "h-12 text-xl", ngrid: "w-48" },
 } as const;
 
-export function Player({ game, user, onExit, onMenu, toast, onReportCrash }: Props) {
+export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme, toggleTheme }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<EmulatorSession | null>(null);
   const keymapRef = useRef<Record<string, EmuKey>>(loadKeymap());
-  const { theme, toggle: toggleTheme } = useTheme();
   const [status, setStatus] = useState<"loading" | "running" | "error" | "exited">("loading");
   const [error, setError] = useState<EmuError | null>(null);
   const [bootNonce, setBootNonce] = useState(0); // bump to re-boot the same game (restart after error)

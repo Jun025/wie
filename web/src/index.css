@@ -9,7 +9,14 @@
    variables. We ALSO remap Tailwind's `slate` scale to the same variables, so
    components that still use `bg-slate-800`/`text-slate-100` theme automatically.
    Defaults (no attribute) = dark; [data-theme="light"] flips every token at
-   runtime, so the whole app switches with one toggle. */
+   runtime, so the whole app switches with one toggle.
+
+   Every state DECLARES its scheme, so the browser never recolours our palette
+   (Safari 27.3 "adaptive dark mode" darkens a light page that does not opt out):
+   no attribute and dark → `dark`; light → `light only` — plain `light` does not
+   opt out. index.html carries the same default as a <meta>, and applyTheme()
+   (hooks/useTheme.ts) keeps that meta and theme-color in step. Locked by
+   scripts/check-color-scheme.mjs. */
 @theme {
   --color-surface: #0f172a;
   --color-surface2: #1e293b;
@@ -34,6 +41,10 @@
   --color-slate-950: #020617;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 [data-theme="light"] {
   --color-surface: #ffffff;
   --color-surface2: #eef2f8;
@@ -42,7 +53,7 @@
   --color-fg-dim: #51596a;
   --color-accent: #2563eb;
   --color-accent-hover: #1d4ed8;
-  color-scheme: light;
+  color-scheme: light only;
 
   /* slate scale inverted so bg-slate-900 → light, text-slate-100 → dark, etc. */
   --color-slate-950: #ffffff;
