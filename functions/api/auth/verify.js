@@ -12,6 +12,7 @@ function page(title, message, okState) {
   return new Response(
     `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f172a">
 <title>${title}</title></head>
 <body style="font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f1f5f9;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center">
 <div style="max-width:420px;padding:32px;text-align:center">

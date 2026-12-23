@@ -133,6 +133,19 @@ jobs:
           npm ci
           npm run build
 
+      # Every theme state DECLARES its colour scheme — `light only`, never bare `light`: Safari's
+      # adaptive dark mode recolours a light page that does not opt out (docs/report/0727). The
+      # script reads declarations against the web/dist just built; it cannot see Safari.
+      # PR-only on purpose: a browser install must never sit between this build and the D1
+      # migration + prod deploy below. Main is still covered — the ruleset lets nothing reach it
+      # except through a PR, and `build-web` is a required check.
+      - name: Colour-scheme declarations (headless Chromium — PRs only)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node scripts/check-color-scheme.mjs
+
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
