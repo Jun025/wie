@@ -30,6 +30,7 @@ wie-jvm-support = { workspace = true } # wie_validate --gc-stress
 wie-ktf = { workspace = true }
 wie-lgt = { workspace = true }
 wie-skt = { workspace = true }
+wie_identify = { path = "../wie_identify" } # wie_validate reads a file's extension by the rule `identify` does
 test-utils = { workspace = true }
 
 [dev-dependencies]

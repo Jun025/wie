@@ -16,6 +16,7 @@ otterpebble #1141)가 받는 **그 스키마 그대로**다. 두 소비자가 �
   entries: [{ sha256: <64hex>, contentKey: "zip:<32hex>"|"jar:<32hex>"|null, platform: "KTF"|"SKT"|"LGT"|"J2ME", model: "clet"|"aot-java"|null,
               title: <표시 이름>, game: <통신사 무관 묶음 키>, variant: <판 라벨>|null,
               sameTitle?: "same-game"|"undetermined", fileTitle: <파일에서 온 원 이름(검색·추적용)>, status: "playable"|"limited"|"not-yet",
+              locked?: "drm"|"phone"(선택 · 잠긴 파일에만 · 없으면 키 자체를 생략),
               axes: { boot, render, input, longplay, sound, speed: "ok"|"partial"|"no"|"unknown" },
               knownIssues_ko: [쉬운 한국어 문장],
               playTips_ko?: [쉬운 한국어 문장](선택 · 없으면 키 자체를 생략),
@@ -63,7 +64,17 @@ otterpebble #1141)가 받는 **그 스키마 그대로**다. 두 소비자가 �
   `node scripts/player-data.mjs normalize` 로 다시 맞춘다). 셸 가져오기의 정렬(platform → title)은 안정 정렬이라 이 순서를 지킨다.
 - ★행은 지우지 않는다 — 매칭 키는 파일 내용 sha256 이고, 이용자의 파일이 어느 판이든 «미확인»이 되면 안 된다.
 
-`changes` 의 `kind`·`pr` 과 `contentKey`·`fileTitle`·`game`·`variant`·`sameTitle`·`runtimeAdjustments` 는 셸 가져오기가 요구하지 않는 **추가 필드**다(모르는 키는 무시된다).
+`changes` 의 `kind`·`pr` 과 `contentKey`·`fileTitle`·`game`·`variant`·`sameTitle`·`runtimeAdjustments`·`locked` 는 셸 가져오기가 요구하지 않는 **추가 필드**다(모르는 키는 무시된다).
+
+★**`locked` — 여기서는 실행할 수 없는 잠긴 파일의 사유 코드**(2026-12-23 · 선택 칸 · `docs/report/0725`):
+사유는 지금까지 `knownIssues_ko` 의 문장뿐이라 셸이 그 판을 부팅 전에 가리려면 sha256 표를 따로 들고 있어야 했다. 같은 판정을 코드로도 싣는다.
+- 값 = 전수 조사의 잠김 판정(`scripts/playability-census.mjs` `lockVerdict`) 그대로: `drm`(본체 jar 자리에 암호화 컨테이너가 들어 있다 · 파일만 보고 정한다) ·
+  `phone`(구매한 휴대폰 확인이 시작할 때 돌고 게임이 스스로 끝난다 · 실행해 보고 정한다). 문장은 종전대로 `knownIssues_ko` 에 한 줄이다(칸과 문장은 같은 판정에서 나온다).
+- **칸이 없는 행 = 잠긴 파일이 아니다.** `false`·`null`·빈 문자열은 싣지 않는다(검사기 거부 — «없음»의 표기를 하나로).
+- 잠긴 행의 `status` 는 늘 `not-yet` 다(전수 조사가 그렇게 낸다 · 다른 상태에 이 칸이 있으면 검사기 거부). ★거꾸로는 아니다 — `not-yet` 에는 엔진이 아직 못 그리는 판도 들어온다. 「실행할 수 없는 판」을 가리는 근거는 `status` 가 아니라 이 칸이다.
+- 운영자가 한 판씩 잠금을 풀어 주면(`runtimeAdjustments` 의 `lock-lift`) 그 판은 스스로 끝나지 않으므로 다음 측정에서 이 칸이 빠진다(`import-rows` 가 칸을 넣고 뺀다).
+- 지금 2행(`drm`)이다. 구매 확인 코드가 든 41행은 전부 실행되는 판이라 칸이 없다(2026-12-23 코퍼스 429행 대조).
+- 기존 소비자: 셸 가져오기는 모르는 키를 검사하지 않고 그대로 통과시키므로(`...x`) 이 칸을 모르는 셸은 지금과 똑같이 동작한다. 셸이 이 칸을 읽는 일은 otterpebble 쪽 티켓 몫이다.
 
 ★**`runtimeAdjustments` — 그 파일을 실행할 때 엔진이 «이 한 판에만» 거는 조정**(2026-11-22 · 선택 칸):
 디스크의 게임 파일은 고치지 않는다. 전부 엔진이 파일을 읽어 들인 뒤 메모리 안에서 걸리고, 행의 `sha256` 은 그대로 원본 파일의 것이다.

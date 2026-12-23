@@ -45,6 +45,10 @@ export const EXTRA_AXES = ['progress'];
 export const EXTRA_AXIS_VALUES = { progress: ['ok', 'stuck'] };
 const EXTRA_AXIS_MAP = { progress: { ok: 'ok', stuck: 'stuck', error: 'stuck' } };
 export const PLATFORMS = ['KTF', 'SKT', 'LGT', 'J2ME'];
+// `locked` — why a file cannot run here at all, as a code a shell can branch on (the sentence stays in
+// knownIssues_ko). The census's own two verdicts (`lockVerdict` in playability-census.mjs): `drm` = an
+// encrypted container where the jar should be, `phone` = a purchase check that ends the title. No key = not locked.
+export const LOCKS = ['drm', 'phone'];
 export const KINDS = ['new-support', 'fix', 'improvement', 'sound', 'speed'];
 // `runtimeAdjustments` vocabulary (§1) — what the engine does for this one title after loading its file.
 export const ADJUSTMENTS = ['lock-lift', 'owner-file-skip', 'owner-file-bytes', 'orphan-flag', 'device-bound-save', 'local-server', 'display-size'];
@@ -257,6 +261,9 @@ export function validateCompat(d) {
     // so «no tips» has one spelling the shell can test.
     if ('playTips_ko' in x && !(Array.isArray(x.playTips_ko) && x.playTips_ko.length && x.playTips_ko.every(str)))
       e.push(`${at}: playTips_ko must be omitted or a non-empty array of non-empty strings`);
+    // Optional: the census's lock verdict. A locked file is never better than not-yet (the census pins that),
+    // so the key on any other row is a typo or a row whose lock was lifted and the key left behind.
+    if ('locked' in x && !(LOCKS.includes(x.locked) && x.status === 'not-yet')) e.push(`${at}: locked must be omitted or one of ${LOCKS} on a not-yet row`);
     // Optional, and never hand-written: `build` refuses a value the ledger does not derive (below). No key = none.
     if ('runtimeAdjustments' in x && !(Array.isArray(x.runtimeAdjustments) && x.runtimeAdjustments.length && x.runtimeAdjustments.every((k, j, a) => ADJUSTMENTS.includes(k) && a.indexOf(k) === j)))
       e.push(`${at}: runtimeAdjustments must be omitted or a non-empty array of distinct ${ADJUSTMENTS}`);
@@ -344,7 +351,7 @@ export function fromCensus(c) {
 // A partial re-measure (a `--titles` census over a few rows) replaces what it measured, row by row: `status`,
 // the issue lines and the tips (the census derives all three) and every axis the run read. An axis it says
 // nothing about — `n/a`: a speed reading under 0.9 on a busy host, progress not run — keeps the committed
-// value. `short` is a reading (the long run happened and the guest ended it), so it lands as `unknown`.
+// value. `locked` follows the census too: set when it finds the lock, dropped when it no longer does. `short` is a reading (the long run happened and the guest ended it), so it lands as `unknown`.
 // What a census does not make stays as committed: contentKey, names, order, runtimeAdjustments, `generatedAt`,
 // and every row the file does not list. Refused, nothing written: a row the page does not have (new rows come
 // in by `import`), and a row with no long run — its census `limited` would only mean «not run this time».
@@ -365,8 +372,9 @@ export function mergeCensusRows(compat, census) {
     // Rebuilt key by key so a row keeps its committed key order (tips sit after the issue lines, as `report` writes them).
     const out = {};
     for (const [k, v] of Object.entries(row)) {
-      if (k === 'playTips_ko') continue;
+      if (k === 'playTips_ko' || k === 'locked') continue;
       out[k] = k === 'status' ? x.status : k === 'axes' ? axes : k === 'knownIssues_ko' ? x.knownIssues_ko : v;
+      if (k === 'status' && x.locked) out.locked = x.locked;
       if (k === 'knownIssues_ko' && x.playTips_ko?.length) out.playTips_ko = x.playTips_ko;
     }
     return out;
@@ -451,6 +459,9 @@ function selftest() {
     ['unmeasured progress shipped as a value', { ...good, entries: [{ ...good.entries[0], axes: { ...good.entries[0].axes, progress: 'unknown' } }] }, null],
     ['limited row with no reason', { ...good, entries: [{ ...good.entries[0], status: 'limited' }] }, null],
     ['not-yet row with no reason', { ...good, entries: [{ ...good.entries[0], status: 'not-yet' }] }, null],
+    ['locked with a kind the census does not give', { ...good, entries: [{ ...good.entries[0], status: 'not-yet', knownIssues_ko: ['잠겼어요.'], locked: 'locked' }] }, null],
+    ['locked as a boolean', { ...good, entries: [{ ...good.entries[0], status: 'not-yet', knownIssues_ko: ['잠겼어요.'], locked: true }] }, null],
+    ['locked on a row that runs', { ...good, entries: [{ ...good.entries[0], locked: 'drm' }] }, null],
     ['empty playTips_ko array', { ...good, entries: [{ ...good.entries[0], playTips_ko: [] }] }, null],
     ['playTips_ko with an empty line', { ...good, entries: [{ ...good.entries[0], playTips_ko: [''] }] }, null],
     ['playTips_ko as a string', { ...good, entries: [{ ...good.entries[0], playTips_ko: '키를 누르세요.' }] }, null],
@@ -483,6 +494,8 @@ function selftest() {
   if (errs(good, [['2026-09-27-x.json', upd]]).length) bad++, console.error('selftest: the good fixture is rejected');
   if (validateCompat({ ...good, entries: [{ ...good.entries[0], playTips_ko: ['확인 키로 시작해요.'] }] }).length) bad++, console.error('selftest: a row with playTips_ko is rejected');
   if (validateCompat({ ...good, entries: pair }).length) bad++, console.error('selftest: a judged same-title pair is rejected');
+  for (const kind of LOCKS)
+    if (validateCompat({ ...good, entries: [{ ...good.entries[0], status: 'not-yet', knownIssues_ko: ['잠겼어요.'], locked: kind }] }).length) bad++, console.error(`selftest: a not-yet row locked «${kind}» is rejected`);
   const re = retitle([{ ...pair[1], title: 'x 1.04', fileTitle: undefined }, { ...pair[0], status: 'limited', knownIssues_ko: ['멈춰요.'], title: 'x', fileTitle: undefined }]);
   if (re.map((x) => `${x.title}|${x.game}|${x.variant}|${x.sameTitle}|${x.sha256[0]}`).join(' ') !== 'x|x|1.04|undetermined|c x|x|null|undetermined|a')
     bad++, console.error(`selftest: retitle must keep the name, move the label to variant and put the representative first, got ${JSON.stringify(re)}`);
@@ -551,6 +564,8 @@ function selftest() {
       ['what a census does not make is kept', m[0].contentKey === page.entries[0].contentKey && m[0].fileTitle === page.entries[0].fileTitle],
       ['tips the census no longer gives are dropped, key order kept', !('playTips_ko' in m[0]) && Object.keys(m[0]).join() === Object.keys(page.entries[0]).filter((k) => k !== 'playTips_ko').join()],
       ['tips land after the issue lines', Object.keys(mergeCensusRows(page, { entries: [censusRow('c', {}, { status: 'playable', playTips_ko: ['t'] })] }).entries[1]).join().includes('knownIssues_ko,playTips_ko')],
+      ['a lock the census finds lands after status, and passes import whole', Object.keys(mergeCensusRows(page, { entries: [censusRow('c', { longplay: 'n/a' }, { status: 'not-yet', locked: 'drm' })] }).entries[1]).join().includes('status,locked,axes') && fromCensus({ ...good, entries: [{ ...good.entries[0], status: 'not-yet', knownIssues_ko: ['잠겼어요.'], locked: 'drm' }] }).entries[0].locked === 'drm'],
+      ['a lock the census no longer finds is dropped', !('locked' in mergeCensusRows({ ...page, entries: [{ ...page.entries[0], status: 'not-yet', locked: 'phone' }, page.entries[1]] }, { entries: [censusRow('a', { longplay: 'short' })] }).entries[0])],
       ['a row the file does not list is untouched', JSON.stringify(m[1]) === JSON.stringify(page.entries[1])],
       ['a row the page does not have is refused', refused({ entries: [censusRow('d', { longplay: 'short' })] })],
       ['a row with no long run is refused', refused({ entries: [censusRow('a', { longplay: 'n/a' })] })],
@@ -620,7 +635,7 @@ function selftest() {
     rmSync(repo, { recursive: true, force: true });
   }
   if (bad) process.exit(1);
-  console.log(`player-data selftest: ${cases.length + ledgerCases.length + 4 + 15 + 7 + 9} rules each reject their mutation`);
+  console.log(`player-data selftest: ${cases.length + ledgerCases.length + 4 + 15 + 7 + 11} rules each reject their mutation`);
 }
 
 const [cmd, ...args] = process.argv.slice(2);
