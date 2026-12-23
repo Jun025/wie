@@ -25,27 +25,24 @@ fn is_clet_mode(main_class_name: &str) -> bool {
     main_class_name == "Clet"
 }
 
-// The jar is normally `<AID>.jar`, but some archives carry their only jar under another id
-// (the ADF was re-issued with a new AID and the jar kept its original name). Fall back to the
-// sole `.jar` then; with zero or several jars keep `<AID>.jar` and let the load report it.
-fn jar_filename(aid: &str, files: &BTreeMap<String, Vec<u8>>) -> String {
-    let expected = format!("{aid}.jar");
-    if files.contains_key(&expected) {
-        return expected;
-    }
-    let mut jars = files.keys().filter(|name| name.ends_with(".jar"));
-    match (jars.next(), jars.next()) {
-        (Some(only), None) => only.clone(),
-        _ => expected,
-    }
-}
-
-// The jar `from_archive` runs, under the name it is mounted by (`None` when the archive does not
-// hold it). `archive_jar` reads the same entry, so the jar that is hashed is the jar that runs.
+// The jar `from_archive` runs, under the name it is mounted by (`None` when the archive does not hold
+// it). `load` mounts the private directory at the root (`private_path`), so that is where the name is
+// looked for: `P/<AID>.jar` is the jar as much as `<AID>.jar` is. Normally `<AID>.jar`, but some
+// archives carry their only jar under another id (the ADF was re-issued with a new AID and the jar
+// kept its original name): fall back to the sole `.jar` then; with zero or several jars keep
+// `<AID>.jar` and let the load report it. `from_archive`, `archive_jar` and `validate_archive` all
+// read this entry, so the jar that is hashed is the jar that runs.
 fn archive_jar_entry<'a>(aid: &str, files: &'a BTreeMap<String, Vec<u8>>) -> (String, Option<&'a Vec<u8>>) {
-    let filename = jar_filename(aid, files);
-    let jar = files.get(&filename);
-    (filename, jar)
+    let expected = format!("{aid}.jar");
+    // `load` mounts in map order: of two entries with one mounted name, the later is the one read.
+    if let Some((_, jar)) = files.iter().rfind(|(path, _)| private_path(path) == expected) {
+        return (expected, Some(jar));
+    }
+    let mut jars = files.iter().filter(|(path, _)| path.ends_with(".jar"));
+    match (jars.next(), jars.next()) {
+        (Some((only, jar)), None) => (private_path(only).to_owned(), Some(jar)),
+        _ => (expected, None),
+    }
 }
 
 /// Not a title: the MD5 of `wie_backend::owner_files::WIRING_PROBE_JAR`, which keys one row of each
@@ -332,11 +329,9 @@ impl KtfEmulator {
         let adf = files
             .get("__adf__")
             .ok_or_else(|| WieError::FatalError("Missing __adf__ in KTF archive".into()))?;
-        // fork: the jar `from_archive` runs — `<AID>.jar`, or the archive's only jar (`jar_filename`).
+        // fork: the jar `from_archive` runs — `<AID>.jar`, or the archive's only jar (`archive_jar_entry`).
         let (jar_filename, jar) = archive_jar_entry(&KtfAdf::parse(adf).aid, files);
-        let jar = jar
-            .or_else(|| files.iter().find(|(path, _)| private_path(path) == jar_filename).map(|(_, jar)| jar))
-            .ok_or_else(|| WieError::FatalError(format!("Missing {jar_filename} in KTF archive")))?;
+        let jar = jar.ok_or_else(|| WieError::FatalError(format!("Missing {jar_filename} in KTF archive")))?;
         Self::validate_jar(jar)
     }
 
@@ -561,16 +556,61 @@ mod tests {
         assert_eq!(emulator.system.filesystem().virtual_file("probe.kept"), Some(vec![7]));
     }
 
+    // The jar is looked for where `load` mounts it — the private directory is the root — and comes back
+    // under its mounted name. Then the loader's side of the same rule: that name is mounted, and holds
+    // the jar `archive_jar` hashes (with a jar at the root and its twin under `P/`, the one mounted last).
     #[test]
-    fn jar_filename_falls_back_to_the_only_jar() {
-        use alloc::{collections::BTreeMap, string::ToString, vec::Vec};
+    fn the_jar_is_found_by_the_name_it_is_mounted_by() {
+        use alloc::{borrow::ToOwned, collections::BTreeMap, string::ToString, vec::Vec};
+        use wie_backend::Options;
 
-        let files = |names: &[&str]| names.iter().map(|name| (name.to_string(), Vec::new())).collect::<BTreeMap<_, _>>();
+        let entry = |names: &[&str]| {
+            let files = names
+                .iter()
+                .map(|name| (name.to_string(), name.as_bytes().to_vec()))
+                .collect::<BTreeMap<_, _>>();
+            let (name, jar) = super::archive_jar_entry("A", &files);
+            (name, jar.map(|jar| alloc::string::String::from_utf8(jar.clone()).unwrap()))
+        };
+        let found = |name: &str, from: &str| (name.to_owned(), Some(from.to_owned()));
 
-        assert_eq!(super::jar_filename("A", &files(&["__adf__", "A.jar", "B.jar"])), "A.jar");
-        assert_eq!(super::jar_filename("A", &files(&["__adf__", "B.jar"])), "B.jar");
-        assert_eq!(super::jar_filename("A", &files(&["__adf__", "B.jar", "C.jar"])), "A.jar");
-        assert_eq!(super::jar_filename("A", &files(&["__adf__"])), "A.jar");
+        assert_eq!(entry(&["A.jar", "B.jar"]), found("A.jar", "A.jar"));
+        assert_eq!(entry(&["B.jar"]), found("B.jar", "B.jar"));
+        assert_eq!(entry(&["B.jar", "C.jar"]), ("A.jar".to_owned(), None));
+        assert_eq!(entry(&[]), ("A.jar".to_owned(), None));
+        // Under the private directory, with another jar beside it — the pick used to read root names only.
+        assert_eq!(entry(&["P/A.jar", "P/B.jar"]), found("A.jar", "P/A.jar"));
+        assert_eq!(entry(&["p/A.jar", "B.jar"]), found("A.jar", "p/A.jar"));
+        // The only jar, under the private directory: named as mounted (it used to be started as `P/A.jar`, which nothing mounts).
+        assert_eq!(entry(&["P/A.jar"]), found("A.jar", "P/A.jar"));
+        assert_eq!(entry(&["p/B.jar"]), found("B.jar", "p/B.jar"));
+        assert_eq!(entry(&["A.jar", "P/A.jar"]), found("A.jar", "P/A.jar"));
+        // Any other directory is not mounted at the root.
+        assert_eq!(entry(&["Q/A.jar", "B.jar"]), ("A.jar".to_owned(), None));
+
+        for names in [
+            &["P/A.jar", "P/B.jar"][..],
+            &["p/A.jar", "B.jar"],
+            &["P/A.jar"],
+            &["p/B.jar"],
+            &["A.jar", "P/A.jar"],
+        ] {
+            let mut files = names
+                .iter()
+                .map(|name| (name.to_string(), name.as_bytes().to_vec()))
+                .collect::<BTreeMap<_, Vec<u8>>>();
+            files.insert("__adf__".into(), b"AID:A\nPID:A\nMClass:A\n".to_vec());
+            let (name, jar) = super::archive_jar_entry("A", &files);
+            let jar = jar.cloned();
+            assert_eq!(super::KtfEmulator::archive_jar(&files), jar.as_deref(), "{names:?}");
+            let options = Options {
+                enable_gdbserver: false,
+                aot: None,
+                profile: None,
+            };
+            let emulator = super::KtfEmulator::from_archive(Box::new(TestPlatform::new()), files, options).unwrap();
+            assert_eq!(emulator.system.filesystem().virtual_file(&name), jar, "{names:?}");
+        }
     }
 
     // `validate_archive` reads the jar `from_archive` runs: the only jar when `<AID>.jar` is absent,
