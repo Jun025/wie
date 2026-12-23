@@ -98,4 +98,4 @@ rows that differ (whole row, every key): 2
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 15파일의 본문 전체): BOUNDED 1161회 / 376쌍 · SUFFIX-ATTACHED 63회 / 21쌍. 거의 전부가 `docs/player-data/compat.json` 과 그것을 다루는 스크립트에 이 회차 전부터 있던 지원 목록의 제목이다 — 도구는 고친 파일의 본문 전체를 읽고, 이 회차가 그 파일에 더한 것은 `locked` 두 줄이다.
 
-이 브랜치가 더한 줄만(`git diff origin/main...HEAD` 의 `+` 줄 330줄을 저장소 안 임시 경로에 두고 같은 도구에 넣었다): BOUNDED 8회 / 3쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 그 3쌍은 게임이 아니라 `test_data/` 의 커밋된 픽스처 이름 셋이다(코퍼스에 같은 이름의 사본이 있다). 더한 줄에 게임 제목은 없다.
+이 브랜치가 더한 줄만(이 절을 쓰기 전 `git diff origin/main...HEAD` 의 `+` 줄 330줄을 저장소 안 임시 경로에 두고 같은 도구에 넣었다 · 이 절은 이름을 적지 않는다): BOUNDED 8회 / 3쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 그 3쌍은 게임이 아니라 `test_data/` 의 커밋된 픽스처 이름 셋이다(코퍼스에 같은 이름의 사본이 있다). 더한 줄에 게임 제목은 없다.
