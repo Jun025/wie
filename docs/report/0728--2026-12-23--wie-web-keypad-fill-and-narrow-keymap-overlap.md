@@ -99,9 +99,11 @@
 
 ### 7. 게이트
 
-- 네 게이트 + beta clippy · `cd web && npm run build` · `node scripts/check-color-scheme.mjs` · `npm run audit` 와 `contract` 잡의 검사 — 값은 회신에.
+- 네 게이트 + beta clippy `rc=0`(Rust 소스 변경 0 · `cargo test --all` 1196 통과 · 실패 0 · 무시 1).
+- `cd web && npm run build`(wasm + `tsc -b` + `vite build`) `rc=0` · `node scripts/check-color-scheme.mjs` `rc=0`(`ok` 47 · `FAIL` 0).
+- `npm run audit` · `node scripts/check-engine-contract.mjs` · worklog · 연번 · doc-liveness parity · parked-workflows · engine-runner-fixtures 검사 전부 `rc=0`.
 - 후속 제안 1건 — `docs/worklog/2026-12-23-web-keypad-keys-filled.json`.
 
 ### 8. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs` 의 값과 표식은 회신과 아래 줄에 둔다. 이 회차가 쓴 글에 게임 제목은 없고, 커밋된 픽스처 이름만 스크립트에 종전대로 있다.
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 9파일의 본문 전체): BOUNDED 22회 / 12쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 22회 중 20회는 `AGENTS.md` 에, 2회는 `scripts/check-color-scheme.mjs` 에 원래 있던 글이다(이 회차는 `AGENTS.md` 의 한 줄을 고쳤고 도구는 파일 전체를 읽는다). 이 회차가 새로 쓴 것은 0회다. 12쌍은 `test_data/` 의 픽스처 이름 11개와 일반 낱말 하나(`AGENTS.md` 의 기존 시험 파일명 속)이고, 게임 제목은 없다.
