@@ -1,0 +1,39 @@
+{
+ "date": "2026-12-23",
+ "task": "wie-web-safari-adaptive-dark-audit",
+ "title": "웹 화면이 테마마다 색 구성을 선언한다 — 라이트 테마는 light only",
+ "summary": "Safari 27.3 의 적응형 다크모드가 밝은 페이지의 색을 스스로 바꾸는데, 종전의 color-scheme: light 는 그것을 막지 못했다. 라이트 테마를 light only 로, 선언이 없던 속성 없음 상태와 인증 메일 착지 페이지를 dark 로 선언했고, theme-color 를 넣어 테마를 따라가게 했다. 플레이어와 앱이 테마 상태를 따로 갖던 것을 하나로 모았다. 화면 24줄 × 항목 표와 캡처 200장을 남겼다. 이 맥에서는 그 기능을 실물로 켤 수 없어 판정은 선언값과 Chromium 캡처다.",
+ "report": "docs/report/0727--2026-12-23--wie-web-safari-adaptive-dark-audit.md",
+ "changes": [
+  "web/src/index.css — :root color-scheme: dark · [data-theme=light] light only",
+  "web/index.html — meta color-scheme(dark) · theme-color",
+  "web/src/hooks/useTheme.ts — applyTheme(): data-theme 과 메타 둘을 함께 맞춘다 · web/src/main.tsx 가 그것을 쓴다",
+  "web/src/components/Player.tsx · web/src/App.tsx — 테마 상태는 App 하나가 갖고 플레이어는 props 로 받는다",
+  "functions/api/auth/verify.js — 메타 color-scheme(dark) · theme-color",
+  "scripts/check-color-scheme.mjs — 세 상태의 선언 시험 · --shots 캡처 · .github/workflows/web.yml 의 PR 전용 스텝 · AGENTS.md 한 항"
+ ],
+ "verification": [
+  "node scripts/check-color-scheme.mjs — rc 0 · ok 25 · FAIL 0. light only 의 only 를 빼고 빌드하면 rc 1 · FAIL 2",
+  "캡처 200장(~/orchestrator/reports/evidence/wie-web-safari-adaptive-dark-audit/shots) — OS 라이트/다크 짝 100쌍 중 84쌍 바이트 동일",
+  "네 게이트 + beta clippy rc 0(Rust 소스 변경 0) · cd web && npm run build rc 0"
+ ],
+ "limits": [
+  "적응형 다크모드를 실물로 켜서 본 것이 아니다 — 이 맥은 Safari 27.0 · 시뮬레이터 iOS 27.0 이다",
+  "라이트 테마 이용자가 번들이 돌기 전 다크 바탕을 잠깐 보는 것은 종전과 같다(CSP 가 인라인 스크립트를 막는다)",
+  "통화 · 종료 · OK 키의 채움색이 먹지 않는 것 · 390 폭 키 설정 시트의 겹침은 고치지 않았다(회차 기록 §3)"
+ ],
+ "proposals": [
+  {
+   "title": "라이트 테마에서 게임 화면의 가장자리가 보이게 한다",
+   "plainSummary": "라이트 테마에서는 게임 화면 둘레의 지면이 흰색이다. 게임이 흰 바탕을 그리면 화면의 가장자리가 지면과 이어져, 어디까지가 게임 화면인지 보이지 않는다. 게임 화면에 얇은 테두리를 둘러 테마와 상관없이 가장자리가 보이게 한다.",
+   "userBenefit": "라이트 테마로 플레이하는 사람이 흰 바탕의 메뉴나 글 화면에서도 게임 화면의 크기와 자리를 알아본다. 지금은 화면의 흰 부분이 페이지에 녹아 모서리가 파인 것처럼 보인다.",
+   "why": "이 회차의 캡처 player-running--390--os-dark--theme-light.png 에서 확인했다: 커밋된 픽스처가 화면 맨 위에 그린 흰 띠가 흰 지면과 이어진다. 다크 테마의 같은 캡처에서는 띠와 검은 화면이 모두 남색 지면과 구분된다. canvas 의 바탕은 투명하고(web/src/index.css .emulator-canvas) 둘레는 surface 토큰이다.",
+   "tradeoff": "canvas 가 영역을 가득 채우고 object-fit: contain 으로 그림만 줄이므로, 요소에 테두리를 두르면 그림이 아니라 영역을 따라간다. 그림을 따라가게 하려면 canvas 의 크기를 정하는 방식을 바꿔야 하고, 게임이 화면 크기를 바꾸는 경우(resize 픽스처)와 가로 · 세로 배치를 함께 봐야 한다. 그림자 필터로 두르는 길은 매 프레임 합성 비용이 든다.",
+   "effort": "S~M — web/src/components/Player.tsx 의 canvas 감싸기와 .emulator-canvas, 390 · 1280 폭과 resize 픽스처로 확인",
+   "target": "web/src/components/Player.tsx · web/src/index.css",
+   "kind": "product"
+  }
+ ],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
