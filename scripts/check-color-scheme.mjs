@@ -12,6 +12,12 @@
 //     colour the header and the player are painted with
 //   • the theme toggled inside the player is the theme the header shows after leaving it
 //   • the e-mail verification page (functions/api/auth/verify.js) declares `dark` in its <meta>
+// and, since a declared scheme is only worth holding while the colours in it are the ones we named:
+//   • the three filled keys of the keypad (통화 · 종료 · OK) are painted with the fill their caller
+//     names — the button's own default must lose (it won by stylesheet order until 2026-12-23) —
+//     and their label reads at 4.5:1 on it, in both themes. The label must be text: a colour emoji
+//     is not painted with the ink, so its contrast figure would describe nothing on screen
+//   • a failed upload's status and the note under it read at 4.5:1, in both themes
 //
 // ★It reads DECLARATIONS. No browser here can switch adaptive dark mode on, and a script cannot see
 // it anyway (getComputedStyle returns the authored colours) — a green run is not «looked right in
@@ -88,6 +94,73 @@ const holdState = async (label, page, attr, scheme) => {
   hold(`${label} · meta theme-color = painted surface`, d.themeColor, d.surface);
 };
 
+// What an element is painted with, as sRGB bytes: every background behind it, then its text colour
+// on top (a 1px canvas does the alpha and the oklch → sRGB), and the WCAG contrast of the two.
+// `named` is the last plain `bg-*` class on it — the caller's — and `namedFill` what that class paints.
+const painted = (locator) =>
+  locator.evaluate((el) => {
+    const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const stack = (colours) => {
+      g.clearRect(0, 0, 1, 1);
+      for (const css of colours) (g.fillStyle = css), g.fillRect(0, 0, 1, 1);
+      return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const lum = ([r, gr, b]) => [r, gr, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const behind = [];
+    for (let n = el; n; n = n.parentElement) behind.unshift(getComputedStyle(n).backgroundColor);
+    const fill = stack(behind);
+    const ink = stack([...behind, getComputedStyle(el).color]);
+    const [hi, lo] = [lum(fill), lum(ink)].sort((a, b) => b - a);
+    const named = [...el.classList].filter((c) => c.startsWith("bg-")).pop() ?? null;
+    const probe = document.body.appendChild(Object.assign(document.createElement("div"), { className: named ?? "" }));
+    const namedFill = named && stack([...behind.slice(0, -1), getComputedStyle(probe).backgroundColor]);
+    probe.remove();
+    return { fill, ink, contrast: (hi + 0.05) / (lo + 0.05), named, namedFill, text: el.textContent };
+  });
+const holdReadable = (label, p) => hold(`${label} · ${p.contrast.toFixed(2)}:1 (${p.ink} on ${p.fill}) is at least 4.5:1`, p.contrast >= 4.5, true);
+const holdKeys = async (label, page) => {
+  for (const name of ["통화", "종료(게임 키)", "확인"]) {
+    const p = await painted(page.getByRole("button", { name, exact: true }));
+    hold(`${label} · ${name} key · painted with the fill its caller names (${p.named})`, p.fill, p.namedFill);
+    hold(`${label} · ${name} key · label "${p.text}" is text the ink paints, not a colour emoji`, /\p{Extended_Pictographic}/u.test(p.text), false);
+    holdReadable(`${label} · ${name} key · label`, p);
+  }
+};
+
+// A logged-in account as a local stub answers it. Names are made up; nothing leaves this machine.
+// Every upload fails — the one way to see the failed-upload list without a server.
+const now = Date.now();
+const API = {
+  "/api/auth/me": { ok: true, authenticated: true, emailConfigured: true, filesConfigured: true, user: { id: "u1", email: "player@example.com", email_verified: false } },
+  "/api/files": { ok: true, enabled: true, usage: { used: 760 * 2 ** 20, quota: 2 ** 30 }, files: [
+    { id: "f1", file_name: "sample-game.zip", kind: "zip", content_hash: "a".repeat(64), size: 412_000, created_at: now },
+    { id: "f2", file_name: "notes.txt", kind: "txt", content_hash: "b".repeat(64), size: 1_200, created_at: now },
+  ] },
+  "/api/saves": { ok: true, usage: { used: 95 * 2 ** 20, quota: 100 * 2 ** 20 }, saves: [
+    { id: "s1", rom_hash: "a".repeat(64), slot_label: "", device_label: "Mac · Safari", payload_bytes: 20_480, checksum: "", updated_at: now, created_at: now, prev_updated_at: now - 86_400_000 },
+    { id: "s2", rom_hash: "c".repeat(64), slot_label: "자동저장", device_label: "iPhone", payload_bytes: 4_096, checksum: "", updated_at: now, created_at: now },
+  ] },
+  "/api/devices": { ok: true, devices: [{ device_id: "other", label: "iPhone", last_login_at: now, last_seen_at: now, item_count: 3, total_bytes: 900_000, last_run_at: now, last_save_at: now, slot_count: 2 }] },
+  "/api/inquiries": { ok: true, inquiries: [{ id: "q1", title: "화면이 멈춥니다", body: "", has_attachment: 1, status: "open", created_at: now }] },
+};
+const loggedIn = async (browser, options, theme) => {
+  const ctx = await browser.newContext(options);
+  await ctx.addInitScript((t) => localStorage.setItem("wie-theme", t), theme);
+  await ctx.route("**/api/**", (r) => {
+    const method = r.request().method();
+    const { pathname } = new URL(r.request().url());
+    if (method === "POST" && pathname === "/api/files") return r.fulfill({ status: 500, json: { error: "서버가 응답하지 않습니다" } });
+    return r.fulfill({ json: (method === "GET" && API[pathname]) || { ok: true } });
+  });
+  return ctx;
+};
+const failAnUpload = async (page) => {
+  await page.goto(BASE);
+  await page.getByText("sample-game.zip").waitFor();
+  await page.locator('[data-testid="file-input"]').setInputFiles(GAME); // a logged-in device uploads what it is given
+  await page.getByText("실패한 항목은").waitFor();
+};
+
 const browser = await chromium.launch(process.env.WIE_CHROME_CHANNEL ? { channel: process.env.WIE_CHROME_CHANNEL } : {});
 try {
   // ── the three states ────────────────────────────────────────────────────────────────────────
@@ -108,8 +181,10 @@ try {
   // ── one owner of the theme: toggled in the player, shown by the header after leaving ────────
   await page.locator('[data-testid="file-input-play"]').setInputFiles(GAME);
   await page.locator('[data-testid="screen"]').waitFor();
+  await holdKeys("light", page);
   await page.getByRole("button", { name: "다크 모드", exact: true }).click();
   await holdState("dark (toggled inside the player)", page, "dark", "dark");
+  await holdKeys("dark", page);
   await page.getByRole("button", { name: "게임 나가기" }).click();
   hold("after leaving the player the header offers the other theme", await page.getByRole("button", { name: "라이트 모드로 전환" }).count(), 1);
 
@@ -119,6 +194,16 @@ try {
     const d = await declared(bare); // no stylesheet here: the <meta> is the declaration, `surface` is unset
     hold(`${name} · meta color-scheme`, d.meta, "dark");
     hold(`${name} · meta theme-color = body`, d.themeColor, await bare.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  }
+
+  // ── a failed upload is read in both themes ──────────────────────────────────────────────────
+  for (const theme of ["light", "dark"]) {
+    const ctx = await loggedIn(browser, { viewport: { width: 1280, height: 800 } }, theme);
+    const p = await ctx.newPage();
+    await failAnUpload(p);
+    holdReadable(`${theme} · failed upload · status`, await painted(p.getByText("실패", { exact: true })));
+    holdReadable(`${theme} · failed upload · note under the list`, await painted(p.getByText("실패한 항목은")));
+    await ctx.close();
   }
 
   if (shotsDir) await capture(browser, shotsDir);
@@ -135,21 +220,6 @@ console.log("\ncolor-scheme: every state declares its scheme");
 // ── --shots: walk every screen once per width × OS scheme × theme ───────────────────────────────
 async function capture(browser, dir) {
   await mkdir(dir, { recursive: true });
-  const now = Date.now();
-  // A logged-in account as the local stub answers it. Names are made up; nothing leaves this machine.
-  const API = {
-    "/api/auth/me": { ok: true, authenticated: true, emailConfigured: true, filesConfigured: true, user: { id: "u1", email: "player@example.com", email_verified: false } },
-    "/api/files": { ok: true, enabled: true, usage: { used: 760 * 2 ** 20, quota: 2 ** 30 }, files: [
-      { id: "f1", file_name: "sample-game.zip", kind: "zip", content_hash: "a".repeat(64), size: 412_000, created_at: now },
-      { id: "f2", file_name: "notes.txt", kind: "txt", content_hash: "b".repeat(64), size: 1_200, created_at: now },
-    ] },
-    "/api/saves": { ok: true, usage: { used: 95 * 2 ** 20, quota: 100 * 2 ** 20 }, saves: [
-      { id: "s1", rom_hash: "a".repeat(64), slot_label: "", device_label: "Mac · Safari", payload_bytes: 20_480, checksum: "", updated_at: now, created_at: now, prev_updated_at: now - 86_400_000 },
-      { id: "s2", rom_hash: "c".repeat(64), slot_label: "자동저장", device_label: "iPhone", payload_bytes: 4_096, checksum: "", updated_at: now, created_at: now },
-    ] },
-    "/api/devices": { ok: true, devices: [{ device_id: "other", label: "iPhone", last_login_at: now, last_seen_at: now, item_count: 3, total_bytes: 900_000, last_run_at: now, last_save_at: now, slot_count: 2 }] },
-    "/api/inquiries": { ok: true, inquiries: [{ id: "q1", title: "화면이 멈춥니다", body: "", has_attachment: 1, status: "open", created_at: now }] },
-  };
   const tab = (page, label) => page.getByRole("navigation").getByRole("button", { name: label }).click();
   let n = 0;
 
@@ -233,9 +303,7 @@ async function capture(browser, dir) {
         await ctx.close();
 
         // logged in (stubbed /api)
-        const ctx2 = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: os });
-        await ctx2.addInitScript((t) => localStorage.setItem("wie-theme", t), theme);
-        await ctx2.route("**/api/**", (r) => r.fulfill({ json: (r.request().method() === "GET" && API[new URL(r.request().url()).pathname]) || { ok: true } }));
+        const ctx2 = await loggedIn(browser, { viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: os }, theme);
         const p2 = await ctx2.newPage();
         const shot2 = async (name, fullPage = true) => {
           await p2.waitForTimeout(250);
@@ -256,6 +324,8 @@ async function capture(browser, dir) {
         await p2.getByText("iPhone").first().waitFor();
         await p2.getByRole("button", { name: "별칭 편집" }).first().click();
         await shot2("account-logged-in", false);
+        await failAnUpload(p2);
+        await shot2("library-upload-failed");
 
         if (theme === "dark") // no theme setting on this page — once per width × OS
           for (const [name, html] of Object.entries(VERIFY)) {

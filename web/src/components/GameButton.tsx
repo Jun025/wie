@@ -31,6 +31,11 @@ function haptic() {
 //    semantics), never a stream of fresh keyDowns.
 //  • touch-action:none + preventDefault + setPointerCapture keep a press/drag on a
 //    control from scrolling or jittering the page.
+//
+// PAINT: the default fill · ink · edge and the pressed state are `.game-key`
+// (index.css, components layer) — not utilities here — so whatever colour the
+// caller passes in `className` wins. A key the caller fills names its own pressed
+// state too (`active:bg-*`), or it will not show a press.
 export function GameButton({ label, onDown, onUp, onRepeat, repeat, className = "", title }: Props) {
   const timers = useRef<{ delay?: number; interval?: number }>({});
   const activePointer = useRef<number | null>(null);
@@ -70,8 +75,8 @@ export function GameButton({ label, onDown, onUp, onRepeat, repeat, className = 
       aria-label={title}
       title={title}
       className={
-        "no-select select-none touch-none rounded-xl bg-surface2 text-fg active:bg-accent active:text-accent-fg font-semibold " +
-        "border border-edge shadow-sm flex items-center justify-center leading-none " +
+        "game-key no-select select-none touch-none rounded-xl font-semibold " +
+        "border shadow-sm flex items-center justify-center leading-none " +
         "focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent " +
         className
       }

@@ -108,6 +108,24 @@ body {
   will-change: transform;
 }
 
+/* The keypad's default paint (components/GameButton.tsx). It sits in the components
+   layer so that any utility the caller adds — a fill, an ink, an edge, a pressed
+   state — wins. As utilities the two were ordered by the stylesheet, not by the
+   class attribute: `bg-surface2` came after `bg-green-600`, and the 통화 · 종료 · OK
+   keys were never filled. Locked by scripts/check-color-scheme.mjs. */
+@layer components {
+  .game-key {
+    background-color: var(--color-surface2);
+    border-color: var(--color-edge);
+    color: var(--color-fg);
+  }
+
+  .game-key:active {
+    background-color: var(--color-accent);
+    color: var(--color-accent-fg);
+  }
+}
+
 /* Disable text selection on the touch controls. */
 .no-select {
   -webkit-user-select: none;

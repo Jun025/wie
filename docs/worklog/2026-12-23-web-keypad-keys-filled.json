@@ -1,0 +1,39 @@
+{
+ "date": "2026-12-23",
+ "task": "wie-web-keypad-fill-and-narrow-keymap-overlap",
+ "title": "통화 · 종료 · OK 키가 색으로 채워지고, 폰 폭의 키 설정이 한 열이 된다",
+ "summary": "웹 플레이어 키패드의 통화 · 종료 · OK 키는 코드에 색이 적혀 있었지만 단추의 기본 채움이 스타일시트 순서로 이겨 회색으로 보였다. 기본 모양을 components 레이어로 옮겨 호출 쪽 색이 늘 이기게 했고, 흰 글자가 4.5:1 을 넘는 값(초록 700 · 빨강 600 · 파랑 600)으로 칠했다. 통화 · 종료의 라벨은 글자색을 따르지 않는 이모지에서 글자로 바꿨다. 390 폭 키 설정 시트의 줄 겹침은 한 열 배치로, 업로드 실패 문구의 낮은 대비는 테마 짝 색으로 고쳤다.",
+ "report": "docs/report/0728--2026-12-23--wie-web-keypad-fill-and-narrow-keymap-overlap.md",
+ "changes": [
+  "web/src/index.css — @layer components 의 .game-key(기본 채움 · 글자 · 테두리 · 누름)",
+  "web/src/components/GameButton.tsx — 기본 모양을 유틸리티에서 .game-key 로",
+  "web/src/components/Player.tsx — 채운 키 셋의 색(FILL) · 통화 · 종료 라벨을 글자로",
+  "web/src/components/KeyRemap.tsx — 키 표를 640 미만에서 한 열로",
+  "web/src/components/GameLibrary.tsx — 업로드 실패 상태 · 안내 줄을 red-700 / 다크 red-300 으로",
+  "scripts/check-color-scheme.mjs — 채운 키의 채움 · 라벨 · 대비와 업로드 실패 문구의 대비 22가지 · 캡처에 library-upload-failed · AGENTS.md 한 줄"
+ ],
+ "verification": [
+  "node scripts/check-color-scheme.mjs — rc 0 · ok 47 · FAIL 0. main 의 web 소스로는 rc 1 · FAIL 12, 고친 것을 되돌리면 rc 1 · FAIL 11",
+  "대비: 통화 4.95 · 종료 4.77 · OK 5.25(두 테마 같다) · 업로드 실패 문구 라이트 5.72 · 다크 7.62(전 3.17~3.84)",
+  "전 · 후 캡처 각 208장과 나란히 붙인 12장(~/orchestrator/reports/evidence/wie-web-keypad-fill-and-narrow-keymap-overlap) — player-running 의 전 · 후 픽셀 차이는 세 키의 자리 세 군데뿐"
+ ],
+ "limits": [
+  "Chromium 캡처와 계산된 색으로 판정했다 — 실물 기기로 본 것이 아니다",
+  "통화 · 종료 라벨을 이모지에서 글자로 바꾼 것은 티켓에 글자로 적히지 않은 디자인 결정이다(회차 기록 §1)",
+  "OK 키는 accent 토큰이 아니라 blue-600 이다 — 다크 테마 accent 위의 흰 글자가 3.68:1 이라서"
+ ],
+ "proposals": [
+  {
+   "title": "작은 상태 글자와 accent 단추의 글자 대비를 4.5:1 이상으로 맞춘다",
+   "plainSummary": "라이트 테마에서 삭제 단추의 빨간 글자와 업로드 완료 표시의 초록 글자가 옅고, 다크 테마에서는 실행 같은 파란 단추의 흰 글자와 업로드중 표시가 옅다. 이 회차에서 업로드 실패 문구에 쓴 것과 같은 방식으로, 테마마다 읽히는 색 짝으로 바꾼다.",
+   "userBenefit": "밝은 화면에서 삭제 · 완료 표시를, 어두운 화면에서 실행 단추의 글자를 눈을 찌푸리지 않고 읽는다. 저시력 이용자와 햇빛 아래의 폰에서 차이가 크다.",
+   "why": "이 회차에서 같은 방법(계산된 색을 sRGB 로 읽어 대비를 낸다)으로 쟀다: 라이트 — 업로드 목록의 완료 표시 3.25:1 · 삭제 단추 3.81:1 · 이 기기 전체 삭제 3.54:1, 다크 — accent 단추의 흰 글자 3.68:1 · 업로드중 표시 3.98:1. 기준은 작은 글자 4.5:1 이다. 값의 원문은 회차 기록 §6 과 증거 폴더의 probe.txt.",
+   "tradeoff": "빨강 · 초록 글자는 이미 앱에 있는 테마 짝(red-700 / red-300 · emerald-700 / emerald-300)으로 바꾸면 되지만, accent 단추는 다크 테마의 accent 값(#3b82f6)을 어둡게 하거나 단추 글자를 어둡게 해야 해서 앱 전체의 파란색 인상이 달라진다. 단추에 마우스를 올렸을 때의 배경(red-500/15)까지 함께 재야 한다.",
+   "effort": "S — web/src/components 의 GameLibrary · CloudSaves · App(토스트)와 web/src/index.css 의 다크 accent, scripts/check-color-scheme.mjs 에 대비 검사 추가",
+   "target": "web/src/components/GameLibrary.tsx · web/src/components/CloudSaves.tsx · web/src/index.css",
+   "kind": "product"
+  }
+ ],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
