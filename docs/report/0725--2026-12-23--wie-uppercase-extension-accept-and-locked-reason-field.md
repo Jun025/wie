@@ -93,3 +93,9 @@ rows that differ (whole row, every key): 2
 - `node scripts/check-engine-contract.mjs` 146 pass · `node scripts/contract-roundtrip.mjs` 96/96 · `npm run audit` 통과 · `node scripts/player-data.mjs` OK · `--selftest` 81.
 - 산출물 크기(로컬 빌드): `wie_web.js` 41,832 B(전과 같다) · `wie_web_bg.wasm` 12,702,792 B(상한 13,500,000).
 - 이용자 소식 `docs/player-updates/2026-12-23-uppercase-file-extension-runs.json`(특정 게임이 아닌 전체 소식). 후속 제안 0 — 셸이 `locked` 를 읽는 일은 otterpebble 의 것이고 그 저장소의 회차 기록이 이미 적어 두었다.
+
+### 7. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 15파일의 본문 전체): BOUNDED 1161회 / 376쌍 · SUFFIX-ATTACHED 63회 / 21쌍. 거의 전부가 `docs/player-data/compat.json` 과 그것을 다루는 스크립트에 이 회차 전부터 있던 지원 목록의 제목이다 — 도구는 고친 파일의 본문 전체를 읽고, 이 회차가 그 파일에 더한 것은 `locked` 두 줄이다.
+
+이 브랜치가 더한 줄만(`git diff origin/main...HEAD` 의 `+` 줄 330줄을 저장소 안 임시 경로에 두고 같은 도구에 넣었다): BOUNDED 8회 / 3쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 그 3쌍은 게임이 아니라 `test_data/` 의 커밋된 픽스처 이름 셋이다(코퍼스에 같은 이름의 사본이 있다). 더한 줄에 게임 제목은 없다.
