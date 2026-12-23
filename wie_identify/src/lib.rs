@@ -287,6 +287,17 @@ mod tests {
         let ktf = archive(&[("__adf__", b"AID:C\n"), ("A.jar", b"jar a"), ("B.jar", b"jar b")]);
         let ktf = identify("a.zip", &ktf).unwrap();
         assert_eq!((ktf.platform, ktf.content_key), ("KTF", None));
+        // KTF: the loader mounts `P/` and `p/` at the root, so `<AID>.jar` in there is the jar it runs —
+        // the key of the same game with the jar at the root, whatever other jar sits beside it.
+        let files = extract_zip(KTF).unwrap();
+        let (adf, jar) = (files["__adf__"].as_slice(), the_jar(&files).as_slice());
+        for (body, other) in [("P/00000000.jar", "P/other.jar"), ("p/00000000.jar", "other.jar")] {
+            let moved = archive(&[("__adf__", adf), (body, jar), (other, b"x")]);
+            assert_eq!((key("a.zip", &moved), body), (key("a.zip", KTF), body));
+        }
+        // KTF: a jar in any other directory is not mounted there, and a second jar leaves no only one.
+        let ktf = archive(&[("__adf__", adf), ("Q/00000000.jar", jar), ("other.jar", b"x")]);
+        assert_eq!(key("a.zip", &ktf), None);
 
         // SKT: the jar named after the descriptor — neither the first nor the last.
         let skt = archive(&[
