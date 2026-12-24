@@ -521,14 +521,14 @@ function ErrorPanel({ error, onRestart, onExit, onReport, toast }: { error: EmuE
           <p className="font-semibold break-words">
             {error.name}: {error.message}
           </p>
-          <p className="mt-1 text-xs opacity-80">
+          <p className="mt-1 text-xs">
             {phaseLabel}
             {error.platformKind ? ` · 플랫폼 ${error.platformKind}` : ""} · {envSummary()}
           </p>
           {error.stack && (
             <details className="mt-2">
               <summary className="cursor-pointer text-xs underline">스택 트레이스 보기</summary>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[11px] leading-snug">{error.stack}</pre>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-black/5 p-2 text-[11px] leading-snug dark:bg-black/20">{error.stack}</pre>
             </details>
           )}
           <div className="mt-3 flex flex-wrap gap-2">

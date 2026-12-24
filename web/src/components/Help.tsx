@@ -56,7 +56,7 @@ export function Help() {
             return (
               <div key={k} className="flex items-center justify-between gap-2 py-0.5 border-b border-edge/50">
                 <span>{KEY_LABELS[k]}</span>
-                <span className={keys.length ? "text-fg font-medium" : "text-amber-600 dark:text-amber-300"}>
+                <span className={keys.length ? "text-fg font-medium" : "text-amber-700 dark:text-amber-300"}>
                   {keys.join(", ") || "미설정"}
                 </span>
               </div>

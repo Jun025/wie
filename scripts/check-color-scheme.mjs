@@ -18,12 +18,17 @@
 //     and their label reads at 4.5:1 on it, in both themes. The label must be text: a colour emoji
 //     is not painted with the ink, so its contrast figure would describe nothing on screen
 //   • a failed upload's status and the note under it read at 4.5:1, in both themes
+//   • every coloured button and status word reads at 4.5:1 in both themes — and a button still does
+//     with the pointer over it (a dark accent button's hover used to be 2.54:1): the accent buttons
+//     of the library, the forms and the player, 「삭제」, the upload states, the badges and notices
+//     that carry a colour. The toast's ✓ is a mark, not text: 3:1
 //
 // ★It reads DECLARATIONS. No browser here can switch adaptive dark mode on, and a script cannot see
 // it anyway (getComputedStyle returns the authored colours) — a green run is not «looked right in
 // Safari with the mode on».
 //
 // Usage (needs web/dist — `cd web && npm run build` — and `npx playwright install chromium`):
+//   WIE_BROWSER=webkit|firefox runs the same pass in that engine (CI runs Chromium only).
 //   node scripts/check-color-scheme.mjs                 rc 0 held · 1 a declaration is off · 2 could not measure
 //   node scripts/check-color-scheme.mjs --shots <dir>   also capture every screen: 390/1280 wide ×
 //                                                       OS light/dark × theme light/dark. /api is
@@ -32,7 +37,7 @@ import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { chromium } from "playwright";
+import * as engines from "playwright";
 import { onRequestGet as verifyPage } from "../functions/api/auth/verify.js";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -117,7 +122,18 @@ const painted = (locator) =>
     probe.remove();
     return { fill, ink, contrast: (hi + 0.05) / (lo + 0.05), named, namedFill, text: el.textContent };
   });
-const holdReadable = (label, p) => hold(`${label} · ${p.contrast.toFixed(2)}:1 (${p.ink} on ${p.fill}) is at least 4.5:1`, p.contrast >= 4.5, true);
+const holdReadable = (label, p, min = 4.5) => hold(`${label} · ${p.contrast.toFixed(2)}:1 (${p.ink} on ${p.fill}) is at least ${min}:1`, p.contrast >= min, true);
+// One place on screen, as it rests and — for a button — with the pointer really over it.
+const holdPlace = async (label, locator, { hover = false, min = 4.5 } = {}) => {
+  const rest = await painted(locator);
+  holdReadable(label, rest, min);
+  if (hover) {
+    await locator.hover();
+    holdReadable(`${label} · hover`, await painted(locator), min);
+    await locator.page().mouse.move(0, 0);
+  }
+  return rest;
+};
 const holdKeys = async (label, page) => {
   for (const name of ["통화", "종료(게임 키)", "확인"]) {
     const p = await painted(page.getByRole("button", { name, exact: true }));
@@ -128,7 +144,8 @@ const holdKeys = async (label, page) => {
 };
 
 // A logged-in account as a local stub answers it. Names are made up; nothing leaves this machine.
-// Every upload fails — the one way to see the failed-upload list without a server.
+// Every upload fails — the one way to see the failed-upload list without a server — unless the
+// caller answers uploads itself (`upload`).
 const now = Date.now();
 const API = {
   "/api/auth/me": { ok: true, authenticated: true, emailConfigured: true, filesConfigured: true, user: { id: "u1", email: "player@example.com", email_verified: false } },
@@ -143,13 +160,14 @@ const API = {
   "/api/devices": { ok: true, devices: [{ device_id: "other", label: "iPhone", last_login_at: now, last_seen_at: now, item_count: 3, total_bytes: 900_000, last_run_at: now, last_save_at: now, slot_count: 2 }] },
   "/api/inquiries": { ok: true, inquiries: [{ id: "q1", title: "화면이 멈춥니다", body: "", has_attachment: 1, status: "open", created_at: now }] },
 };
-const loggedIn = async (browser, options, theme) => {
+const failed = (r) => r.fulfill({ status: 500, json: { error: "서버가 응답하지 않습니다" } });
+const loggedIn = async (browser, options, theme, upload = failed) => {
   const ctx = await browser.newContext(options);
   await ctx.addInitScript((t) => localStorage.setItem("wie-theme", t), theme);
   await ctx.route("**/api/**", (r) => {
     const method = r.request().method();
     const { pathname } = new URL(r.request().url());
-    if (method === "POST" && pathname === "/api/files") return r.fulfill({ status: 500, json: { error: "서버가 응답하지 않습니다" } });
+    if (method === "POST" && pathname === "/api/files") return upload(r);
     return r.fulfill({ json: (method === "GET" && API[pathname]) || { ok: true } });
   });
   return ctx;
@@ -161,7 +179,108 @@ const failAnUpload = async (page) => {
   await page.getByText("실패한 항목은").waitFor();
 };
 
-const browser = await chromium.launch(process.env.WIE_CHROME_CHANNEL ? { channel: process.env.WIE_CHROME_CHANNEL } : {});
+const NOTE = { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("note") }; // an attachment both forms take
+
+// ── every coloured button and status word, one theme: logged out, then logged in ────────────────
+async function holdPlaces(browser, theme) {
+  const L = (place) => `${theme} · ${place}`;
+  const button = (page, name) => page.getByRole("button", { name, exact: true });
+  const tab = (page, label) => page.getByRole("navigation").getByRole("button", { name: label }).click();
+
+  // logged out: the device's own list, help, the report form, the account forms, the player
+  const out = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await out.addInitScript((t) => {
+    localStorage.setItem("wie-theme", t);
+    localStorage.setItem("wie.keymap.v1", '{"KeyW":"UP"}'); // most keys unbound: help and the key sheet say so
+  }, theme);
+  await out.route(/\/api\/(reports|auth\/reset)$/, (r) => r.fulfill({ json: { ok: true } }));
+  const page = await out.newPage();
+  await page.goto(BASE);
+  await page.locator('[data-testid="file-input"]').setInputFiles(GAME);
+  await holdPlace(L("toast ✓ (a mark)"), page.getByText("✓", { exact: true }), { min: 3 });
+  const run = await holdPlace(L("「실행」"), page.locator('[data-testid="run-game"]'), { hover: true });
+  if (theme === "light") hold(L("「실행」 · the accent button's text is still white"), run.ink, [255, 255, 255]);
+  await holdPlace(L("「삭제」"), button(page, "삭제"), { hover: true });
+  await holdPlace(L("「이 기기 전체 삭제」"), button(page, "이 기기 전체 삭제"), { hover: true });
+  await page.locator('[data-testid="file-input"]').setInputFiles({ name: "setup.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") });
+  await holdPlace(L("rejected file · name"), page.getByText("불러올 수 없는 파일"));
+  await holdPlace(L("rejected file · reason"), page.getByText("사유:"));
+  await tab(page, "도움말");
+  await holdPlace(L("help · 「미설정」"), page.getByText("미설정").first());
+  await tab(page, "서비스 정보");
+  await holdPlace(L("info · upstream link"), page.getByRole("link", { name: "github.com/dlunch/wie" }));
+  await tab(page, "문의·신고");
+  await button(page, "권리 침해 신고 · 삭제요청").click();
+  await page.locator('input[type="file"]').setInputFiles(NOTE);
+  await holdPlace(L("report form · 「첨부됨」"), page.getByText("첨부됨:"));
+  await holdPlace(L("report form · 「신고 접수」"), button(page, "신고 접수"), { hover: true });
+  await page.getByPlaceholder("신고자 성명").fill("홍길동");
+  await page.getByPlaceholder("회신용 연락처").fill("owner@example.com");
+  await page.getByPlaceholder("침해 주장 내용").fill("검사용으로 적은 신고 내용입니다.");
+  await page.getByRole("checkbox").check();
+  await button(page, "신고 접수").click();
+  await holdPlace(L("report form · received"), page.getByText("추가 확인이 필요하면"));
+  await button(page, "로그인 / 가입").click();
+  await holdPlace(L("account · 「로그인」 submit"), page.getByRole("dialog").locator('button[type="submit"]'), { hover: true });
+  await page.goto(`${BASE}/?reset=check`);
+  await holdPlace(L("reset · 「비밀번호 변경」"), button(page, "비밀번호 변경"), { hover: true });
+  for (const n of [0, 1]) await page.locator('input[autocomplete="new-password"]').nth(n).fill("aaaaaaaa");
+  await button(page, "비밀번호 변경").click();
+  await holdPlace(L("reset · 「로그인 화면으로」"), button(page, "로그인 화면으로"), { hover: true });
+  await button(page, "로그인 화면으로").click();
+  await page.keyboard.press("Escape");
+  await page.locator('[data-testid="run-game"]').click(); // this fixture prints and quits
+  await holdPlace(L("player · 「다시 실행」"), button(page, "다시 실행"), { hover: true });
+  await button(page, "키 설정(리매핑)").click();
+  await holdPlace(L("key sheet · unbound keys"), page.getByText("바인딩이 없는 키"));
+  await out.close();
+
+  // logged in: the vault, the three upload states, saves, the inquiry form, the account sheet
+  let posts = 0;
+  let finish;
+  const held = new Promise((go) => (finish = go));
+  const ctx = await loggedIn(browser, { viewport: { width: 1280, height: 800 } }, theme, async (r) => {
+    if (++posts === 1) return r.fulfill({ status: 409, json: { error: "이미 있습니다", code: "duplicate" } });
+    await held; // the second upload stays «업로드중…» until it has been read
+    return r.fulfill({ json: { ok: true } });
+  });
+  const p = await ctx.newPage();
+  await p.goto(BASE);
+  await p.getByText("sample-game.zip").waitFor();
+  await holdPlace(L("vault · 「실행」"), button(p, "실행"), { hover: true });
+  await holdPlace(L("vault · 「삭제」"), button(p, "서버에서 삭제").first(), { hover: true });
+  await holdPlace(L("vault · usage %"), p.getByText("74%", { exact: true }));
+  await p.locator('[data-testid="file-input"]').setInputFiles([GAME, DRAWS]);
+  await holdPlace(L("upload · 「이미 보관함 ✓」"), p.getByText("이미 보관함 ✓"));
+  await holdPlace(L("upload · 「업로드중…」"), p.getByText("업로드중…"));
+  finish();
+  await holdPlace(L("upload · 「완료 ✓」"), p.getByText("완료 ✓"));
+  await tab(p, "세이브 동기화");
+  await holdPlace(L("saves · usage %"), p.getByText("95%", { exact: true }));
+  await holdPlace(L("saves · 「삭제」"), button(p, "삭제").first(), { hover: true });
+  await tab(p, "문의·신고");
+  await p.locator('input[type="file"]').setInputFiles(NOTE);
+  await holdPlace(L("inquiry form · 「첨부됨」"), p.getByText("첨부됨:"));
+  await holdPlace(L("inquiry form · 「보내기」"), button(p, "보내기"), { hover: true });
+  await p.getByRole("button", { name: /^계정/ }).click();
+  await holdPlace(L("account · 「미인증」 badge"), p.getByText("미인증", { exact: true }));
+  await holdPlace(L("account · 「이 기기」 badge"), p.getByText("이 기기", { exact: true }));
+  await button(p, "별칭 편집").first().click();
+  await button(p, "저장").click();
+  await holdPlace(L("account · 「저장됨 ✓」"), p.getByText("저장됨 ✓")); // shown for 1.8 s
+  await ctx.route("**/api/auth/me", (r) => r.fulfill({ json: { ...API["/api/auth/me"], user: { ...API["/api/auth/me"].user, email_verified: true } } }));
+  await p.reload();
+  await p.getByRole("button", { name: /^계정/ }).click();
+  await holdPlace(L("account · 「인증됨」 badge"), p.getByText("인증됨", { exact: true }));
+  await ctx.close();
+}
+
+const engine = engines[process.env.WIE_BROWSER ?? "chromium"];
+if (!engine?.launch) {
+  console.error(`COULD NOT MEASURE: WIE_BROWSER=${process.env.WIE_BROWSER} is not chromium, webkit or firefox`);
+  process.exit(2);
+}
+const browser = await engine.launch(process.env.WIE_CHROME_CHANNEL ? { channel: process.env.WIE_CHROME_CHANNEL } : {});
 try {
   // ── the three states ────────────────────────────────────────────────────────────────────────
   const bare = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
@@ -205,6 +324,9 @@ try {
     holdReadable(`${theme} · failed upload · note under the list`, await painted(p.getByText("실패한 항목은")));
     await ctx.close();
   }
+
+  // ── coloured buttons and status words are read in both themes, resting and under the pointer ─
+  for (const theme of ["light", "dark"]) await holdPlaces(browser, theme);
 
   if (shotsDir) await capture(browser, shotsDir);
 } finally {

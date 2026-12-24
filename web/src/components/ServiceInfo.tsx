@@ -73,7 +73,7 @@ export function ServiceInfo() {
           </li>
           <li>
             업스트림:{" "}
-            <a className="text-accent underline hover:opacity-80" href="https://github.com/dlunch/wie" target="_blank" rel="noreferrer noopener">
+            <a className="text-accent underline hover:opacity-80 dark:text-accent-hover" href="https://github.com/dlunch/wie" target="_blank" rel="noreferrer noopener">
               github.com/dlunch/wie
             </a>
           </li>

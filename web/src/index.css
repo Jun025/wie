@@ -16,7 +16,12 @@
    no attribute and dark → `dark`; light → `light only` — plain `light` does not
    opt out. index.html carries the same default as a <meta>, and applyTheme()
    (hooks/useTheme.ts) keeps that meta and theme-color in step. Locked by
-   scripts/check-color-scheme.mjs. */
+   scripts/check-color-scheme.mjs.
+
+   accent-fg is the text ON an accent fill, and it flips with the fill: dark's
+   accent (#3b82f6) and its lighter hover take a dark ink — white on them was
+   3.68:1, 2.54:1 hovered — while light's darker accent keeps white. The light
+   block below must name it, or light inherits the dark ink. */
 @theme {
   --color-surface: #0f172a;
   --color-surface2: #1e293b;
@@ -25,7 +30,7 @@
   --color-fg-dim: #94a3b8;
   --color-accent: #3b82f6;
   --color-accent-hover: #60a5fa;
-  --color-accent-fg: #ffffff;
+  --color-accent-fg: #020617;
 
   /* slate scale (dark defaults = stock Tailwind values) */
   --color-slate-50: #f8fafc;
@@ -53,6 +58,7 @@
   --color-fg-dim: #51596a;
   --color-accent: #2563eb;
   --color-accent-hover: #1d4ed8;
+  --color-accent-fg: #ffffff;
   color-scheme: light only;
 
   /* slate scale inverted so bg-slate-900 → light, text-slate-100 → dark, etc. */

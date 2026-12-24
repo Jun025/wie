@@ -37,7 +37,7 @@ function AliasEditor({ value, onSave, toast }: { value: string; onSave: (label: 
   if (!editing) {
     return (
       <button type="button" onClick={() => { setVal(value); setEditing(true); }} className="inline-flex items-center gap-1 text-xs text-fg-dim hover:text-accent" aria-label="별칭 편집">
-        ✎ 이름 변경{savedTick && <span className="text-emerald-500">· 저장됨 ✓</span>}
+        ✎ 이름 변경{savedTick && <span className="text-emerald-700 dark:text-emerald-400">· 저장됨 ✓</span>}
       </button>
     );
   }
@@ -115,7 +115,7 @@ export function DeviceStatus({ toast }: { toast: (msg: string, kind?: "ok" | "er
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate font-medium text-fg">
-              {myLabel} <span className="ml-1 rounded bg-accent/20 px-1.5 py-0.5 text-[10px] text-accent">이 기기</span>
+              {myLabel} <span className="ml-1 rounded bg-accent/20 px-1.5 py-0.5 text-[10px] text-accent-hover">이 기기</span>
             </div>
           </div>
           <AliasEditor value={myLabel} onSave={renameThis} toast={toast} />

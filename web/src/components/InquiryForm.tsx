@@ -230,7 +230,7 @@ export function InquiryForm({ user, toast, initialFileRefs, initialTitle, initia
       {/* ── 권리 침해 신고 (비로그인 접수 가능) ──────────────────────────────── */}
       {kind === "report" &&
         (reportDone ? (
-          <p className="text-sm text-emerald-600 dark:text-emerald-300">신고가 접수되었습니다. 검토 후 대상 파일을 비활성화하는 등 조치하겠습니다. 추가 확인이 필요하면 남겨 주신 연락처로 연락드립니다.</p>
+          <p className="text-sm text-emerald-700 dark:text-emerald-300">신고가 접수되었습니다. 검토 후 대상 파일을 비활성화하는 등 조치하겠습니다. 추가 확인이 필요하면 남겨 주신 연락처로 연락드립니다.</p>
         ) : (
           <form onSubmit={submitReport} className="flex flex-col gap-2.5">
             <p className="text-xs text-fg-dim">
@@ -266,7 +266,7 @@ export function InquiryForm({ user, toast, initialFileRefs, initialTitle, initia
                 onChange={(e) => void onPickEvidence(e.target.files?.[0])}
                 className="text-xs text-fg-dim file:mr-2 file:rounded file:border file:border-edge file:bg-surface2 file:px-2 file:py-1 file:text-fg"
               />
-              {rEvidence && <span className="text-xs text-emerald-600 dark:text-emerald-300">첨부됨: {rEvidence.name} ({rEvidence.mime})</span>}
+              {rEvidence && <span className="text-xs text-emerald-700 dark:text-emerald-300">첨부됨: {rEvidence.name} ({rEvidence.mime})</span>}
               <span className="text-[11px] text-fg-dim">게임/실행/압축 파일은 증빙으로 첨부할 수 없습니다. 첨부는 운영자만 열람합니다(공개 URL 없음).</span>
             </div>
 
@@ -285,7 +285,7 @@ export function InquiryForm({ user, toast, initialFileRefs, initialTitle, initia
               <span>본인은 위 신고 내용이 사실이며 정당한 권리에 근거함을 선의로 진술하고, 본인이 권리자 또는 그 적법한 대리인임을 확인합니다. (허위 신고 시 책임을 질 수 있음을 이해합니다.) *</span>
             </label>
 
-            <button type="submit" disabled={busy} className="self-start rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90 disabled:opacity-60">
+            <button type="submit" disabled={busy} className="self-start rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover disabled:opacity-60">
               {busy ? "접수 중…" : "신고 접수"}
             </button>
           </form>
@@ -334,7 +334,7 @@ export function InquiryForm({ user, toast, initialFileRefs, initialTitle, initia
                   onChange={(e) => void onPickFile(e.target.files?.[0])}
                   className="text-xs text-fg-dim file:mr-2 file:rounded file:border file:border-edge file:bg-surface2 file:px-2 file:py-1 file:text-fg"
                 />
-                {attach && <span className="text-xs text-emerald-600 dark:text-emerald-300">첨부됨: {attach.name} ({attach.mime})</span>}
+                {attach && <span className="text-xs text-emerald-700 dark:text-emerald-300">첨부됨: {attach.name} ({attach.mime})</span>}
                 <span className="text-[11px] text-fg-dim">게임/실행 파일(JAR·ROM·ZIP 등)은 첨부할 수 없으며 서버가 거부합니다(415). 최대 96KB.</span>
               </div>
 
@@ -346,7 +346,7 @@ export function InquiryForm({ user, toast, initialFileRefs, initialTitle, initia
                 <p className="mt-1">접수 시 위 환경정보가 자동 첨부됩니다. 게임 파일명·제목 등 게임 식별정보는 포함되지 않습니다.</p>
               </div>
 
-              <button type="submit" disabled={busy} className="self-start rounded-md bg-accent hover:opacity-90 disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
+              <button type="submit" disabled={busy} className="self-start rounded-md bg-accent hover:bg-accent-hover disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
                 {busy ? "전송 중…" : "보내기"}
               </button>
             </form>

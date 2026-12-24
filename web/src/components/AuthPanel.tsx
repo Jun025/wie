@@ -140,9 +140,9 @@ export function AuthPanel({ authState, toast, resetToken, onResetDone }: Props) 
           <p className="mt-1 text-fg">
             로그인됨: <strong>{user.email}</strong>{" "}
             {verified ? (
-              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-300">인증됨</span>
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] text-emerald-800 dark:text-emerald-300">인증됨</span>
             ) : (
-              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] text-amber-600 dark:text-amber-300">미인증</span>
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-300">미인증</span>
             )}
           </p>
           {!verified && emailConfigured && (
@@ -171,7 +171,7 @@ export function AuthPanel({ authState, toast, resetToken, onResetDone }: Props) 
       <h2 className="text-lg font-semibold text-fg">계정</h2>
 
       {pendingNotice && (
-        <div className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-200">{pendingNotice}</div>
+        <div className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">{pendingNotice}</div>
       )}
 
       <div className="flex gap-2">
@@ -240,7 +240,7 @@ export function AuthPanel({ authState, toast, resetToken, onResetDone }: Props) 
           </button>
         )}
 
-        <button type="submit" disabled={busy} className="rounded-md bg-accent hover:opacity-90 disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
+        <button type="submit" disabled={busy} className="rounded-md bg-accent hover:bg-accent-hover disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
           {busy ? "처리 중…" : mode === "register" ? "가입하기" : mode === "forgot" ? "재설정 메일 보내기" : "로그인"}
         </button>
       </form>
@@ -289,7 +289,7 @@ function ResetForm({ token, toast, onDone }: { token: string; toast: (m: string,
       <section className="w-full max-w-md flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-fg">비밀번호 재설정 완료</h2>
         <p className="text-sm text-fg-dim">이제 새 비밀번호로 로그인할 수 있습니다.</p>
-        <button type="button" onClick={onDone} className="self-start rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90">
+        <button type="button" onClick={onDone} className="self-start rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover">
           로그인 화면으로
         </button>
       </section>
@@ -310,7 +310,7 @@ function ResetForm({ token, toast, onDone }: { token: string; toast: (m: string,
           {confirm && password !== confirm && <span className="text-xs text-red-600 dark:text-red-300">비밀번호가 일치하지 않습니다</span>}
         </label>
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded-md bg-accent hover:opacity-90 disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
+        <button type="submit" disabled={busy} className="rounded-md bg-accent hover:bg-accent-hover disabled:opacity-60 px-4 py-2 font-medium text-accent-fg">
           {busy ? "처리 중…" : "비밀번호 변경"}
         </button>
       </form>
