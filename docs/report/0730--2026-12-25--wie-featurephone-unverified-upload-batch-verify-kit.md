@@ -155,3 +155,7 @@
 - 호스트가 바쁘면 `speed` 는 `unknown` 이 되고, 진도 실행이 느려져 `needs-play` 가 늘 수 있다(짝 재측이 한 번은 걸러 준다).
 - `wiePin` 은 트리의 `HEAD` 다. 바이너리가 그 소스로 빌드된 것인지는 이 도구가 보지 않는다 — 부르는 쪽이 빌드한 뒤 부른다.
 - 소리 축은 프로브와 장주행의 재생만 센다(census `judge` 그대로 · 진도 실행의 재생은 세지 않는다).
+
+### 10. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 7파일의 본문 전체): BOUNDED 55회 / 39쌍 · SUFFIX-ATTACHED 5회 / 2쌍. BOUNDED 55회 가운데 48회는 고친 파일에 원래 있던 글이다 — `scripts/player-data.mjs` 27회(같은 이름 판정 표) · `AGENTS.md` 20회 · `scripts/report-repro.mjs` 5회 · `scripts/playability-census.mjs` 1회. 이 회차는 그 파일들에서 `export` 와 인자 몇 줄만 고쳤고 도구는 파일 전체를 읽는다. 이 회차가 새로 쓴 것은 7회다 — 이 기록 4회 · worklog 2회 · `scripts/intake-verify.mjs` 1회이고, 전부 `test_data/` 에 커밋된 시험 픽스처의 이름(`helloworld_ktf` · `keydraw_ktf` · `keydraw_lgt`)이다. SUFFIX-ATTACHED 5회는 전부 원래 있던 줄이다(`player-data.mjs` 의 같은 이름 판정 표 4회 · `playability-census.mjs` 의 요령 문장 1회) — 이 회차가 쓴 줄은 0이다. 이 회차가 쓴 글에 게임 제목은 없고, 판은 sha256 앞 12자로만 적었다.
