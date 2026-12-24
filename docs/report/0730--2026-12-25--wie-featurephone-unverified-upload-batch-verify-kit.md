@@ -159,3 +159,5 @@
 ### 10. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 7파일의 본문 전체): BOUNDED 58회 / 39쌍 · SUFFIX-ATTACHED 5회 / 2쌍. BOUNDED 58회 가운데 48회는 고친 파일에 원래 있던 글이다 — `scripts/player-data.mjs` 27회(같은 이름 판정 표) · `AGENTS.md` 20회 · `scripts/report-repro.mjs` 5회 · `scripts/playability-census.mjs` 1회. 이 회차는 그 파일들에서 `export` 와 인자 몇 줄만 고쳤고 도구는 파일 전체를 읽는다. 이 회차가 새로 쓴 것은 10회다 — 이 기록 7회(이 절이 적은 이름 3회 포함) · worklog 2회 · `scripts/intake-verify.mjs` 1회이고, 전부 `test_data/` 에 커밋된 시험 픽스처의 이름(`helloworld_ktf` · `keydraw_ktf` · `keydraw_lgt`)이다. SUFFIX-ATTACHED 5회는 전부 원래 있던 줄이다(`player-data.mjs` 의 같은 이름 판정 표 4회 · `playability-census.mjs` 의 요령 문장 1회) — 이 회차가 쓴 줄은 0이다. 이 회차가 쓴 글에 게임 제목은 없고, 판은 sha256 앞 12자로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=501505392984e3b6 B=58/39 P=4/4 S=5/2 -->
