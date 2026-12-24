@@ -1,0 +1,33 @@
+{
+ "date": "2026-12-25",
+ "task": "wie-web-text-contrast-and-game-screen-edge",
+ "title": "단추와 상태 글자가 두 테마에서 4.5:1 이상으로 읽히고, 게임 화면에 가장자리가 보인다",
+ "summary": "다크 테마의 파란 단추 글자를 짙은 남색(#020617)으로 바꿔 3.68:1(hover 2.54)을 5.48:1(hover 7.93)로 올렸고, 삭제 · 업로드 상태 · 배지 · 안내 글자를 테마 짝 색으로 바꿔 두 테마 모두 4.5:1 이상이 됐다. 플레이어의 canvas 요소가 그림 크기를 따르게 해(zoom + max-width/max-height) 게임 화면 둘레에 1px 선을 둘렀다. 채택한 제안 둘을 한 PR 로 묶었다.",
+ "report": "docs/report/0729--2026-12-25--wie-web-text-contrast-and-game-screen-edge.md",
+ "changes": [
+  "web/src/index.css — --color-accent-fg 를 다크 #020617 · 라이트 #ffffff 로 · .emulator-canvas 의 크기(zoom 갈래와 종전 갈래)와 1px outline(slate-600)",
+  "web/src/components/GameLibrary.tsx · CloudSaves.tsx · App.tsx — 삭제 · 업로드 상태 · 토스트 ✓ · 사용량 · 차단 알림의 글자색",
+  "web/src/components/AuthPanel.tsx · InquiryForm.tsx — hover:opacity-90 5곳을 hover:bg-accent-hover 로 · 배지 · 첨부됨 · 접수 문구의 글자색",
+  "web/src/components/DeviceStatus.tsx · Help.tsx · KeyRemap.tsx · ServiceInfo.tsx — 이 기기 배지 · 저장됨 · 미설정 · 바인딩 안내 · 업스트림 링크의 글자색",
+  "web/src/components/Player.tsx — canvas 의 크기 클래스와 인라인 object-fit 을 index.css 로 · 오류 패널의 단계 줄과 스택 바탕",
+  "scripts/check-color-scheme.mjs — 단추 · 상태 글자의 대비(평상시 · hover) 85가지와 게임 화면의 상자 · 1px 선 30가지 · WIE_BROWSER 로 엔진 선택 · AGENTS.md 한 줄"
+ ],
+ "verification": [
+  "node scripts/check-color-scheme.mjs — Chromium 149 · WebKit 26.5 · Firefox 151 모두 rc 0 · ok 162 · FAIL 0. main 의 빌드로는 rc 1 · FAIL 66(대비 46 · 게임 화면 20), 테두리나 zoom 규칙을 빼면 FAIL 10~20",
+  "대비: 다크 실행 단추 3.68 → 5.48(hover 2.54 → 7.93) · 라이트 삭제 3.81 → 6.42(hover 2.76 → 4.65) · 라이트 완료 3.25 → 4.77 · 미인증 배지 2.74 → 6.08. 세 엔진의 가장 낮은 값 4.60",
+  "게임 화면: 390 · 1280 · 가로 844 × 두 화면 크기에서 요소 상자와 그림 상자의 차이 0.02px 이하 · 선은 기기 배율 1 · 2 · 3 에서 CSS 1px · 390 폭 전 · 후 캡처는 선 자리 말고 다른 픽셀 0",
+  "전 · 후 캡처 Chromium · WebKit 각 208장과 나란히 붙인 64장씩(~/orchestrator/reports/evidence/wie-web-text-contrast-and-game-screen-edge)"
+ ],
+ "limits": [
+  "실물 기기로 본 것이 아니다 — 세 엔진 모두 Playwright 빌드이고 Firefox 는 검사만 돌렸다(캡처 없음)",
+  "zoom 을 모르는 브라우저(Firefox 125 이하)에는 테두리가 없다 — 종전 모습 그대로다",
+  "티켓 목록 밖의 같은 종류 일곱 가지(사용량 % · 차단 알림 · 오류 패널 등)를 스윕으로 찾아 함께 고쳤다(회차 기록 §1)",
+  "입력칸 placeholder · 포커스 링 · opacity 가 만든 흐림은 이 검사가 보지 못한다"
+ ],
+ "proposals": [],
+ "adoptedProposals": [
+  "2026-12-23-web-keypad-keys-filled#p0",
+  "2026-12-23-web-color-scheme-declared-per-theme#p0"
+ ],
+ "declinedProposals": []
+}
