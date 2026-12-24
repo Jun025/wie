@@ -431,6 +431,8 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   named out of it · a loader takes it), else `nongame` + `reason`. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`)
   and leaves frames · the result line · `repro.json` in the bundle, outside git. Nothing is repacked, renamed or unlocked; `body.txt` is never read. Fields · limits · rc: its header (`docs/report/0674`, `0676`).
 
+- **`scripts/intake-verify.mjs` — local only (same reason); how a file the list does not hold and nobody reported is judged here.** `--batch <parent of the fp-intake bundles> [--max N]` runs each `game.bin` as it came — that review, the census's lock and network-wall rules, its probes, progress policy and long run, all called, never copied — into `verify.json` (seven verdicts) and, for `playable` · `limited`, a `compat-row.json` draft. It takes its own `build-slot --long` lease per call: never wrap it (`docs/report/0730`).
+
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
   scripts/corpus-name-inflow.mjs` (defaults to this branch's changes against `origin/main`; pass
