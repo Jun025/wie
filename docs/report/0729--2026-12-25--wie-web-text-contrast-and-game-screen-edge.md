@@ -147,3 +147,5 @@
 ### 7. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 15파일의 본문 전체): BOUNDED 25회 / 15쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 25회 중 20회는 `AGENTS.md` 에 원래 있던 글이다(이 회차는 그 파일의 한 줄을 고쳤고 도구는 파일 전체를 읽는다). 2회는 `scripts/check-color-scheme.mjs` 에 원래 있던 픽스처 경로다. 이 회차가 새로 쓴 것은 3회다 — 그 스크립트에 더한 크기 변경 픽스처의 경로 1회와 이 기록 §2 의 픽스처 이름 2회. 모두 `test_data/` 에 커밋된 시험 픽스처의 이름이고, 게임 제목은 없다.
+
+<!-- corpus-name-inflow v1 subjects=15 tree=02df03594131b209 B=25/15 P=0/0 S=0/0 -->
