@@ -137,7 +137,7 @@ impl Cpu {
                     self.reg[reg::LR] = pc.wrapping_add(4);
                 }
                 self.reg[reg::PC] = new_pc & !1u32;
-                self.reg[reg::CPSR] = cpsr.set_bit(cpsr::T, 1, new_pc.get_bit(0));
+                self.reg[reg::CPSR] = BitUtilExt::set_bit(cpsr, cpsr::T, 1, new_pc.get_bit(0));
             }
             Branch => {
                 let offset = inst.extract(0, 24);
@@ -253,7 +253,8 @@ impl Cpu {
                         let new_z = (res == 0) as u32;
                         let new_n = res.is_neg() as u32;
                         let new_flags = build_flags(new_v, new_c, new_z, new_n);
-                        self.reg[reg::CPSR] = self.reg[reg::CPSR].set_bit(28, 4, new_flags);
+                        self.reg[reg::CPSR] =
+                            BitUtilExt::set_bit(self.reg[reg::CPSR], 28, 4, new_flags);
                     } else {
                         self.reg[reg::CPSR] = self.reg[reg::SPSR];
                         self.reg.update_bank();
@@ -320,7 +321,8 @@ impl Cpu {
                     let new_z = (res == 0) as u32;
                     let new_n = res.get_bit(31);
 
-                    self.reg[reg::CPSR] = self.reg[reg::CPSR].set_bit(30, 2, new_z | (new_n << 1));
+                    self.reg[reg::CPSR] =
+                        BitUtilExt::set_bit(self.reg[reg::CPSR], 30, 2, new_z | (new_n << 1));
                 }
             }
             MulLong => {
@@ -363,7 +365,8 @@ impl Cpu {
                     let new_z = (res == 0) as u32;
                     let new_n = reshi.get_bit(31);
 
-                    self.reg[reg::CPSR] = self.reg[reg::CPSR].set_bit(30, 2, new_z | (new_n << 1));
+                    self.reg[reg::CPSR] =
+                        BitUtilExt::set_bit(self.reg[reg::CPSR], 30, 2, new_z | (new_n << 1));
                 }
             }
             SingleXferI | SingleXferR => {
@@ -425,7 +428,8 @@ impl Cpu {
                         mmu.r8(addr) as u32
                     };
                     if rd == reg::PC && b == 0 {
-                        self.reg[reg::CPSR] = cpsr.set_bit(cpsr::T, 1, self.reg[rd].get_bit(0));
+                        self.reg[reg::CPSR] =
+                            BitUtilExt::set_bit(cpsr, cpsr::T, 1, self.reg[rd].get_bit(0));
                         self.reg[rd] &= !1;
                     }
                 };
@@ -574,7 +578,7 @@ impl Cpu {
                                 self.reg.update_bank();
                             } else if r == reg::PC {
                                 self.reg[reg::CPSR] =
-                                    cpsr.set_bit(cpsr::T, 1, self.reg[r].get_bit(0));
+                                    BitUtilExt::set_bit(cpsr, cpsr::T, 1, self.reg[r].get_bit(0));
                                 self.reg[r] &= !1;
                             }
                         };

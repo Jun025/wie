@@ -155,7 +155,7 @@ impl Cpu {
                 let new_z = ($res == 0) as u32;
                 let new_n = u32::is_neg($res) as u32;
                 let new_flags = build_flags($new_v, $new_c, new_z, new_n);
-                self.reg[reg::CPSR] = self.reg[reg::CPSR].set_bit(28, 4, new_flags);
+                self.reg[reg::CPSR] = BitUtilExt::set_bit(self.reg[reg::CPSR], 28, 4, new_flags);
             };
         }
 
