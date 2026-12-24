@@ -316,8 +316,8 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
           </div>
         </div>
 
-        {/* canvas fills the space between the rails (object-fit contain keeps the
-            aspect + pixelated dots), so the display is as large as possible. */}
+        {/* the picture is as large as the space between the rails allows, aspect
+            kept; its sizing and its edge live in index.css (.emulator-canvas). */}
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
           <canvas
             ref={canvasRef}
@@ -326,8 +326,7 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
             data-testid="screen"
             role="img"
             aria-label={`${game.name} 게임 화면`}
-            className="emulator-canvas h-full w-full"
-            style={{ objectFit: "contain" }}
+            className="emulator-canvas"
           />
         </div>
 
@@ -521,14 +520,14 @@ function ErrorPanel({ error, onRestart, onExit, onReport, toast }: { error: EmuE
           <p className="font-semibold break-words">
             {error.name}: {error.message}
           </p>
-          <p className="mt-1 text-xs opacity-80">
+          <p className="mt-1 text-xs">
             {phaseLabel}
             {error.platformKind ? ` · 플랫폼 ${error.platformKind}` : ""} · {envSummary()}
           </p>
           {error.stack && (
             <details className="mt-2">
               <summary className="cursor-pointer text-xs underline">스택 트레이스 보기</summary>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[11px] leading-snug">{error.stack}</pre>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-black/5 p-2 text-[11px] leading-snug dark:bg-black/20">{error.stack}</pre>
             </details>
           )}
           <div className="mt-3 flex flex-wrap gap-2">

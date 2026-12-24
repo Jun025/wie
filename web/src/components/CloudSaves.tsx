@@ -74,10 +74,10 @@ export function CloudSaves({ user, toast }: Props) {
       {/* save capacity (server, 100MB, fixed) */}
       <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
         <div className="mb-1 flex items-center justify-between text-xs">
-          <span className="text-emerald-700 dark:text-emerald-200">
+          <span className="text-emerald-800 dark:text-emerald-200">
             <span className="font-medium">{fmtBytes1(usage.used)}</span> / {fmtBytes1(usage.quota)} · 서버 세이브 사용량
           </span>
-          <span className="text-emerald-700/80 dark:text-emerald-200/80 tabular-nums">{pct}%</span>
+          <span className="text-emerald-800 dark:text-emerald-200/80 tabular-nums">{pct}%</span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="서버 세이브 사용량">
           <div className={`h-full ${bar} transition-all`} style={{ width: `${pct}%` }} />
@@ -101,7 +101,7 @@ export function CloudSaves({ user, toast }: Props) {
                 ↺ 되돌리기
               </button>
             )}
-            <button type="button" onClick={() => void del(s.id)} className="rounded-md border border-edge bg-surface px-2 py-1 text-xs text-red-500 hover:bg-red-500/15">
+            <button type="button" onClick={() => void del(s.id)} className="rounded-md border border-edge bg-surface px-2 py-1 text-xs text-red-700 hover:bg-red-500/15 dark:text-red-300">
               삭제
             </button>
           </li>

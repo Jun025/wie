@@ -361,10 +361,10 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
       {user ? (
         <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
           <div className="mb-1 flex items-center justify-between text-xs">
-            <span className="text-emerald-700 dark:text-emerald-200">
+            <span className="text-emerald-800 dark:text-emerald-200">
               <span className="font-medium">{fmtBytes(serverUsage.used)}</span> / {fmtBytes(serverUsage.quota)} · 내 서버 보관함 (본인만 접근)
             </span>
-            <span className="text-emerald-700/80 dark:text-emerald-200/80 tabular-nums">{srvPct}%</span>
+            <span className="text-emerald-800 dark:text-emerald-200/80 tabular-nums">{srvPct}%</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={srvPct} aria-valuemin={0} aria-valuemax={100} aria-label="서버 보관함 사용량">
             <div className={`h-full ${srvBar} transition-all`} style={{ width: `${srvPct}%` }} />
@@ -387,8 +387,8 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
       {/* rejected file notice + report/login guidance */}
       {rejected && (
         <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-3 text-sm">
-          <div className="font-medium text-amber-700 dark:text-amber-200">불러올 수 없는 파일: {rejected.name}</div>
-          <div className="mt-1 break-words text-xs text-amber-700/90 dark:text-amber-200/90">사유: {rejected.reason}</div>
+          <div className="font-medium text-amber-800 dark:text-amber-200">불러올 수 없는 파일: {rejected.name}</div>
+          <div className="mt-1 break-words text-xs text-amber-800 dark:text-amber-200/90">사유: {rejected.reason}</div>
           <div className="mt-1 text-xs text-fg-dim">이 파일은 라이브러리에 저장되지 않았습니다. 정상적인 WIPI/SKVM/J2ME 게임 파일인지 확인해 주세요.</div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={onReport} className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:bg-accent-hover">
@@ -404,7 +404,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">서버 보관함 (본인만 접근)</h3>
-            {games.length > 0 && <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">이 기기 파일은 자동으로 서버에 올라갑니다</span>}
+            {games.length > 0 && <span className="text-[11px] text-emerald-700 dark:text-emerald-300/80">이 기기 파일은 자동으로 서버에 올라갑니다</span>}
           </div>
 
           {/* 6번: select vault files → carry them (by reference) into a 문의 */}
@@ -441,18 +441,18 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
                 {uploads.map((u) => {
                   const badge =
                     u.status === "uploaded"
-                      ? { t: "완료 ✓", c: "text-emerald-600 dark:text-emerald-400" }
+                      ? { t: "완료 ✓", c: "text-emerald-700 dark:text-emerald-400" }
                       : u.status === "deduped"
-                        ? { t: "이미 보관함 ✓", c: "text-emerald-600 dark:text-emerald-400" }
+                        ? { t: "이미 보관함 ✓", c: "text-emerald-700 dark:text-emerald-400" }
                         : u.status === "uploading"
-                          ? { t: "업로드중…", c: "text-accent" }
+                          ? { t: "업로드중…", c: "text-accent dark:text-accent-hover" }
                           : u.status === "failed"
                             ? { t: "실패", c: "text-red-700 dark:text-red-300" }
                             : { t: "대기", c: "text-fg-dim" };
                   return (
                     <li key={u.hash} className="flex items-center gap-2 text-xs">
                       <span className="min-w-0 flex-1 truncate text-fg-dim">
-                        {u.name} <span className="opacity-70">· {fmtBytes(u.size)}</span>
+                        {u.name} · {fmtBytes(u.size)}
                       </span>
                       <span className={`shrink-0 tabular-nums ${badge.c}`} title={u.reason}>
                         {u.status === "uploading" && <span className="mr-1 inline-block animate-pulse">●</span>}
@@ -499,7 +499,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
                     {busyId === f.id ? "…" : "실행"}
                   </button>
                 )}
-                <button type="button" onClick={() => void removeServer(f)} disabled={busyId === f.id} aria-label="서버에서 삭제" className="rounded-md bg-surface px-2 py-1.5 text-sm text-red-500 hover:bg-red-500/15 disabled:opacity-60">
+                <button type="button" onClick={() => void removeServer(f)} disabled={busyId === f.id} aria-label="서버에서 삭제" className="rounded-md bg-surface px-2 py-1.5 text-sm text-red-700 hover:bg-red-500/15 dark:text-red-300 disabled:opacity-60">
                   삭제
                 </button>
               </li>
@@ -530,7 +530,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
                   실행
                 </button>
               )}
-              <button type="button" onClick={() => void remove(g.hash)} aria-label="삭제" className="rounded-md bg-surface px-2 py-1.5 text-sm text-red-500 hover:bg-red-500/15">
+              <button type="button" onClick={() => void remove(g.hash)} aria-label="삭제" className="rounded-md bg-surface px-2 py-1.5 text-sm text-red-700 hover:bg-red-500/15 dark:text-red-300">
                 삭제
               </button>
             </li>
@@ -539,7 +539,7 @@ export function GameLibrary({ onRun, toast, user, onReport, reloadKey, onInquire
       </ul>
 
       {games.length > 0 && (
-        <button type="button" onClick={clearAll} className="self-end text-xs text-red-500 hover:text-red-400">이 기기 전체 삭제</button>
+        <button type="button" onClick={clearAll} className="self-end text-xs text-red-700 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200">이 기기 전체 삭제</button>
       )}
 
       {/* ── SECONDARY: "업로드만" — smaller, at the bottom (not the main action) ──── */}

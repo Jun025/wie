@@ -16,7 +16,12 @@
    no attribute and dark → `dark`; light → `light only` — plain `light` does not
    opt out. index.html carries the same default as a <meta>, and applyTheme()
    (hooks/useTheme.ts) keeps that meta and theme-color in step. Locked by
-   scripts/check-color-scheme.mjs. */
+   scripts/check-color-scheme.mjs.
+
+   accent-fg is the text ON an accent fill, and it flips with the fill: dark's
+   accent (#3b82f6) and its lighter hover take a dark ink — white on them was
+   3.68:1, 2.54:1 hovered — while light's darker accent keeps white. The light
+   block below must name it, or light inherits the dark ink. */
 @theme {
   --color-surface: #0f172a;
   --color-surface2: #1e293b;
@@ -25,7 +30,7 @@
   --color-fg-dim: #94a3b8;
   --color-accent: #3b82f6;
   --color-accent-hover: #60a5fa;
-  --color-accent-fg: #ffffff;
+  --color-accent-fg: #020617;
 
   /* slate scale (dark defaults = stock Tailwind values) */
   --color-slate-50: #f8fafc;
@@ -53,6 +58,7 @@
   --color-fg-dim: #51596a;
   --color-accent: #2563eb;
   --color-accent-hover: #1d4ed8;
+  --color-accent-fg: #ffffff;
   color-scheme: light only;
 
   /* slate scale inverted so bg-slate-900 → light, text-slate-100 → dark, etc. */
@@ -100,12 +106,37 @@ body {
 .emulator-canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  /* transparent so the object-fit letterbox blends with the page instead of
-     showing black bars when the portrait screen sits in a wider area. */
+  /* transparent so the letterbox around the picture blends with the page instead
+     of showing black bars when the portrait screen sits in a wider area. */
   background: transparent;
   transform: translateZ(0);
   backface-visibility: hidden;
   will-change: transform;
+  /* Where `zoom` is unknown: the element fills the area and the picture is fitted
+     inside it. No edge here — an outline would frame the area, not the picture. */
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The element IS the picture, so it can carry an edge: a white game screen on the
+   light surface had no visible sides (1.00:1). `zoom` makes the canvas's own size
+   (its width/height attributes, whatever the game sets them to) far larger than
+   any area, and the two max-* shrink it back with its aspect kept — the box
+   object-fit drew the picture in, to the pixel, with no script watching the size.
+   A length is zoomed too, hence 1px / zoom. An outline, not a border: it sits
+   outside the picture (in the 4px between it and the rails) and takes no room.
+   Locked by scripts/check-color-scheme.mjs. */
+@supports (zoom: 1) {
+  .emulator-canvas {
+    --screen-zoom: 20;
+    zoom: var(--screen-zoom);
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    outline: calc(1px / var(--screen-zoom)) solid var(--color-slate-600);
+  }
 }
 
 /* The keypad's default paint (components/GameButton.tsx). It sits in the components

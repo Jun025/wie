@@ -70,7 +70,7 @@ export function KeyRemap({ onChange }: KeyRemapProps) {
       </div>
 
       {unbound.length > 0 && (
-        <p className="mb-2 text-xs text-amber-600 dark:text-amber-300">
+        <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">
           ⚠ 바인딩이 없는 키: {unbound.join(", ")} — 필요한 키에 물리 키를 할당하세요.
         </p>
       )}

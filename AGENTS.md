@@ -353,7 +353,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
 
 - **`scripts/check-color-scheme.mjs` — runs in `web.yml` on PRs, never on the deploy push.** Against the built
   `web/dist` it holds every theme state to a *declared* `color-scheme` (`light only`, not bare `light`) and
-  `theme-color`, and the keypad's filled keys and a failed upload's text to the colour they name at 4.5:1 (`docs/report/0728`); `--shots <dir>` also captures every screen. It reads declarations — it cannot see Safari's adaptive dark mode (`docs/report/0727`).
+  `theme-color`, the keypad's filled keys (`docs/report/0728`), coloured buttons and status words at 4.5:1 — hovered too — and the game screen's painted 1px edge (`0729`); `--shots <dir>` also captures every screen, `WIE_BROWSER=webkit|firefox` runs it there. It reads declarations — it cannot see Safari's adaptive dark mode (`docs/report/0727`).
 
 - **`scripts/make-wipi-keydraw-fixture.sh` — local only, and it must never be wired as a
   regenerate-and-compare check.** Its output embeds build paths, so such a step is red by

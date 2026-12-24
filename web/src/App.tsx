@@ -386,7 +386,7 @@ function ToastStack({ toasts }: { toasts: Toast[] }) {
       {toasts.map((t) => {
         const icon = t.kind === "err" ? "⚠️" : t.kind === "ok" ? "✓" : "•";
         const border = t.kind === "err" ? "border-red-500" : t.kind === "ok" ? "border-emerald-500" : "border-edge";
-        const iconColor = t.kind === "err" ? "text-red-500" : t.kind === "ok" ? "text-emerald-500" : "text-fg-dim";
+        const iconColor = t.kind === "err" ? "text-red-500" : t.kind === "ok" ? "text-emerald-600 dark:text-emerald-500" : "text-fg-dim";
         return (
           <div key={t.id} className={`flex max-w-[90vw] items-start gap-2 rounded-lg border ${border} bg-surface2 px-4 py-2 text-sm text-fg shadow-lg`}>
             <span className={`shrink-0 ${iconColor}`} aria-hidden="true">{icon}</span>
