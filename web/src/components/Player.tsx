@@ -316,8 +316,8 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
           </div>
         </div>
 
-        {/* canvas fills the space between the rails (object-fit contain keeps the
-            aspect + pixelated dots), so the display is as large as possible. */}
+        {/* the picture is as large as the space between the rails allows, aspect
+            kept; its sizing and its edge live in index.css (.emulator-canvas). */}
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
           <canvas
             ref={canvasRef}
@@ -326,8 +326,7 @@ export function Player({ game, user, onExit, onMenu, toast, onReportCrash, theme
             data-testid="screen"
             role="img"
             aria-label={`${game.name} 게임 화면`}
-            className="emulator-canvas h-full w-full"
-            style={{ objectFit: "contain" }}
+            className="emulator-canvas"
           />
         </div>
 

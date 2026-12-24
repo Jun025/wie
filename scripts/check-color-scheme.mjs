@@ -22,6 +22,11 @@
 //     with the pointer over it (a dark accent button's hover used to be 2.54:1): the accent buttons
 //     of the library, the forms and the player, 「삭제」, the upload states, the badges and notices
 //     that carry a colour. The toast's ✓ is a mark, not text: 3:1
+//   • the game screen has an edge — a white screen on the light surface had none. The canvas
+//     element is the picture's own box (as large as the area between the rails allows, aspect
+//     kept, also after a game resizes it while running), and a 1px line in the colour the
+//     stylesheet names is PAINTED outside each of its four sides — read from a screenshot, so a
+//     line the rails or the viewport clipped is not there. Phone, desktop and landscape widths
 //
 // ★It reads DECLARATIONS. No browser here can switch adaptive dark mode on, and a script cannot see
 // it anyway (getComputedStyle returns the authored colours) — a green run is not «looked right in
@@ -44,6 +49,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const dist = path.join(root, "web/dist");
 const GAME = path.join(root, "test_data/helloworld_ktf.zip"); // committed fixtures, not games
 const DRAWS = path.join(root, "test_data/keydraw_ktf.zip");
+const RESIZES = path.join(root, "test_data/resize_draw_ktf.zip"); // boots at 240×320, then asks the host for 320×400
 if (!existsSync(path.join(dist, "index.html"))) {
   console.error("COULD NOT MEASURE: web/dist is missing — build it first (cd web && npm run build)");
   process.exit(2);
@@ -275,6 +281,53 @@ async function holdPlaces(browser, theme) {
   await ctx.close();
 }
 
+// ── the game screen's edge, one theme at one viewport: a 240×320 screen, then one resized while running ─
+async function holdScreenEdge(browser, theme, [width, height]) {
+  const ctx = await browser.newContext({ viewport: { width, height } });
+  await ctx.addInitScript((t) => localStorage.setItem("wie-theme", t), theme);
+  const reader = await ctx.newPage(); // decodes the screenshot — what was painted, not what was declared
+  const page = await ctx.newPage();
+  for (const [fixture, size] of [[DRAWS, [240, 320]], [RESIZES, [320, 400]]]) {
+    const L = `${theme} · ${width}×${height} · ${size.join("×")} screen`;
+    await page.goto(BASE);
+    await page.locator('[data-testid="file-input-play"]').setInputFiles(fixture);
+    const screen = page.locator('[data-testid="screen"]');
+    await page.waitForFunction(([w, h]) => ((c) => c?.width === w && c.height === h)(document.querySelector('[data-testid="screen"]')), size).catch(() => {});
+    await page.getByText("게임을 불러오는 중").waitFor({ state: "detached" });
+    hold(`${L} · canvas size`, await screen.evaluate((c) => [c.width, c.height]), size);
+
+    // the element's box is the box the picture is fitted into its area with
+    const area = await screen.locator("xpath=..").boundingBox();
+    const box = await screen.boundingBox();
+    const k = Math.min(area.width / size[0], area.height / size[1]);
+    const fit = { x: area.x + (area.width - size[0] * k) / 2, y: area.y + (area.height - size[1] * k) / 2, r: area.x + (area.width + size[0] * k) / 2, b: area.y + (area.height + size[1] * k) / 2 };
+    const off = Math.max(...[box.x - fit.x, box.y - fit.y, box.x + box.width - fit.r, box.y + box.height - fit.b].map(Math.abs));
+    hold(`${L} · the element is the picture's box, off by ${off.toFixed(2)}px (${Math.round(box.width)}×${Math.round(box.height)} in ${Math.round(area.width)}×${Math.round(area.height)}) — at most 1px`, off <= 1, true);
+
+    // each side: of the pixels from 1 inside to 3 outside, at its middle, exactly one is the line
+    const edge = await screen.evaluate((c) => {
+      const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      g.fillStyle = getComputedStyle(c).outlineColor;
+      g.fillRect(0, 0, 1, 1);
+      return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    });
+    const [l, t, r, b] = [box.x, box.y, box.x + box.width, box.y + box.height].map(Math.round);
+    const [mx, my] = [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
+    const SIDES = { top: [0, 1, 2, 3].map((o) => [mx, t - 3 + o]), bottom: [0, 1, 2, 3].map((o) => [mx, b - 1 + o]), left: [0, 1, 2, 3].map((o) => [l - 3 + o, my]), right: [0, 1, 2, 3].map((o) => [r - 1 + o, my]) };
+    const painted = await reader.evaluate(async ([png, points]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+      g.drawImage(img, 0, 0);
+      return points.map(([x, y]) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+    }, [(await page.screenshot()).toString("base64"), Object.values(SIDES).flat()]);
+    const lines = Object.keys(SIDES).map((_, i) => painted.slice(i * 4, i * 4 + 4).filter((px) => px.every((v, c) => Math.abs(v - edge[c]) <= 3)).length);
+    hold(`${L} · a 1px line of ${edge} is painted outside the top, bottom, left and right`, lines, [1, 1, 1, 1]);
+  }
+  await ctx.close();
+}
+
 const engine = engines[process.env.WIE_BROWSER ?? "chromium"];
 if (!engine?.launch) {
   console.error(`COULD NOT MEASURE: WIE_BROWSER=${process.env.WIE_BROWSER} is not chromium, webkit or firefox`);
@@ -327,6 +380,10 @@ try {
 
   // ── coloured buttons and status words are read in both themes, resting and under the pointer ─
   for (const theme of ["light", "dark"]) await holdPlaces(browser, theme);
+
+  // ── the game screen's edge: phone and desktop in both themes, and one landscape phone ───────
+  for (const theme of ["light", "dark"]) for (const viewport of [[390, 844], [1280, 800]]) await holdScreenEdge(browser, theme, viewport);
+  await holdScreenEdge(browser, "light", [844, 390]);
 
   if (shotsDir) await capture(browser, shotsDir);
 } finally {
