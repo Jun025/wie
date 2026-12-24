@@ -75,6 +75,19 @@
 //! the guest again mid-run with its database kept, so `db.resumed_reads` can say whether a save
 //! made in play comes back. With neither given the schedule and the JSON line are unchanged.
 //!
+//! ── `--emulated-clock`: the run is counted in clock reads, not in host time ───
+//! Everything above is on the wall clock, and so is the guest: `Platform::now()` is every timer it
+//! has. A starved host therefore delivers the same script to a different screen — the key due at
+//! 10 s lands wherever the title got to in 10 s of a host that gave it a third of them. Under
+//! `--emulated-clock` the host clock is a `StepClock`: it moves `--clock-step-us` on each read the
+//! engine or the guest makes of it, and stands still otherwise. The guest's sleeps and timers, the
+//! key schedule, the `--shotdir` frames, `--stall-secs`, `--restart-at`, `--pacing`'s window and the
+//! deadline are all seconds of that one clock, so a run is the same run whatever the host is doing —
+//! tick for tick under the interpreter (`WIE_AOT=off`), which is what `emulated_clock_*` tests hold.
+//! A sleeping guest costs no wall time, and nothing but `--max-ticks` bounds the wall time of a busy
+//! one: the caller's own kill timer is the wall budget. The JSON gains `emulated_ms`; with the flag
+//! absent the run and the line are unchanged. What a second of it is worth: `docs/keys/README.md`.
+//!
 //! ── `--import-saves` / `--export-saves`: a player's progress, in and out ─────
 //! `--import-saves FILE` puts a `WIESAV01` blob — what the browser host's `export_saves()` hands the
 //! shell — into the stores before the first boot, so a run starts where that player stood;
@@ -169,7 +182,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
-    time::{Duration, Instant as StdInstant, SystemTime, UNIX_EPOCH},
+    time::{Instant as StdInstant, SystemTime, UNIX_EPOCH},
 };
 
 use clap::Parser;
@@ -710,6 +723,40 @@ struct HeadlessPlatform {
     font: Font,
     // `--speed`: the same play-speed clock `wie_featurephone` puts behind `now()`.
     clock: Arc<SpeedClock>,
+    // `--emulated-clock`: the host clock under it, instead of the wall clock.
+    emulated: Option<Arc<StepClock>>,
+}
+
+/// `--emulated-clock`'s host clock: `step_us` further on every read, and nowhere else — so its
+/// seconds count the engine's and the guest's clock reads, not the host's speed. The clock
+/// `wie-j2me/tests/test_pacing.rs` runs on (`test_utils::TestClock::stepping`), whose read belongs
+/// to its own platform. It starts at the same date every run: a title that seeds from the clock is
+/// dealt the same hand.
+struct StepClock {
+    micros: AtomicU64,
+    step_us: u64,
+}
+
+/// 2026-01-01T00:00:00Z.
+const EMULATED_EPOCH_MS: f64 = 1_767_225_600_000.0;
+
+impl StepClock {
+    fn read_ms(&self) -> f64 {
+        EMULATED_EPOCH_MS + (self.micros.fetch_add(self.step_us, Ordering::Relaxed) + self.step_us) as f64 / 1000.0
+    }
+
+    /// Seconds since the clock was made, without the step a read takes.
+    fn peek_secs(&self) -> f64 {
+        self.micros.load(Ordering::Relaxed) as f64 / 1e6
+    }
+}
+
+/// The host clock in milliseconds: the wall clock, or `--emulated-clock`'s — which this read moves.
+fn host_ms(emulated: Option<&StepClock>) -> f64 {
+    match emulated {
+        Some(clock) => clock.read_ms(),
+        None => SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0,
+    }
 }
 
 impl Platform for HeadlessPlatform {
@@ -730,8 +777,7 @@ impl Platform for HeadlessPlatform {
     }
 
     fn now(&self) -> Instant {
-        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        self.clock.now(since.as_secs_f64() * 1000.0)
+        self.clock.now(host_ms(self.emulated.as_deref()))
     }
 
     fn speed(&self) -> f64 {
@@ -926,6 +972,18 @@ struct Args {
     /// changes about where save files live.
     #[arg(long, value_name = "FILE")]
     export_saves: Option<PathBuf>,
+    /// Run on an emulated host clock instead of the wall clock (header): the guest's timers, the key
+    /// schedule, `--shotdir` frames, `--stall-secs`, `--restart-at`, `--pacing`'s window and the
+    /// deadline — `--timeout` included — are seconds of a clock that moves only when it is read, so
+    /// the same script meets the same screens on a starved host. It starts at 2026-01-01T00:00:00Z
+    /// every run. Adds `emulated_ms` to the JSON. OFF by default; with it absent nothing changes.
+    #[arg(long, default_value_t = false)]
+    emulated_clock: bool,
+    /// Microseconds one read of the `--emulated-clock` moves it. The default was set on real titles so
+    /// that a script written in wall seconds still walks its path (docs/report/0731); raise it for a
+    /// slower handset, lower it for a faster one.
+    #[arg(long, value_name = "US", default_value_t = 50, requires = "emulated_clock", value_parser = clap::value_parser!(u64).range(1..=1000))]
+    clock_step_us: u64,
 }
 
 fn positive_or_zero_secs(s: &str) -> Result<f64, String> {
@@ -1339,6 +1397,10 @@ fn main() {
         Some(saves) => format!("{},\"saves\":{saves}}}", &json[..json.len() - 1]),
         None => json,
     };
+    let json = match result.emulated_ms {
+        Some(ms) => format!("{},\"emulated_ms\":{ms}}}", &json[..json.len() - 1]),
+        None => json,
+    };
     let json = match hook_shadow {
         true => format!("{},\"hook_shadow\":{}}}", &json[..json.len() - 1], wie_core_arm::hook_shadow::report()),
         false => json,
@@ -1481,6 +1543,8 @@ struct Outcome {
     /// `--import-saves`/`--export-saves` only: `{"imported":{"dbs","records","files"},"imported_reads","exported_bytes"}`,
     /// each key present for the flag that asked for it.
     saves: Option<String>,
+    /// `--emulated-clock` only: how far that clock moved over the drive loop.
+    emulated_ms: Option<u64>,
 }
 
 impl Outcome {
@@ -1533,8 +1597,14 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
         db.import(records);
         *kept_fs.as_ref().expect("made for --import-saves just above").write() = files;
     }
+    let emulated = args.emulated_clock.then(|| {
+        Arc::new(StepClock {
+            micros: AtomicU64::new(0),
+            step_us: args.clock_step_us,
+        })
+    });
     let clock = Arc::new(SpeedClock::new());
-    clock.set_speed(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0, args.speed);
+    clock.set_speed(host_ms(emulated.as_deref()), args.speed);
 
     let make_platform = || -> Box<dyn Platform> {
         Box::new(HeadlessPlatform {
@@ -1551,6 +1621,7 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
             // not a per-game one. `wie-backend`'s own `text_layout.rs` unwraps the same bytes.
             font: Font::try_from_static(include_bytes!("../../../assets/neodgm.ttf")).expect("assets/neodgm.ttf failed to parse"),
             clock: clock.clone(),
+            emulated: emulated.clone(),
         })
     };
 
@@ -1580,10 +1651,16 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
         .to_string();
 
     let (mut schedule, deadline_secs, input_steps_total) = plan_schedule(args);
-    let deadline = Duration::from_secs_f64(deadline_secs.max(1.0));
+    let deadline = deadline_secs.max(1.0);
 
     // ── drive ───────────────────────────────────────────────────────────────
     let loop_start = StdInstant::now();
+    // Seconds into the run, on the clock the schedule and the deadline are counted in.
+    let emulated_start = emulated.as_ref().map_or(0.0, |clock| clock.peek_secs());
+    let run_secs = || match &emulated {
+        Some(clock) => clock.peek_secs() - emulated_start,
+        None => loop_start.elapsed().as_secs_f64(),
+    };
     let mut ticks = 0u64;
     let tick_budget = args.frame_hz.map(|hz| FramePacer::budget_for_period_us(1_000_000 / u64::from(hz)));
     let mut run_err: Option<String> = None;
@@ -1608,7 +1685,7 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
     let mut held = 0u32;
     let mut escapes = 0u32;
     loop {
-        let restart_due = !restarted && args.restart_at.is_some_and(|secs| loop_start.elapsed().as_secs_f64() >= secs);
+        let restart_due = !restarted && args.restart_at.is_some_and(|secs| run_secs() >= secs);
         if exited.load(Ordering::SeqCst) || restart_due {
             let Some(buf) = relaunch_buf.as_ref().filter(|_| restart_due || relaunches < args.relaunch) else {
                 break;
@@ -1635,17 +1712,17 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
                 }
             }
         }
-        let elapsed = loop_start.elapsed();
+        let elapsed = run_secs();
         if elapsed > deadline || ticks >= args.max_ticks {
             break;
         }
-        if !pacing_open && args.pacing.is_some_and(|secs| elapsed.as_secs_f64() >= secs) {
+        if !pacing_open && args.pacing.is_some_and(|secs| elapsed >= secs) {
             pacing_open = true;
             emulator.take_pacing();
         }
 
         // Fire any scheduled input/screenshot events that are now due.
-        while sched_idx < schedule.len() && schedule[sched_idx].0 <= elapsed.as_secs_f64() {
+        while sched_idx < schedule.len() && schedule[sched_idx].0 <= elapsed {
             match &schedule[sched_idx].1 {
                 ev @ (ScheduledEv::Key(kc, down, label) | ScheduledEv::EscKey(kc, down, label)) => {
                     phase = label.clone();
@@ -1678,7 +1755,7 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
                         let fp = fingerprint(frame, screen.width(), screen.height());
                         if novel(&seen, &fp) {
                             seen.push(fp);
-                            last_new = elapsed.as_secs_f64();
+                            last_new = elapsed;
                         }
                     }
                     if let Some(dir) = &args.shotdir
@@ -1696,10 +1773,10 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
         if let Some(stall) = args.stall_secs
             && !args.stall_keys.is_empty()
             && held == 0
-            && elapsed.as_secs_f64() >= args.boot_secs.max(last_new + stall)
+            && elapsed >= args.boot_secs.max(last_new + stall)
         {
             let script = &args.stall_keys[escapes as usize % args.stall_keys.len()];
-            last_new = splice_escape(&mut schedule, sched_idx, elapsed.as_secs_f64(), script, escapes, args.action_secs);
+            last_new = splice_escape(&mut schedule, sched_idx, elapsed, script, escapes, args.action_secs);
             escapes += 1;
         }
 
@@ -1825,6 +1902,7 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
     outcome.relaunches = (args.relaunch > 0).then_some(relaunches);
     outcome.restarted = args.restart_at.map(|_| restarted);
     outcome.stall_escapes = args.stall_secs.map(|_| escapes);
+    outcome.emulated_ms = emulated.as_ref().map(|_| (run_secs() * 1000.0) as u64);
     outcome.db = (args.relaunch > 0 || args.restart_at.is_some()).then(|| db.stats.lock().unwrap().json());
     outcome.live_cores = (args.relaunch > 0 || args.restart_at.is_some()).then(wie_core_arm::live_cores);
     if args.import_saves.is_some() {
@@ -2430,6 +2508,7 @@ fn pass(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         restarted: None,
         live_cores: None,
         saves: None,
+        emulated_ms: None,
     }
 }
 
@@ -2461,6 +2540,7 @@ fn fail(platform: &str, reason: String, ticks: u64, paints: u64, content: bool) 
         restarted: None,
         live_cores: None,
         saves: None,
+        emulated_ms: None,
     }
 }
 
@@ -3480,5 +3560,64 @@ mod tests {
         ] {
             assert!(super::Args::try_parse_from(argv).is_err(), "{argv:?} should be rejected");
         }
+    }
+
+    /// `--emulated-clock`'s clock is a count of its reads: a read moves it one step, a look moves
+    /// nothing, and it starts from the same date whenever the run is.
+    #[test]
+    fn step_clock_moves_on_a_read_and_only_there_test() {
+        let clock = super::StepClock {
+            micros: std::sync::atomic::AtomicU64::new(0),
+            step_us: 250,
+        };
+        assert_eq!(clock.peek_secs(), 0.0);
+        let reads: Vec<f64> = (0..4).map(|_| super::host_ms(Some(&clock))).collect();
+        assert_eq!(reads, [0.25, 0.5, 0.75, 1.0].map(|ms| super::EMULATED_EPOCH_MS + ms));
+        assert_eq!((clock.peek_secs(), clock.peek_secs()), (0.001, 0.001));
+    }
+
+    /// The flag changes which clock the schedule is read against, never the schedule: a script's
+    /// seconds are the same numbers on either clock. And the step needs its flag and a sane size.
+    #[test]
+    fn emulated_clock_keeps_the_schedule_and_needs_its_flag_test() {
+        use clap::Parser;
+        let script = ["--inject", "--keys", "OK:2 WAIT:3 UP:1:0.5", "--shotdir", "x", "--shot-every", "2"];
+        let (a, a_deadline, a_keys) = plan(&script);
+        let (b, b_deadline, b_keys) = plan(&[&script[..], &["--emulated-clock", "--clock-step-us", "20"]].concat());
+        assert_eq!((keys(&a), shots(&a), a_deadline, a_keys), (keys(&b), shots(&b), b_deadline, b_keys));
+        assert_eq!(a.iter().map(|ev| ev.0).collect::<Vec<_>>(), b.iter().map(|ev| ev.0).collect::<Vec<_>>());
+        for argv in [
+            &["wie_validate", "--clock-step-us", "20", "g"][..],
+            &["wie_validate", "--emulated-clock", "--clock-step-us", "0", "g"],
+            &["wie_validate", "--emulated-clock", "--clock-step-us", "1001", "g"],
+        ] {
+            assert!(super::Args::try_parse_from(argv).is_err(), "{argv:?} should be rejected");
+        }
+    }
+
+    /// `--emulated-clock` on a committed fixture: the same keys are the same run, twice — ticks,
+    /// paints, every frame, and how far the clock itself moved. On the wall clock no two runs share
+    /// even a tick count. It ends where the script says in that clock's seconds (2.5 + 0.3 + four
+    /// gaps + 1), and a 50 ms step — a thousand times the default — is another run, so the clock
+    /// the guest reads is this one. Taking the clock out of `HeadlessPlatform::now`, or out of the
+    /// drive loop's `run_secs`, reddens the first assertion.
+    #[test]
+    fn emulated_clock_replays_the_same_run_test() {
+        use clap::Parser;
+        use std::sync::{Arc, Mutex};
+
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_data/keydraw_ktf.zip");
+        let replay = |step: &str| {
+            let argv = ["wie_validate", "--inject", "--emulated-clock", "--clock-step-us", step, "--keys", "OK:1 NUM5:1 WAIT:1 OK:1"];
+            let args = super::Args::try_parse_from(argv.into_iter().chain(["--frame-hashes", "64", file])).unwrap();
+            let r = super::run(&args, Arc::new(Mutex::new(Vec::new())));
+            (r.verdict(), r.stop, r.input_steps, r.ticks, r.paints, r.frame_hashes, r.emulated_ms)
+        };
+        let (first, second) = (replay("50"), replay("50"));
+        assert_eq!(first, second);
+        assert_eq!((first.0, first.1, first.2), ("PASS", "deadline", 3));
+        assert!(first.5.as_ref().is_some_and(|frames| frames.len() >= 2), "the keys painted: {:?}", first.5);
+        assert!(first.6.is_some_and(|ms| (7800..7900).contains(&ms)), "{:?}", first.6);
+        assert_ne!(replay("1000").3, first.3, "a coarser clock takes fewer ticks to the same deadline");
     }
 }
