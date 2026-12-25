@@ -44,3 +44,5 @@ selftest 에 두 줄을 더했다(9 → 11). 둘 다 가짜 검증기와 `perl -
 ### 4. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 2파일의 본문 전체): BOUNDED 0회 / 0쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 게임 제목과 게임 파일 이름은 쓰지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=2 tree=1ce1f33a46e0ac48 B=0/0 P=0/0 S=0/0 -->
