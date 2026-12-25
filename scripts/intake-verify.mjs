@@ -18,10 +18,11 @@
 // ── Usage ────────────────────────────────────────────────────────────────────
 //   node scripts/intake-verify.mjs <bundle dir>... [--max N] [--force] [--keys <file|list>]
 //   node scripts/intake-verify.mjs --batch <parent dir> [--max N] [--force]
-//       every bundle under <parent dir> that has no verify.json yet (all of them with --force), in
-//       name order, at most N. rc 0 = each one judged · 2 = one or more could not be measured (no
-//       verify.json for those: `verify/unmeasured.json` says why — run again) · 3 = the call cap was
-//       reached with bundles left (run again; what is done is kept).
+//       every bundle under <parent dir> that has no verify.json yet, in name order, at most N. With
+//       --force or --keys: the first N in name order are judged again, and no other bundle is touched.
+//       rc 0 = each one judged · 2 = one or more could not be measured (no verify.json for those:
+//       `verify/unmeasured.json` says why — run again) · 3 = the call cap was reached with bundles
+//       left (run again; what is done is kept).
 //   node scripts/intake-verify.mjs make-bundle <game file> <parent dir>
 //       a rehearsal bundle of the same shape from a file on this Mac (its bytes copied as they are).
 //   node scripts/intake-verify.mjs selftest [--shell-compat <otterpebble …/lib/compat.json>]
@@ -54,12 +55,21 @@
 //            never-seen screen, and only when a second run agrees. Not reached -> `needs-play`: the
 //            generic key order is this tool's ceiling, not the title's, so a lane plays it by hand
 //            (`--keys <recipe>` then runs the recipe ahead of the same policy and rewrites verify.json).
-//            Keys that change no screen in probe A are `needs-play` too. A policy run that ends on a
-//            FAIL line is a long keyed run that failed: it stands in for the long run -> `limited`.
+//            Keys that change no screen in probe A are `needs-play` too — when a second pair of
+//            probes says the same. A policy run that ends on a FAIL line is a long keyed run that
+//            failed: it stands in for the long run -> `limited`.
 //   long     the census's long run (--long seconds): ok -> `playable` · error -> `limited` · the guest
 //            quit before the time was served -> `needs-play`.
 // Each stage leaves its frames: `captures` names one per stage reached (boot · first-screen · menu ·
 // play) and the last frame of the last run.
+//
+// ── What is no verdict ───────────────────────────────────────────────────────
+// A bundle that could not be measured gets no verify.json: `verify/unmeasured.json` {reason, at} and
+// rc 2. reason = sha-mismatch · no-game-file · bundle-inside-repo (nothing is written for the last
+// two) · starved-probe · starved-play · starved-long — a run the host starved (`starved` below) is no
+// measurement at any stage: its record is erased and the next call measures that run again, keeping
+// the others · tool-error — this tool failed on the file (`error` holds what was thrown); the other
+// bundles of the call are judged all the same.
 //
 // ── verify.json ──────────────────────────────────────────────────────────────
 //   v 1 · sha256 · verdict (playable · limited · not-yet · needs-play · locked · network-wall ·
@@ -129,7 +139,7 @@ export const REASONS = {
   playable: [],
 };
 
-/** rc 2: nothing was judged — the bundle is not one, a binary is missing, the host starved a probe. */
+/** rc 2: nothing was judged — the bundle is not one, a binary is missing, the host starved a run. */
 class Unmeasured extends Error {}
 /** The call's budget is spent: this bundle goes on in the next call. */
 class More extends Error {}
@@ -223,6 +233,22 @@ const counted = (r) =>
     uncaught_threads: r.uncaught_threads ?? null,
     load1: typeof r.load1 === 'number' ? Math.round(r.load1 * 10) / 10 : null,
   };
+
+// ── a run the host starved ───────────────────────────────────────────────────
+// Not a measurement, whatever it counted, and the same rule for all five runs (A · B · P · P2 · L):
+// the census's wall-clock kill (`validate` — the process was still there minutes past its own
+// deadline; any other SIGKILL reads the same and is no measurement either), or a deadline reached in
+// under 100 ticks. The census's own rule (`starvedProbe`) also asks for 0 paints and guards the probes
+// alone; it is left as it is — its verdicts stand — and this one is what this tool judges by: a
+// starved probe that painted one blank frame read `not-yet`, a starved policy run `needs-play` or
+// `limited`, a starved long run `playable` (review of PR 756, F1).
+//   ponytail: a title that truly hangs inside one tick, or ticks < 100 times in a healthy run, is
+//   «could not measure» every day (rc 2), never a verdict. None seen: `docs/report/0732`. If one
+//   shows up, count its starved calls in `verify/` and let the third stand.
+export const starved = (r) => /^died on SIGKILL/.test(r.reason ?? '') || (r.stop === 'deadline' && (r.ticks ?? 0) < 100);
+const dropRun = (d, n) => {
+  for (const f of [n, `${n}.json`, `${n}.stderr`, `${n}.keys`]) rmSync(join(d, f), { recursive: true, force: true });
+};
 
 // ── one bundle ───────────────────────────────────────────────────────────────
 function headPin() {
@@ -332,9 +358,25 @@ export async function verifyBundle(dir, o) {
       await fn();
       write(join(d, 'timing.json'), { ...timing(), [name]: Math.round((timing()[name] ?? 0) * 10 + (Date.now() - t0) / 100) / 10 });
     };
-    const run = (n) => read(join(d, `${n}.json`));
-    const probed = () => !!run('A') && !!run('B');
-    // A probe the host starved is left unrecorded by the census: once more, then it is this call's «could not measure».
+    // Every read of a run's record comes through here. A starved one — or one cut short while it was
+    // written — is erased on sight, so neither this call nor the next judges by it: it is measured again.
+    const run = (n) => {
+      try {
+        const r = read(join(d, `${n}.json`));
+        if (!r || !starved(r)) return r;
+      } catch {
+        // not JSON: no record
+      }
+      dropRun(d, n);
+      return null;
+    };
+    const measured = (n, what) => {
+      const r = run(n);
+      if (!r) throw new Unmeasured(`starved-${what}`);
+      return r;
+    };
+    const probed = () => ['A', 'B'].map(run).every(Boolean); // both are read: a starved B is erased beside a starved A
+    // A starved probe: once more, then it is this call's «could not measure».
     for (let i = 0; i < 2 && !probed(); i++) await stage('probes', probed, () => probe(t, d, o.bin));
     if (!probed()) throw new Unmeasured('starved-probe');
     const runs = { A: run('A'), B: run('B') };
@@ -394,7 +436,19 @@ export async function verifyBundle(dir, o) {
       out.failure = failure('menu', 'A');
       return settle('limited', ['probe-error']);
     }
-    if (j.ax.input !== 'ok') return settle('needs-play', ['input-none']);
+    if (j.ax.input !== 'ok') {
+      // One pair of probes on a loaded host reads exactly like deaf keys: of 96 titles one census
+      // measured twice, 23 read input-none on the busier run alone, and 10 of those had ticked past
+      // the starved line. So it is asked again, as a stall is: the first pair is put away — what it
+      // counted stays in `input-none-once.json` — and the second pair is the measurement, judged from the top.
+      const once = join(d, 'input-none-once.json');
+      if (!existsSync(once)) {
+        write(once, out.runs);
+        for (const n of ['A', 'B']) dropRun(d, n);
+        return await verifyBundle(dir, o);
+      }
+      return settle('needs-play', ['input-none']);
+    }
 
     // --keys: the lane's recipe goes ahead of the policy and of the long loop, as the census's `--titles` does.
     let recipe = null;
@@ -404,11 +458,11 @@ export async function verifyBundle(dir, o) {
     }
     const spec = { secs: o.playSecs, keys: recipe };
     await stage('play', () => !!run('P'), () => progress(t, spec, d, o.bin, 'P'));
-    runs.P = run('P');
+    runs.P = measured('P', 'play');
     // One slow run on a loaded host reads exactly like a stall: a `stuck` is asked again, as the census asks.
     if (progressRun(runs.P) === 'stuck') {
       await stage('play2', () => !!run('P2'), () => progress(t, spec, d, o.bin, 'P2'));
-      runs.P2 = run('P2');
+      runs.P2 = measured('P2', 'play');
     }
     const verdicts = ['P', 'P2'].filter((n) => runs[n]).map((n) => [n, progressRun(runs[n])]);
     const playRun = verdicts.find(([, v]) => v === 'ok')?.[0] ?? null;
@@ -432,7 +486,7 @@ export async function verifyBundle(dir, o) {
       await longplay(t, { keys: recipe }, d, o.bin, o.long);
       for (const f of pngs(join(d, 'L'))) if (shotTime(f) === null) rmSync(join(d, 'L', f)); // one per key: the timed ones are the record
     });
-    runs.L = run('L');
+    runs.L = measured('L', 'long');
     j = describe(playRun);
     if (j.ax.longplay === 'error') {
       const died = runs.L.result !== 'FAIL' && existsSync(join(d, 'L.stderr')) ? uncaughtOf(readFileSync(join(d, 'L.stderr'), 'latin1')) : null;
@@ -463,11 +517,15 @@ async function phase(dirs, o) {
           line(dir, `${v.verdict}${v.reasons.length ? ` [${v.reasons.join(' ')}]` : ''} ${v.seconds}s`);
         } catch (e) {
           if (e instanceof More) more++;
-          else if (e instanceof Unmeasured) {
+          else {
+            // Anything else is this tool failing on this one file (`wie_identify` dying or timing out,
+            // a frame cut short): that file's «could not measure», and the batch goes on. What was
+            // thrown stays in the bundle — its text can name paths — and is not printed.
+            const known = e instanceof Unmeasured;
             unmeasured++;
-            if (existsSync(join(dir, 'verify'))) write(join(dir, 'verify', 'unmeasured.json'), { reason: e.message, at: new Date().toISOString() });
-            line(dir, `UNMEASURED — ${e.message}`);
-          } else throw e;
+            if (existsSync(join(dir, 'verify'))) write(join(dir, 'verify', 'unmeasured.json'), { reason: known ? e.message : 'tool-error', ...(known ? {} : { error: String(e?.stack ?? e).slice(0, 2000) }), at: new Date().toISOString() });
+            line(dir, `UNMEASURED — ${known ? e.message : 'tool-error'}`);
+          }
         }
       }
     }),
@@ -483,22 +541,25 @@ const median = (xs) => {
 };
 function drive(o) {
   const t0 = Date.now();
-  let dirs = o.dirs.map((p) => resolve(p));
+  const named = new Set();
+  let dirs = o.dirs.map((p) => resolve(p)).filter((p) => !named.has(realpathSync(p)) && named.add(realpathSync(p))); // one directory named twice is one bundle
   if (o.batch) {
     const parent = resolve(o.batch);
     dirs = readdirSync(parent, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(parent, e.name, 'game.bin'))).map((e) => join(parent, e.name)).sort();
   }
-  if (o.force || o.keys) {
-    // --keys re-runs what the recipe changes (the play and long runs); the probes hold no recipe.
-    for (const dir of dirs) {
+  const redo = o.force || o.keys;
+  const done = redo ? [] : dirs.filter((dir) => existsSync(join(dir, 'verify.json')));
+  const todo = dirs.filter((dir) => !done.includes(dir)).slice(0, o.max ?? Infinity);
+  // --force and --keys erase what this call will judge again, and nothing of a bundle --max left out.
+  // --keys re-runs what the recipe changes (the play and long runs); the probes hold no recipe.
+  if (redo) {
+    for (const dir of todo) {
       for (const f of ['verify.json', 'compat-row.json']) rmSync(join(dir, f), { force: true });
       if (o.force) rmSync(join(dir, 'verify'), { recursive: true, force: true });
-      else for (const n of ['P', 'P2', 'L']) for (const f of [n, `${n}.json`, `${n}.stderr`, `${n}.keys`]) rmSync(join(dir, 'verify', f), { recursive: true, force: true });
+      else for (const n of ['P', 'P2', 'L']) dropRun(join(dir, 'verify'), n);
     }
   }
-  const done = dirs.filter((dir) => existsSync(join(dir, 'verify.json')));
-  const todo = dirs.filter((dir) => !done.includes(dir)).slice(0, o.max ?? Infinity);
-  console.log(`intake-verify: ${dirs.length} bundles · ${done.length} already judged · ${todo.length} to judge${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
+  console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${todo.length} to judge again` : `${done.length} already judged · ${todo.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
   if (!todo.length) return 0;
   const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : [])];
   const lease = !o.noLease && existsSync(SLOT);
@@ -567,6 +628,8 @@ async function selftest(o) {
     mkdirSync(plan);
     // The validator: which run it is comes from --shotdir's last part (A · B · P · P2 · L), which file
     // from the name it was handed; it copies that run's planned frames and prints its planned line.
+    // `<run>.<n>` plans the n-th call of that run alone; a `kill` in the plan is the census's wall-clock
+    // kill (the process dies on SIGKILL with no result line).
     const bin = join(tmp, 'fake-validate.sh');
     writeFileSync(
       bin,
@@ -576,9 +639,11 @@ while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; esac
 name=$(basename "$f"); key=\${name%.*}; run=$(basename "$shots"); p="${plan}/$key/$run"
 { printf '%s %s ' "$name" "$run"; shasum -a 256 < "$f" | cut -c1-64; } >> "${plan}/calls"
 [ -n "$keys" ] && [ -f "$keys" ] && head -1 "$keys" > "${plan}/$key/$run.keys-head"
+nth=$(grep -c "^$name $run " "${plan}/calls"); [ -d "$p.$nth" ] && p="$p.$nth"
 [ -d "$p" ] || { echo '{"result":"FAIL","stop":"error","reason":"no plan","paints":0,"ticks":500}'; exit 1; }
 for s in "$p"/*.png; do [ -f "$s" ] && cp "$s" "$shots/\${key}__$(basename "$s")"; done
 [ -f "$p/stderr" ] && cat "$p/stderr" >&2
+[ -f "$p/kill" ] && kill -9 $$
 cat "$p/line"
 `,
       { mode: 0o755 },
@@ -605,11 +670,12 @@ cat "$p/line"
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'game.bin'), bytes);
       if (more.meta !== null) write(join(dir, 'meta.json'), { sha256: sha, size: bytes.length, ...more.meta });
-      for (const [run, { line, shots, stderr }] of Object.entries(planned)) {
+      for (const [run, { line, shots, stderr, kill }] of Object.entries(planned)) {
         const p = join(plan, sha.slice(0, 12), run);
         mkdirSync(p, { recursive: true });
         writeFileSync(join(p, 'line'), JSON.stringify(line) + '\n');
         if (stderr) writeFileSync(join(p, 'stderr'), stderr);
+        if (kill) writeFileSync(join(p, 'kill'), '');
         for (const [name, body] of Object.entries(shots)) writeFileSync(join(p, name), body);
       }
       return { dir, sha, bytes };
@@ -673,7 +739,10 @@ cat "$p/line"
     cases.push(['one stalled run that its pair overrules is not a stall', vSlowOnce.verdict === 'playable' && calls(slowOnce).join() === 'A,B,P,P2,L' && /verify\/P2\//.test(vSlowOnce.captures.play)]);
     const deaf = bundle({ A: runsOf.Aflat(), B: runsOf.B() });
     const vDeaf = await judge(deaf);
-    cases.push(['keys that change no screen are needs-play, with nothing more run', vDeaf.verdict === 'needs-play' && vDeaf.reasons.join() === 'input-none' && calls(deaf).join() === 'A,B']);
+    cases.push(['keys that change no screen in two pairs of probes are needs-play, with nothing more run', vDeaf.verdict === 'needs-play' && vDeaf.reasons.join() === 'input-none' && calls(deaf).join() === 'A,B,A,B' && (await judge(deaf)).reasons?.join() === 'input-none' && calls(deaf).join() === 'A,B,A,B']);
+    const deafOnce = bundle({ A: runsOf.Aflat(), B: runsOf.B(), 'A.2': runsOf.A(), P: runsOf.moving(), L: runsOf.long() });
+    const vDeafOnce = await judge(deafOnce);
+    cases.push(['keys that changed no screen once and did in the second pair are not input-none: the second pair is the measurement', vDeafOnce.verdict === 'playable' && calls(deafOnce).join() === 'A,B,A,B,P,L' && /02_UP\.png$/.test(vDeafOnce.captures.menu ?? '')]);
     const quits = bundle({ A: runsOf.A(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long({ ...ok, result: 'UNMEASURED', stop: 'clean exit' }) });
     const vQuits = await judge(quits);
     cases.push(['a long run the guest ended by itself measured nothing: needs-play', vQuits.verdict === 'needs-play' && vQuits.reasons.join() === 'longplay-short' && !existsSync(join(quits.dir, 'compat-row.json'))]);
@@ -717,6 +786,47 @@ cat "$p/line"
     const hungry = { result: 'FAIL', stop: 'deadline', paints: 0, ticks: 3 };
     const starved = bundle({ A: runsOf.none(hungry), B: runsOf.none(hungry) });
     const vStarved = await judge(starved);
+    // A run the host starved, in each of the five runs (review F1's six rows): whatever it counted, it
+    // is «could not measure», its record is gone, and nothing is drafted.
+    const killed = { kill: true, line: {}, shots: {} };
+    const thin = { ...ok, result: 'UNMEASURED', ticks: 3 }; // reached its deadline in 3 ticks
+    const blank = { line: { ...ok, content: false, paints: 1, ticks: 3 }, shots: { [timedName(1)]: png(new Set()) } };
+    const thinPlay = { line: { ...thin, paints: 1, input_steps: 2, input_steps_total: 700 }, shots: { [timedName(10)]: screen(0) } };
+    const thinLong = runsOf.none({ ...thin, paints: 0, input_steps: 1, input_steps_total: 900 });
+    const good = { A: runsOf.A(), B: runsOf.B(), P: runsOf.moving() };
+    const noRecord = (b, ...ns) => ns.every((n) => ['', '.json', '.stderr'].every((x) => !existsSync(join(b.dir, 'verify', n + x))));
+    const noVerdict = (b, v, reason) => v.threw instanceof Unmeasured && v.threw.message === reason && !existsSync(join(b.dir, 'verify.json')) && !existsSync(join(b.dir, 'compat-row.json'));
+    for (const [what, planned, reason, ran, gone] of [
+      ['probes the census killed at its wall-clock limit are not a boot failure', { A: killed, B: killed }, 'starved-probe', 'A,B,A,B', ['A', 'B']],
+      ['probes that painted one blank frame in 3 ticks are not a blank title', { A: blank, B: blank }, 'starved-probe', 'A,B,A,B', ['A', 'B']],
+      ['a policy run of 3 ticks is not a stall', { ...good, P: thinPlay, P2: thinPlay }, 'starved-play', 'A,B,P', ['P']],
+      ['a policy run the census killed is not an engine error', { ...good, P: killed }, 'starved-play', 'A,B,P', ['P']],
+      ['a long run the census killed is not an engine error', { ...good, L: killed }, 'starved-long', 'A,B,P,L', ['L']],
+      ['a long run of 3 ticks did not last', { ...good, L: thinLong }, 'starved-long', 'A,B,P,L', ['L']],
+    ]) {
+      const b = bundle(planned);
+      const v = await judge(b);
+      cases.push([`${what}: ${reason}, its record erased, no verdict and no row`, noVerdict(b, v, reason) && calls(b).join() === ran && noRecord(b, ...gone)]);
+    }
+    const pairStarved = bundle({ ...good, P: runsOf.still(), P2: thinPlay });
+    const vPairStarved = await judge(pairStarved);
+    cases.push(['a starved pair run settles nothing about a stall, and the first run is kept', noVerdict(pairStarved, vPairStarved, 'starved-play') && noRecord(pairStarved, 'P2') && existsSync(join(pairStarved.dir, 'verify/P.json'))]);
+    // The next call measures that run again and nothing else — also when the record was left by a call that still kept it.
+    const again = bundle({ ...good, 'L.1': thinLong, L: runsOf.long() });
+    const firstAgain = await judge(again);
+    const secondAgain = await judge(again);
+    const ranAgain = calls(again).join();
+    writeFileSync(join(again.dir, 'verify/L.json'), JSON.stringify({ result: 'FAIL', reason: 'died on SIGKILL (census kill at 360s)', paints: 0, shots: [] }));
+    rmSync(join(again.dir, 'verify.json'));
+    const thirdAgain = await judge(again);
+    cases.push(
+      ['the call after a starved run measures that run again, and only that one', firstAgain.threw?.message === 'starved-long' && secondAgain.verdict === 'playable' && ranAgain === 'A,B,P,L,L'],
+      ['a starved record found on disk is erased and measured again, not read', thirdAgain.verdict === 'playable' && calls(again).join() === 'A,B,P,L,L,L'],
+    );
+    const hang = { result: 'FAIL', stop: 'deadline', paints: 0, ticks: 100 };
+    const hung = bundle({ A: runsOf.none(hang), B: runsOf.none(hang) });
+    const vHung = await judge(hung);
+    cases.push(['a deadline after 100 ticks is the title hanging, not the host: still not-yet', vHung.verdict === 'not-yet' && vHung.reasons.join() === 'boot-fail' && calls(hung).join() === 'A,B']);
     cases.push(
       ['bytes that are not the queued file are not judged', vOther.threw instanceof Unmeasured && vOther.threw.message === 'sha-mismatch' && !existsSync(join(other.dir, 'verify.json')) && calls(other).length === 0],
       ['a link where the file should be is not judged', vLinked.threw instanceof Unmeasured && vLinked.threw.message === 'no-game-file'],
@@ -778,7 +888,8 @@ cat "$p/line"
     }
 
     // ── the command line: one batch, bare calls, a budget that cuts it ──
-    const cli = (...args) => spawnSync(process.execPath, [SELF, ...args, '--no-lease', '--bin', bin, '--identify-bin', o.identifyBin, '--pin', 'c'.repeat(40), '--long', '60'], { encoding: 'utf8', env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
+    const cliWith = (identifyBin, ...args) => spawnSync(process.execPath, [SELF, ...args, '--no-lease', '--bin', bin, '--identify-bin', identifyBin, '--pin', 'c'.repeat(40), '--long', '60'], { encoding: 'utf8', env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
+    const cli = (...args) => cliWith(o.identifyBin, ...args);
     const batch = join(tmp, 'batch');
     const all = { A: runsOf.A(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() };
     const three = [
@@ -798,13 +909,38 @@ cat "$p/line"
     const before = calls(lone).join();
     const recipeRun = cli(lone.dir, '--keys', 'DOWN:1 OK:2');
     const afterRecipe = read(join(lone.dir, 'verify.json'));
-    const printed = capped.stdout + capped.stderr + rest.stdout + rest.stderr + byName.stdout + byName.stderr;
+    // One file the tool itself fails on (review F2): here `wie_identify` dies on the first bundle in name order.
+    const four = [0, 1, 2, 3].map(() => bundle(all, undefined, { parent: join(tmp, 'poison') })).sort((a, b) => a.sha.localeCompare(b.sha));
+    const dying = join(tmp, 'identify-dies.sh');
+    writeFileSync(dying, `#!/bin/sh\ncase "$1" in *${four[0].sha.slice(0, 12)}*) echo boom >&2; exit 101;; esac\nexec "${o.identifyBin}" "$@"\n`, { mode: 0o755 });
+    const judgedOf = (bs) => bs.filter((b) => existsSync(join(b.dir, 'verify.json'))).length;
+    const poisoned = cliWith(dying, '--batch', join(tmp, 'poison'), '--jobs', '1');
+    const poisonedFirst = [poisoned.status, judgedOf(four), read(join(four[0].dir, 'verify/unmeasured.json'))?.reason].join();
+    const poisonedAgain = cliWith(dying, '--batch', join(tmp, 'poison'), '--jobs', '1');
+    // --force with --max (review F3): three judged bundles, one to judge again.
+    const kept = [0, 1, 2].map(() => bundle(all, undefined, { parent: join(tmp, 'kept') })).sort((a, b) => a.sha.localeCompare(b.sha));
+    cli('--batch', join(tmp, 'kept'), '--jobs', '1'); // one at a time: the validator's call log is read back per bundle
+    const keptBefore = judgedOf(kept);
+    for (const b of kept) writeFileSync(join(b.dir, 'verify/mark'), '');
+    const forced = cli('--batch', join(tmp, 'kept'), '--max', '1', '--force', '--jobs', '1');
+    const marks = kept.map((b) => existsSync(join(b.dir, 'verify/mark'))).join();
+    const forcedRuns = kept.map((b) => calls(b).join()).join(' ');
+    const recipeOne = cli('--batch', join(tmp, 'kept'), '--max', '1', '--keys', 'DOWN:1 OK:2');
+    // The same directory twice on one command line (review F4).
+    const twice = bundle(all, undefined, { parent: join(tmp, 'twice') });
+    const twiceRun = cli(twice.dir, join(twice.dir, '.'), '--jobs', '2');
+    const printed = capped.stdout + capped.stderr + rest.stdout + rest.stderr + byName.stdout + byName.stderr + poisoned.stdout + poisoned.stderr + forced.stdout + forced.stderr + twiceRun.stdout + twiceRun.stderr;
     cases.push(
       ['--max judges that many and leaves the rest', afterCap === 1 && /1 to judge \(--max 1\)/.test(capped.stdout)],
       ['a batch with a file it could not measure says so with rc 2, and keeps what it judged', rest.status === 2 && three.filter((b) => existsSync(join(b.dir, 'verify.json'))).length === 2 && read(join(three[2].dir, 'verify/unmeasured.json'))?.reason === 'starved-probe' && read(join(three[0].dir, 'verify.json')).identity.title === 'Batch Title'],
       ['a budget that is spent ends at the call cap with rc 3, not in a verdict', spentOut.status === 3 && leftOpen],
       ['a bundle named on the command line is judged the same way, rc 0', byName.status === 0 && read(join(lone.dir, 'verify.json'))?.verdict === 'playable' && /per file .* median/.test(byName.stdout)],
       ['--keys on a judged bundle runs the play and long runs again under the recipe, and keeps the probes', recipeRun.status === 0 && before === 'A,B,P,L' && calls(lone).join() === 'A,B,P,L,P,L' && afterRecipe?.verdict === 'playable' && afterRecipe.play.by === 'recipe' && !('progress' in read(join(lone.dir, 'compat-row.json')).axes)],
+      ['a file the tool fails on is that file’s «could not measure» (tool-error, rc 2): the rest of the batch is judged', poisonedFirst === '2,3,tool-error' && typeof read(join(four[0].dir, 'verify/unmeasured.json'))?.error === 'string' && new RegExp(`${four[0].sha.slice(0, 12)} UNMEASURED — tool-error`).test(poisoned.stdout)],
+      ['and the next call does the same: rc 2, the judged ones kept and not run again', poisonedAgain.status === 2 && judgedOf(four) === 3 && /3 already judged · 1 to judge/.test(poisonedAgain.stdout) && four.slice(1).every((b) => calls(b).join() === 'A,B,P,L')],
+      ['--force with --max erases and judges again that many, and leaves every other bundle as it was', keptBefore === 3 && forced.status === 0 && judgedOf(kept) === 3 && marks === 'false,true,true' && forcedRuns === 'A,B,P,L,A,B,P,L A,B,P,L A,B,P,L' && /3 bundles · 1 to judge again \(--max 1\)/.test(forced.stdout)],
+      ['--keys with --max does too', recipeOne.status === 0 && judgedOf(kept) === 3 && kept.map((b) => read(join(b.dir, 'verify.json')).play.by).join() === 'recipe,generic-keys,generic-keys'],
+      ['a directory named twice is judged once', twiceRun.status === 0 && calls(twice).join() === 'A,B,P,L' && /1 bundles · 0 already judged · 1 to judge/.test(twiceRun.stdout)],
       ['what is printed names a file by 12 hex and carries no title', !/[0-9a-f]{13,}/.test(printed.replaceAll('c'.repeat(40), '')) && !/Batch Title/.test(printed) && new RegExp(`intake-verify: ${three[0].sha.slice(0, 12)} playable`).test(printed)],
     );
   } finally {
