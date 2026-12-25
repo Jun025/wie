@@ -136,14 +136,16 @@ fn read_zip(zip: &[u8], with_data: bool) -> Result<BTreeMap<String, Vec<u8>>> {
 /// as `(its file name, its bytes)`. Exactly one entry named `*.jar`, in any case and at any depth; what
 /// macOS's archiver puts beside each file (`__MACOSX/…`, `._name`) is not counted. `None` with no jar, and
 /// with two or more: nothing in the archive says which one is the game.
+/// A path is cut at `/` and at `\` alike — some archivers write the latter — so `d\g.jar` is named `g.jar`
+/// on every host, and `d\._g.jar` · `__MACOSX\g.jar` are the forks their `/` spellings are.
 ///
 /// The one place the rule is written. Every host asks it only after the three carrier packages
 /// (`loadable_archive`) said no, and then loads that jar as it loads one handed over on its own.
 pub fn wrapped_jar(files: &BTreeMap<String, Vec<u8>>) -> Option<(&str, &[u8])> {
     let mut jars = files.iter().filter_map(|(path, data)| {
-        let name = path.rsplit('/').next().unwrap_or(path);
+        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
         let is_jar = name.len() > 4 && name.as_bytes()[name.len() - 4..].eq_ignore_ascii_case(b".jar");
-        let is_fork = name.starts_with("._") || path.split('/').any(|part| part == "__MACOSX");
+        let is_fork = name.starts_with("._") || path.split(['/', '\\']).any(|part| part == "__MACOSX");
         (is_jar && !is_fork).then_some((name, data.as_slice()))
     });
     let jar = jars.next()?;
@@ -270,6 +272,12 @@ mod tests {
             // What macOS's archiver adds: a folder of forks, or a fork beside the file.
             (&["__MACOSX/._g.jar", "g.jar"], Some("g.jar")),
             (&["w/__MACOSX/x.jar", "w/._g.jar", "w/g.jar"], Some("g.jar")),
+            // `\` separates as `/` does: the name is the last part, and a fork is a fork in either spelling.
+            (&[r"d\g.jar"], Some("g.jar")),
+            (&[r"a/b\G.JAR", r"a/b\g.jad"], Some("G.JAR")),
+            (&[r"d\._g.jar"], None),
+            (&[r"__MACOSX\g.jar"], None),
+            (&[r"w\__MACOSX\._g.jar", r"w\._g.jar", r"w\g.jar"], Some("g.jar")),
             // Two jars: nothing says which. None: nothing to load. A name that only ends like one.
             (&["a.jar", "b.jar"], None),
             (&["a.jar", "d/a.jar"], None),

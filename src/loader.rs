@@ -173,4 +173,31 @@ mod tests {
             "lgt"
         );
     }
+
+    // The boot branch (`load_emulator`'s `unwrap_jar`): without it the outer zip is handed to the J2ME loader as
+    // the jar — "JAR manifest not found". Booted to its first frame, like `wie-j2me/tests/test_boot.rs` boots the jar.
+    #[test]
+    fn a_zip_that_only_wraps_one_jar_boots_as_that_jar() {
+        use std::sync::atomic::Ordering;
+        use wie_backend::Event;
+
+        let platform = test_utils::TestPlatform::new();
+        let (paints, redraw) = (platform.paint_counter(), platform.redraw_flag());
+        let options = Options {
+            enable_gdbserver: false,
+            aot: None,
+            profile: None,
+        };
+        let mut emulator = load_emulator("DOWNLOAD.ZIP", WRAPPED.to_vec(), Box::new(platform), options).unwrap();
+        for _ in 0..10_000 {
+            if paints.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+            emulator.tick().unwrap();
+            if redraw.swap(false, Ordering::SeqCst) {
+                emulator.handle_event(Event::Redraw);
+            }
+        }
+        assert!(paints.load(Ordering::SeqCst) > 0, "the wrapped jar never composed a frame");
+    }
 }

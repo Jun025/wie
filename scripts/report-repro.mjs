@@ -274,6 +274,8 @@ function attachedGame(dir) {
   return { path, buf, bytes, sha256: sha256(buf), ext: /\.(zip|jar)$/i.exec(all[0].name)?.[0].toLowerCase() ?? null };
 }
 
+const ZIP_END = Buffer.from('PK\x05\x06', 'latin1'); // the end record's signature: without it no reader opens a file as a zip
+
 // The central directory, strictly: every entry it counts is there and points at a local header
 // inside the file. Bytes before the archive are allowed, as in the census's reader (some SKT jars carry 32).
 // ponytail: no zip64 — a package of at most 16 MB has no use for it, so it reads as broken.
@@ -289,7 +291,7 @@ function zipDirectory(buf) {
   const need = (ok) => {
     if (!ok) throw new Refused('broken-archive');
   };
-  const e = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  const e = buf.lastIndexOf(ZIP_END);
   need(e >= 0 && e + 22 <= buf.length);
   const [disk, cdDisk, onDisk, n, offset, comment] = [buf.readUInt16LE(e + 4), buf.readUInt16LE(e + 6), buf.readUInt16LE(e + 8), buf.readUInt16LE(e + 10), buf.readUInt32LE(e + 16), buf.readUInt16LE(e + 20)];
   need(disk === 0 && cdDisk === 0 && onDisk === n && e + 22 + comment <= buf.length);
@@ -356,8 +358,12 @@ export function reviewArchive(buf) {
       if (!data || data.length !== e.usize || crc32(data) !== e.crc) throw new Refused('broken-archive');
       if (/\.class$/i.test(e.name)) r.classes++;
       // ponytail: one level, the level the loaders and `lockOf` open; a jar inside that jar is bytes.
-      // So is what macOS's archiver adds beside a jar (`__MACOSX/._g.jar`): no loader opens it as one.
-      if (!inner && /\.jar$/i.test(e.name) && !FORK.test(e.name.replaceAll('\\', '/'))) walk(data, true);
+      // What macOS's archiver adds beside a jar (`__MACOSX/._g.jar`) is bytes too — a fork is not a zip —
+      // but its name does not make it one: the carriers' loaders pick their jar by name (`*.jar`), fork
+      // name or not, and unpack it. So a fork-named entry is passed over only when it holds no zip end
+      // record, which no reader can open; one that holds it is counted like any other jar (and a real
+      // fork that happened to hold those four bytes would read `broken-archive`).
+      if (!inner && /\.jar$/i.test(e.name) && !(FORK.test(e.name.replaceAll('\\', '/')) && !data.includes(ZIP_END))) walk(data, true);
     }
   };
   try {
@@ -901,6 +907,7 @@ esac
     const patch = (buf, at, to) => Buffer.concat([buf.subarray(0, at), to, buf.subarray(at + to.length)]);
     const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
     const bomb = zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) });
+    const bombJar = zipOf({ 'binary.mod': Buffer.alloc(MAX_EXPANDED) });
     // Two directories in one file. The last end record lists the package's own entries; the record
     // before it lists those and one more, past the limit. `at` · `v` set one field of the last
     // record: with it naming disk 1 (or any of the others below) the engine's reader passes it over
@@ -921,7 +928,9 @@ esac
       ['an entry that unpacks past the size it states', attach('understated', patch(zeros, zeros.lastIndexOf(Buffer.from('PK\x01\x02', 'latin1')) + 24, Buffer.from([16, 0, 0, 0]))), 'broken-archive', 'broken'],
       ['a small file that unpacks past the limit', attach('bomb', bomb), 'expands-too-large', 'ok'],
       ['a file whose last end record the engine would pass over for an earlier one', attach('two-directories', twoDirs(4, 1)), 'broken-archive', 'broken'],
-      ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED) }) }, 0)), 'expands-too-large', 'ok'],
+      ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': bombJar }, 0)), 'expands-too-large', 'ok'],
+      // The same jar under the names macOS's archiver gives a fork: a carrier's loader opens it all the same (LGT: any `*.jar` holding `binary.mod`).
+      ...['._g.jar', 'd\\._g.jar', '__MACOSX\\g.jar', '__MACOSX/._g.jar'].map((name, i) => [`a small file that unpacks past the limit inside a jar named like a fork (${JSON.stringify(name)})`, attach(`bomb-in-fork-${i}`, zipOf({ app_info: 'x', [name]: bombJar }, 0)), 'expands-too-large', 'ok']),
       ['more entries than the limit', attach('entries', zipOf(Object.fromEntries(Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => [`${i}`, ''])), 0)), 'too-many-entries', 'ok'],
       ['an entry named out of the archive', attach('dotdot', zipOf({ 'ok.class': 'x', 'a/../../b.class': 'x' })), 'path-escape', 'ok'],
       ['an entry named out of the archive, the other slash', attach('backslash', zipOf({ '..\\b.class': 'x' })), 'path-escape', 'ok'],
