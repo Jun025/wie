@@ -2,8 +2,8 @@
 //!
 //! It did: `wie_validate --inject` with 1,500 confirm keys a tenth of a second apart ended in
 //! "SVC stub space exhausted" 20 seconds in, on the interpreter and under AOT alike, with all
-//! 4,096 stubs bound (docs/report/0731). The SDK `keydraw_lgt.zip` is built with resolves a WIPI C
-//! import before every call, and the resolver minted a stub per answer — five to a repaint.
+//! 4,096 stubs bound (docs/report/0733). The SDK `keydraw_lgt.zip` is built with resolves a WIPI C
+//! import before every call, and the resolver minted a stub per answer — nine to a repaint here.
 //!
 //! This is that run cut short: the count is read after three equal batches of keys instead of
 //! being run into the wall. `FrameHost` moves the clock, so it is the same count on any CI leg.
@@ -17,7 +17,8 @@ use wie_core_arm::{SVC_STUB_CAPACITY, svc_stub_high_water};
 use wie_lgt::LgtEmulator;
 use wie_util::Result;
 
-/// Keys a batch. Before the fix 40 keys bound about 200 stubs.
+/// Keys a batch. Each is two repaints (down and up); before the fix a batch bound 720 more stubs:
+/// `[(80, 1813), (80, 2533), (80, 3253)]`.
 const KEYS: usize = 40;
 
 #[test]

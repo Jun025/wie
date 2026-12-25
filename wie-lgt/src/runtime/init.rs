@@ -113,7 +113,7 @@ async fn get_import_table(_core: &mut ArmCore, _: &mut (), import_table: u32) ->
 /// The same import gets the same stub every time it is asked for. A title's own loader asks once
 /// per import and keeps the answer, but the open SDK the `keydraw_lgt` fixture is built with asks
 /// again before every WIPI C call: with a stub minted per answer, 8 functions took 3,036 of the
-/// 4,096 stubs and the 800th repaint ended in "SVC stub space exhausted" (docs/report/0731).
+/// 4,096 stubs and the 800th repaint ended in "SVC stub space exhausted" (docs/report/0733).
 pub(crate) async fn get_import_function(core: &mut ArmCore, import_table: u32, function_index: u32) -> Result<u32> {
     tracing::debug!("get_import_function({import_table:#x}, {function_index})");
 
@@ -263,7 +263,7 @@ mod tests {
         let system_clone = system.clone();
 
         system.spawn(async move || {
-            let (jvm, mut core, _) = crate::runtime::java::jvm_support::tests::init_jvm(&system_clone).await?;
+            let (jvm, mut core, _) = crate::runtime::java::init_jvm(&system_clone).await?;
             register_init_svc_handler(&mut core, 0)?;
             register_java_system_svc_handler(&mut core, &jvm, 0)?;
             register_wipic_svc_handler(&mut core, &system_clone, &jvm)?;
