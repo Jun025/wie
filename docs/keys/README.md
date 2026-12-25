@@ -3,6 +3,11 @@
 One file is one path to a screen: key names and gaps, never game bytes. Grammar: `--keys` in `wie_validate --help`.
 A file whose name carries a title's sha256 first 12 is what `scripts/report-repro.mjs run` plays for that title.
 
+## `clock.tsv` — which clock a title's headless runs use (`docs/report/0738`)
+
+`<sha12>\t<emulated|wall>\t<why>`, one title a line. `report-repro.mjs run` puts an `emulated` title on `--emulated-clock` without being asked and plays its script here whole; the weekly `scripts/regression-census.sh` runs that title's long run there. A `wall` row says which script did not arrive and why; a title with no row was never checked and stays on the wall clock.
+To add or move a row: replay every script of the title three times — `node scripts/key-replay-stability.mjs run <out dir> --game <file>=<script> --runs 3 --emulated-clock`, then `table <out dir>` — and open the last frame. `emulated` needs 3/3 `same pixels` on the screen the script's header names, with no `--boot-secs` on the command line: a boot wait goes into the script as a leading `WAIT`.
+
 ## Writing a script for `--emulated-clock` (measured in `docs/report/0734`)
 
 1. A gap is wall seconds by default, and a busy host stretches the title but not the gap: the same file lands on another screen and still says PASS.

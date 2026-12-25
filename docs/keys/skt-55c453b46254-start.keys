@@ -9,5 +9,9 @@
 # ★The character screen is where earlier recipes stalled, and it is the game's rule, not lost taps:
 # in 오리지널 모드 on a fresh save, slots 1 and 3 are locked (FIRE returns), and FIRE on a slot already
 # picked is ignored. The game starts after TWO distinct unlocked picks — slot 0, then slot 2 (RIGHT RIGHT).
+# The head WAIT:27.5 is the boot wait (first key at 30.3 s, as `--boot-secs 30` gave): without it the first key comes
+# before the first screen and the path stops at the new-game prompt on either clock (docs/report/0734 §4).
+# Timed on the emulated clock (`--emulated-clock`; docs/keys/clock.tsv), where it reaches the dialogue every run.
+WAIT:27.5
 WAIT:6 OK:3 OK:3 NUM1:4 OK:4 OK:6
 OK:4 RIGHT:3 RIGHT:3 OK:6

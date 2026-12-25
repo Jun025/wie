@@ -15,7 +15,9 @@
 //        [--secs 30] [--long 600] [--only probe|long|speed] <corpus dir>...
 //   node scripts/playability-census.mjs run … --only progress [--progress 1800] [--titles <file>] [--as P|P2] [--policy v1]
 //   node scripts/playability-census.mjs run … --only long --titles <file>   the long run, recipe-prefixed
-//        (`<sha12> [secs] [recipe keys file]`; keep the recipes in game_lab/ — they spell a title's menus.
+//        (`<sha12> [secs] [recipe keys file | -] [emulated]`; keep the recipes in game_lab/ — they spell a title's menus.
+//        `emulated` runs that title on wie_validate's emulated clock — the weekly watch writes it for the titles of
+//        docs/keys/clock.tsv, the census itself never does.
 //        game_lab/recipes-long/<sha12>.keys is the key order a row's shipped longplay `ok` was measured with:
 //        the default loop below walks those titles into their own quit item, so without it they read `short`)
 //   node scripts/playability-census.mjs run … --budget <secs>   stop handing out titles after <secs> (wait for
@@ -43,7 +45,8 @@
 //           a per-shot diff against a time-aligned baseline is the upgrade if that bites.
 //   longplay  titles with boot/render/input ok get --long seconds of a looping key script
 //           with a shot every 20 s: error = FAIL line; short = the run ended before --long seconds
-//           without one (the guest quit — see longplayVerdict). Never `stall` (see judge()); the longest run
+//           without one (the guest quit — see longplayVerdict); n/a also when the census killed the run at
+//           its own limit (it left no line to read). Never `stall` (see judge()); the longest run
 //           of identical shots goes to census.tsv as `still`. A title whose 30 s probe already
 //           failed after painting is `error` without the long run.
 //   sound   ok = a Play with events reached the sink in ANY run (probes, long, speed); silent = none did. This is the
@@ -350,16 +353,16 @@ export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin
 // slot picker through.
 //   ponytail: a board game whose cursor walks the board without a move reads `ok` (a chess title,
 //   measured) — screen novelty cannot tell a cursor from play. Per-title recipes are the answer.
-// `--titles <file>` limits the run to listed titles, one per line: `<sha12> [secs] [recipe keys file]`.
-const titleList = () => {
-  if (!opt.titles) return null;
+// `--titles <file>` limits the run to listed titles, one per line: `<sha12> [secs] [recipe keys file | -] [emulated]`.
+export function parseTitles(text) {
   const m = new Map();
-  for (const l of readFileSync(resolve(opt.titles), 'utf8').split('\n')) {
-    const [sha, secs, keys] = l.split('#')[0].trim().split(/\s+/);
-    if (sha) m.set(sha.slice(0, 12), { secs: secs ? Number(secs) : null, keys: keys ? resolve(keys) : null });
+  for (const l of text.split('\n')) {
+    const [sha, secs, keys, clock] = l.split('#')[0].trim().split(/\s+/);
+    if (sha) m.set(sha.slice(0, 12), { secs: secs ? Number(secs) : null, keys: keys && keys !== '-' ? resolve(keys) : null, ...(clock === 'emulated' ? { args: ['--emulated-clock'] } : {}) });
   }
   return m;
-};
+}
+const titleList = () => (opt.titles ? parseTitles(readFileSync(resolve(opt.titles), 'utf8')) : null);
 // `d`, `bin` and `stem` are for a caller that is not a census run, as on probe().
 export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin, stem = opt.as ?? 'P') {
   const f = join(d, `${stem}.json`);
@@ -951,8 +954,14 @@ const endedEarly = (L) => !!L.stop && L.stop !== 'deadline';
 // B quit too the keys are not what ends it; when B stayed up the key loop walked it out (a «종료»
 // menu item, a notice that exits) — the script's ceiling, a recipe's job.
 const shortWall = (L, B) => `ended early (${L.stop}) — the unkeyed probe ${B?.stop === 'clean exit' ? 'quit too' : 'stayed up'}`;
+// ── longplay: a run the census killed at its limit measured nothing ─────────────────────────────
+// validate()'s SIGKILL leaves no result line, so its FAIL is ours, not the title's: on the emulated clock the
+// kill timer is the run's only wall budget (killAfter — 10.5× for a 600 s run, 5.3× was the most seen), and a host
+// busier than that would turn a guard into `error` and a weekly candidate. The same reading as intake-verify's `starved`.
+// The record stays on disk, so a resumed round does not run it again; regression-diff.mjs lists the row as unmeasured.
+const censusKilled = (L) => /^died on SIGKILL/.test(L.reason ?? '');
 const longplayVerdict = (probeErr, L, stderrPath) =>
-  probeErr ? 'error' : !L ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
+  probeErr ? 'error' : !L || censusKilled(L) ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
 // ponytail: no `stall` verdict. Measured on this census's first pass: of 40 runs with 4+ identical
 // 20 s shots, the ones opened were a sub-menu the key loop never backs out of (no CLR) and a
 // notice waiting for NUM1 — the script's ceiling, not a frozen engine — and on a starved host a
@@ -1034,6 +1043,10 @@ if (cmd === 'selftest') {
     ['a limited row with no failing axis still says why', knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'n/a', sound: 'ok', speed: 'n/a' }, 'limited', '000000000000', null, null).length === 1],
     ['a playable row with no failing axis says nothing', knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok' }, 'playable', '000000000000', null, null).length === 0],
     ['a play tip is not a known issue', !knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok' }, 'playable', '61ed69520fd3', null, null).length && HAND_TIP['61ed69520fd3'].length === 1],
+    ['a --titles line can put its title on the emulated clock, with or without a recipe', (() => {
+      const m = parseTitles('aaaaaaaaaaaa\nbbbbbbbbbbbb 600 - emulated\ncccccccccccc 600 /r/c.keys emulated # note\ndddddddddddd 600 /r/d.keys\n');
+      return !m.get('aaaaaaaaaaaa').args && m.get('bbbbbbbbbbbb').keys === null && m.get('bbbbbbbbbbbb').args.join() === '--emulated-clock' && m.get('cccccccccccc').keys === '/r/c.keys' && m.get('cccccccccccc').args.length === 1 && !m.get('dddddddddddd').args;
+    })()],
     ['a long-run recipe comes before the loop', longKeys('NUM2:3', 2).split('\n')[0] === 'NUM2:3' && longKeys('NUM2:3', 2).split('\n').length === 3],
   ];
   // Progress: 60 shots over 600 s. New frames until 400 s, then the same two alternating (a blink).
@@ -1139,6 +1152,12 @@ if (cmd === 'selftest') {
       ['a run whose game thread died is not a survivor', longplayVerdict(false, r, stderr) === 'error'],
       ['a run with no death survives', longplayVerdict(false, { result: 'UNMEASURED', uncaught_threads: 0 }, '/nonexistent') === 'ok'],
       ['a FAIL is still an error, no record is n/a', longplayVerdict(false, { result: 'FAIL', uncaught_threads: 0 }, '/nonexistent') === 'error' && longplayVerdict(false, null, '') === 'n/a'],
+      ['a run the census killed at its limit is unmeasured, not an error', await (async () => {
+        writeFileSync(bin, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+        const killed = await validate([], 1, join(tmp, 'K.stderr'), bin);
+        return killed.result === 'FAIL' && /census kill at 1s/.test(killed.reason) && longplayVerdict(false, killed, join(tmp, 'K.stderr')) === 'n/a';
+      })()],
+      ['… and a run that died on another signal is still an error', longplayVerdict(false, { result: 'FAIL', reason: 'died on SIGABRT', paints: 0 }, '/nonexistent') === 'error'],
       ['an older run is read off its tail', longplayVerdict(false, { result: 'UNMEASURED' }, join(tmp, 'old.stderr')) === 'error'],
       ['the wall is the exception, not the next log line', uncaughtOf(readFileSync(join(tmp, 'old.stderr'), 'latin1')) === 'java.lang.NullPointerException\n\tat java/lang/Thread.run()V'],
     );
