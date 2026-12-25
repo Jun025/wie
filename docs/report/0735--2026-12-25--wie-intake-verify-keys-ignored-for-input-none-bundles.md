@@ -45,3 +45,5 @@
 ### 5. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 3파일의 본문 전체): BOUNDED 6회 / 5쌍 · SUFFIX-ATTACHED 0회 / 0쌍. BOUNDED 6회는 전부 고친 두 스크립트에 원래 있던 줄이고, 커밋된 시험 픽스처(`test_data/` 의 zip 넷)의 파일 이름이다. 이 회차가 쓴 글(도구의 고친 줄 · 이 기록)에는 한 번도 없다. 게임 제목은 쓰지 않았고 판은 sha256 앞 12자로만 적는다.
+
+<!-- corpus-name-inflow v1 subjects=3 tree=a61f9befc64f48bc B=6/5 P=0/0 S=0/0 -->
