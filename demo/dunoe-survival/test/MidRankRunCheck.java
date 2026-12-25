@@ -252,6 +252,23 @@ public class MidRankRunCheck {
         g.cards[3][1] = g.cards[3][2] = g.cards[3][4] = 0;
         turn(g, 3, enc(3, NONE, 0, 0));
         ok(hands.equals("234 34 4 1234 ") && hand(g, 3).equals("1234") && g.pos[4] == 10, "(5) 카드 다시 받기: 넉 장을 다 쓴 차례가 끝나면 다시 넉 장이다 (" + hands.trim() + "). 한 장만 남았던 손도 그 장을 쓰면 다시 찬다");
+
+        // 입막음 ends with its holder: a seat that is in has no next turn to free the seat it silenced
+        g = bare(0, STD);
+        put(g, 9, 28, 6, 5);
+        turn(g, 9, enc(3, NONE, 0, 0), enc(0, 6, 0, 0));
+        boolean freed = g.fin[9] == 1 && g.gagBy[6] < 0;
+        turn(g, 4, enc(1, NONE, 0, 0), enc(0, NONE, 1, 0));
+        ok(freed && g.pos[6] == 4, "    입막음을 쥔 자리가 들어가면 막힌 자리가 풀린다: 28칸에서 하나를 막고 3 으로 들어가자(" + g.fin[9] + "번째) 하나의 막힘이 풀려, 남이 1 을 쓰자 한 칸 뒤로 갔다 (5칸에서 " + g.pos[6]
+            + "칸)");
+
+        // 따라 하기 takes on an ability with every new hand, also when the one it had went off on the hand's last card (함께 always does)
+        g = bare(1, STD2, enc(4, 3, 0, 0), enc(0, 4, 0, 0));
+        boolean together = g.act[8] == MidRankRun.TOGETHER;
+        g.cards[8][1] = g.cards[8][2] = g.cards[8][4] = 0;
+        turn(g, 8, enc(3, NONE, 0, 0), enc(0, 9, 0, 0), enc(0, 2, 0, 0));
+        ok(together && g.pos[9] == 3 && hand(g, 8).equals("1234") && g.act[8] == MidRankRun.PUSH,
+            "    따라 하기는 새 손을 받을 때마다 베낀다: 함께를 베낀 자리가 마지막 카드로 한 명을 데려간 차례에도, 새 손을 받으며 고른 자리의 능력(" + MidRankRun.NAME[g.act[8]] + ")으로 바뀐다");
     }
 
     static void places() {
@@ -417,6 +434,55 @@ public class MidRankRunCheck {
         boolean gone = true;
         for (int i = 0; i < g.ntl; i++) gone &= g.tl[i] != first;
         ok(many == 9 && card && gone && g.ntl == 8, "    물음: 입막음을 든 내 차례에 먼저 누구를 막을지(아홉 명 가운데) 묻고 그다음에 카드를 묻는다. 다음 차례의 물음에는 방금 막은 자리가 없다 (여덟 명)");
+        // The mode screen runs out of time with the cursor on the second mode: that mode is played.
+        g = game(3, -1, -1, Game.NORMAL);
+        PlayCheck.key(g, '6', Game.RIGHT);
+        for (int i = 0; i < 400 && g.phase == MidRankRun.P_MODE; i++) PlayCheck.turn(g);
+        ok(g.phase == MidRankRun.P_PICK && g.mode == 1 && g.rest == 0, "    방식 화면의 시간 초과: 6 으로 다섯째 여섯째에 커서를 두고 15초가 지나면 그 방식(" + MidRankRun.MODES[g.mode] + ")으로 시작한다");
+        // 모으기 names nobody, so the person is not asked about it. Two pieces are left (the person and one other): 4 6 on every question, four rounds.
+        g = game(1, 0, -1, Game.NORMAL);
+        g.fake = true;
+        System.arraycopy(new int[] {6, 2, 3, 4, 5, 1, 7, 8, 9, 10}, 0, g.abil, 0, P);
+        g.script = null;
+        g.lay();
+        for (int s = 2; s < P; s++) {
+            g.pos[s] = MidRankRun.TRACK;
+            g.fin[s] = ++g.nin;
+        }
+        g.fake = false;
+        g.pump();
+        int cardAsks = 0, gatherAsks = 0, gathered = 0;
+        String threw = null, shown = null;
+        for (int i = 0; i < 4000 && !g.over && g.rounds < 4 && threw == null; i++) {
+            if (g.asking) {
+                if (g.qk[0] == CARD) cardAsks++;
+                else gatherAsks++;
+                try {
+                    PlayCheck.key(g, '4', Game.LEFT);
+                    PlayCheck.key(g, '6', Game.RIGHT);
+                    PlayCheck.key(g, '*', 0);
+                } catch (ArithmeticException e) {
+                    threw = MidRankRun.NAME[g.qk[0]] + " 물음에서 " + e;
+                }
+            } else {
+                PlayCheck.turn(g);
+            }
+            if (g.msg != shown && g.msg != null && g.msgSeat == 0 && g.msg.indexOf("불러 모았어요") >= 0) gathered++;
+            shown = g.msg;
+        }
+        ok(threw == null && gatherAsks == 0 && cardAsks == 4 && gathered == 4, "    모으기는 묻지 않고 바로 터진다: 둘만 남은 판에서 물음마다 4 6 을 누르며 네 바퀴를 돌아도 물음은 카드 " + cardAsks + "번뿐이고(모으기 물음 " + gatherAsks
+            + "번) 카드마다 불러 모았다(" + gathered + "번)" + (threw == null ? "" : " — 예외: " + threw));
+        // A question with a seat to name and nobody who can be named (none is asked now): 4 6 leave it as it is.
+        for (int i = 0; i < 400 && !g.asking && !g.over; i++) PlayCheck.turn(g);
+        g.fl[0] = MidRankRun.F_TARGET;
+        g.nfl = 1;
+        g.fa = g.ntl = 0;
+        try {
+            PlayCheck.key(g, '6', Game.RIGHT);
+        } catch (ArithmeticException e) {
+            threw = "" + e;
+        }
+        ok(g.asking && threw == null && g.fti == 0, "    고를 자리가 없는 대상 칸에서 4 6 은 아무것도 바꾸지 않는다 (0 으로 나누지 않는다)" + (threw == null ? "" : " — 예외: " + threw));
     }
 
     static int maxSlices;
@@ -466,5 +532,5 @@ public class MidRankRunCheck {
         if (bad > 0) System.exit(1);
     }
 
-    static final String PINNED = "가운데 등수, 어려움 하나와 쉬움 아홉 100판: 1등 35번, 9등 3번, 평균 3.36등, 한 판에 평균 18.3바퀴, 40바퀴에 걸린 판 0 / 다섯째 여섯째, 어려움 하나와 쉬움 아홉 100판: 1등 40번, 9등 5번, 평균 3.36등, 한 판에 평균 12.6바퀴, 40바퀴에 걸린 판 0";
+    static final String PINNED = "가운데 등수, 어려움 하나와 쉬움 아홉 100판: 1등 35번, 9등 3번, 평균 3.37등, 한 판에 평균 18.9바퀴, 40바퀴에 걸린 판 1 / 다섯째 여섯째, 어려움 하나와 쉬움 아홉 100판: 1등 36번, 9등 3번, 평균 3.16등, 한 판에 평균 12.6바퀴, 40바퀴에 걸린 판 0";
 }

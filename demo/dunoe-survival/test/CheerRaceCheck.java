@@ -97,6 +97,14 @@ public class CheerRaceCheck {
         }
     }
 
+    /** What 어려움 at seat s thinks of laying colour a on the long zone, colour b on the short one and 초록 (its own) on the middle one. */
+    static int longZone(CheerRace g, int s, int a, int b) {
+        g.hand[0] = a;
+        g.hand[1] = b;
+        g.hand[2] = 2;
+        return g.value(s, 2 + 0 * 3 + 1 * 9);
+    }
+
     static int rounds, quits, twice, moved0;
 
     static String series(int me, int others, int mode) {
@@ -300,6 +308,20 @@ public class CheerRaceCheck {
         g.cheer[0][1] = 4;
         ok(!mineShot.equals(painted(g)), "    내 응원 색은 내 화면에 보인다 (바꾸면 화면이 달라진다)");
 
+        // 어려움 takes a seat to like a colour only where that seat has laid it so: not by the colour's number.
+        g = bots(1, Game.HARD, Game.HARD, 0);
+        while (g.busy) PlayCheck.turn(g);
+        PlayCheck.turn(g); // the race begins: nobody has laid a coin
+        int first = g.order[0];
+        g.cheer[first][0] = 2;
+        g.cheer[first][1] = 3;
+        int redLong = longZone(g, first, 0, 4), purpleLong = longZone(g, first, 4, 0);
+        for (int t = 0; t < P; t++) if (t != first) g.lean[t][4] = 2; // every other seat has laid 보라 in the long zone, and nothing else
+        int red2 = longZone(g, first, 0, 1), blue2 = longZone(g, first, 1, 0), purple2 = longZone(g, first, 4, 0), other2 = longZone(g, first, 0, 4);
+        ok(g.phase == CheerRace.P_TURN && g.turnAt == 0 && redLong == purpleLong && red2 == blue2 && purple2 < other2,
+            "    어려움의 색 읽기: 아무도 놓지 않은 1라운드에는 빨강을 긴 구역에 놓는 값과 보라를 놓는 값이 같다 (" + redLong + " 과 " + purpleLong + "). 남들이 보라만 긴 구역에 놓은 뒤에는 보라를 보내는 값만 낮고 ("
+                + purple2 + " < " + other2 + ") 빨강과 파랑은 같다 (" + red2 + " 과 " + blue2 + ")");
+
         // Blind keys: * alone, and no key at all, both end a race.
         int longest = 0, idle = 0;
         boolean ended = true;
@@ -335,5 +357,5 @@ public class CheerRaceCheck {
         if (bad > 0) System.exit(1);
     }
 
-    static final String PINNED = "어려움 하나와 쉬움 아홉, 곧은 길 100판: 1등 30번, 평균 3.25등, 평균 2.50점 (자리 평균 1.83점), 한 판에 평균 4.9판, 차례 포기 174번";
+    static final String PINNED = "어려움 하나와 쉬움 아홉, 곧은 길 100판: 1등 30번, 평균 3.25등, 평균 2.53점 (자리 평균 1.84점), 한 판에 평균 4.9판, 차례 포기 176번";
 }

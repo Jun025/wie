@@ -507,12 +507,13 @@ final class CheerRace extends Game {
         return bot[s] == HARD && turnAt < 3 && round < ROUNDS - 1;
     }
 
-    /** The colour seat t is taken to cheer for, first (k = 0) or second: by where it has laid which colour. */
+    /** The colour seat t is taken to cheer for, first (k = 0) or second: by where it has laid which colour (-1: nothing it has laid says so). */
     private int liked(int t, int k) {
         int a = 0, b = -1;
         for (int c = 1; c < COLORS; c++) if (lean[t][c] > lean[t][a]) a = c;
         for (int c = 0; c < COLORS; c++) if (c != a && (b < 0 || lean[t][c] > lean[t][b])) b = c;
-        return k == 0 ? a : b;
+        int c = k == 0 ? a : b;
+        return lean[t][c] > 0 ? c : -1;
     }
 
     /**

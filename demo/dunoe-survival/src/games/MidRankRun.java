@@ -16,7 +16,7 @@
  *   7 하나      when another seat plays a 1, it steps one square on or back
  *   8 거울      moved by another's ability, it sends one seat as many squares the other way
  *   9 건너뛰기  squares with a piece on them are not counted; its cards are 0 1 2 3 4
- *  10 입막음    before its card it silences one seat's ability until its own next turn
+ *  10 입막음    before its card it silences one seat's ability until its own next turn (or until it is in)
  *  11 두 배     its cards are 2 4 6 8, and of a hand of four only two may be played forward
  * Ten sit here, so one of the eleven rests each round, drawn from the seed; the seats pick theirs from what is
  * left, in an order the seed draws.
@@ -29,7 +29,8 @@
  * The second mode, 「다섯째 여섯째」: the fifth and the sixth in win and the round ends with them. 하나, 건너뛰기
  * and 두 배 are out; in their places stand 건네기 (7: whenever its cards are dealt it hands one of them to another
  * seat) and 따라 하기 (9: whenever its cards are dealt it takes on another seat's ability), and 모으기 is used or
- * not as its holder likes.
+ * not as its holder likes. A hand that was emptied is dealt once its last card's chain has run out, so 따라 하기
+ * goes off on it whatever went off on that card.
  *
  * The bots: 쉬움 plays any card and names anyone. 보통 tries every play it has on a copy of the round (the whole
  * chain the play starts) and takes the one that leaves it nearest the middle of the field once everyone else has
@@ -199,6 +200,17 @@ final class MidRankRun extends Game {
         }
     }
 
+    /**
+     * The hand seat h has emptied is dealt again. The chain of its last card has run out by now, so what went off
+     * in it does not count: 따라 하기 takes on an ability with this hand even when the one it had went off on that card.
+     */
+    void refill(int h) {
+        fired[h] = false;
+        bn = 0;
+        deal(h);
+        flush();
+    }
+
     private void add(int k, int h, int a) {
         if (fired[h]) return;
         bk[bn] = k;
@@ -255,8 +267,8 @@ final class MidRankRun extends Game {
 
     /**
      * Seat s moves d squares (by seat cause's ability, -1 = by itself). Never behind the start; past the last
-     * square it is in and its ability is gone. What the move calls forth is noted: 지우기 and 거울 of a seat moved by
-     * another's ability, 되감기 of a seat that went back, 밀기 of whoever now shares a square.
+     * square it is in and its ability is gone (whom it silenced is free). What the move calls forth is noted: 지우기
+     * and 거울 of a seat moved by another's ability, 되감기 of a seat that went back, 밀기 of whoever now shares a square.
      */
     void move(int s, int d, int cause) {
         if (fin[s] > 0) return;
@@ -264,6 +276,7 @@ final class MidRankRun extends Game {
         if (to >= TRACK) {
             pos[s] = TRACK;
             fin[s] = ++nin;
+            for (int o = 0; o < P; o++) if (gagBy[o] == s) gagBy[o] = -1; // it has no next turn to free them on
             return;
         }
         if (to == from) return;
@@ -491,7 +504,7 @@ final class MidRankRun extends Game {
                 drop();
                 continue;
             }
-            if (!fake && bot[h] < 0) {
+            if (!fake && bot[h] < 0 && k != GATHER) { // 모으기 names nobody (whether to use it is set with the card)
                 ask(k, h, ch);
                 return;
             }
@@ -517,9 +530,7 @@ final class MidRankRun extends Game {
         nominal = false;
         pump();
         if (!supposed && fin[h] == 0 && cnt(h) == 0) {
-            bn = 0;
-            deal(h);
-            flush();
+            refill(h);
             pump();
         }
     }
@@ -663,9 +674,7 @@ final class MidRankRun extends Game {
         if (cur >= 0) {
             if (!dealt && fin[cur] == 0 && cnt(cur) == 0) {
                 dealt = true;
-                bn = 0;
-                deal(cur);
-                flush();
+                refill(cur);
                 pump();
                 return;
             }
@@ -758,9 +767,7 @@ final class MidRankRun extends Game {
         s.fire(CARD, h, 0, ch);
         s.pump();
         if (s.fin[h] == 0 && s.cnt(h) == 0) {
-            s.bn = 0;
-            s.deal(h);
-            s.flush();
+            s.refill(h);
             s.pump();
         }
         if (bot[h] == HARD) {
@@ -853,8 +860,10 @@ final class MidRankRun extends Game {
                 if (f == F_CARD) {
                     if (nhv > 0) fcard = (fcard + step + nhv) % nhv;
                 } else if (f == F_TARGET) {
-                    fti = (fti + step + ntl) % ntl;
-                    if (k == ERASE) hand(tl[fti]);
+                    if (ntl > 0) {
+                        fti = (fti + step + ntl) % ntl;
+                        if (k == ERASE) hand(tl[fti]);
+                    }
                 } else if (f == F_DIR) {
                     if (k != CARD || ntl == 0 || pos[qh[0]] >= 1) fdir = 1 - fdir;
                 } else {
@@ -867,7 +876,10 @@ final class MidRankRun extends Game {
 
     void tick() {
         if (phase == P_MODE) {
-            if (timeUp()) setup();
+            if (timeUp()) {
+                mode = mc;
+                setup();
+            }
         } else if (phase == P_PICK) {
             int s = pickOrder[pickAt];
             if (bot[s] < 0) {
