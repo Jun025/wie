@@ -75,7 +75,7 @@
 // `clock_paint_us` — what running it again needs. A value without --emulated-clock is rc 2.
 // A title docs/keys/clock.tsv lists as `emulated` runs on that clock without being asked (`recipe.clock_from` says so),
 // and its docs/keys script is then played whole before --secs is counted: the list holds the titles whose script was
-// seen to reach its screen there (docs/report/0736). --wall-clock runs such a title on the wall clock; a title the
+// seen to reach its screen there (docs/report/0738). --wall-clock runs such a title on the wall clock; a title the
 // list calls `wall`, or does not hold, stays there unless --emulated-clock is given.
 // `measured` in repro.json is the count for the report's category — it does not decide `reproduced`
 // or `class`, which stay null for the lane that looked at the frames:

@@ -2,17 +2,17 @@
 # <sha12><TAB><emulated|wall><TAB><why>. `emulated` = every docs/keys script of the title was replayed on `wie_validate --emulated-clock`
 # three times or more, with no flag but that one, and ended on the same frame each time, past the screen its header names.
 # `wall` = one did not: the why says which. A title this file does not hold has no script that was checked, and stays on the wall clock.
-# How to check one, and where the frames were read: README.md here · docs/report/0734 §3–4 · docs/report/0736 §1.
+# How to check one, and where the frames were read: README.md here · docs/report/0734 §3–4 · docs/report/0738 §1.
 1b107b96bf4e	emulated	lgt-1b107b96bf4e-match.keys: the match, one frame 10/10 (0734 §3)
 3cc7a9b4cb15	emulated	lgt-3cc7a9b4cb15-intro-castle.keys: the castle scene, one frame 10/10 (0734 §3)
 71d1d8235bd1	emulated	skt-71d1d8235bd1-dance.keys: the dance stage, one frame 10/10 (0734 §3)
-55c453b46254	emulated	skt-55c453b46254-start.keys: the briefing dialogue, one frame 3/3 once its boot wait was written into its head (0736 §1)
-739c7657c1f2	emulated	ktf-739c7657c1f2-town.keys: the first town, one frame 3/3 once its boot wait was written into its head (0736 §1)
-a30bbe008b5e	emulated	battlemonster-village.keys: through the village into the house, one frame 3/3 (0736 §1)
-5891a0c5d595	emulated	ktf-5891a0c5d595-night.keys: the field at night, one frame 3/3 (0736 §1)
-1a69522a7d43	emulated	lgt-1a69522a7d43-online-register.keys: the register prompt, the connection notice, back on the menu, one frame 3/3 (0736 §1)
-2a8a3dcd07eb	emulated	lgt-2a8a3dcd07eb-slot-select.keys: the slot list · lgt-2a8a3dcd07eb-sound-after-logo.keys: in play with sound, one frame 3/3 each (0736 §1)
-595a443e1c16	emulated	lgt-595a443e1c16-club-event-match.keys: the club's first match, played to its end (8 records written) and back in the club, one frame 3/3 (0736 §1)
-a23f3c9fc2cb	emulated	lgt-a23f3c9fc2cb-character-select.keys: past the third character into the story, one frame 3/3 (0736 §1)
-acc4215b7ec0	emulated	lgt-acc4215b7ec0-help.keys: the game description page, one frame 3/3 (0736 §1)
-70d709c40e10	emulated	wec-match-menu-continue.keys: the match menu and back on the board, twice, one frame 3/3 (0736 §1)
+55c453b46254	emulated	skt-55c453b46254-start.keys: the briefing dialogue, one frame 3/3 once its boot wait was written into its head (0738 §1)
+739c7657c1f2	emulated	ktf-739c7657c1f2-town.keys: the first town, one frame 3/3 once its boot wait was written into its head (0738 §1)
+a30bbe008b5e	emulated	battlemonster-village.keys: through the village into the house, one frame 3/3 (0738 §1)
+5891a0c5d595	emulated	ktf-5891a0c5d595-night.keys: the field at night, one frame 3/3 (0738 §1)
+1a69522a7d43	emulated	lgt-1a69522a7d43-online-register.keys: the register prompt, the connection notice, back on the menu, one frame 3/3 (0738 §1)
+2a8a3dcd07eb	emulated	lgt-2a8a3dcd07eb-slot-select.keys: the slot list · lgt-2a8a3dcd07eb-sound-after-logo.keys: in play with sound, one frame 3/3 each (0738 §1)
+595a443e1c16	emulated	lgt-595a443e1c16-club-event-match.keys: the club's first match, played to its end (8 records written) and back in the club, one frame 3/3 (0738 §1)
+a23f3c9fc2cb	emulated	lgt-a23f3c9fc2cb-character-select.keys: past the third character into the story, one frame 3/3 (0738 §1)
+acc4215b7ec0	emulated	lgt-acc4215b7ec0-help.keys: the game description page, one frame 3/3 (0738 §1)
+70d709c40e10	emulated	wec-match-menu-continue.keys: the match menu and back on the board, twice, one frame 3/3 (0738 §1)

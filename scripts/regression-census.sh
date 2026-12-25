@@ -14,7 +14,7 @@
 #    (the pair) and only those that go down again are «suspects». UP rows are a note. compat is not written.
 # 5. evidence md (sha12 only) + one ledger line: WIE_REGRESSION_SUSPECT n=<n> pin=<sha8> | WIE_REGRESSION_CLEAR.
 # The clock: a title the measured tree's docs/keys/clock.tsv calls `emulated` has its long run (3 and the pair) on
-# wie_validate's emulated clock — the same frames whatever the host load (docs/report/0736). The probes stay on the wall
+# wie_validate's emulated clock — the same frames whatever the host load (docs/report/0738). The probes stay on the wall
 # clock for every title: probe A is the speed reading, and neither probe has a script to keep on its screens. The first
 # round a title's long run is on that clock, what only that run can lower is a note, not a candidate
 # (regression-diff.mjs --clock-switched): the shipped row was measured on the other clock. $ROOT/clock.seen keeps who has had that round.

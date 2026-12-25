@@ -108,13 +108,16 @@
 |---|---|
 | `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · wasm32 clippy 둘 · `cargo +beta clippy --all -- -D warnings` | 다섯 다 rc 0 |
 | `RUST_MIN_STACK=4194304 cargo test --all` | rc 0 · `test result: ok` 88줄 · 통과 1,201 · 실패 0 |
-| `node scripts/report-repro.mjs selftest` | 61/61(55 + 6: 목록의 게임은 묻지 않아도 새 시계 · 대본을 끝까지 · `--wall-clock` · 목록 밖과 `wall` 은 벽시계 · 두 인자를 함께 주면 거절 · 커밋된 목록의 모양) |
+| `node scripts/report-repro.mjs selftest` | 62/62(main 의 56 + 6: 목록의 게임은 묻지 않아도 새 시계 · 대본을 끝까지 · `--wall-clock` · 목록 밖과 `wall` 은 벽시계 · 두 인자를 함께 주면 거절 · 커밋된 목록의 모양) |
 | `node scripts/regression-diff.mjs selftest`(= `bash scripts/regression-census.sh selftest`) | 32/32(26 + 6: 전환 주의 내림은 참고 · 다음 회차에는 후보 · 탐침 축 내림은 그 주에도 후보 · 장주행 밖의 행은 그대로 · 회차 파일의 절과 수 · 넷째 낱말) |
 | `node scripts/playability-census.mjs selftest` | 71/71(70 + 1: `--titles` 줄의 넷째 낱말) |
-| `node scripts/intake-verify.mjs selftest` · `play-step.mjs selftest` · `key-replay-stability.mjs selftest` | 78/78 · 8/8 · 7/7 |
+| `node scripts/play-step.mjs selftest` | 8/8 |
+| `node scripts/intake-verify.mjs selftest` · `key-replay-stability.mjs selftest`(이 변경이 고치지 않은 두 파일 · main 을 머지한 뒤 세 번씩) | 83/84 · 84/84 · 83/84 · 8/9 · 9/9 · 9/9 — 아래 |
 | `npm run audit` · `check-doc-liveness-parity.mjs` · `check-engine-runner-fixtures.mjs` · `check-docs-report-serial.mjs` | `AUDIT PASSED` · OK · OK · OK |
 
-- 게이트는 두 번 돌렸다: 코드 변경을 마친 트리에서 한 번, 첫 커밋(`b99b4765c`)에 이 기록의 초안만 더한 트리에서 한 번. 두 번 모두 위와 같다. Rust 변경은 0 이다.
+- 게이트는 세 번 돌렸다: 코드 변경을 마친 트리 · 첫 커밋(`b99b4765c`)에 이 기록의 초안만 더한 트리 · main 을 머지한 트리(`6716e067f`). 세 번 모두 위와 같다. Rust 변경은 0 이다.
+- main 을 한 번 머지했다(rebase 아님 · 충돌 0): 이 회차 도중 #761 이 착지해 `scripts/report-repro.mjs` · `intake-verify.mjs` · `key-replay-stability.mjs` 를 고쳤고 보고 번호 0736 을 먼저 썼다. 이 기록은 0736 → 0738 로 옮겼다(0737 은 열린 PR #762 의 것). 첫 두 커밋의 제목에는 0736 이 남아 있다.
+- `intake-verify.mjs selftest` 의 떨어진 경우는 «`wie_identify` 가 시간을 넘기면 stderr 가 던진 것에 남는다»다(셋째 실행에서 이름을 봤다 · 첫 실행의 것은 이름을 남기지 못했다). 500ms 뒤에 죽이는 가짜 스크립트가 그 안에 한 줄을 찍어야 통과하는 경우이고 load1 167~216 에서 돌렸다. `key-replay-stability.mjs selftest` 의 첫 실행 1건도 이름을 남기지 못했다. 두 파일 모두 이 변경이 고치지 않았고, 머지 전 트리에서는 78/78 · 7/7 이었다.
 - `report-repro.mjs` 의 새 경우 가운데 둘은 고치기 전 red 임을 봤다: «끝까지 돌린다»를 뺀 사본에서 60/61, «목록이 시계를 고른다»를 뺀 사본에서 59/61. `regression-diff.mjs` 와 `playability-census.mjs` 의 새 경우는 이번에 생긴 인자와 함수를 부른다.
 - `regression-census.sh` 의 `with_recipes` 가 목록 밖 가드 다섯에 내는 줄은 12-20 정기 회차의 `long.titles` 와 글자까지 같다(목록의 둘에만 `emulated` 가 붙는다).
 - 손으로 돌리는 회차를 위해 `WIE_REGRESSION_HAND=1` 을 더했다: 속도 축과 호스트 부하 건너뛰기를 하지 않는다. 정기 실행(인자 · 환경 변수 없음)의 경로는 그대로다.
@@ -124,6 +127,4 @@
 
 ### 6. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 10파일의 본문 전체): BOUNDED 25회 / 14쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 0회다 — 25회는 전부 원래 있던 글의 커밋된 픽스처 이름이고(`AGENTS.md` 20 · `scripts/report-repro.mjs` 5 — 도구는 고친 파일의 전체를 읽는다), SUFFIX-ATTACHED 1회는 `scripts/playability-census.mjs` 의 원래 있던 주석 속 메뉴 항목 이름이다. 코퍼스 게임의 이름은 이 회차가 쓴 글에 없다 — 게임은 sha256 앞 12자로만 적었고, `docs/keys/clock.tsv` 의 이유 칸은 이미 저장소에 있는 대본 파일 이름만 쓴다.
-
-<!-- corpus-name-inflow v1 subjects=10 tree=956eae5bba729624 B=25/14 P=0/0 S=1/1 -->
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 10파일의 본문 전체 — main 을 머지한 뒤 다시 돌렸다): BOUNDED 25회 / 14쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 0회다 — 25회는 전부 원래 있던 글의 커밋된 픽스처 이름이고(`AGENTS.md` 20 · `scripts/report-repro.mjs` 5 — 도구는 고친 파일의 전체를 읽는다), SUFFIX-ATTACHED 1회는 `scripts/playability-census.mjs` 의 원래 있던 주석 속 메뉴 항목 이름이다. 코퍼스 게임의 이름은 이 회차가 쓴 글에 없다 — 게임은 sha256 앞 12자로만 적었고, `docs/keys/clock.tsv` 의 이유 칸은 이미 저장소에 있는 대본 파일 이름만 쓴다.
