@@ -335,14 +335,17 @@ export function validateBuiltUpdates(d) {
 // Census axis vocabulary (scripts/playability-census.mjs judge()) -> contract vocabulary.
 // `short` (a long run the guest ended early) measured nothing about the full time: unknown, never ok.
 const AXIS_MAP = { ok: 'ok', 'n/a': 'unknown', short: 'unknown', fail: 'no', none: 'no', uniform: 'no', error: 'no', silent: 'no', slow: 'no', stall: 'no' };
+/** One row's census axes in the contract's words — the six, then each extra axis the census measured. */
+export const contractAxes = (axes) =>
+  Object.fromEntries([
+    ...AXES.map((a) => [a, AXIS_MAP[axes?.[a]] ?? `?${axes?.[a]}`]),
+    ...EXTRA_AXES.filter((a) => a in (axes ?? {}) && axes[a] !== 'n/a').map((a) => [a, EXTRA_AXIS_MAP[a][axes[a]] ?? `?${axes[a]}`]),
+  ]);
 export function fromCensus(c) {
   const entries = c.entries.map((x) => ({
     ...x,
     fileTitle: x.title.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim(), // census titles are file names
-    axes: Object.fromEntries([
-      ...AXES.map((a) => [a, AXIS_MAP[x.axes?.[a]] ?? `?${x.axes?.[a]}`]),
-      ...EXTRA_AXES.filter((a) => a in (x.axes ?? {}) && x.axes[a] !== 'n/a').map((a) => [a, EXTRA_AXIS_MAP[a][x.axes[a]] ?? `?${x.axes[a]}`]),
-    ]),
+    axes: contractAxes(x.axes),
     changes: [],
   }));
   return { schema: 1, generatedAt: c.generatedAt, enginePin: c.enginePin, entries: retitle(entries) };

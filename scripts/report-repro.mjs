@@ -163,7 +163,7 @@ function identOf(buf) {
 }
 
 /** `contentKey · platform · model` per path, from the one place that computes them. */
-function identify(bin, paths) {
+export function identify(bin, paths) {
   const out = [];
   for (let i = 0; i < paths.length; i += 100) {
     const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000 }).trimEnd().split('\n');
@@ -624,8 +624,8 @@ async function run(dir, o) {
 }
 
 // A real zip — CRCs, deflate unless told otherwise — which `storedZip` is not: the review and the
-// engine's reader both take it. Selftest only.
-function zipOf(files, method = 8) {
+// engine's reader both take it. Selftests only (this one's and `scripts/intake-verify.mjs`'s).
+export function zipOf(files, method = 8) {
   const parts = [];
   const cen = [];
   let off = 0;
