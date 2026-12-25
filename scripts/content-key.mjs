@@ -21,6 +21,8 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { drawFixtureJar } from './make-draw-fixture.mjs';
+
 const ROOT = new URL('..', import.meta.url).pathname;
 const COMPAT = join(ROOT, 'docs/player-data/compat.json');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -97,6 +99,11 @@ if (cmd === 'write' || cmd === 'check') {
     // A bare jar's key is the MD5 of the file itself — computed here, not by the engine.
     if (p.endsWith('.jar') && fromNative[i].contentKey !== `jar:${createHash('md5').update(readFileSync(p)).digest('hex')}`) bad++, console.error(`selftest: ${p} is not keyed by its own MD5`);
   });
+  // A zip that only wraps one jar is that jar (`wie_backend::wrapped_jar`): the committed container of the
+  // draw fixture answers J2ME, keyed by the MD5 of the jar inside — computed here from the generator.
+  const wrapped = fromNative[paths.indexOf(join(dir, 'draw_j2me.zip'))];
+  const drawKey = `jar:${createHash('md5').update(drawFixtureJar()).digest('hex')}`;
+  if (wrapped?.platform !== 'J2ME' || wrapped.contentKey !== drawKey) bad++, console.error(`selftest: draw_j2me.zip is not identified as the jar it wraps — ${JSON.stringify(wrapped)} vs ${drawKey}`);
   if (!fromNative.some((x) => x.contentKey?.startsWith('zip:')) || !fromNative.some((x) => x.model)) bad++, console.error('selftest: no fixture produced a zip key / an LGT model — the comparison proved nothing');
   if (bad) process.exit(1);
   console.log(`content-key selftest: native == wasm on ${paths.length} fixtures`);

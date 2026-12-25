@@ -13,7 +13,7 @@ use alloc::{
     string::{String, ToString},
 };
 
-use wie_backend::extract_zip;
+use wie_backend::{extract_zip, wrapped_jar};
 use wie_ktf::KtfEmulator;
 use wie_lgt::{LgtEmulator, detect_compile_model, detect_jar_compile_model};
 use wie_skt::SktEmulator;
@@ -23,8 +23,9 @@ pub struct Identity {
     pub platform: &'static str,
     /// LGT only: "clet" / "aot-java".
     pub model: Option<&'static str>,
-    /// `zip:<md5>` — the jar the loader runs out of an archive — or `jar:<md5>`, a jar uploaded on
-    /// its own. `None` when the archive holds no such jar (it cannot boot either).
+    /// `zip:<md5>` — the jar the loader runs out of a carrier's package — or `jar:<md5>`, a jar uploaded
+    /// on its own or zipped up with nothing of a package around it (`wrapped_jar`: the same key either
+    /// way, it is the same boot). `None` when the package holds no such jar (it cannot boot either).
     ///
     /// Everything else in an archive is left out on purpose: the wrapping (entry order, compression,
     /// timestamps, wrapper directories — `extract_zip` already sees through those), the descriptor,
@@ -51,6 +52,10 @@ pub fn dispatch_name(filename: &str) -> String {
 }
 
 /// `None` = no loader takes this file. Same dispatch order as the hosts' loaders, on the same name ([`dispatch_name`]).
+///
+/// A zip is asked for the three carrier packages first, in that order. Only one that is none of them is
+/// asked for the one jar it wraps (`wie_backend::wrapped_jar`), and that jar is answered as it is on its
+/// own — its descriptor and whatever else was zipped with it are not read. Two jars or none: `None`.
 pub fn identify(filename: &str, data: &[u8]) -> Option<Identity> {
     let filename = &dispatch_name(filename);
     if filename.ends_with("zip") {
@@ -62,7 +67,7 @@ pub fn identify(filename: &str, data: &[u8]) -> Option<Identity> {
         } else if SktEmulator::loadable_archive(&files) {
             ("SKT", SktEmulator::archive_jar(&files))
         } else {
-            return None;
+            return wrapped_jar(&files).map(|(_, jar)| identify_jar(jar));
         };
         let model = if platform == "LGT" { detect_compile_model(&files) } else { None };
 
@@ -72,23 +77,27 @@ pub fn identify(filename: &str, data: &[u8]) -> Option<Identity> {
             content_key: jar.map(|jar| content_key("zip", jar)),
         })
     } else if filename.ends_with("jar") {
-        let (platform, model) = if KtfEmulator::loadable_jar(data) {
-            ("KTF", None)
-        } else if LgtEmulator::loadable_jar(data) {
-            ("LGT", detect_jar_compile_model(data))
-        } else if SktEmulator::loadable_jar(data) {
-            ("SKT", None)
-        } else {
-            ("J2ME", None)
-        };
-
-        Some(Identity {
-            platform,
-            model: model.map(|x| x.as_str()),
-            content_key: Some(content_key("jar", data)),
-        })
+        Some(identify_jar(data))
     } else {
         None
+    }
+}
+
+fn identify_jar(data: &[u8]) -> Identity {
+    let (platform, model) = if KtfEmulator::loadable_jar(data) {
+        ("KTF", None)
+    } else if LgtEmulator::loadable_jar(data) {
+        ("LGT", detect_jar_compile_model(data))
+    } else if SktEmulator::loadable_jar(data) {
+        ("SKT", None)
+    } else {
+        ("J2ME", None)
+    };
+
+    Identity {
+        platform,
+        model: model.map(|x| x.as_str()),
+        content_key: Some(content_key("jar", data)),
     }
 }
 
@@ -222,6 +231,52 @@ mod tests {
         assert!(identify("a.zip", &stray).is_none());
         assert!(identify("a.zip", b"not a zip").is_none());
         assert!(identify("a.jad", b"MIDlet-Name: g\n").is_none());
+    }
+
+    // A jar zipped up with nothing of a carrier's package around it — how a download hands over a jar and
+    // its descriptor — is that jar: the answer the jar gets on its own, key included.
+    #[test]
+    fn a_zip_that_only_wraps_one_jar_answers_as_that_jar() {
+        type Entries<'a> = &'a [(&'a str, &'a [u8])];
+        let answer = |filename: &str, data: &[u8]| identify(filename, data).map(|x| (x.platform, x.model, x.content_key));
+        let wrap = |entries: Entries| zip_of(entries.iter().map(|&(name, data)| (name.into(), data)), CompressionMethod::Deflated);
+
+        let j2me = the_jar(&extract_zip(J2ME).unwrap()).clone();
+        let lgt = the_jar(&extract_zip(LGT).unwrap()).clone();
+        for (jar, platform, model) in [(j2me.as_slice(), "J2ME", None), (lgt.as_slice(), "LGT", Some("clet"))] {
+            let bare = answer("g.jar", jar);
+            assert_eq!(bare, Some((platform, model, Some(format!("jar:{}", md5_of(jar))))));
+
+            let wrappings: [(&str, Entries); 5] = [
+                ("at the root", &[("g.jar", jar)]),
+                ("two directories down, beside a file", &[("a/b/g.jar", jar), ("readme.txt", b"x")]),
+                ("an upper-case extension", &[("G.JAR", jar)]),
+                (
+                    "with its descriptor and the site's files",
+                    &[("g.jad", b"MIDlet-Name: g\n"), ("g.jar", jar), ("list.idx", b"x"), ("save.db", b"x")],
+                ),
+                (
+                    "with macOS's forks",
+                    &[("__MACOSX/._g.jar", b"fork"), ("._g.jar", b"fork"), ("g.jar", jar)],
+                ),
+            ];
+            for (what, entries) in wrappings {
+                assert_eq!(answer("a.zip", &wrap(entries)), bare, "{platform}, {what}");
+                assert_eq!(answer("A.ZIP", &wrap(entries)), bare, "{platform}, {what}, A.ZIP");
+            }
+            // Two jars: nothing says which one is the game.
+            assert_eq!(answer("a.zip", &wrap(&[("a.jar", jar), ("b.jar", jar)])), None, "{platform}");
+        }
+        // No jar: nothing to run.
+        assert_eq!(answer("a.zip", &wrap(&[("g.jad", b"MIDlet-Name: g\n"), ("readme.txt", b"x")])), None);
+
+        // A carrier's package stays that carrier's, keyed as a package — one jar in it or not.
+        for (package, platform) in [(KTF, "KTF"), (LGT, "LGT")] {
+            let (jar, package) = (the_jar(&extract_zip(package).unwrap()).clone(), identify("a.zip", package).unwrap());
+            assert_eq!((package.platform, package.content_key), (platform, Some(format!("zip:{}", md5_of(&jar)))));
+        }
+        let skt = wrap(&[("g.msd", b"MIDlet-Name: g\n"), ("g.jar", j2me.as_slice())]);
+        assert_eq!(answer("a.zip", &skt), Some(("SKT", None, Some(format!("zip:{}", md5_of(&j2me))))));
     }
 
     // `GAME.ZIP` is the same file as `GAME.zip`: every spelling of the extension gets the lower-case answer.

@@ -1,4 +1,4 @@
-use wie_backend::{Emulator, Options, Platform, extract_zip};
+use wie_backend::{Emulator, Options, Platform, extract_zip, wrapped_jar};
 use wie_j2me::J2MEEmulator;
 use wie_ktf::KtfEmulator;
 use wie_lgt::LgtEmulator;
@@ -42,6 +42,8 @@ pub fn determine_file_type(filename: &str, bytes: &[u8]) -> anyhow::Result<FileT
             Ok(FileType::Lgt)
         } else if SktEmulator::loadable_archive(&files) {
             Ok(FileType::Skt)
+        } else if let Some((jar_name, jar)) = wrapped_jar(&files) {
+            determine_file_type(jar_name, jar)
         } else {
             anyhow::bail!("Unknown archive format");
         }
@@ -62,7 +64,23 @@ pub fn determine_file_type(filename: &str, bytes: &[u8]) -> anyhow::Result<FileT
     }
 }
 
+/// fork: a zip that is none of the three carrier packages and holds exactly one jar is that jar, zipped
+/// up (`wie_backend::wrapped_jar`) — `(its name, its bytes)`, to be read as the jar is on its own.
+fn unwrap_jar(filename: &str, bytes: &[u8]) -> Option<(String, Vec<u8>)> {
+    if !filename.to_ascii_lowercase().ends_with(".zip") {
+        return None;
+    }
+    let files = extract_zip(bytes).ok()?;
+    if KtfEmulator::loadable_archive(&files) || LgtEmulator::loadable_archive(&files) || SktEmulator::loadable_archive(&files) {
+        return None;
+    }
+    wrapped_jar(&files).map(|(name, jar)| (name.to_owned(), jar.to_vec()))
+}
+
 pub fn extract_app_metadata(filename: &str, bytes: &[u8], file_type: FileType) -> anyhow::Result<AppMetadata> {
+    if let Some((jar_name, jar)) = unwrap_jar(filename, bytes) {
+        return extract_app_metadata(&jar_name, &jar, file_type);
+    }
     let filename = filename.rsplit(['/', '\\']).next().unwrap();
     let lowercase_filename = filename.to_ascii_lowercase();
     let metadata = match file_type {
@@ -95,6 +113,9 @@ pub fn extract_app_metadata(filename: &str, bytes: &[u8], file_type: FileType) -
 }
 
 pub fn load_emulator(filename: &str, bytes: Vec<u8>, platform: Box<dyn Platform>, options: Options) -> anyhow::Result<Box<dyn Emulator>> {
+    if let Some((jar_name, jar)) = unwrap_jar(filename, &bytes) {
+        return load_emulator(&jar_name, jar, platform, options);
+    }
     let filename = filename.rsplit(['/', '\\']).next().unwrap();
     let lowercase_filename = filename.to_ascii_lowercase();
     let file_type = determine_file_type(filename, &bytes)?;
@@ -116,4 +137,40 @@ pub fn load_emulator(filename: &str, bytes: Vec<u8>, platform: Box<dyn Platform>
         }
         FileType::J2me => Box::new(J2MEEmulator::from_jar(platform, filename, bytes)?),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The committed container of `draw_j2me.jar`: a zip whose one entry is that jar, nothing of a carrier's package.
+    const WRAPPED: &[u8] = include_bytes!("../test_data/draw_j2me.zip");
+
+    #[test]
+    fn a_zip_that_only_wraps_one_jar_is_read_as_that_jar() {
+        let jar = extract_zip(WRAPPED).unwrap().remove("draw_j2me.jar").unwrap();
+        let read = |filename: &str, bytes: &[u8]| {
+            let file_type = determine_file_type(filename, bytes).unwrap();
+            let metadata = extract_app_metadata(filename, bytes, determine_file_type(filename, bytes).unwrap()).unwrap();
+            (file_type.name(), metadata.id, metadata.title, metadata.icon)
+        };
+        let bare = read("draw_j2me.jar", &jar);
+        assert_eq!(bare.0, "j2me");
+        assert_eq!(read("download.zip", WRAPPED), bare);
+        assert_eq!(read("DOWNLOAD.ZIP", WRAPPED), bare);
+
+        // A carrier's package is still that carrier's.
+        assert_eq!(
+            determine_file_type("a.zip", include_bytes!("../test_data/helloworld_ktf.zip"))
+                .unwrap()
+                .name(),
+            "ktf"
+        );
+        assert_eq!(
+            determine_file_type("a.zip", include_bytes!("../test_data/helloworld_lgt.zip"))
+                .unwrap()
+                .name(),
+            "lgt"
+        );
+    }
 }

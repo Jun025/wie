@@ -190,7 +190,7 @@ use clap::Parser;
 
 use wie_backend::{
     AudioSink, Database, DatabaseRepository, Emulator, Event, Filesystem, Font, FramePacer, Instant, KeyCode, Options, Platform, ProfileCallback,
-    ProfileSample, RecordId, Screen, SpeedClock, TICK_BUDGET_MS, canvas::Image, extract_zip,
+    ProfileSample, RecordId, Screen, SpeedClock, TICK_BUDGET_MS, canvas::Image, extract_zip, wrapped_jar,
 };
 use wie_j2me::J2MEEmulator;
 use wie_ktf::KtfEmulator;
@@ -2374,6 +2374,10 @@ fn build_emulator(
         } else if SktEmulator::loadable_archive(&files) {
             let e = SktEmulator::from_archive(platform, files).map_err(|e| ("skt".to_string(), format!("{e}")))?;
             Ok((Box::new(e), "skt".into()))
+        } else if let Some((jar_name, jar)) = wrapped_jar(&files) {
+            // None of the three packages, and one jar in it: that jar, run as it runs on its own — what
+            // `identify` and the browser constructor do with the same file. Its descriptor is not read.
+            jar_emulator(platform, &wie_identify::dispatch_name(jar_name), jar.to_vec(), options)
         } else {
             Err(("unknown".to_string(), "unrecognized zip archive (no __adf__/app_info/.msd)".to_string()))
         }
@@ -2384,23 +2388,32 @@ fn build_emulator(
         let e = J2MEEmulator::from_jad_jar(platform, buf, jar_name, jar).map_err(|e| ("j2me".to_string(), format!("{e}")))?;
         Ok((Box::new(e), "j2me".into()))
     } else if filename.ends_with("jar") {
-        let name = base_name(filename);
-        let stem = name.trim_end_matches(".jar");
-        if KtfEmulator::loadable_jar(&buf) {
-            let e = KtfEmulator::from_jar(platform, &name, buf, stem, stem, None, options).map_err(|e| ("ktf".to_string(), format!("{e}")))?;
-            Ok((Box::new(e), "ktf".into()))
-        } else if LgtEmulator::loadable_jar(&buf) {
-            let e = LgtEmulator::from_jar(platform, &name, buf, stem, stem, None, options).map_err(|e| ("lgt".to_string(), format!("{e}")))?;
-            Ok((Box::new(e), "lgt".into()))
-        } else if SktEmulator::loadable_jar(&buf) {
-            let e = SktEmulator::from_jar(platform, &name, buf, stem).map_err(|e| ("skt".to_string(), format!("{e}")))?;
-            Ok((Box::new(e), "skt".into()))
-        } else {
-            let e = J2MEEmulator::from_jar(platform, &name, buf).map_err(|e| ("j2me".to_string(), format!("{e}")))?;
-            Ok((Box::new(e), "j2me".into()))
-        }
+        jar_emulator(platform, &base_name(filename), buf, options)
     } else {
         Err(("unknown".to_string(), "unknown file extension".to_string()))
+    }
+}
+
+/// A jar on its own — given as one, or the one jar a zip wraps. `name` = its file name, no directories.
+fn jar_emulator(
+    platform: Box<dyn Platform>,
+    name: &str,
+    buf: Vec<u8>,
+    options: Options,
+) -> std::result::Result<(Box<dyn Emulator>, String), (String, String)> {
+    let stem = name.trim_end_matches(".jar");
+    if KtfEmulator::loadable_jar(&buf) {
+        let e = KtfEmulator::from_jar(platform, name, buf, stem, stem, None, options).map_err(|e| ("ktf".to_string(), format!("{e}")))?;
+        Ok((Box::new(e), "ktf".into()))
+    } else if LgtEmulator::loadable_jar(&buf) {
+        let e = LgtEmulator::from_jar(platform, name, buf, stem, stem, None, options).map_err(|e| ("lgt".to_string(), format!("{e}")))?;
+        Ok((Box::new(e), "lgt".into()))
+    } else if SktEmulator::loadable_jar(&buf) {
+        let e = SktEmulator::from_jar(platform, name, buf, stem).map_err(|e| ("skt".to_string(), format!("{e}")))?;
+        Ok((Box::new(e), "skt".into()))
+    } else {
+        let e = J2MEEmulator::from_jar(platform, name, buf).map_err(|e| ("j2me".to_string(), format!("{e}")))?;
+        Ok((Box::new(e), "j2me".into()))
     }
 }
 

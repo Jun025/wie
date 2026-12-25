@@ -84,7 +84,7 @@ use js_sys::{Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 use web_sys::{AudioContext, GainNode, HtmlCanvasElement};
 
-use wie_backend::{AchievedSpeed, Emulator, Event, FramePacer, Instant, KeyCode, Options, SpeedClock, extract_zip};
+use wie_backend::{AchievedSpeed, Emulator, Event, FramePacer, Instant, KeyCode, Options, SpeedClock, extract_zip, wrapped_jar};
 use wie_j2me::J2MEEmulator;
 use wie_ktf::KtfEmulator;
 use wie_lgt::{LgtEmulator, detect_compile_model, detect_jar_compile_model};
@@ -534,46 +534,57 @@ fn build_emulator(
                 "SKT",
                 None,
             ))
+        } else if let Some((jar_name, jar)) = wrapped_jar(&files) {
+            // None of the three packages, and one jar in it: that jar, booted as it boots on its own
+            // (`wie_identify::identify` answers for it the same way). Its descriptor is not read.
+            jar_emulator(platform, &wie_identify::dispatch_name(jar_name), jar.to_vec(), options)
         } else {
             Err("Unknown archive format".to_owned())
         }
     } else if filename.ends_with("jar") {
-        let name_without_ext = name.trim_end_matches(".jar");
-        if KtfEmulator::loadable_jar(&data) {
-            Ok((
-                Box::new(
-                    KtfEmulator::from_jar(platform, name, data, name_without_ext, name_without_ext, None, options).map_err(|e| format!("{e:?}"))?,
-                ),
-                "KTF",
-                None,
-            ))
-        } else if LgtEmulator::loadable_jar(&data) {
-            // The jar is itself a zip; its extracted contents hold binary.mod.
-            let model = detect_jar_compile_model(&data).map(|m| m.as_str());
-            Ok((
-                Box::new(
-                    LgtEmulator::from_jar(platform, name, data, name_without_ext, name_without_ext, None, options).map_err(|e| format!("{e:?}"))?,
-                ),
-                "LGT",
-                model,
-            ))
-        } else if SktEmulator::loadable_jar(&data) {
-            Ok((
-                Box::new(SktEmulator::from_jar(platform, name, data, name_without_ext).map_err(|e| format!("{e:?}"))?),
-                "SKT",
-                None,
-            ))
-        } else {
-            Ok((
-                Box::new(J2MEEmulator::from_jar(platform, name, data).map_err(|e| format!("{e:?}"))?),
-                "J2ME",
-                None,
-            ))
-        }
+        jar_emulator(platform, name, data, options)
     } else if filename.ends_with("jad") {
         Err("A .jad needs its companion .jar — please upload the .jar file instead.".to_owned())
     } else {
         Err("Unknown file format (expected .jar or .zip)".to_owned())
+    }
+}
+
+// A jar on its own — handed over as one, or the one jar a zip wraps. `name` = its file name, no directories.
+#[allow(clippy::type_complexity)]
+fn jar_emulator(
+    platform: Box<WebPlatform>,
+    name: &str,
+    data: Vec<u8>,
+    options: Options,
+) -> Result<(Box<dyn Emulator>, &'static str, Option<&'static str>), String> {
+    let name_without_ext = name.trim_end_matches(".jar");
+    if KtfEmulator::loadable_jar(&data) {
+        Ok((
+            Box::new(KtfEmulator::from_jar(platform, name, data, name_without_ext, name_without_ext, None, options).map_err(|e| format!("{e:?}"))?),
+            "KTF",
+            None,
+        ))
+    } else if LgtEmulator::loadable_jar(&data) {
+        // The jar is itself a zip; its extracted contents hold binary.mod.
+        let model = detect_jar_compile_model(&data).map(|m| m.as_str());
+        Ok((
+            Box::new(LgtEmulator::from_jar(platform, name, data, name_without_ext, name_without_ext, None, options).map_err(|e| format!("{e:?}"))?),
+            "LGT",
+            model,
+        ))
+    } else if SktEmulator::loadable_jar(&data) {
+        Ok((
+            Box::new(SktEmulator::from_jar(platform, name, data, name_without_ext).map_err(|e| format!("{e:?}"))?),
+            "SKT",
+            None,
+        ))
+    } else {
+        Ok((
+            Box::new(J2MEEmulator::from_jar(platform, name, data).map_err(|e| format!("{e:?}"))?),
+            "J2ME",
+            None,
+        ))
     }
 }
 

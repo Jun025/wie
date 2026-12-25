@@ -47,6 +47,18 @@
 //             and that directory is the one the engine's reader takes — see `zipDirectory`) ·
 //             `entries` and `expanded_bytes` against the limits below (`MAX_*`) · `platform`, the
 //             loader `wie_identify` says takes it · `is_game`. `bytes` is the file's own size.
+//             A zip that is none of the three carrier packages and holds exactly one `.jar` (any
+//             depth, any case; macOS's `__MACOSX/` · `._name` forks not counted) is that jar zipped
+//             up — a download's jar with its `.jad` and the site's files. The engine names and boots
+//             it as the jar on its own (`wie_backend::wrapped_jar`; the `.jad` and the rest are not
+//             read), so here it is `J2ME` (or the jar's carrier) and run like any other. Two jars
+//             or none: still no loader's.
+//             `container_hint` says what a file no loader takes looks like, from entry names alone —
+//             `android-apk` (the file is an Android app: named `.apk`, or `AndroidManifest.xml` and
+//             `classes.dex` at its root; or it holds exactly one `.apk` and no `.jar`, whatever data
+//             lies beside it) · `brew` (a `.mif` and a `.mod` in it) · else null, and null for
+//             every game. It is why a report can be answered, never a reason to run anything:
+//             `is_game` and the verdict do not read it.
 //   reason    why a verdict is `nongame`, the first check that failed, in this order:
 //             not-one-file (game/ holds more than a file, or a link) · too-large · sha-mismatch (the
 //             file's sha256, taken here, is not `game_sha256` — said even if the corpus holds the
@@ -61,7 +73,7 @@
 //   pin_delta the bundle's engine pin against origin/main: same · report-older (an ancestor) · unknown.
 //   verdict   unknown-file (no match) · locked · nongame (a reason above; for a corpus file: no
 //             loader takes it, or it sits in _nongame/) · ok (exact · attached) · sibling-ok.
-//   `match_by`, `corpus_sha256`, `reason` and `file_review.bytes` are additions to §4.5's shape.
+//   `match_by`, `corpus_sha256`, `reason`, `file_review.bytes` and `file_review.container_hint` are additions to §4.5's shape.
 //
 // ── run: what it presses, and what it counts ─────────────────────────────────
 // Keys: --keys, else the first recipe whose name carries the matched file's sha12 (docs/keys, then
@@ -297,10 +309,26 @@ function zipDirectory(buf) {
   return out;
 }
 
+// What macOS's archiver adds for each file it packs: never the game, and not counted as an entry of its kind.
+const FORK = /(^|\/)(__MACOSX\/|\._[^/]*$)/;
 const escapes = (name) => {
   const n = name.replaceAll('\\', '/');
   return n.startsWith('/') || /^[a-z]:/i.test(n) || n.includes('\0') || n.split('/').includes('..');
 };
+
+/**
+ * `file_review.container_hint`: what a file no loader takes looks like, from its name and its entry
+ * names — nothing is unpacked. The rule is in the header; a file that is not a zip has only its name.
+ */
+export function containerHint(fileName, buf) {
+  let names = [];
+  try {
+    names = zipDirectory(buf).map((e) => e.name.replaceAll('\\', '/')).filter((n) => !n.endsWith('/') && !FORK.test(n));
+  } catch {}
+  const count = (re) => names.filter((n) => re.test(n)).length;
+  const apk = /\.apk$/i.test(fileName) || (names.includes('AndroidManifest.xml') && names.includes('classes.dex')) || (count(/\.apk$/i) === 1 && !count(/\.jar$/i));
+  return apk ? 'android-apk' : count(/\.mif$/i) && count(/\.mod$/i) ? 'brew' : null;
+}
 
 /**
  * §4.5 `file_review`, the half that needs no engine: is the archive whole (every entry unpacks to
@@ -328,7 +356,8 @@ export function reviewArchive(buf) {
       if (!data || data.length !== e.usize || crc32(data) !== e.crc) throw new Refused('broken-archive');
       if (/\.class$/i.test(e.name)) r.classes++;
       // ponytail: one level, the level the loaders and `lockOf` open; a jar inside that jar is bytes.
-      if (!inner && /\.jar$/i.test(e.name)) walk(data, true);
+      // So is what macOS's archiver adds beside a jar (`__MACOSX/._g.jar`): no loader opens it as one.
+      if (!inner && /\.jar$/i.test(e.name) && !FORK.test(e.name.replaceAll('\\', '/'))) walk(data, true);
     }
   };
   try {
@@ -437,7 +466,7 @@ async function filecheck(dir, o) {
     // the engine reads it (to name its platform, then for the two probes) only once that passed.
     [match, match_by, row] = ['attached', 'sha256', null];
     const { classes, reason: refused, ...seen } = att.ext ? reviewArchive(att.buf) : { reason: 'not-an-archive' };
-    review = { bytes: att.bytes, archive: null, expanded_bytes: null, entries: null, ...seen, platform: null, is_game: false };
+    review = { bytes: att.bytes, archive: null, expanded_bytes: null, entries: null, ...seen, platform: null, is_game: false, container_hint: null };
     reason = refused;
     if (!reason) {
       needBin(o.identifyBin, 'wie_identify');
@@ -450,6 +479,7 @@ async function filecheck(dir, o) {
         else reason = 'not-a-game';
       });
     }
+    if (!review.is_game) review.container_hint = containerHint(att.path, att.buf);
   } else if (row) {
     wall = await lockAndWall(join(o.corpus, row.path), row.sha256, o.bin);
     if (!row.platform || row.path.startsWith('_nongame')) reason = 'not-a-game';
@@ -820,7 +850,7 @@ esac
     const freshDir = attach('attached', fresh);
     const got = await filecheck(freshDir, opts);
     const rv = got.file_review;
-    cases.push(['a file the report brought and we do not hold is reviewed, named by the engine, and ok to run', got.match === 'attached' && got.verdict === 'ok' && got.reason === null && got.corpus_ref === null && rv?.archive === 'ok' && rv.entries > 0 && rv.expanded_bytes > 0 && rv.bytes === fresh.length && rv.platform === 'KTF' && rv.is_game === true]);
+    cases.push(['a file the report brought and we do not hold is reviewed, named by the engine, and ok to run', got.match === 'attached' && got.verdict === 'ok' && got.reason === null && got.corpus_ref === null && rv?.archive === 'ok' && rv.entries > 0 && rv.expanded_bytes > 0 && rv.bytes === fresh.length && rv.platform === 'KTF' && rv.is_game === true && rv.container_hint === null]);
     rmSync(join(tmp, 'handed'), { force: true });
     const ranFresh = await run(freshDir, { ...opts, secs: 20 });
     const link = `${sha256(fresh).slice(0, 12)}.zip`;
@@ -842,6 +872,31 @@ esac
       ['the network wall is asked of an attached file too', walled.match === 'attached' && walled.netwall === true && walled.verdict === 'ok'],
       ['the lock is asked of an attached file too', locked.match === 'attached' && locked.lock === 'drm' && locked.verdict === 'locked' && locked.file_review?.is_game === true],
     );
+
+    // A download's jar zipped up with its descriptor and the site's files, in none of the three packages:
+    // the engine names it as the jar on its own, so it is a game and goes to the probes like any other.
+    const drawJar = zipEntries(readFileSync(join(ROOT, 'test_data/draw_j2me.zip')))[0].data();
+    const wrapped = (await filecheck(attach('wrapped-jar', zipOf({ '__MACOSX/._G.JAR': 'fork', 'd/g.jad': 'MIDlet-Name: g\r\n', 'd/G.JAR': drawJar, 'd/save.db': 'x' })), opts)).file_review;
+    const twoJars = await filecheck(attach('two-jars', zipOf({ 'a.jar': drawJar, 'b.jar': drawJar })), opts);
+    cases.push(
+      ['a zip that only wraps one jar is the game that jar is — a fork beside it is not opened as a jar', wrapped?.archive === 'ok' && wrapped.platform === 'J2ME' && wrapped.is_game === true && wrapped.container_hint === null],
+      ['a zip of two jars is still no loader’s', twoJars.verdict === 'nongame' && twoJars.reason === 'not-a-game' && twoJars.file_review.platform === null && twoJars.file_review.container_hint === null],
+    );
+    // What a file no loader takes looks like — from names alone, and it moves neither `is_game` nor the verdict.
+    const apk = zipOf({ 'AndroidManifest.xml': 'x', 'classes.dex': 'x', 'res/a.png': 'x' });
+    const hints = [
+      ['a zip whose one content is an Android app', attach('apk-in-zip', zipOf({ 'app.apk': apk }, 0)), 'android-apk', 'not-a-game'],
+      ['an Android app zipped up with its data folder', attach('apk-with-data', zipOf({ 'App.APK': apk, 'data/x/lib.so': 'x', '__MACOSX/._App.APK': 'x' }, 0)), 'android-apk', 'not-a-game'],
+      ['an Android app under a .zip name', attach('apk-as-zip', apk), 'android-apk', 'not-a-game'],
+      ['an Android app as it is', attach('apk', apk, {}, 'x.APK'), 'android-apk', 'not-an-archive'],
+      ['a BREW package', attach('brew', zipOf({ 'g.mif': 'x', 'g/g.mod': 'x', 'g/a.bar': 'x' })), 'brew', 'not-a-game'],
+      ['a module without its .mif', attach('mod-alone', zipOf({ 'binary.mod': 'x' })), null, 'not-a-game'],
+      ['a note', attach('note-hint', zipOf({ 'readme.txt': 'hello' })), null, 'not-a-game'],
+    ];
+    for (const [what, d, hint, reason] of hints) {
+      const fc = await filecheck(d, opts);
+      cases.push([`${what} is nongame (${reason}) with the hint ${hint}`, fc.verdict === 'nongame' && fc.reason === reason && fc.file_review?.is_game === false && fc.file_review.container_hint === hint]);
+    }
 
     const patch = (buf, at, to) => Buffer.concat([buf.subarray(0, at), to, buf.subarray(at + to.length)]);
     const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
@@ -927,7 +982,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     } else if (cmd === 'filecheck' && dir) {
       const fc = await filecheck(dir, o);
       const rv = fc.file_review;
-      const reviewed = rv ? ` · review ${rv.archive ?? '-'} · ${rv.entries ?? '-'} entries · ${rv.bytes} -> ${rv.expanded_bytes ?? '-'} B · ${rv.platform ?? '-'}` : '';
+      const reviewed = rv ? ` · review ${rv.archive ?? '-'} · ${rv.entries ?? '-'} entries · ${rv.bytes} -> ${rv.expanded_bytes ?? '-'} B · ${rv.platform ?? '-'}${rv.container_hint ? ` · looks like ${rv.container_hint}` : ''}` : '';
       console.log(`report-repro filecheck: ${fc.verdict}${fc.reason ? ` [${fc.reason}]` : ''} (match ${fc.match}${fc.match_by ? ` by ${fc.match_by}` : ''} · file ${fc.corpus_sha256?.slice(0, 12) ?? '-'}${reviewed} · lock ${fc.lock} · netwall ${fc.netwall} · compat ${fc.compat?.status ?? '-'} · pin ${fc.pin_delta})`);
     } else if (cmd === 'run' && dir) {
       const res = await run(dir, o);

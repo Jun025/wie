@@ -132,6 +132,24 @@ fn read_zip(zip: &[u8], with_data: bool) -> Result<BTreeMap<String, Vec<u8>>> {
     Ok(strip_common_wrapper_dir(reroot_at_marker(files)))
 }
 
+/// The jar of a zip that is only a jar zipped up — how a download hands over a `.jar` with its `.jad` —
+/// as `(its file name, its bytes)`. Exactly one entry named `*.jar`, in any case and at any depth; what
+/// macOS's archiver puts beside each file (`__MACOSX/…`, `._name`) is not counted. `None` with no jar, and
+/// with two or more: nothing in the archive says which one is the game.
+///
+/// The one place the rule is written. Every host asks it only after the three carrier packages
+/// (`loadable_archive`) said no, and then loads that jar as it loads one handed over on its own.
+pub fn wrapped_jar(files: &BTreeMap<String, Vec<u8>>) -> Option<(&str, &[u8])> {
+    let mut jars = files.iter().filter_map(|(path, data)| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let is_jar = name.len() > 4 && name.as_bytes()[name.len() - 4..].eq_ignore_ascii_case(b".jar");
+        let is_fork = name.starts_with("._") || path.split('/').any(|part| part == "__MACOSX");
+        (is_jar && !is_fork).then_some((name, data.as_slice()))
+    });
+    let jar = jars.next()?;
+    jars.next().is_none().then_some(jar)
+}
+
 /// One entry of a zip archive by its exact name. Unlike `extract_zip` it does not re-root: a
 /// guest naming an entry inside a jar it ships (SKT `XFile(jarfile, name)`) means that path.
 pub fn zip_entry(zip: &[u8], name: &str) -> Option<Vec<u8>> {
@@ -239,6 +257,28 @@ mod tests {
         assert!(files.contains_key("__adf__") && files.contains_key("g.jar"));
         // The same names in the same order, with no entry read.
         assert_eq!(zip_names(&zip).unwrap(), files.into_keys().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn wrapped_jar_is_the_only_jar_wherever_it_sits() {
+        let name = |entries: &[&str]| wrapped_jar(&map(entries)).map(|(name, _)| name.to_string());
+        for (entries, jar) in [
+            (&["g.jar"][..], Some("g.jar")),
+            (&["a/b/g.jar"], Some("g.jar")),
+            (&["G.JAR"], Some("G.JAR")),
+            (&["g.jad", "g.jar", "save.db", "list.idx"], Some("g.jar")),
+            // What macOS's archiver adds: a folder of forks, or a fork beside the file.
+            (&["__MACOSX/._g.jar", "g.jar"], Some("g.jar")),
+            (&["w/__MACOSX/x.jar", "w/._g.jar", "w/g.jar"], Some("g.jar")),
+            // Two jars: nothing says which. None: nothing to load. A name that only ends like one.
+            (&["a.jar", "b.jar"], None),
+            (&["a.jar", "d/a.jar"], None),
+            (&["g.jad", "readme.txt"], None),
+            (&[".jar", "jar", "g.jar.bak"], None),
+            (&["__MACOSX/._g.jar"], None),
+        ] {
+            assert_eq!(name(entries).as_deref(), jar, "{entries:?}");
+        }
     }
 
     #[test]

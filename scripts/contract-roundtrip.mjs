@@ -42,6 +42,9 @@
 //   `GAME.ZIP` · `Game.Zip` · `GAME.JAR` get the identify() answer, the platform/model and the end of the
 //   run their lower-case names get; `X.JAD` is refused with the sentence `x.jad` is. The rule is one
 //   function (`wie_identify::dispatch_name`) that identify() and the constructor both start with.
+// Scenario W (the J2ME draw jar zipped up — `test_data/draw_j2me.zip`, ASSERTED):
+//   a zip that is none of the three carrier packages and holds one jar is that jar: identify() gives the
+//   jar's own answer and key, and the constructor boots it to the jar's picture.
 // Scenario D (same J2ME instance — KEY DELIVERY, ASSERTED):
 //   Scenario A's sweep only proves key_down/key_up don't throw, which an engine
 //   that drops every event also passes. Here the fixture's keyPressed() paints a
@@ -706,6 +709,22 @@ const steps = await page.evaluate(async ({ contract, representativeKeys, ktfKeys
     };
     const [jadLower, jadUpper] = [refusal("x.jad"), refusal("X.JAD")];
     check('U: "X.JAD" is refused as "x.jad" is — and identify() gives undefined for both', jadLower.includes(".jad") && jadUpper === jadLower && mod2.identify("X.JAD", new Uint8Array([1])) === undefined, `${jadUpper} vs ${jadLower}`);
+
+    // ── Scenario W: a zip that only wraps one jar (ASSERTED) ─────────────────
+    // A jar handed over zipped up — in none of the three carrier packages — was «not a game» to identify()
+    // and «Unknown archive format» to the constructor. `test_data/draw_j2me.zip` is that shape (its one
+    // entry is the draw jar): it must get the answer the jar gets on its own, key included, and run to the
+    // picture the jar reached. The rule is `wie_backend::wrapped_jar`; its names are held by `cargo test`.
+    const [bareW, wrappedW] = [await identifyFixture(mod2, "draw_j2me.jar"), await identifyFixture(mod2, "draw_j2me.zip")];
+    check('W: identify("draw_j2me.zip") answers as the jar it wraps does — J2ME · the jar\'s own key', wrappedW.platform === "J2ME" && wrappedW.contentKey === drawJarKey && JSON.stringify(wrappedW) === JSON.stringify(bareW), `${JSON.stringify(wrappedW)} vs ${JSON.stringify(bareW)}`);
+    try {
+      const w = await bootFixture(mod2, "draw_j2me.zip");
+      const runW = await tickLoop(w.emu, w.canvas, 30_000, (px) => px === img.base + img.px);
+      check('W: new WieEmulator("draw_j2me.zip") boots as J2ME and runs to the jar\'s picture', w.emu.platform_kind() === "J2ME" && runW.threw === null && runW.pixels === img.base + img.px, runW.threw ?? `${w.emu.platform_kind()} · ${runW.frames} frames, ${runW.pixels} px (expected ${img.base + img.px})`);
+      w.emu.free();
+    } catch (e) {
+      check('W: new WieEmulator("draw_j2me.zip") boots as J2ME and runs to the jar\'s picture', false, String(e));
+    }
 
     // ── Scenario C-rgb: does the blit keep the CHANNEL ORDER? (ASSERTED) ──────
     // Exact RGBA at each swatch's centre: the guest's 0xRRGGBB, opaque. The back
