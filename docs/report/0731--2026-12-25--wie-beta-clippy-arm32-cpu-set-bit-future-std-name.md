@@ -54,3 +54,5 @@ error: could not compile `arm32_cpu` (lib) due to 11 previous errors
 ### 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 4파일의 본문 전체): BOUNDED 6회 / 6쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 6회는 전부 이 기록의 러너 표에 적은 픽스처 여섯 개의 이름이다 — repo 에 커밋된 `test_data/` 의 생성 픽스처이고 `AGENTS.md` 의 러너 절이 같은 이름을 싣고 있다. 게임 이름은 새로 쓰지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=82bed5677d20138d B=6/6 P=0/0 S=0/0 -->
