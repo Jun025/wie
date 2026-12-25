@@ -202,4 +202,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 파일의 본문 전체): BOUNDED 와 SUFFIX-ATTACHED 의 수는 아래 표식 줄에 있다. 이 브랜치가 더한 줄에 걸린 이름은 커밋된 시험 픽스처의 파일 이름 셋(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt`)뿐이다. 나머지 BOUNDED 는 고친 파일에 원래 있던 줄이다. SUFFIX-ATTACHED 는 전부 영어 낱말 `resources` 다(원래 있던 두 줄과 이 문단) — 게임 제목이 아니다. BOUNDED 에는 이 문단이 적은 픽스처 이름 셋도 든다. 이 회차가 쓴 글에 게임 제목은 없고 판은 sha256 앞 12자로만 적는다.
 
-<!-- corpus-name-inflow v1 subjects=17 tree=5be33af35c7bf844 B=107/37 P=5/1 S=3/3 -->
+<!-- corpus-name-inflow v1 subjects=17 tree=ab4d53bf058b7a36 B=107/37 P=5/1 S=3/3 -->
