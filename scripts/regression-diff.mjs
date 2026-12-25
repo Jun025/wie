@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Weekly regression watch — the comparison half. `scripts/regression-census.sh` measures; this file
-// only reads two or three `compat.json` and says which rows went DOWN. Local only, like the census.
+// reads two or three `compat.json` (and, for play progress, the round's own run records) and says which
+// rows went DOWN. Local only, like the census.
 //
 //   node scripts/regression-diff.mjs changed --base <compat> --new <compat>          sha12 per line: probe axes moved
 //   node scripts/regression-diff.mjs candidates --base <compat> --new <compat> --long <titles>
@@ -12,9 +13,22 @@
 //        took down — is a note there, not a candidate. The shipped row was measured on the other clock.
 //   report: [--clock-ran <file>]   written, a sha12 a line: the --clock-switched rows whose long run happened — they
 //        have had their first round.
-//   node scripts/regression-diff.mjs noted --base <compat> --new <compat> --long <titles> --clock-switched <file>
-//        sha12 per line: the rows with such a note. Asked of the PREVIOUS round's own files — the census puts these in
-//        this round's --long, where the same downgrade is a candidate (a title's probes alone would never ask again).
+//   report: [--ledger <file>]   written: the words the census puts after its ledger line — `unmeasured=<n>` (the «미측 행»
+//        count: a round whose guards are killed every week is not a plain CLEAR), `progress=<measured>/<picked>`,
+//        `recheck=failed`. [--recheck-failed <file>] [--reask <file>]: what `noted` left, for the round file.
+//   node scripts/regression-diff.mjs noted --base <compat> --new <compat> --long <titles> [--clock-switched <file>]
+//        [--asked <prev reask> --reask <file> --guards "<sha12> …"]
+//        sha12 per line, asked of the PREVIOUS round's own files: the rows with such a note, and the --long rows that
+//        round left unjudged (its long run killed at the census's limit, or the row missing from the round). The census
+//        puts these in this round's --long, where the same downgrade is a candidate (a title's probes alone would never
+//        ask again). --reask keeps how many rounds in a row each was asked: after REASK_CAP it is not asked again and
+//        that round's file says so. A guard is in every round anyway and is not counted. Anything unreadable: rc 1.
+//   node scripts/regression-diff.mjs intake --base <compat> --root <fp-intake dir> --corpus <dir>   prints the link count:
+//        the rows whose file lies in <root>/<sha256>/game.bin, linked into --corpus by sha12 (intakeLinks()).
+//   node scripts/regression-diff.mjs progress-pick --base <compat> --new <compat> --record <tsv> --clock <clock.tsv>
+//        --keys <docs/keys> --recipes "<dir> …" --rows <n> [--changed <file of paths>] --out <titles>
+//   node scripts/regression-diff.mjs progress-pair --round <dir> --new <compat> --out <titles>
+//   report: [--progress <round dir> --progress-record <tsv>]   see «Play progress» below.
 //   node scripts/regression-diff.mjs selftest
 //
 // Either vocabulary reads: the census's (`ok`/`n/a`/`none`/…, scripts/playability-census.mjs) and the
@@ -29,14 +43,34 @@
 //   speed                   both ways, but headless never says `slow`, so in practice only `ok` -> `unknown`, ignored.
 //   status                  playable > limited > not-yet. A row outside --long reads `limited` for want of a
 //                           long run; when that is all it lacks it keeps its base status (lifted()).
-//   progress                not measured here (opt-in census axis, 30 min a title) — never compared.
+//   progress                never read off compat (there it is the key policy's verdict, with no script). See below.
+// Play progress — «does a title that got into play still get there»: only rows that have a script (a docs/keys file
+// the clock list names, else game_lab/recipes-progress, else recipes-long), each against ITS OWN last record, not
+// compat's. The run is the census's `--only progress` with the script as prefix, 600 s on the emulated clock — the same
+// run whatever the host load. `progress-pick` takes --rows of them a round, the carriers this week's engine changes
+// touched first (wie-ktf/ · wie-lgt/ · wie-skt/ · wie-j2me/ in --changed), then the longest unmeasured: the rest wait
+// their turn. A row that reads lower than its record (ok > stuck > error) is run once more (`progress-pair` → P2), and
+// only when the pair is lower too is it raised — as one of two:
+//   퇴행 의심        both runs are blocked: a FAIL, a dead guest thread, or every timed frame of the last third one picture.
+//   대본 갱신 필요   the title is alive and its screen still changes; the script no longer walks it to a new one (it quit
+//                    by itself counts here: the keys chose it).
+//   ponytail: the split reads this round's two runs only. An engine fault that leaves the screen moving (a dialogue
+//   that no longer advances) lands in «대본 갱신 필요»; whoever refreshes that script replays it by hand and sees it.
+//   A kept frame per row to compare against is the upgrade — and a golden set, which this watch does not keep.
+// A row whose script never read `ok` on this clock has nothing to lose: it is listed as «못 잼 — 대본이 닿지 않음», not
+// counted as a quiet row. The record ($ROOT/progress.tsv, private) keeps the verdict a row is held to: a lower reading
+// does not replace it, so the row comes back each time its turn does — until it reads `ok` again, its script file
+// changes (a new script is a first record), or its line is deleted by hand.
 // A policy row — not playable and its only known issue a wall line (the census's locked file or gone server:
 // such rows carry that one line and nothing else, featurephone-public-data.md §knownIssues_ko) — is not run
 // by policy, so its axes measure a refusal screen: an axis going down there is a note, only `status` counts.
 // The compat is NEVER written: an UP is a note, a DOWN is a candidate, and a candidate the pair (same
 // binary, re-measured once) shows again is a «suspect».
-import { lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { population, progressRun, shotTime } from './playability-census.mjs';
 
 // `short` (the guest ended the long run early) is a measured value here, ranked with `no`: a row the shipped
 // page calls longplay `ok` that now quits by itself went down. It read `unknown` until the 14 rows that already
@@ -132,11 +166,140 @@ const sha12s = (file, keep = () => true) => new Set(readFileSync(file, 'utf8').s
 const onEmulated = (c) => c[3] === 'emulated'; // a --long line: `<sha12> [secs] [recipe | -] [emulated]`
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const lines = (xs) => [...new Set(xs)].map((s) => s + '\n').join('');
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+const readOr = (p, f, none) => (p && existsSync(p) ? f(p) : none);
+
+// A long run the previous round owed and did not judge is asked again, this many rounds in a row at most: a title the
+// census kills every week would otherwise be 600 s (and up to 105 min of wall) a week for nothing.
+export const REASK_CAP = 3;
+// What the previous round leaves for this one's --long: its clock notes and its unjudged --long rows. `asked` is that
+// round's own count per sha12; a guard is asked by every round and carries none.
+export function reask(d, long, asked = new Map(), guards = new Set()) {
+  const again = [];
+  const capped = [];
+  for (const s of new Set([...d.clock.map((c) => c.sha12), ...d.unmeasured.filter((u) => long.has(u))])) {
+    if (guards.has(s)) continue;
+    const n = asked.get(s) ?? 0;
+    (n >= REASK_CAP ? capped : again).push([s, n + 1]);
+  }
+  return { again, capped: capped.map(([s]) => s) };
+}
+const readAsked = (p) => new Map(readOr(p, (f) => readFileSync(f, 'utf8'), '').split('\n').map((l) => l.split(' ')).filter((c) => /^\d+$/.test(c[1] ?? '')).map((c) => [c[0], Number(c[1])]));
+
+// Listed titles whose file came through the intake queue and is not in the corpus: `<root>/<sha256>/game.bin`
+// (scripts/intake-verify.mjs — the file as the player's library held it). One link a row into `corpus`, named by sha12
+// like the pair corpus, so the census reads the file where it lies: no byte is copied, into game_lab or anywhere.
+// The bytes must be the sha256 the directory names — other bytes are another file. No root, or nothing of ours in it:
+// nothing is made, and the round is the one it was before.
+export function intakeLinks(base, root, corpus) {
+  let n = 0;
+  for (const e of base.entries) {
+    const game = join(root, e.sha256, 'game.bin');
+    if (!lstatSync(game, { throwIfNoEntry: false })?.isFile() || sha256(readFileSync(game)) !== e.sha256) continue; // a link is not the file
+    mkdirSync(corpus, { recursive: true });
+    const link = join(corpus, `${e.sha256.slice(0, 12)}.${/^jar:/.test(e.contentKey ?? '') ? 'jar' : 'zip'}`);
+    if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(game, link);
+    n++;
+  }
+  return n;
+}
+
+// ── play progress (header «Play progress») ───────────────────────────────────────────────────────
+const RANKP = { ok: 2, stuck: 1, error: 0 };
+const tail = (r) => (r.shot_names ?? []).map((n, i) => [shotTime(n), r.shots?.[i]]).filter(([t]) => t > (r.secs * 2) / 3 && t <= r.secs).map(([, h]) => h);
+// Dead, or frozen: a title that still answers its keys shows more than one picture in 200 s of them.
+const blocked = (r) => r.result === 'FAIL' || (r.uncaught_threads ?? 0) > 0 || (tail(r).length >= 2 && new Set(tail(r)).size === 1);
+// One scripted row: `rec` is the record it is held to (null: none, or one made with another script), P this round's
+// run and P2 its pair. kind: first · up · same · no-reach (not lower than a record that is not `ok`) · flap (the pair
+// did not agree) · suspect · stale · unmeasured (no run, a run the census killed, or a lower run with no pair).
+export function progressRow(rec, P, P2) {
+  const now = progressRun(P);
+  if (!now) return { kind: 'unmeasured', now: P ? 'killed' : 'not run' };
+  const base = rec?.verdict;
+  if (!(base in RANKP) || RANKP[now] >= RANKP[base]) return { kind: now !== 'ok' ? 'no-reach' : base === 'ok' ? 'same' : base ? 'up' : 'first', now };
+  const pair = progressRun(P2);
+  if (!pair) return { kind: 'unmeasured', now, pair: P2 ? 'killed' : 'not run' };
+  if (RANKP[pair] >= RANKP[base]) return { kind: 'flap', now, pair };
+  return { kind: blocked(P) && blocked(P2) ? 'suspect' : 'stale', now, pair };
+}
+const RECORD_HEAD = [
+  '# wie weekly watch — play progress of the scripted rows: the verdict each is held to (scripts/regression-diff.mjs «Play progress»).',
+  '# <sha12>\t<the last round that ran it>\t<verdict on record>\t<engine pin of that verdict>\t<its script: sha256 first 8>',
+  '# Delete a line and the row\'s next run is a first record — for a `stuck` that is simply how the title now plays.',
+];
+const readRecord = (p) => new Map(readOr(p, (f) => readFileSync(f, 'utf8'), '').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t')).map(([s, measured, verdict, pin, script]) => [s, { measured, verdict, pin, script }]));
+const titleLines = (text) => text.split('\n').map((l) => l.split('#')[0].trim().split(/\s+/)).filter((c) => c[0]);
+const CARRIER = /^wie-(ktf|lgt|skt|j2me)\//;
+
+// This round's scripted rows: [sha12, script path] in the order they are owed, and the counts for the round file.
+export function progressPick({ base, cur, record, clock, keysDir, recipeDirs, changed = [], count }) {
+  const named = new Map(clock.split('\n').map((l) => l.split('\t')).filter((c) => c[1] === 'emulated').map((c) => [c[0], /(\S+\.keys)/.exec(c[2] ?? '')?.[1]]));
+  const scriptOf = (s) => [named.get(s) && join(keysDir, named.get(s)), ...recipeDirs.map((d) => join(d, `${s}.keys`))].find((p) => p && existsSync(p));
+  const first = new Set(changed.map((p) => CARRIER.exec(p)?.[1].toUpperCase()).filter(Boolean));
+  const C = rows(cur);
+  const scripted = base.entries.map((e) => ({ sha12: e.sha256.slice(0, 12), platform: e.platform, script: scriptOf(e.sha256.slice(0, 12)), n: C.get(e.sha256) })).filter((r) => r.script);
+  // A row whose probes did not boot and draw this round has no play to reach; the probe axes speak for it.
+  const eligible = scripted.filter((r) => r.n && norm(r.n.axes.boot) === 'ok' && norm(r.n.axes.render) === 'ok');
+  const key = (r) => `${first.has(r.platform) ? 0 : 1} ${record.get(r.sha12)?.measured || '0000-00-00'} ${r.sha12}`;
+  eligible.sort((a, b) => key(a).localeCompare(key(b)));
+  return { picked: eligible.slice(0, count), scripted: scripted.length, eligible: eligible.length, first: [...first].sort() };
+}
+
+// The round's progress rows judged, and the record as this round leaves it. Reads <round>/progress.titles ·
+// progress.base.tsv (the record as it was when the round picked — a resumed round reads the same) · out/<sha256>/P·P2.json.
+export function progressRound(dir, cur, date, pin) {
+  const text = readFileSync(join(dir, 'progress.titles'), 'utf8');
+  const head = /^# scripted=(\d+) eligible=(\d+) first=(\S*)/m.exec(text) ?? [];
+  const record = readRecord(join(dir, 'progress.base.tsv'));
+  const full = new Map(cur.entries.map((e) => [e.sha256.slice(0, 12), e.sha256]));
+  const out = [];
+  for (const [s, , script] of titleLines(text)) {
+    const run = (stem) => readOr(join(dir, 'out', full.get(s) ?? s, `${stem}.json`), readJson, null);
+    const script8 = readOr(script, (f) => sha256(readFileSync(f)).slice(0, 8), null);
+    const rec = record.get(s);
+    const held = rec && rec.script === script8 ? rec : null;
+    const row = { sha12: s, base: held, ...progressRow(held, run('P'), run('P2')) };
+    out.push(row);
+    // The turn is spent when the row was judged, or its run was killed (the same host would kill it again next week);
+    // a row never started, or lower with no pair, keeps its place at the head of the queue.
+    const spent = row.kind !== 'unmeasured' || row.now === 'killed';
+    const moved = ['first', 'up', 'same', 'no-reach'].includes(row.kind);
+    if (moved) record.set(s, { measured: date, verdict: row.now, pin: pin.slice(0, 8), script: script8 });
+    else if (spent && rec) record.set(s, { ...rec, measured: date });
+  }
+  const n = (...kinds) => out.filter((r) => kinds.includes(r.kind)).length;
+  return { rows: out, record, scripted: Number(head[1] ?? 0), eligible: Number(head[2] ?? 0), first: head[3] ?? '', measured: out.length - n('unmeasured'), suspects: out.filter((r) => r.kind === 'suspect').map((r) => r.sha12) };
+}
+const recordText = (record) => [...RECORD_HEAD, ...[...record].sort(([a], [b]) => a.localeCompare(b)).map(([s, r]) => [s, r.measured, r.verdict, r.pin, r.script].join('\t'))].join('\n') + '\n';
+const KIND_KO = { suspect: '**퇴행 의심**', stale: '대본 갱신 필요(전에는 닿던 대본)', 'no-reach': '못 잼 — 대본이 닿지 않음(닿은 기록 없음)', flap: '짝이 달라 접음', unmeasured: '못 잼', up: '올림', first: '첫 기록', same: '같음' };
+function progressMarkdown(pr) {
+  if (!pr) return { bullet: [], section: [] };
+  if (pr.failed) return { bullet: [`- 플레이 진행(대본이 있는 행): **못 잼** — ${pr.failed}`], section: [] };
+  const n = (...kinds) => pr.rows.filter((r) => kinds.includes(r.kind)).length;
+  const shown = pr.rows.filter((r) => !['same', 'first'].includes(r.kind));
+  const why = (r) => (r.kind !== 'unmeasured' ? '' : r.pair ? ` (짝 ${r.pair === 'killed' ? '강제 종료' : '미실행'})` : r.now === 'killed' ? ' (시한 강제 종료)' : ' (미실행 — 시간 상한 · 파일 없음)');
+  return {
+    bullet: [
+      `- 플레이 진행(대본이 있는 행 · 대본 + 600s · 새 시계): 잰 행 ${pr.measured} · 내려간 행 ${n('suspect', 'stale')}(퇴행 의심 ${n('suspect')} · 대본 갱신 필요 ${n('stale')}) · 대본이 낡아 못 잰 행 ${n('no-reach')} · 못 잼 ${n('unmeasured')} · 짝이 달라 접음 ${n('flap')} — 이번 차례 ${pr.rows.length}행 / 대본 있는 행 ${pr.scripted}(프로브가 켜지고 그린 행 ${pr.eligible})${pr.first ? ` · 먼저 잰 통신사 ${pr.first}` : ''}`,
+    ],
+    section: [
+      '## 플레이 진행 (대본이 있는 행 · 지난 기록 → 이번 · 짝 · 가름 — 같음 · 첫 기록은 줄이지 않고 뺐다)',
+      '',
+      ...(shown.length
+        ? ['| sha12 | 지난 기록(핀) | 이번 | 짝 | 가름 |', '|---|---|---|---|---|', ...shown.map((r) => `| \`${r.sha12}\` | ${r.base ? `${r.base.verdict} (\`${r.base.pin}\`)` : '없음'} | ${RANKP[r.now] === undefined ? '—' : r.now} | ${r.pair && RANKP[r.pair] !== undefined ? r.pair : '—'} | ${KIND_KO[r.kind]}${why(r)} |`)]
+        : ['(없음)']),
+      '',
+      '가름: 두 번 다 죽었거나(FAIL · 게스트 스레드 사망) 마지막 1/3 의 화면이 한 장이면 퇴행 의심, 살아서 화면이 바뀌는데 새 화면에 닿지 못하면 대본 갱신 필요. 못 잰 행은 내려가지 않은 행이 아니다.',
+      '',
+    ],
+  };
+}
 
 // `started` is the round's first start: a resumed round's last invocation alone took seconds (2026-10-20 read «3s»).
-function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, started, now = Math.floor(Date.now() / 1000), date }) {
+function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, started, now = Math.floor(Date.now() / 1000), date, progress = null, recheckFailed = null, asked = null }) {
   const elapsed = now - started;
-  const sus = suspectRows(res.cands);
+  const sus = suspectRows(res.cands) + (progress?.suspects ?? []).filter((s) => !res.cands.some((c) => c.pair && c.sha12 === s)).length;
+  const pm = progressMarkdown(progress);
   const t = (xs, head, f) => (xs.length ? [head, `|${'---|'.repeat(head.split('|').length - 2)}`, ...xs.map(f)] : ['(없음)']);
   return [
     `# wie 주간 퇴행 감시 — ${date}`,
@@ -145,11 +308,16 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
     `- 도구 핀: \`${toolPin}\` · 대조 기준: \`docs/player-data/compat.json\` (enginePin \`${base.enginePin}\` · ${base.entries.length}행)`,
     `- 걸린 시간: ${elapsed}s (${(elapsed / 3600).toFixed(2)}h) · 이번 회차 측정 행 ${cur.entries.length} · 미측 ${res.unmeasured.length} · 장주행(L 600s) 대상 ${long.size}행 · 그 가운데 새 시계(\`--emulated-clock\`) ${emulated.size}행`,
     `- ★퇴행 의심(짝 재현) **${sus}행** · 내림 후보 ${new Set(res.cands.map((c) => c.sha12)).size}행(${res.cands.length}건) · 올림(참고) ${res.up.length} · 정책 행 축 변화(참고) ${res.policy.length} · 시계 전환 차이(참고) ${res.clock.length} — compat 는 고치지 않았다`,
+    ...pm.bullet,
+    ...(recheckFailed ? [`- ★지난 회차 재확인 **못 함**: 지난 회차가 판정 없이 남긴 행(시계 전환 참고 · 못 잰 장주행)을 이번 장주행에 넣지 못했다 — ${recheckFailed}`] : []),
+    ...(asked?.again.length ? [`- 지난 회차가 판정 없이 남겨 다시 물은 장주행 ${asked.again.length}행(연속 회차 수 · 상한 ${REASK_CAP}): ${asked.again.map(([s, n]) => `\`${s}\` ${n}`).join(' · ')}`] : []),
+    ...(asked?.capped.length ? [`- ★되묻기 상한(${REASK_CAP}회차)에 닿아 더 묻지 않는 장주행 ${asked.capped.length}행: ${asked.capped.map((s) => `\`${s}\``).join(' ')} — 프로브 축이 움직일 때에만 다시 잰다`] : []),
     '',
     '## 퇴행 의심 · 내림 후보 (sha12 · 축 · 전 → 후 · 짝 재측 · 재현)',
     '',
     ...t(res.cands, '| sha12 | 축 | 전 | 후 | 짝 | 재현 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after} | ${c.pair?.after ?? (res.paired ? '같지 않음' : '미측')} | ${c.pair ? '**재현**' : '아니오'} | ${c.rowStatus} |`),
     '',
+    ...pm.section,
     ...(sus
       ? ['다음 행동: 의심 행마다 compat 핀과 이번 핀 사이를 같은 시각 짝으로 좁혀(`wie_validate` 전/후 바이너리) 원인 PR 을 찾고 티켓을 연다 — compat 행은 그 티켓이 고친다.', '']
       : []),
@@ -172,6 +340,11 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
   ].join('\n');
 }
 
+// What follows the census's ledger line. `unmeasured` is the «미측 행» count: before it, a week whose guards were all
+// killed read as a bare CLEAR.
+const ledgerWords = (res, progress, recheckFailed) =>
+  [`unmeasured=${res.unmeasured.length}`, ...(progress ? [progress.failed ? 'progress=unmeasured' : `progress=${progress.measured}/${progress.rows.length}`] : []), ...(recheckFailed ? ['recheck=failed'] : [])].join(' ');
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
@@ -179,8 +352,24 @@ for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[
 if (cmd === 'changed') {
   for (const s of changed(readJson(opt.base), readJson(opt.new))) console.log(s);
 } else if (cmd === 'noted') {
-  // ponytail: asked once more, not until counted — a recheck the census kills is in that round's 미측 list and is not asked a third time.
-  process.stdout.write(lines(drift(readJson(opt.base), readJson(opt.new), sha12s(opt.long), sha12s(opt['clock-switched'])).clock.map((c) => c.sha12)));
+  const long = sha12s(opt.long);
+  // A round from before the clock list left no clock.switched: it has no note, and its unjudged rows are still asked.
+  const d = drift(readJson(opt.base), readJson(opt.new), long, readOr(opt['clock-switched'], sha12s, new Set()));
+  const r = reask(d, long, readAsked(opt.asked), new Set((opt.guards ?? '').split(/\s+/).filter(Boolean)));
+  if (opt.reask) writeFileSync(opt.reask, [...r.again.map(([s, n]) => `${s} ${n}`), ...r.capped.map((s) => `${s} capped`)].map((l) => l + '\n').join(''));
+  process.stdout.write(lines(r.again.map(([s]) => s)));
+} else if (cmd === 'intake') {
+  console.log(intakeLinks(readJson(opt.base), opt.root, opt.corpus));
+} else if (cmd === 'progress-pick') {
+  const pick = progressPick({ base: readJson(opt.base), cur: readJson(opt.new), record: readRecord(opt.record), clock: readOr(opt.clock, (f) => readFileSync(f, 'utf8'), ''), keysDir: opt.keys, recipeDirs: opt.recipes.split(/\s+/).filter(Boolean), changed: readOr(opt.changed, (f) => readFileSync(f, 'utf8'), '').split('\n'), count: Number(opt.rows) });
+  writeFileSync(opt.out, [`# scripted=${pick.scripted} eligible=${pick.eligible} first=${pick.first.join(',')}`, ...pick.picked.map((r) => `${r.sha12} 600 ${resolve(r.script)} emulated`)].map((l) => l + '\n').join(''));
+  console.log(pick.picked.length);
+} else if (cmd === 'progress-pair') {
+  // The rows that read lower than their record: their own --titles lines again, for the census's `--as P2`.
+  const low = new Set(progressRound(opt.round, readJson(opt.new), '', '').rows.filter((r) => r.kind === 'unmeasured' && RANKP[r.now] !== undefined).map((r) => r.sha12));
+  const again = readFileSync(join(opt.round, 'progress.titles'), 'utf8').split('\n').filter((l) => low.has(l.split(' ')[0]));
+  writeFileSync(opt.out, again.map((l) => l + '\n').join(''));
+  console.log(again.length);
 } else if (cmd === 'candidates') {
   const long = sha12s(opt.long);
   const { down } = drift(readJson(opt.base), readJson(opt.new), long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined);
@@ -206,8 +395,23 @@ if (cmd === 'changed') {
   const pairDown = opt.pair ? drift(base, readJson(opt.pair), sha12s(opt['pair-long'])).down : [];
   const res = { ...d, cands: confirm(d.down, pairDown), paired: Boolean(opt.pair) };
   if (opt['clock-ran']) writeFileSync(opt['clock-ran'], lines(d.clockRan));
-  writeFileSync(opt.out, markdown({ base, cur, long, emulated: sha12s(opt.long, onEmulated), res, pin: opt.pin, toolPin: opt['tool-pin'], started: Number(opt.started), date: opt.date }));
-  console.log(suspectRows(res.cands));
+  // Play progress never stops the round file: a phase that left nothing readable is written as «못 잼», not as no rows.
+  let progress = null;
+  if (opt.progress) {
+    try {
+      progress = progressRound(opt.progress, cur, opt.date, opt.pin);
+      if (opt['progress-record']) writeFileSync(opt['progress-record'], recordText(progress.record));
+    } catch (e) {
+      progress = { failed: `이번 회차의 대본 행 목록이나 기록을 읽지 못했다(${e.code ?? e.name})`, suspects: [] };
+    }
+  }
+  const recheckFailed = readOr(opt['recheck-failed'], (f) => readFileSync(f, 'utf8').trim(), null);
+  const askedText = readOr(opt.reask, (f) => readFileSync(f, 'utf8'), '');
+  const asked = { again: [...readAsked(opt.reask)], capped: titleLines(askedText).filter((c) => c[1] === 'capped').map((c) => c[0]) };
+  const md = markdown({ base, cur, long, emulated: sha12s(opt.long, onEmulated), res, pin: opt.pin, toolPin: opt['tool-pin'], started: Number(opt.started), date: opt.date, progress, recheckFailed, asked });
+  writeFileSync(opt.out, md);
+  if (opt.ledger) writeFileSync(opt.ledger, ledgerWords(res, progress, recheckFailed) + '\n');
+  console.log(new Set([...res.cands.filter((c) => c.pair).map((c) => c.sha12), ...(progress?.suspects ?? [])]).size);
 } else if (cmd === 'selftest') {
   const ax = (o = {}) => ({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok', ...o });
   const row = (n, status, axes, extra = {}) => ({ sha256: String(n).repeat(64).slice(0, 64), status, axes, knownIssues_ko: [], ...extra });
@@ -286,12 +490,123 @@ if (cmd === 'changed') {
       ];
     })(),
     ['a status-only downgrade needs the long run in the pair only for a long row', needsLong({ sha12: '111111111111', axis: 'status' }, L1) && !needsLong({ sha12: '111111111111', axis: 'input' }, L1)],
+    // A guard that takes no input never gets a long run: owed nothing, so not «unmeasured» — or every week would list it.
+    ['a --long row whose input is not ok is owed no long run: not unmeasured', drift({ entries: [base.entries[0]] }, { entries: [row(1, 'limited', ax({ input: 'none', longplay: 'n/a' }))] }, L1).unmeasured.length === 0],
+    ...(() => {
+      // What a round leaves for the next one's --long: 1 has a clock note, 2 is a --long row whose run was killed, 3 is a
+      // --long row missing from the round, 4 is missing too but was never in --long.
+      const b = { entries: [row(1, 'playable', ax()), row(2, 'playable', ax()), row(3, 'playable', ax()), row(4, 'playable', ax())] };
+      const c = { entries: [row(1, 'limited', ax({ longplay: 'short' })), row(2, 'limited', ax({ longplay: 'n/a' }))] };
+      const [s1, s2, s3] = [1, 2, 3].map((n) => String(n).repeat(12));
+      const long = new Set([s1, s2, s3]);
+      const d = drift(b, c, long, L1);
+      const r = reask(d, long);
+      const second = reask(d, long, new Map(r.again));
+      const last = reask(d, long, new Map([[s2, REASK_CAP]]));
+      const md = markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long, res: { ...d, cands: [] }, started: 0, now: 1, date: 'd', recheckFailed: '읽지 못했다', asked: { again: second.again, capped: last.capped } });
+      return [
+        ['the next round asks for a clock note, a killed long run and a --long row that went missing — not for a row outside --long', r.again.map(([s]) => s).sort().join() === [s1, s2, s3].join() && r.capped.length === 0],
+        ['… counting the rounds in a row', r.again.every(([, n]) => n === 1) && second.again.every(([, n]) => n === 2)],
+        ['… and not past the cap: that row is named instead of asked', last.capped.join() === s2 && !last.again.some(([s]) => s === s2) && last.again.length === 2],
+        ['… a guard is in every round anyway and is not counted', reask(d, long, new Map(), new Set([s2])).again.every(([s]) => s !== s2)],
+        ['the round file says the recheck was not made, what was asked again, and what hit the cap', md.includes('재확인 **못 함**') && md.includes(`\`${s2}\` 2`) && md.includes('되묻기 상한(3회차)') && ledgerWords({ unmeasured: [s2, s3] }, null, 'x') === 'unmeasured=2 recheck=failed' && ledgerWords({ unmeasured: [] }, null, null) === 'unmeasured=0'],
+      ];
+    })(),
+    ...(() => {
+      // The intake queue: <root>/<sha256>/game.bin, no game bytes — any bytes whose sha256 a row names.
+      const tmp = mkdtempSync(join(tmpdir(), 'wie-regression-diff-'));
+      const put = (dir, bytes) => (mkdirSync(join(tmp, 'root', dir), { recursive: true }), writeFileSync(join(tmp, 'root', dir, 'game.bin'), bytes));
+      const [a, b2, c] = ['not a game A', 'not a game B', 'not a game C'].map((t) => sha256(Buffer.from(t)));
+      put(a, 'not a game A');
+      put(b2, 'other bytes under that name');
+      put(c, 'not a game C');
+      const listed = { entries: [{ sha256: a, contentKey: 'zip:x' }, { sha256: b2, contentKey: 'zip:x' }, { sha256: c, contentKey: 'jar:x' }, { sha256: '9'.repeat(64) }] };
+      const n = intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus'));
+      const pop = population([join(tmp, 'corpus')]);
+      const none = intakeLinks(listed, join(tmp, 'no-such-root'), join(tmp, 'corpus2'));
+      symlinkSync(join(tmp, 'root', a, 'game.bin'), join(tmp, 'linked.bin'));
+      mkdirSync(join(tmp, 'root2', a), { recursive: true });
+      symlinkSync(join(tmp, 'linked.bin'), join(tmp, 'root2', a, 'game.bin'));
+      const out = [
+        ['a listed title in the intake queue is found by its sha256 and read where it lies', n === 2 && pop.titles.map((t) => t.sha).sort().join() === [a, c].sort().join() && pop.titles.find((t) => t.sha === a).path === join(tmp, 'corpus', `${a.slice(0, 12)}.zip`) && lstatSync(join(tmp, 'corpus', `${c.slice(0, 12)}.jar`)).isSymbolicLink()],
+        ['… bytes that are not the sha256 their directory names are left out', !existsSync(join(tmp, 'corpus', `${b2.slice(0, 12)}.zip`))],
+        ['… a second call links nothing twice', intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus')) === 2],
+        ['no intake directory: nothing is linked and nothing is made', none === 0 && !existsSync(join(tmp, 'corpus2'))],
+        ['a game.bin that is a link is not the file', intakeLinks(listed, join(tmp, 'root2'), join(tmp, 'corpus3')) === 0],
+      ];
+      rmSync(tmp, { recursive: true, force: true });
+      return out;
+    })(),
+    ...(() => {
+      // Play progress. 60 timed frames over 600 s: new screens until `lastNew`, then either one picture or two taking turns.
+      const block = (k, i) => Math.floor(k / 8) === i % 32;
+      const screen = (i) => Array.from({ length: 256 }, (_, k) => (block(k, i) || (i >= 32 && block(k, i + 16)) ? 255 : 0));
+      const run = (lastNew, { frozen = false, ...extra } = {}) => ({
+        result: 'UNMEASURED', secs: 600, ...extra,
+        shot_names: Array.from({ length: 60 }, (_, i) => `x__t${(i + 1) * 10}.0.png`),
+        fp: Array.from({ length: 60 }, (_, i) => ((i + 1) * 10 <= lastNew ? screen(i) : screen(0))),
+        shots: Array.from({ length: 60 }, (_, i) => ((i + 1) * 10 <= lastNew ? `new${i}` : frozen ? 'still' : `turn${i % 2}`)),
+      });
+      const [ok, alive, frozen, dead, killed] = [run(600), run(100), run(100, { frozen: true }), run(600, { result: 'FAIL', reason: 'panic' }), { result: 'FAIL', reason: 'died on SIGKILL (census kill at 7500s)', secs: 600, fp: [] }];
+      const held = { verdict: 'ok', pin: 'aaaaaaaa', script: 's' };
+      const kind = (...a) => progressRow(...a).kind;
+      // A round on disk: three rows, their scripts, last week's record.
+      const tmp = mkdtempSync(join(tmpdir(), 'wie-regression-progress-'));
+      const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(64));
+      const cur = { entries: [A, B, C, D].map((sha256, i) => ({ sha256, platform: ['KTF', 'LGT', 'SKT', 'KTF'][i], status: 'playable', axes: ax(i === 3 ? { boot: 'fail', render: 'none' } : {}) })) };
+      for (const d of ['keys', 'recipes', 'long', 'round']) mkdirSync(join(tmp, d));
+      writeFileSync(join(tmp, 'keys/x-a.keys'), 'OK:1');
+      writeFileSync(join(tmp, 'recipes', `${A.slice(0, 12)}.keys`), 'OK:2');
+      writeFileSync(join(tmp, 'recipes', `${B.slice(0, 12)}.keys`), 'OK:3');
+      writeFileSync(join(tmp, 'long', `${C.slice(0, 12)}.keys`), 'OK:4');
+      writeFileSync(join(tmp, 'recipes', `${D.slice(0, 12)}.keys`), 'OK:5');
+      const pickArgs = { base: cur, cur, clock: `# c\n${A.slice(0, 12)}\temulated\tx-a.keys: a screen\n`, keysDir: join(tmp, 'keys'), recipeDirs: [join(tmp, 'recipes'), join(tmp, 'long')] };
+      const rec = (o) => new Map(Object.entries(o).map(([s, measured]) => [s.repeat(12), { measured, verdict: 'ok', pin: 'p', script: 's' }]));
+      const all = progressPick({ ...pickArgs, record: rec({ a: '2026-01-11', b: '2026-01-04' }), count: 9 });
+      const two = progressPick({ ...pickArgs, record: rec({ a: '2026-01-11', b: '2026-01-04' }), count: 2, changed: ['wie-ktf/src/x.rs', 'wie-backend/src/y.rs', 'docs/a.md'] });
+      const s8 = (f) => sha256(readFileSync(f)).slice(0, 8);
+      const titles = (pick) => [`# scripted=${pick.scripted} eligible=${pick.eligible} first=${pick.first.join(',')}`, ...pick.picked.map((r) => `${r.sha12} 600 ${r.script} emulated`)].join('\n') + '\n';
+      writeFileSync(join(tmp, 'round/progress.titles'), titles(all));
+      writeFileSync(join(tmp, 'round/progress.base.tsv'), [[A.slice(0, 12), '2026-01-11', 'ok', 'aaaaaaaa', s8(join(tmp, 'keys/x-a.keys'))], [B.slice(0, 12), '2026-01-04', 'ok', 'bbbbbbbb', 'old-one!']].map((l) => l.join('\t')).join('\n'));
+      const P = (sha, stem, r) => (mkdirSync(join(tmp, 'round/out', sha), { recursive: true }), writeFileSync(join(tmp, 'round/out', sha, `${stem}.json`), JSON.stringify(r)));
+      P(A, 'P', frozen);
+      const lowNoPair = progressRound(join(tmp, 'round'), cur, '2026-01-18', 'cccccccccc');
+      P(A, 'P2', frozen);
+      P(B, 'P', alive);
+      const round = progressRound(join(tmp, 'round'), cur, '2026-01-18', 'cccccccccc');
+      const byRow = Object.fromEntries(round.rows.map((r) => [r.sha12[0], r.kind]));
+      const text = recordText(round.record);
+      const again = progressRound(join(tmp, 'round'), cur, '2026-01-18', 'cccccccccc');
+      const md = markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...d, cands: [] }, started: 0, now: 1, date: 'd', progress: round });
+      const out = [
+        ['progress: the same verdict as the record is quiet', kind(held, ok, null) === 'same'],
+        ['progress: lower than the record with no pair is not judged', kind(held, frozen, null) === 'unmeasured' && progressRow(held, frozen, null).now === 'stuck' && kind(held, frozen, killed) === 'unmeasured'],
+        ['progress: lower twice and frozen — or dead — is a suspect', kind(held, frozen, frozen) === 'suspect' && kind(held, dead, dead) === 'suspect' && kind(held, run(100, { frozen: true, uncaught_threads: 1 }), frozen) === 'suspect'],
+        ['progress: lower twice but alive, its screen still changing, is a script to refresh', kind(held, alive, alive) === 'stale' && kind(held, alive, frozen) === 'stale'],
+        ['progress: a title that quit by itself left no frame to be frozen on — the script, not a suspect', kind(held, { ...run(100), shot_names: run(100).shot_names.slice(0, 20), fp: run(100).fp.slice(0, 20), shots: run(100).shots.slice(0, 20), stop: 'clean exit' }, alive) === 'stale'],
+        ['progress: a pair that reads as the record does folds the row', kind(held, frozen, ok) === 'flap'],
+        ['progress: a run the census killed, or never made, is unmeasured — not a quiet row', kind(held, killed, null) === 'unmeasured' && progressRow(held, killed, null).now === 'killed' && kind(held, null, null) === 'unmeasured'],
+        ['progress: with no record the first verdict is the record — a script that does not reach play is «못 잼», not a regression', kind(null, ok, null) === 'first' && kind(null, alive, null) === 'no-reach' && kind({ verdict: 'stuck' }, frozen, null) === 'no-reach' && kind({ verdict: 'stuck' }, ok, null) === 'up'],
+        ['progress: a row that only stalled and now dies went down too', kind({ verdict: 'stuck' }, dead, dead) === 'suspect' && kind({ verdict: 'error' }, dead, null) === 'no-reach'],
+        ['pick: a script the clock list names, then recipes-progress, then recipes-long; a row whose probes did not boot is not owed', all.scripted === 4 && all.eligible === 3 && all.picked.map((r) => r.script.replace(tmp, '')).join() === `/long/${C.slice(0, 12)}.keys,/recipes/${B.slice(0, 12)}.keys,/keys/x-a.keys`],
+        ['pick: never measured first, then the longest unmeasured', all.picked.map((r) => r.sha12[0]).join('') === 'cba'],
+        ['pick: the carriers this week\'s engine changes touched come first, and the count is kept', two.picked.map((r) => r.sha12[0]).join('') === 'ac' && two.first.join() === 'KTF'],
+        ['round: a lower run waits for its pair, and its turn is not spent', lowNoPair.rows[2].kind === 'unmeasured' && lowNoPair.record.get(A.slice(0, 12)).measured === '2026-01-11'],
+        ['round: suspect · a first record under a new script · not run', byRow.a === 'suspect' && byRow.b === 'no-reach' && byRow.c === 'unmeasured' && round.suspects.join() === A.slice(0, 12) && round.measured === 2],
+        ['round: the record keeps the verdict a lower row is held to, takes a new script\'s first verdict, and leaves an unrun row its turn', text.includes(`${A.slice(0, 12)}\t2026-01-18\tok\taaaaaaaa\t`) && text.includes(`${B.slice(0, 12)}\t2026-01-18\tstuck\tcccccccc\t${s8(join(tmp, 'recipes', `${B.slice(0, 12)}.keys`))}`) && !text.includes(C.slice(0, 12))],
+        ['round: read again, it says the same (the record it picked from is the round\'s own copy)', JSON.stringify(again.rows) === JSON.stringify(round.rows) && recordText(again.record) === text],
+        ['the round file has the progress line and the suspect in the count', md.includes('잰 행 2 · 내려간 행 1(퇴행 의심 1 · 대본 갱신 필요 0) · 대본이 낡아 못 잰 행 1 · 못 잼 1') && md.includes('★퇴행 의심(짝 재현) **1행**') && md.includes(`| \`${A.slice(0, 12)}\` | ok (\`aaaaaaaa\`) | stuck | stuck | **퇴행 의심** |`) && ledgerWords({ unmeasured: [] }, round, null) === 'unmeasured=0 progress=2/3'],
+        ['a progress phase that left nothing readable is written as «못 잼», never as zero rows', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...d, cands: [] }, started: 0, now: 1, date: 'd', progress: { failed: 'x', suspects: [] } }).includes('플레이 진행(대본이 있는 행): **못 잼**') && ledgerWords({ unmeasured: [] }, { failed: 'x' }, null) === 'unmeasured=0 progress=unmeasured'],
+      ];
+      rmSync(tmp, { recursive: true, force: true });
+      return out;
+    })(),
   ];
   const bad = cases.filter(([, ok]) => !ok);
   for (const [n] of bad) console.error(`selftest FAIL: ${n}`);
   console.log(`selftest: ${cases.length - bad.length}/${cases.length}`);
   process.exit(bad.length ? 1 : 0);
 } else {
-  console.error('usage: regression-diff.mjs changed|noted|candidates|report|selftest … (see the header)');
+  console.error('usage: regression-diff.mjs changed|noted|intake|candidates|progress-pick|progress-pair|report|selftest … (see the header)');
   process.exit(2);
 }

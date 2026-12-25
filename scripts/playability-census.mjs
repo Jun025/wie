@@ -14,6 +14,9 @@
 //   node scripts/playability-census.mjs run --bin <wie_validate> --out <dir> [--jobs <= ncpu, default min(3, ncpu/2)]
 //        [--secs 30] [--long 600] [--only probe|long|speed] <corpus dir>...
 //   node scripts/playability-census.mjs run … --only progress [--progress 1800] [--titles <file>] [--as P|P2] [--policy v1]
+//        [--gate probes]   a title needs only boot and render `ok`, not a clean long run as well — the weekly watch, whose
+//        round makes a long run on a few rows only
+//        [--kill-after <secs>]   no keyed run of this call outlives that much wall time (see killAfter())
 //   node scripts/playability-census.mjs run … --only long --titles <file>   the long run, recipe-prefixed
 //        (`<sha12> [secs] [recipe keys file | -] [emulated]`; keep the recipes in game_lab/ — they spell a title's menus.
 //        `emulated` runs that title on wie_validate's emulated clock — the weekly watch writes it for the titles of
@@ -195,7 +198,7 @@ if (out) mkdirSync(out, { recursive: true });
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 // ── population: one entry per sha256, first path wins ──────────────────────
-function population(dirs) {
+export function population(dirs) {
   const seen = new Map();
   const excluded = {};
   let files = 0;
@@ -241,7 +244,11 @@ export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned
         if (tail.length > 200) tail.shift();
       }
     });
-    const timer = setTimeout(() => child.kill('SIGKILL'), killAfterSecs * 1000);
+    let ours = false;
+    const timer = setTimeout(() => {
+      ours = true;
+      child.kill('SIGKILL');
+    }, killAfterSecs * 1000);
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       writeFileSync(stderrPath, tail.join('\n'));
@@ -251,8 +258,9 @@ export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned
         r = JSON.parse(line);
       } catch {
         // A signal here is the process dying (SIGABRT = an abort inside the engine), or our own
-        // SIGKILL at killAfterSecs; the reason says which.
-        r = { result: 'FAIL', reason: signal ? `died on ${signal}${signal === 'SIGKILL' ? ` (census kill at ${killAfterSecs}s)` : ''}` : `no result line (rc=${code})`, paints: 0 };
+        // SIGKILL at killAfterSecs; the reason says which. A SIGKILL that is not ours is the system's
+        // (memory pressure): the title's doing, so it carries no «census kill» and reads as any other death.
+        r = { result: 'FAIL', reason: signal ? `died on ${signal}${ours ? ` (census kill at ${killAfterSecs}s)` : ''}` : `no result line (rc=${code})`, paints: 0 };
       }
       r.rc = code;
       r.stderr_warns = warns;
@@ -314,7 +322,9 @@ const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join
 // `spec.args`: more wie_validate flags for a keyed run, from a caller that is not a census run — kept
 // in the run's record as `args`, so the record says what it was run with. Under
 // `--emulated-clock` the kill timer is the run's only wall budget — one of its seconds has cost 3.7 on a starved host.
-const killAfter = (secs, args = []) => (args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300);
+// `--kill-after <secs>` (keyed runs of this call) lowers that budget for a caller with a wall budget of its own: a run cut
+// there is the census's kill — unmeasured, never an `error`.
+export const killAfter = (secs, args = [], cap = opt['kill-after']) => Math.min(args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300, Number(cap ?? Infinity));
 // `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
 export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long) {
   const f = join(d, 'L.json');
@@ -393,7 +403,7 @@ export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   writeFileSync(f, JSON.stringify(r));
 }
 // `--shot-every` frame time from its name (`<stem>__t1000.0.png` -> 1000), null for a per-key shot.
-const shotTime = (n) => {
+export const shotTime = (n) => {
   const m = /__t(\d+\.\d)\.png$/.exec(n);
   return m ? Number(m[1]) : null;
 };
@@ -470,7 +480,7 @@ export function fingerprint(png, G = 16) {
 const saveOf = (r) => (!r?.db ? '' : r.db.resumed_reads > 0 ? 'resume' : r.db.writes > 0 ? 'saved' : 'none');
 // ok | stuck | error for one run. The stall line is a third of the run (10 min of 30), floored at 3 min.
 export function progressRun(r) {
-  if (!r) return null;
+  if (!r || censusKilled(r)) return null; // killed at the census's own limit: no line to read, as on the long run
   if (r.result === 'FAIL') return 'error';
   const { stall } = progressCurve(r);
   return stall >= Math.max(180, r.secs / 3) ? 'stuck' : 'ok';
@@ -959,7 +969,9 @@ const shortWall = (L, B) => `ended early (${L.stop}) — the unkeyed probe ${B?.
 // kill timer is the run's only wall budget (killAfter — 10.5× for a 600 s run, 5.3× was the most seen), and a host
 // busier than that would turn a guard into `error` and a weekly candidate. The same reading as intake-verify's `starved`.
 // The record stays on disk, so a resumed round does not run it again; regression-diff.mjs lists the row as unmeasured.
-const censusKilled = (L) => /^died on SIGKILL/.test(L.reason ?? '');
+// Only the kill validate() made itself: a SIGKILL from the system (a title that ate the memory) is an `error`.
+// A record from before validate() told the two apart says «census kill» on every SIGKILL and keeps that reading.
+const censusKilled = (L) => /^died on SIGKILL \(census kill/.test(L.reason ?? '');
 const longplayVerdict = (probeErr, L, stderrPath) =>
   probeErr ? 'error' : !L || censusKilled(L) ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
 // ponytail: no `stall` verdict. Measured on this census's first pass: of 40 runs with 4+ identical
@@ -1047,6 +1059,7 @@ if (cmd === 'selftest') {
       const m = parseTitles('aaaaaaaaaaaa\nbbbbbbbbbbbb 600 - emulated\ncccccccccccc 600 /r/c.keys emulated # note\ndddddddddddd 600 /r/d.keys\n');
       return !m.get('aaaaaaaaaaaa').args && m.get('bbbbbbbbbbbb').keys === null && m.get('bbbbbbbbbbbb').args.join() === '--emulated-clock' && m.get('cccccccccccc').keys === '/r/c.keys' && m.get('cccccccccccc').args.length === 1 && !m.get('dddddddddddd').args;
     })()],
+    ['the kill timer: the run\'s time + 5 min, ten times that on the emulated clock, and never past --kill-after', killAfter(600) === 900 && killAfter(720, ['--emulated-clock']) === 7500 && killAfter(720, ['--emulated-clock'], '600') === 600 && killAfter(600, [], '2000') === 900],
     ['a long-run recipe comes before the loop', longKeys('NUM2:3', 2).split('\n')[0] === 'NUM2:3' && longKeys('NUM2:3', 2).split('\n').length === 3],
   ];
   // Progress: 60 shots over 600 s. New frames until 400 s, then the same two alternating (a blink).
@@ -1158,6 +1171,15 @@ if (cmd === 'selftest') {
         return killed.result === 'FAIL' && /census kill at 1s/.test(killed.reason) && longplayVerdict(false, killed, join(tmp, 'K.stderr')) === 'n/a';
       })()],
       ['… and a run that died on another signal is still an error', longplayVerdict(false, { result: 'FAIL', reason: 'died on SIGABRT', paints: 0 }, '/nonexistent') === 'error'],
+      ['… and so is one the system killed, not the census: no «census kill» in its reason', await (async () => {
+        writeFileSync(bin, '#!/bin/sh\nkill -9 $$\n', { mode: 0o755 });
+        const oom = await validate([], 30, join(tmp, 'O.stderr'), bin);
+        return oom.reason === 'died on SIGKILL' && longplayVerdict(false, oom, join(tmp, 'O.stderr')) === 'error' && progressRun({ ...oom, secs: 600, fp: [] }) === 'error';
+      })()],
+      ['a progress run the census killed is not measured, and its pair settles nothing', (() => {
+        const killed = { result: 'FAIL', reason: 'died on SIGKILL (census kill at 7500s)', secs: 600, fp: [] };
+        return progressRun(killed) === null && progressAxis(killed, null) === 'n/a';
+      })()],
       ['an older run is read off its tail', longplayVerdict(false, { result: 'UNMEASURED' }, join(tmp, 'old.stderr')) === 'error'],
       ['the wall is the exception, not the next log line', uncaughtOf(readFileSync(join(tmp, 'old.stderr'), 'latin1')) === 'java.lang.NullPointerException\n\tat java/lang/Thread.run()V'],
     );
@@ -1244,7 +1266,7 @@ if (cmd === 'run') {
     const cand = pop.titles.filter((t) => {
       if (list && !list.has(t.sha.slice(0, 12))) return false;
       const j = judge(t.sha);
-      return j && j.ax.boot === 'ok' && j.ax.render === 'ok' && j.ax.longplay === 'ok';
+      return j && j.ax.boot === 'ok' && j.ax.render === 'ok' && (j.ax.longplay === 'ok' || opt.gate === 'probes');
     });
     // Longest budgets first, so a 60-minute run does not start last and set the wall time alone.
     const spec = (t) => list?.get(t.sha.slice(0, 12)) ?? {};
