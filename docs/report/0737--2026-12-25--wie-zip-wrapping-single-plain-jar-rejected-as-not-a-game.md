@@ -118,6 +118,86 @@
 - F5(안의 `.jar` 가 zip 이 아니어도 판별이 `J2ME`): 티켓이 하지 않기로 했다. 맨 jar 의 종전 답과 같다.
 - 남은 차이 하나: `__MACOSX/g.jar` 하나뿐인 zip 은 `extract_zip` 이 감싼 폴더를 먼저 벗겨서 `g.jar` 로 읽힌다(고치기 전과 같다 · 세 자리 답은 서로 같다). 같은 꼴의 `\` 표기는 포크로 읽혀 받지 않는다. macOS 압축은 `__MACOSX/` 만 든 zip 을 만들지 않는다.
 
+### 5-B. 재검수 뒤 고친 것 (`…-fix2`)
+
+재검수(게이트②)가 한 번 더 반려했다. F1 ~ F3 은 통과했고, 새로 찾은 한도 우회 둘(N1 · N2)을 고쳤다. 두 번의 반려가 모두 «검토와 엔진의 zip 크레이트가 같은 파일을 다르게 읽는» 데서 났으므로, 크레이트(9.8.1)가 이름 · 크기 · 위치를 정하는 코드를 읽고 갈리는 자리를 만든 파일로 쟀다. Rust 는 고치지 않았다(`scripts/report-repro.mjs` 한 파일).
+
+**N1 — 유니코드 경로 필드로 이름을 바꾼 jar 가 한도를 지나갔다.** 크레이트는 중앙 디렉터리 항목의 extra 에 Info-ZIP 유니코드 경로 필드(`0x7075`)가 있으면 항목을 그 이름으로 부른다(`apply_extra_fields`: 필드의 CRC 가 머리 이름의 CRC 와 같고 내용이 UTF-8 인 마지막 필드 · 필드의 버전은 보지 않는다). 검토는 머리 이름만 읽었다. 그래서 머리 이름 `g.bin` · 필드 이름 `g.jar` 인 항목은 검토가 세지 않고 엔진이 풀었다. 이제 `zipDirectory` 가 항목마다 `names`(머리 이름과 그 필드의 이름 전부)를 내고, 그 가운데 하나라도 `.jar` 면 안을 세며, `escapes` 검사도 이름 전부에 건다. CRC 와 UTF-8 여부는 따지지 않는다 — 엔진이 버리는 필드까지 세는 쪽이 넓고, 크레이트가 그 조건을 바꿔도 구멍이 다시 열리지 않는다.
+
+**N2 — `odcf` 네 바이트를 앞에 붙인 jar 를 세지 않았다.** 검토는 안의 jar 가 `odcf` 로 시작하면 DRM 꾸러미로 보고 넘겼다. 크레이트는 zip 앞에 붙은 바이트를 넘기고 연다. 이제 `odcf` 로 시작하면서 zip 끝 표지(`PK\x05\x06`)가 없을 때만 넘긴다.
+
+**표 — 크레이트와 검토가 갈리는 자리.** 꼴마다 «그 항목 하나뿐»과 «`app_info` 와 함께» 두 zip(1.2 ~ 1.5 KB · E3 만 71 KB)을 만들어 `report-repro.mjs filecheck` 에 빈 코퍼스로 넣었다. 큰 것은 0 으로 채운 512 MiB `binary.mod` 를 담은 jar 다. 판정이 둘로 적힌 칸은 «하나뿐 / `app_info` 와 함께» 순서이고, 메모리는 둘 중 큰 값(`/usr/bin/time -l` · 한 번에 하나씩)이다. «엔진의 zip 크레이트» 칸은 코드 판독이고(`find_central_directory.rs` · `zip_archive.rs` `read_central_header` · `read/mod.rs` `central_header_to_zip_file_inner` · `extra_fields/` · `types.rs` `name` · `data_start`), 판정과 메모리는 잰 값이다.
+
+| 꼴 | 엔진의 zip 크레이트 | 검토 | 고치기 전 | 고친 뒤 |
+|---|---|---|---|---|
+| 0a 평범한 이름 `g.jar`(대조) | 이름 그대로 연다 | 이름 그대로 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| 0b jar 가 아닌 이름 `g.bin`(대조) | 열지 않는다 | 세지 않는다 | `not-a-game` / `ok` · LGT · 57 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| A1 이름이 UTF-8 · 11번 비트 켬(`한.jar`) | UTF-8 로 읽히면 UTF-8, 아니면 CP437. 11번 비트는 이름에 쓰지 않는다 | latin1. `.jar` · `/` · `\` · `..` 는 ASCII 라 답이 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| A2 이름이 UTF-8 · 11번 비트 끔 | 위와 같다 | 위와 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| A3 이름에 CP437 바이트(`\x82.jar`) · 비트 끔 | CP437 로 읽는다 | 위와 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| A4 UTF-8 이 아닌 이름(`\xff.jar`) · 비트 켬 | CP437 로 읽는다 | 위와 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| A5 **N1** 머리 이름 `g.bin` · 유니코드 경로 `g.jar` | `g.jar` 로 부른다 | (전) 머리 이름만 · (뒤) 두 이름 모두 | **`ok` · LGT · 1,110 MB** | `expands-too-large` · 57 MB |
+| A6 같은 꼴 · 필드의 CRC 가 틀림 | 필드를 버린다(`g.bin`) | (뒤) CRC 를 따지지 않고 센다 | `not-a-game` / `ok` · LGT · 57 MB | `expands-too-large` · 57 MB |
+| A7 머리 이름 `g.jar` · 유니코드 경로 `g.bin` | `g.bin` 으로 불러 열지 않는다 | 머리 이름으로 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| A8 유니코드 경로 필드 둘(`g.txt` 다음 `g.jar`) | 마지막 것(`g.jar`) | (뒤) 필드마다 센다 | **`ok` · LGT · 1,110 MB** | `expands-too-large` · 57 MB |
+| A9 시각 필드(`0x5455`) 뒤의 유니코드 경로 `g.jar` | 필드를 차례로 넘겨 읽는다 | (뒤) 같은 차례로 넘긴다 | **`ok` · LGT · 1,378 MB** | `expands-too-large` · 57 MB |
+| A10 유니코드 경로가 지역 헤더에만 | 지역 헤더의 extra 는 읽지 않는다 | 읽지 않는다 | `not-a-game` / `ok` · LGT · 57 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| A11 유니코드 경로가 UTF-8 이 아님(`\xff.jar`) | 필드를 버린다 | (뒤) 따지지 않고 센다 | `not-a-game` / `ok` · LGT · 57 MB | `expands-too-large` · 57 MB |
+| A12 유니코드 경로 필드의 버전이 9 | 버전을 보지 않는다(`g.jar`) | (뒤) 보지 않는다 | **`ok` · LGT · 1,110 MB** | `expands-too-large` · 57 MB |
+| A13 머리 이름 `._g.bin` · 유니코드 경로 `g.jar` | `g.jar` | (뒤) 이름 하나라도 포크가 아니면 포크로 넘기지 않는다 | **`ok` · LGT · 1,111 MB** | `expands-too-large` · 57 MB |
+| B1 중앙 `g.jar` · 지역 헤더 `x.bin` | 이름은 중앙에서만 | 중앙에서만 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| B2 중앙 `g.bin` · 지역 헤더 `g.jar` | 위와 같다(열지 않는다) | 위와 같다 | `not-a-game` / `ok` · LGT · 57 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| B3 지역 헤더: 무압축 · 크기 0 · CRC 0 · 3번 비트 | 방식 · CRC · 크기도 중앙에서만 | 중앙에서만 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| B4 지역 헤더에 extra 8바이트(중앙에는 없음) | 데이터 시작만 지역 헤더의 두 길이로 | 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| C1 풀린 크기 `0xFFFFFFFF` + ZIP64 필드의 진짜 크기 | ZIP64 값으로 읽는다 | 4 GiB 로 세어 거절한다 | `expands-too-large` · 56 MB | `expands-too-large` · 56 MB |
+| C2 두 크기 모두 `0xFFFFFFFF` + ZIP64 필드 | ZIP64 값으로 읽는다 | 압축 크기가 파일을 넘어 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C3 헤더 위치 `0xFFFFFFFF` + ZIP64 필드 | ZIP64 값으로 읽는다 | 위치가 파일을 넘어 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C4 ZIP64 필드가 16바이트라 적음 · 크기 칸은 정상 | 칸이 `0xFFFFFFFF` 가 아니면 필드 값을 버린다 | 필드를 읽지 않는다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| C5 ZIP64 끝 기록 · 평범한 끝 기록은 전부 `0xFFFF` | ZIP64 기록으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C6 ZIP64 끝 기록 · 개수만 `0xFFFF` | ZIP64 기록으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C7 ZIP64 끝 기록 · 디렉터리 크기만 `0xFFFFFFFF` | ZIP64 기록으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C8 ZIP64 끝 기록 · 디렉터리 위치만 `0xFFFFFFFF` | ZIP64 기록으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| C9 ZIP64 끝 기록은 jar 가 든 디렉터리, 평범한 기록은 jar 가 없는 디렉터리 | 평범한 기록에 `0xFFFF` 칸이 없으면 ZIP64 를 찾지 않는다 | 평범한 기록만 읽는다 | `not-a-game` / `ok` · LGT · 56 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| C10 안의 jar 가 ZIP64(끝 기록) | 안에서도 같다 | 안에서도 거절한다 | `broken-archive` · 57 MB | `broken-archive` · 57 MB |
+| C11 안의 jar: 모듈 크기 `0xFFFFFFFF` + ZIP64 필드 | 안에서도 같다 | 4 GiB 로 세어 거절한다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| D1 `g.jar` 둘: 작은 것 다음 큰 것 | 뒤의 것만 남긴다 | 둘 다 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| D2 `g.jar` 둘: 큰 것 다음 작은 것 | 뒤의 것(작은 것)만 남긴다 | 둘 다 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| D3 유니코드 경로로 같은 이름: `g.bin`→`g.jar`(큰 것) 다음 `g.jar`(작은 것) | 바꾼 이름으로 견주어 뒤의 것만 남긴다 | (뒤) 둘 다 센다 | `ok` · LGT · 57 MB | `expands-too-large` · 57 MB |
+| D4 안의 jar 에 `binary.mod` 둘: 작은 것 다음 큰 것 | 뒤의 것만 남긴다 | 둘 다 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| E1 앞에 32바이트 | 디렉터리가 끝 기록에 닿는 자리로 밀림을 구한다 | 같은 식 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| E2 끝 기록 뒤에 40바이트 | 끝에서 64 KiB 남짓 안의 마지막 끝 표지 | 파일 전체의 마지막 끝 표지 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| E3 끝 기록 뒤에 70,000바이트 | 끝 표지를 찾지 못해 열지 못한다 | 찾아서 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| E4 zip 둘: jar 가 든 것 다음 없는 것 | 마지막 끝 기록(없는 쪽) | 같다 | `not-a-game` / `ok` · LGT · 56 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| E5 zip 둘: jar 가 없는 것 다음 든 것 | 마지막 끝 기록(든 쪽) | 같다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+| E6 주석 안의 둘째 끝 기록(디스크 1) | 그 기록을 버리고 앞의 것으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| E7 주석 안의 둘째 끝 기록(빈 zip) | 빈 zip 으로 연다 | 빈 zip 으로 읽는다 | `not-a-game` · 56 MB | `not-a-game` · 56 MB |
+| E8 끝 기록 뒤에 끝 표지 4바이트만 | 그것을 버리고 앞의 것으로 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| E9 디렉터리 크기를 5바이트 적게 | 첫 중앙 헤더를 찾아 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| E9b 디렉터리 크기를 5바이트 크게 | 첫 중앙 헤더를 찾아 연다 | 거절한다 | `broken-archive` · 56 MB | `broken-archive` · 56 MB |
+| E10 개수가 실제보다 하나 적음(빠진 것이 jar) | 적힌 개수만 읽는다 | 같다 | `not-a-game` / `ok` · LGT · 56 MB | `not-a-game` / `ok` · LGT · 56 MB |
+| E11 개수가 실제보다 하나 많음 | 열지 못한다 | 거절한다 | `broken-archive` · 55 MB | `broken-archive` · 56 MB |
+| F1 **N2** `odcf` 네 바이트 뒤의 jar | 앞에 붙은 바이트를 넘기고 연다 | (전) 세지 않는다 · (뒤) 끝 표지가 있으면 센다 | **`locked` · LGT · 550 MB** | `expands-too-large` · 57 MB |
+| F2 폴더처럼 적힌 이름(`g.jar/`) | `/` · `\` 로 끝나면 폴더, 엔진이 건너뛴다 | jar 이름이 아니다 | `not-a-game` / `ok` · LGT · 57 MB | `not-a-game` / `ok` · LGT · 57 MB |
+| F3 암호 표시(0번 비트)가 켜진 jar | 항목 열기를 거절한다 | 표시를 보지 않고 센다 | `expands-too-large` · 57 MB | `expands-too-large` · 57 MB |
+
+- 고친 뒤 98개 zip 의 최대 메모리는 57 MB 다(고치기 전 최대 1,378 MB). 한도를 지나는 꼴은 N1 갈래(A5 · A8 · A9 · A12 · A13)와 N2(F1)뿐이었고, 둘 다 검토 함수 안에서 닫혔다.
+- 검토를 지나는 꼴(0b · A10 · B2 · C9 · E4 · E7 · E10 · F2)은 엔진도 큰 jar 를 열지 않는다(56 ~ 57 MB). `app_info` 만 있고 jar 가 없는 zip 이 `ok` · LGT 로 나오는 것은 이 회차 이전부터의 답이다.
+- A6 · A11 은 엔진이 필드를 버리는 꼴인데 검토는 이제 센다. 큰 jar 를 숨긴 파일이라 `not-a-game`(또는 `ok`)에서 `expands-too-large` 로 바뀌었다. 정상 파일에서 이 차이가 나려면 필드가 낡았고(CRC 불일치) 그 이름만 `.jar` 여야 한다. 코퍼스에는 없다(아래).
+- ZIP64 는 항목 칸과 끝 기록 어느 쪽이든 `0xFFFF…` 칸이 있을 때만 크레이트가 읽고, 검토는 그 칸이 있으면 모두 거절한다(`expands-too-large` 또는 `broken-archive`). 16 MB 이하 파일에 ZIP64 가 쓰일 일은 없다.
+- 크레이트는 풀린 크기를 중앙 디렉터리에 적힌 값(ZIP64 로 바꾼 뒤의 값)에서 끊는다(`make_reader` 의 `size_limit`). 검토가 세는 값과 같은 칸이다.
+- 엔진이 zip 으로 여는 항목은 이름이 `.jar` 로 끝나는 것뿐이다(KTF `<AID>.jar` 또는 하나뿐인 `.jar` · LGT `binary.mod` 를 가진 `.jar` · SKT `.msd` 와 같은 이름의 `.jar` · 감싼 jar). 다른 이름의 항목을 zip 으로 여는 길은 로더에 없다. 실행 중에 게임 코드가 이름을 지어 여는 길은 하나 있다(SKT `XFile(jarfile, name)` → `zip_entry`). 판별과 부팅이 아니라 게임이 도는 동안의 일이라 검토가 세지 않고, 이 회차는 재지 않았다.
+- 검토 뒤에 같은 파일을 읽는 census 의 JS 읽기(`lockOf` · `zipEntries`)는 검토와 같은 끝 기록 · 같은 식으로 디렉터리를 찾고 머리 이름의 `.jar` 만 푼다. 검토가 센 항목 밖을 풀지 않는다(코드 판독 · 재지 않음).
+
+**시험과 깨기**
+
+| 되돌린 것 | 시험 | 결과 |
+|---|---|---|
+| 검토 함수 전체를 고치기 전으로(새 selftest 줄은 그대로) | `report-repro selftest` | 75/79 · 새 네 줄 FAIL(유니코드 경로 폭탄 둘 · `odcf` 폭탄 · 유니코드 경로로 밖을 가리키는 이름) |
+
+- 고친 뒤: `report-repro selftest` 79/79(종전 75 + 새 4) · `intake-verify selftest` 84/84. `origin/main` 은 그대로 `d9da86b44` 라 합칠 것이 없었다.
+- 코퍼스 464개(`game_lab/working` · `broken` 의 `.zip` · `.jar`)의 정적 검토 답(`reviewArchive` 가 낸 값 전체)이 고치기 전 head(`08f1a805`)와 바이트까지 같다. 유니코드 경로 필드가 있는 파일은 9개, 그 필드가 이름을 바꾸는 항목은 82개, `.jar` 여부가 달라지는 항목은 0개다.
+- N3(`intake-verify selftest` 의 500 ms 줄)은 티켓대로 하지 않았다.
+
 ### 6. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 파일의 본문 전체): BOUNDED 와 SUFFIX-ATTACHED 의 수는 아래 표식 줄에 있다. 이 브랜치가 더한 줄에 걸린 이름은 커밋된 시험 픽스처의 파일 이름 셋(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt`)뿐이다. 나머지 BOUNDED 는 고친 파일에 원래 있던 줄이다. SUFFIX-ATTACHED 는 전부 영어 낱말 `resources` 다(원래 있던 두 줄과 이 문단) — 게임 제목이 아니다. BOUNDED 에는 이 문단이 적은 픽스처 이름 셋도 든다. 이 회차가 쓴 글에 게임 제목은 없고 판은 sha256 앞 12자로만 적는다.

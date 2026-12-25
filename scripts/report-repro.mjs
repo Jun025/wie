@@ -305,6 +305,16 @@ const ZIP_END = Buffer.from('PK\x05\x06', 'latin1'); // the end record's signatu
 // directory this review never saw. So the last record must be one that reader keeps, with its
 // directory ending where the record begins (from there it does not fall back: it reads these
 // entries or fails). Anything else is `broken-archive`; nothing is skipped to an earlier record.
+//
+// An entry's name is the other thing that reader does not take from where one would look: when the
+// entry's extra field in the directory holds an Info-ZIP Unicode Path field (0x7075), it calls the
+// entry by that field's name, not the header's (`apply_extra_fields`: the last such field whose CRC is
+// the header name's and whose bytes are UTF-8 — the field's version is not looked at, and the local
+// header's copy never). `names` is the header's name and every such field's, held to no CRC: a name
+// the engine may call the entry by is one the review answers for. `name` stays the header's.
+// Sizes and the place of the data it does take as read here: from the directory, the local header
+// giving only where the data begins; a ZIP64 field counts only where a size or offset is all ones,
+// which is past the limits or the file here (docs/report/0737 §5-B).
 function zipDirectory(buf) {
   const need = (ok) => {
     if (!ok) throw new Refused('broken-archive');
@@ -318,13 +328,18 @@ function zipDirectory(buf) {
   const out = [];
   for (let p = offset + shift, i = 0; i < n; i++) {
     need(p + 46 <= e && buf.readUInt32LE(p) === 0x02014b50);
-    const [method, crc, csize, usize, nl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28)];
+    const [method, crc, csize, usize, nl, xl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28), buf.readUInt16LE(p + 30)];
     const lo = buf.readUInt32LE(p + 42) + shift;
     need(lo + 30 <= buf.length && buf.readUInt32LE(lo) === 0x04034b50);
     const s = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
     need(s + csize <= buf.length);
-    out.push({ name: buf.toString('latin1', p + 46, p + 46 + nl), method, crc, usize, body: buf.subarray(s, s + csize) });
-    p += 46 + nl + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+    const names = [buf.toString('latin1', p + 46, p + 46 + nl)];
+    for (let x = p + 46 + nl, end = Math.min(x + xl, buf.length), len; x + 4 <= end; x += 4 + len) {
+      len = buf.readUInt16LE(x + 2);
+      if (buf.readUInt16LE(x) === 0x7075 && len >= 5 && x + 4 + len <= end) names.push(buf.toString('latin1', x + 9, x + 4 + len));
+    }
+    out.push({ name: names[0], names, method, crc, usize, body: buf.subarray(s, s + csize) });
+    p += 46 + nl + xl + buf.readUInt16LE(p + 32);
   }
   return out;
 }
@@ -359,12 +374,13 @@ export function containerHint(fileName, buf) {
 export function reviewArchive(buf) {
   const r = { archive: 'ok', expanded_bytes: 0, entries: 0, classes: 0, reason: null };
   const walk = (b, inner) => {
-    // An OMA DRM container where the jar should be is not a zip, and is the lock check's to name.
-    if (inner && b.toString('latin1', 0, 4) === 'odcf') return;
+    // An OMA DRM container where the jar should be is not a zip, and is the lock check's to name —
+    // unless it holds a zip end record: the engine's reader skips whatever precedes an archive, those four bytes too.
+    if (inner && b.toString('latin1', 0, 4) === 'odcf' && !b.includes(ZIP_END)) return;
     const entries = zipDirectory(b);
     r.entries += entries.length;
     if (r.entries > MAX_ENTRIES) throw new Refused('too-many-entries');
-    if (entries.some((e) => escapes(e.name))) throw new Refused('path-escape');
+    if (entries.some((e) => e.names.some(escapes))) throw new Refused('path-escape');
     for (const e of entries) {
       r.expanded_bytes += e.usize;
       if (r.expanded_bytes > MAX_EXPANDED) throw new Refused('expands-too-large');
@@ -380,8 +396,10 @@ export function reviewArchive(buf) {
       // but its name does not make it one: the carriers' loaders pick their jar by name (`*.jar`), fork
       // name or not, and unpack it. So a fork-named entry is passed over only when it holds no zip end
       // record, which no reader can open; one that holds it is counted like any other jar (and a real
-      // fork that happened to hold those four bytes would read `broken-archive`).
-      if (!inner && /\.jar$/i.test(e.name) && !(FORK.test(e.name.replaceAll('\\', '/')) && !data.includes(ZIP_END))) walk(data, true);
+      // fork that happened to hold those four bytes would read `broken-archive`). A jar by any of its names
+      // (`zipDirectory`) is a jar here, and a fork only when every one of those names is a fork's.
+      const jar = e.names.filter((n) => /\.jar$/i.test(n));
+      if (!inner && jar.length && !(jar.every((n) => FORK.test(n.replaceAll('\\', '/'))) && !data.includes(ZIP_END))) walk(data, true);
     }
   };
   try {
@@ -707,7 +725,8 @@ async function run(dir, o) {
 
 // A real zip — CRCs, deflate unless told otherwise — which `storedZip` is not: the review and the
 // engine's reader both take it. Selftests only (this one's and `scripts/intake-verify.mjs`'s).
-export function zipOf(files, method = 8) {
+// `extra[name]` is that entry's extra field in the directory — where both readers take a name from.
+export function zipOf(files, method = 8, extra = {}) {
   const parts = [];
   const cen = [];
   let off = 0;
@@ -722,12 +741,13 @@ export function zipOf(files, method = 8) {
     c.writeUInt32LE(data.length, 20);
     c.writeUInt32LE(raw.length, 24);
     c.writeUInt16LE(n.length, 28);
+    c.writeUInt16LE(extra[name]?.length ?? 0, 30);
     c.writeUInt32LE(off, 42);
     const l = Buffer.alloc(30);
     l.writeUInt32LE(0x04034b50, 0);
     c.copy(l, 8, 10, 30); // method · time · date · crc · both sizes · name length: the same 20 bytes
     parts.push(l, n, data);
-    cen.push(c, n);
+    cen.push(c, extra[name] ? Buffer.concat([n, extra[name]]) : n);
     off += 30 + n.length + data.length;
   }
   const dir = Buffer.concat(cen);
@@ -960,6 +980,15 @@ esac
     const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
     const bomb = zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) });
     const bombJar = zipOf({ 'binary.mod': Buffer.alloc(MAX_EXPANDED) });
+    // An Info-ZIP Unicode Path field: the name the engine's reader gives the entry whose header says `header`.
+    const renamed = (header, to) => {
+      const head = Buffer.alloc(9);
+      head.writeUInt16LE(0x7075, 0);
+      head.writeUInt16LE(5 + to.length, 2);
+      head[4] = 1;
+      head.writeUInt32LE(crc32(Buffer.from(header, 'latin1')), 5);
+      return { [header]: Buffer.concat([head, Buffer.from(to, 'latin1')]) };
+    };
     // Two directories in one file. The last end record lists the package's own entries; the record
     // before it lists those and one more, past the limit. `at` · `v` set one field of the last
     // record: with it naming disk 1 (or any of the others below) the engine's reader passes it over
@@ -983,10 +1012,15 @@ esac
       ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': bombJar }, 0)), 'expands-too-large', 'ok'],
       // The same jar under the names macOS's archiver gives a fork: a carrier's loader opens it all the same (LGT: any `*.jar` holding `binary.mod`).
       ...['._g.jar', 'd\\._g.jar', '__MACOSX\\g.jar', '__MACOSX/._g.jar'].map((name, i) => [`a small file that unpacks past the limit inside a jar named like a fork (${JSON.stringify(name)})`, attach(`bomb-in-fork-${i}`, zipOf({ app_info: 'x', [name]: bombJar }, 0)), 'expands-too-large', 'ok']),
+      // The same jar again under a header name that is no jar's, which the engine's reader replaces with the field's `g.jar`.
+      ...[{}, { app_info: 'x' }].map((beside, i) => [`a small file that unpacks past the limit inside a jar only its Unicode Path field names one${i ? ', beside app_info' : ''}`, attach(`bomb-in-renamed-${i}`, zipOf({ ...beside, 'g.bin': bombJar }, 0, renamed('g.bin', 'g.jar'))), 'expands-too-large', 'ok']),
+      // The same jar behind the four bytes an OMA DRM container starts with: the engine's reader skips what precedes an archive.
+      ['a small file that unpacks past the limit inside a jar that starts like a DRM container', attach('bomb-in-odcf', zipOf({ app_info: 'x', 'g.jar': Buffer.concat([Buffer.from('odcf'), bombJar]) }, 0)), 'expands-too-large', 'ok'],
       ['more entries than the limit', attach('entries', zipOf(Object.fromEntries(Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => [`${i}`, ''])), 0)), 'too-many-entries', 'ok'],
       ['an entry named out of the archive', attach('dotdot', zipOf({ 'ok.class': 'x', 'a/../../b.class': 'x' })), 'path-escape', 'ok'],
       ['an entry named out of the archive, the other slash', attach('backslash', zipOf({ '..\\b.class': 'x' })), 'path-escape', 'ok'],
       ['an entry with an absolute name', attach('absolute', zipOf({ '/tmp/b.class': 'x' })), 'path-escape', 'ok'],
+      ['an entry its Unicode Path field names out of the archive', attach('renamed-out', zipOf({ 'ok.class': 'x' }, 8, renamed('ok.class', '../b.class'))), 'path-escape', 'ok'],
       ['a whole archive no loader takes', attach('note', zipOf({ 'readme.txt': 'hello' })), 'not-a-game', 'ok'],
       ['a jar with no class in it', attach('classless', zipOf({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: x\r\n' }), {}, 'x.jar'), 'not-a-game', 'ok'],
       ['a file of a kind the engine does not load', attach('descriptor', Buffer.from('MIDlet-Name: x\r\n'), {}, 'x.jad'), 'not-an-archive', null],
