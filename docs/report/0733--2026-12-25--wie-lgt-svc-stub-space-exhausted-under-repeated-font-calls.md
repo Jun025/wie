@@ -114,3 +114,5 @@ FRAME_PARITY titles=5 compared=5 mismatch=0 error=0 settled_on_a_retry=0
 - 재지 않은 것: 목록 LGT 78행 전부의 전후 화면(5판만 봤다) · 브라우저(`wie_featurephone`)에서의 같은 재현(인터프리터는 같은 코드지만 그 호스트로는 돌리지 않았다).
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 4파일의 본문 전체): BOUNDED 22회 / 13쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 8회이고 전부 커밋된 픽스처 두 개의 이름이다(이 기록 4회 · 조회 함수의 주석과 새 시험 4회) — 게임 이름은 0회다. 나머지 14회와 SUFFIX-ATTACHED 1회는 고친 두 엔진 파일의 주석에 원래 있던 글이다(도구는 파일 전체를 읽는다 · 이 브랜치가 그 두 파일에 더한 줄에 한글은 0줄이다). SUFFIX-ATTACHED 1회는 그 주석에 있는 «더 긴 다른 제목»의 앞부분이 다른 제목과 겹친 것이다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=bf340546e0149343 B=22/13 P=0/0 S=1/1 -->
