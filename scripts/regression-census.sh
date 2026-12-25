@@ -13,6 +13,11 @@
 # 4. regression-diff.mjs: DOWN rows are candidates; candidates are re-measured once with the same binary
 #    (the pair) and only those that go down again are «suspects». UP rows are a note. compat is not written.
 # 5. evidence md (sha12 only) + one ledger line: WIE_REGRESSION_SUSPECT n=<n> pin=<sha8> | WIE_REGRESSION_CLEAR.
+# The clock: a title the measured tree's docs/keys/clock.tsv calls `emulated` has its long run (3 and the pair) on
+# wie_validate's emulated clock — the same frames whatever the host load (docs/report/0736). The probes stay on the wall
+# clock for every title: probe A is the speed reading, and neither probe has a script to keep on its screens. The first
+# round a title's long run is on that clock, what only that run can lower is a note, not a candidate
+# (regression-diff.mjs --clock-switched): the shipped row was measured on the other clock. $ROOT/clock.seen keeps who has had that round.
 # Before 1: scripts/perf-watch.sh, the speed axis (≈ 30–60 min, its own WIE_PERF_* line).
 # Every sweep goes through census-drive.sh (one build-slot --long lease per ~15 min, census lock, --jobs
 # default ≤ 3). Nothing here is backgrounded. The whole round stops at WIE_REGRESSION_MAX_SECS (6 h).
@@ -43,9 +48,14 @@ note() {
 # a row's shipped longplay `ok` was measured with, because the default loop walks that title into its own quit item
 # (docs/report/0561 and the round after it) — measured without it, such a row reads `short`, which is a DOWN here.
 # Then game_lab/recipes-sound/<sha12>.keys (music that starts in play).
+# A fourth word `emulated` for the titles of the clock list (header «The clock»); `-` stands for no recipe.
 with_recipes() {
+  local s k c
   while read -r s; do
-    if [[ -f $LONG_RECIPES/$s.keys ]]; then echo "$s 600 $LONG_RECIPES/$s.keys"; elif [[ -f $RECIPES/$s.keys ]]; then echo "$s 600 $RECIPES/$s.keys"; else echo "$s"; fi
+    k=- c=
+    if [[ -f $LONG_RECIPES/$s.keys ]]; then k=$LONG_RECIPES/$s.keys; elif [[ -f $RECIPES/$s.keys ]]; then k=$RECIPES/$s.keys; fi
+    if awk -F'\t' -v s="$s" '$1 == s && $2 == "emulated" { f = 1 } END { exit !f }' "$BUILD/docs/keys/clock.tsv" 2>/dev/null; then c=' emulated'; fi
+    if [[ $k == - && -z $c ]]; then echo "$s"; else echo "$s 600 $k$c"; fi
   done
 }
 # The census and the diff run from the measured tree ($T), never from this checkout: the HAND_WALL/LOCK tables they
@@ -55,11 +65,15 @@ census_report() { node "$T/playability-census.mjs" report --out "$1" --pin "$PIN
 
 # The speed axis first, while the morning is quiet: its own guard (so a busy week is counted there too), builds and ledger line (perf-watch.sh header).
 # Its failure never stops this census.
-bash scripts/perf-watch.sh || true
+# WIE_REGRESSION_HAND=1 is a round a person runs on a slice (WIE_CORPUS, its own WIE_REGRESSION_ROOT, NOTE=/usr/bin/true):
+# no speed axis, and no host-load skip — they chose the hour, and every sweep still waits for its build-slot lease.
+if [[ -z ${WIE_REGRESSION_HAND:-} ]]; then
+  bash scripts/perf-watch.sh || true
 
-if [[ -x $OB/host-load-guard ]] && ! "$OB/host-load-guard" --status --recovered >&2; then
-  note "WIE_REGRESSION_SKIPPED reason=host-load date=$DATE (이번 주 건너뜀)"
-  exit 0
+  if [[ -x $OB/host-load-guard ]] && ! "$OB/host-load-guard" --status --recovered >&2; then
+    note "WIE_REGRESSION_SKIPPED reason=host-load date=$DATE (이번 주 건너뜀)"
+    exit 0
+  fi
 fi
 
 R=$ROOT/$DATE
@@ -98,9 +112,13 @@ PREV=$(ls -d "$ROOT"/*/compat.json 2>/dev/null | grep -v "^$R/" | sort | tail -1
 } | sort -u | with_recipes >"$R/long.titles"
 drive --out "$R/out" --only long --titles "$R/long.titles" "${CORPUS[@]}" || incomplete long
 census_report "$R/out" || incomplete report
+# Who is on the emulated clock for the first time: decided once a round, so a resumed or repeated round reads the same.
+# ponytail: a listed title counts as seen after its first round in long.titles, even if its probes kept the long run from happening that round.
+touch "$ROOT/clock.seen"
+[[ -e $R/clock.switched ]] || awk '$4 == "emulated" { print $1 }' "$R/long.titles" | { grep -v -x -F -f "$ROOT/clock.seen" || true; } >"$R/clock.switched"
 
 # The pair: every candidate once more, same binary, into its own out dir.
-n=$(node "$T/regression-diff.mjs" candidates --base "$R/base-compat.json" --new "$R/out/compat.json" --long "$R/long.titles" \
+n=$(node "$T/regression-diff.mjs" candidates --base "$R/base-compat.json" --new "$R/out/compat.json" --long "$R/long.titles" --clock-switched "$R/clock.switched" \
   --population "$R/out/population.json" --pair-corpus "$R/pair-corpus" --pair-long "$R/pair.long.titles") || incomplete candidates
 pair=()
 if ((n > 0)); then
@@ -112,9 +130,10 @@ if ((n > 0)); then
 fi
 
 MD=$EVID/$DATE.md
-sus=$(node "$T/regression-diff.mjs" report --base "$R/base-compat.json" --new "$R/out/compat.json" --long "$R/long.titles" ${pair[@]+"${pair[@]}"} \
+sus=$(node "$T/regression-diff.mjs" report --base "$R/base-compat.json" --new "$R/out/compat.json" --long "$R/long.titles" --clock-switched "$R/clock.switched" ${pair[@]+"${pair[@]}"} \
   --pin "$PIN" --tool-pin "$TOOL_PIN" --started "$(cat "$R/started")" --date "$DATE" --out "$MD") || incomplete diff
 cp "$R/out/compat.json" "$R/compat.json"
+sort -u -o "$ROOT/clock.seen" "$ROOT/clock.seen" "$R/clock.switched"
 # Keep this round and the one before it whole; older rounds keep only their compat.json (a round is ≈1.8 GB of frames, measured 2026-10-20).
 ls -d "$ROOT"/*/ | sort -r | tail -n +3 | while read -r d; do rm -rf "${d}out" "${d}pair" "${d}pair-corpus" "${d}wie_validate"; done
 echo "regression-census: $MD · suspects $sus · candidates $n · $(($(date +%s) - T0))s" >&2
