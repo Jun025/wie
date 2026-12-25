@@ -4,7 +4,7 @@
 # corpus is git-ignored game bytes (Constraint 9), so no CI can run this.
 #   bash scripts/regression-census.sh           (no arguments; the ops launchd job runs exactly this)
 #   bash scripts/regression-census.sh selftest  the comparison against two fake compats (regression-diff.mjs), then this
-#                                               driver over three rounds in a sandbox (a stand-in census, never the real ledger)
+#                                               driver over its rounds in a sandbox (a stand-in census, never the real ledger)
 #
 # 1. host-load-guard --status --recovered ≠ 0 → one «skipped» ledger line, rc 0.
 # 2. release wie_validate from origin/main in its own worktree (build-slot, short pool), copied into the round;
@@ -16,8 +16,10 @@
 #    (the pair) and only those that go down again are «suspects». UP rows are a note. compat is not written.
 # 5. play progress: the rows that have a script, WIE_REGRESSION_PROGRESS_ROWS of them a round in turn, each against its
 #    own last record ($ROOT/progress.tsv); a lower one is run once more. Rules: regression-diff.mjs «Play progress».
-#    No run of it starts after WIE_REGRESSION_PROGRESS_SECS of wall time or outlives WIE_REGRESSION_PROGRESS_KILL (a run
-#    cut there is «못 잼»); the phase never stops the round.
+#    No run of it starts after WIE_REGRESSION_PROGRESS_SECS of wall time — the waits for the lease and the census lock
+#    count — or outlives WIE_REGRESSION_PROGRESS_KILL (a run cut there is «못 잼», and so is a row left unrun); a record
+#    that does not read, or is gone after a round that had one, is «못 잼» with the reason and is not written over; the
+#    phase never stops the round.
 # 6. evidence md (sha12 only) + one ledger line: WIE_REGRESSION_SUSPECT n=<n> pin=<sha8> | WIE_REGRESSION_CLEAR pin=<sha8>,
 #    then `unmeasured=<n>` (the round file's «미측 행»), `progress=<measured>/<picked>` and, when the previous round's
 #    leftovers could not be read, `recheck=failed`.
@@ -44,7 +46,7 @@ cd "$(dirname "$0")/.."
 REPO=$PWD
 if [[ ${1:-} == selftest ]]; then
   node scripts/regression-diff.mjs selftest || exit 1
-  # This driver, five rounds: the build is already on disk, and the measured tree is a stand-in whose census writes a
+  # This driver, eight rounds: the build is already on disk, and the measured tree is a stand-in whose census writes a
   # compat from the --titles it was given and a run record a row for `--only progress`. X and Z (no guards) end their long
   # run early on the emulated clock only; Y (a guard) never takes input, so its long run is never made. All three are on
   # the stand-in clock list; X and Z have a script. W is on the shipped page from the second round on and lies only in the
@@ -86,7 +88,7 @@ if (a.includes('--seed')) {
   const mode = existsSync(`${S}/mode`) ? readFileSync(`${S}/mode`, 'utf8').split(/\s+/) : [];
   const titles = (arg('--titles') ? readFileSync(arg('--titles'), 'utf8') : '').split('\n').map((l) => l.split('#')[0].trim().split(' ')).filter((c) => c[0]);
   // What the driver handed this call: its phase, its corpus, and — a progress call — its two wall budgets.
-  const budget = arg('--kill-after') ? ` kill=${arg('--kill-after')} within=${Math.round((process.env.CENSUS_DEADLINE - Date.now() / 1000) / 100) * 100}` : '';
+  const budget = arg('--kill-after') ? ` kill=${arg('--kill-after')} within=${Math.round((process.env.CENSUS_DEADLINE - Date.now() / 1000) / 100) * 100} gate=${arg('--gate')}` : '';
   appendFileSync(`${S}/calls`, `${arg('--only')}${arg('--as') ? ` as ${arg('--as')}` : ''} ${dirs.join(' ')}${budget}\n`);
   if (arg('--only') === 'progress') {
     // 60 timed frames, each a new screen — or, for Z in a `z-dead` round, a run that failed.
@@ -133,7 +135,8 @@ JS
   check '1주: 원장 줄 — 입력을 받지 않는 가드는 못 잰 행이 아니다 · 대본 행 둘을 쟀다' "$(words)" 'unmeasured=0 progress=2/2'
   check '1주: 대본 행의 첫 판정이 기록이 된다' "$(held $X) · $(held $Z)" "2026-01-11 ok $PIN8 · 2026-01-11 ok $PIN8"
   check '1주: intake 뿌리가 없으면 census 가 받는 디렉터리는 전과 같다' "$(cut -d' ' -f2- "$S/calls" | sed -e 's/^as P2 //' -e 's/ kill=.*//' | sort -u)" "$S/none"
-  check '1주: 진행 실행만 벽시계 상한 둘을 받는다 — 실행당 20분 · 단계 35분' "$(grep -c ' kill=' "$S/calls") $(grep -c "^progress $S/none kill=1200 within=2100$" "$S/calls")" '1 1'
+  check '1주: 진행 실행만 벽시계 상한 둘을 받는다 — 실행당 20분 · 단계 35분 · 프로브만 보는 문(--gate probes)' "$(grep -c ' kill=' "$S/calls") $(grep -c "^progress $S/none kill=1200 within=2100 gate=probes$" "$S/calls")" '1 1'
+  check '1주: 고른 대본 행은 전부 새 시계 줄이다(벽시계로 돌면 대본이 다른 화면에 떨어진다)' "$(grep -v '^#' "$S/root/2026-01-11/progress.titles" | grep -c ' emulated$') $(grep -v '^#' "$S/root/2026-01-11/progress.titles" | grep -c -v ' emulated$')" '2 0'
   echo 'z-dead z-long-killed' >"$S/mode"
   round 2026-01-18 "$S/base2.json"
   check '2주: 탐침은 그대로인데 접혔던 게임이 장주행 대상이다' "$(grep -c "^$X 600 - emulated$" "$S/root/2026-01-18/long.titles")" 1
@@ -150,11 +153,35 @@ JS
   check '3주: 지난 회차에 강제 종료된 장주행은 다시 묻고 연속 회차를 센다' "$(grep -c "^$Z 600 - emulated$" "$S/root/2026-01-25/long.titles") $(cat "$S/root/2026-01-25/reask")" "1 $Z 2"
   check '3주: intake 에만 있는 목록 게임은 sha256 으로 찾아 그 자리에서 읽는다(링크)' "$(readlink "$S/root/2026-01-25/intake-corpus/${W:0:12}.zip")" "$S/intake/$W/game.bin"
   check '3주: census 가 그 디렉터리를 코퍼스 다음으로 받는다 — 그 게임은 못 잰 행이 아니다' "$(grep -c "^probe $S/none $S/root/2026-01-25/intake-corpus$" "$S/calls") $(last) $(words)" "1 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 progress=2/2"
+  # What `noted` is asked of a round: one that ran titles on the emulated clock and has lost its clock.switched does not
+  # read (rc 1 → recheck=failed); the round from before the clock list never wrote one (rc 0).
+  noted() { node "$S/build/scripts/regression-diff.mjs" noted --base "$S/root/$1/base-compat.json" --new "$S/root/$1/compat.json" --long "$S/root/$1/long.titles" --clock-switched "$S/root/$1/no-such-file" >/dev/null 2>&1; echo $?; }
+  check '새 시계 장주행이 있던 회차에 clock.switched 가 없으면 읽지 못한 것이다 · 시계 목록 이전 회차는 그대로 읽는다' "$(noted 2026-01-25) $(noted 2026-01-04)" '1 0'
   rm "$S/root/2026-01-25/long.titles"
-  round 2026-02-01 "$S/base2.json"
+  WIE_REGRESSION_MAX_SECS=1000 round 2026-02-01 "$S/base2.json"
   check '4주: 지난 회차 파일이 읽히지 않으면 재확인을 못 했다고 회차 md 와 원장 줄에 적는다' "$(grep -c '재확인 \*\*못 함\*\*' "$S/evid/2026-02-01.md") $(last) $(words)" "1 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=1 progress=2/2 recheck=failed"
+  within=$(sed -n 's/^progress .* within=\([0-9-]*\) .*/\1/p' "$S/calls" | head -1)
+  check '4주: 진행 단계의 기한은 회차 상한을 넘지 않는다(회차 상한 1000초 → 35분이 아니다)' "$((${within:-9999} <= 1000))" 1
+  # The record: a last line cut short (a write that died), then the file gone, then its temporary name taken.
+  good=$(cat "$S/root/progress.tsv")
+  printf '%s\t2026-02-01\to' $X >>"$S/root/progress.tsv" && cp "$S/root/progress.tsv" "$S/record.cut"
+  round 2026-02-08 "$S/base2.json"
+  check '5주: 기록의 줄이 잘렸으면 진행을 재지 않고 사유를 적는다 — 기록은 그대로다' "$(grep -c '^- 플레이 진행(대본이 있는 행): \*\*못 잼\*\* — 진행 기록(progress.tsv)의 6번째 줄이 깨졌다' "$S/evid/2026-02-08.md") $(grep -c '^progress' "$S/calls") $(words | grep -o 'progress=.*') $(cmp -s "$S/root/progress.tsv" "$S/record.cut" && echo same)" '1 0 progress=unmeasured same'
+  rm "$S/root/progress.tsv"
+  round 2026-02-15 "$S/base2.json"
+  check '6주: 앞선 회차가 대본 행을 골랐는데 기록 파일이 없으면 «처음»이 아니다 — 재지 않고 적고, 기록을 새로 만들지 않는다' "$(grep -c '^- 플레이 진행(대본이 있는 행): \*\*못 잼\*\* — 앞선 회차는 대본 행을 골랐는데(progress.titles) 진행 기록(progress.tsv)이 없다' "$S/evid/2026-02-15.md") $(grep -c '^progress' "$S/calls") $(words | grep -o 'progress=.*') $([[ -e $S/root/progress.tsv ]] || echo none)" '1 0 progress=unmeasured none'
+  printf '%s\n' "$good" >"$S/root/progress.tsv" && mkdir "$S/root/progress.tsv.tmp"
+  round 2026-02-22 "$S/base2.json"
+  check '7주: 기록은 옆의 임시 파일에 다 쓴 뒤 이름을 바꾼다 — 그 자리가 막히면 제자리에 쓰지 않고 못 잼으로 적는다' "$(grep -c '^progress' "$S/calls") $(words | grep -o 'progress=.*') $([[ $(cat "$S/root/progress.tsv") == "$good" ]] && echo same)" '1 progress=unmeasured same'
+  rmdir "$S/root/progress.tsv.tmp"
+  # The lease wait (census-drive.sh and the census themselves, a stand-in build-slot that lets go only after the deadline):
+  # nothing is run past CENSUS_DEADLINE, and the call says more remain.
+  mkdir -p "$S/slot/orchestrator-live/bin" "$S/late/corpus" && echo 'not a game' >"$S/late/corpus/x.zip"
+  printf '#!/bin/sh\nwhile [ "$(date +%%s)" -le "$CENSUS_DEADLINE" ]; do sleep 0.2; done\necho waited >>"%s/late/slot"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' "$S" >"$S/slot/orchestrator-live/bin/build-slot" && chmod +x "$S/slot/orchestrator-live/bin/build-slot"
+  HOME=$S/slot WIE_CENSUS_LOCK=$S/late/lock CENSUS_DEADLINE=$(($(date +%s) + 3)) bash scripts/census-drive.sh --bin /nonexistent --out "$S/late/out" --only probe "$S/late/corpus" 2>"$S/late/err"
+  check '임대를 기다리다 기한이 지나면 census 는 새 실행을 내주지 않는다 — exit 3 · 돈 실행 0' "$? $(cat "$S/late/slot") $(grep -c 'CENSUS_DEADLINE passed — more titles remain' "$S/late/err") $(find "$S/late/out" -name '*.stderr' | wc -l | tr -d ' ')" '3 waited 1 0'
   echo >>"$S/build/docs/keys/clock.tsv"
-  round 2026-02-08
+  round 2026-03-01
   check '측정 트리의 시계 목록을 고치면 도구 핀이 어긋난다 — INCOMPLETE stage=tool-pin' "$(last)" 'WIE_REGRESSION_INCOMPLETE stage=tool-pin'
   rm -rf "$S"
   echo "regression-census driver selftest $pass/$((pass + fail))"
@@ -171,9 +198,12 @@ RECIPES=${WIE_RECIPES:-$REPO/game_lab/recipes-sound}
 LONG_RECIPES=${WIE_LONG_RECIPES:-$REPO/game_lab/recipes-long}
 PROGRESS_RECIPES=${WIE_PROGRESS_RECIPES:-$REPO/game_lab/recipes-progress}
 INTAKE=${WIE_INTAKE_ROOT:-$HOME/.local/share/fp-intake}
-# Play progress may add an hour to the round at most (docs/report/0741 §2): 20 rows, two at a time, measured at 3 min
-# of CPU a row on average and 13 at most; no new run starts after 35 min of wall time and none outlives 20 — so the phase
-# ends inside 55 whatever the host does.
+# Play progress (docs/report/0741 §2 · 0742 §1): 20 rows, two at a time, measured at 3 min of CPU a row on average and
+# 13 at most. No run starts later than 35 min after the phase began — the census reads the deadline again each time it
+# hands a row out, so the wait for the build-slot lease and for the census lock is inside that — and none outlives 20:
+# every run of the phase is over 55 min after it began. The phase itself can end later only by waiting: a call already
+# in line for its lease at the 35-minute mark waits that out (and then the census lock), runs nothing and returns; no
+# call gets in line after the mark. build-slot puts no hard limit on that wait (it has been 106 min — PR #766 review).
 PROGRESS_ROWS=${WIE_REGRESSION_PROGRESS_ROWS:-20}
 PROGRESS_SECS=${WIE_REGRESSION_PROGRESS_SECS:-2100}
 PROGRESS_KILL=${WIE_REGRESSION_PROGRESS_KILL:-1200}
@@ -281,14 +311,30 @@ if ((n > 0)); then
 fi
 
 # Play progress (step 5). The pick, and the record it was made from, are decided once a round: a resumed round reads the same.
+# No record is a first round only when no round before this one picked: after one that did, a record that is gone is
+# said so (progress.failed → the round file) and not started again from nothing — every row would read «첫 기록» and what
+# each was held to would be lost without a word. So is one that does not copy, and one with a line that does not read
+# (progress-pick stops on it; `report` reads the same copy and writes the reason).
 if [[ ! -e $R/progress.titles ]]; then
-  cp "$ROOT/progress.tsv" "$R/progress.base.tsv" 2>/dev/null || : >"$R/progress.base.tsv"
-  git -C "$BUILD" diff --name-only "$(cat "$P/pin" 2>/dev/null)" "$PIN" >"$R/progress.changed" 2>/dev/null # this week's engine changes: their carriers first
-  node "$T/regression-diff.mjs" progress-pick --base "$R/base-compat.json" --new "$R/out/compat.json" --record "$R/progress.base.tsv" --clock "$BUILD/docs/keys/clock.tsv" --keys "$BUILD/docs/keys" \
-    --recipes "$PROGRESS_RECIPES $LONG_RECIPES" --rows "$PROGRESS_ROWS" --changed "$R/progress.changed" --out "$R/progress.titles" >/dev/null || rm -f "$R/progress.titles"
+  rm -f "$R/progress.failed" "$R/progress.base.tsv"
+  had=
+  for f in "$ROOT"/*/progress.titles; do [[ -e $f ]] && had=1; done
+  if [[ -e $ROOT/progress.tsv ]]; then
+    cp "$ROOT/progress.tsv" "$R/progress.base.tsv" || echo '진행 기록(progress.tsv)을 읽지 못했다 — 이번 회차의 진행은 재지 않았고 기록은 덮지 않았다' >"$R/progress.failed"
+  elif [[ -n $had ]]; then
+    echo '앞선 회차는 대본 행을 골랐는데(progress.titles) 진행 기록(progress.tsv)이 없다 — 이번 회차의 진행은 재지 않았고 기록을 새로 만들지 않았다. 파일을 되살리거나, 처음부터 다시 재려면 빈 progress.tsv 를 둔다' >"$R/progress.failed"
+  else
+    : >"$R/progress.base.tsv"
+  fi
+  if [[ ! -e $R/progress.failed ]]; then
+    git -C "$BUILD" diff --name-only "$(cat "$P/pin" 2>/dev/null)" "$PIN" >"$R/progress.changed" 2>/dev/null # this week's engine changes: their carriers first
+    node "$T/regression-diff.mjs" progress-pick --base "$R/base-compat.json" --new "$R/out/compat.json" --record "$R/progress.base.tsv" --clock "$BUILD/docs/keys/clock.tsv" --keys "$BUILD/docs/keys" \
+      --recipes "$PROGRESS_RECIPES $LONG_RECIPES" --rows "$PROGRESS_ROWS" --changed "$R/progress.changed" --out "$R/progress.titles" >/dev/null || rm -f "$R/progress.titles"
+  fi
 fi
 if [[ -s $R/progress.titles ]]; then
-  # One wall budget for the runs and their pairs; a run in flight ends (census-drive.sh), the rest keep their turn.
+  # One wall budget for the runs and their pairs, never past the round's own; a run in flight ends (census-drive.sh), the
+  # rest keep their turn.
   PDL=$(($(date +%s) + PROGRESS_SECS))
   ((PDL > CENSUS_DEADLINE)) && PDL=$CENSUS_DEADLINE
   progress_runs() { (export CENSUS_DEADLINE=$PDL && drive --out "$R/out" --only progress --gate probes --progress 600 --kill-after "$PROGRESS_KILL" "$@" "${CORPUS[@]}") || true; }
