@@ -75,3 +75,5 @@
 - 이 맥의 임시 디렉터리에는 이 회차 착수 때 이미 `wie-key-replay-*` 11개가 남아 있었다. 이 회차의 것이 아니라 지우지 않았다.
 
 ### 6. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 4파일의 본문 전체): BOUNDED 6회 / 5쌍 · SUFFIX-ATTACHED 0회 / 0쌍. BOUNDED 6회는 전부 `intake-verify.mjs` · `report-repro.mjs` 에 원래 있던 줄이고, 커밋된 시험 픽스처(`test_data/` 의 zip 넷)의 파일 이름이다. 이 회차가 쓴 글(도구의 고친 줄 · 이 기록)에는 한 번도 없다. 게임 제목은 쓰지 않았고 판은 sha256 앞 12자로만 적는다.
