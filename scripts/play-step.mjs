@@ -9,14 +9,14 @@
 // The file is named by its sha256's first 12 in the frames and in everything printed.
 //
 //   node scripts/play-step.mjs <game file | bundle dir> --keys <script file> [--append "<keys …>"]
-//        [--out <dir>] [--bin target/release/wie_validate] [--clock-step-us N] [-- <wie_validate args …>]
+//        [--out <dir>] [--bin target/release/wie_validate] [-- <wie_validate args …>]
 //
 //   <bundle dir>   stands for the one file in it, or in its game/ (a problem report's bundle). That file
 //                  is somebody else's input: it passes report-repro's archive review first, or rc 3.
 //   --keys         made if missing. --append's keys are written to it only when the replay ran, so a
 //                  misspelt key leaves it as it was. A first look takes no key: --append "WAIT:5".
 //   --out          default <tmp>/wie-play-step/<sha12>/ — step-NNN.png and state.json (the last step).
-//   after `--`     handed to wie_validate as written, e.g. --import-saves <file>.
+//   after `--`     handed to wie_validate as written, e.g. --import-saves <file> or --clock-paint-us 8000.
 //
 // Prints one JSON line:
 //   step · keys (steps in the script now) · appended (how many this call added)
@@ -81,7 +81,7 @@ export async function step(target, o) {
     const link = join(scratch, sha12 + extname(game).toLowerCase());
     symlinkSync(realpathSync(game), link); // frames and the result line carry the sha, not the title
     writeFileSync(join(scratch, 'keys.txt'), text);
-    const args = ['--inject', '--keys', join(scratch, 'keys.txt'), ...NO_TICK_CAP, '--emulated-clock', ...(o.clockStepUs ? ['--clock-step-us', String(o.clockStepUs)] : []), '--screenshot', shot, ...o.rest, link];
+    const args = ['--inject', '--keys', join(scratch, 'keys.txt'), ...NO_TICK_CAP, '--emulated-clock', '--screenshot', shot, ...o.rest, link];
     // The kill timer is the run's only wall budget: an emulated second has cost up to 4 wall seconds on a starved host.
     r = await validate(args, secs * 10 + 300, join(out, 'validate.stderr'), o.bin);
   } finally {

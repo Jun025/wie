@@ -7,10 +7,11 @@
 //
 //   node scripts/key-replay-stability.mjs run <out dir> --game <game file>=<keys file> [--game …]
 //        [--games <file of such lines>] [--runs 5] [--jobs 3] [--load N] [--emulated-clock]
-//        [--bin target/release/wie_validate]
+//        [--bin target/release/wie_validate] [-- <wie_validate args …>]
 //       every game × run from the start, the interpreter (`WIE_AOT=off`), at most 3 at a time. Writes
 //       <out dir>/<sha12>-<run>.png (the last frame) and results.json. `--load N` keeps N `yes`
 //       processes running beside the runs and takes them down when it ends, however it ends.
+//       What follows `--` goes to wie_validate as written (e.g. --clock-step-us 20).
 //       Wrap one call in one lease: `build-slot run --long -- node scripts/key-replay-stability.mjs run …`.
 //   node scripts/key-replay-stability.mjs table <out dir> [<out dir> …]
 //       one row per game × directory. `same screen` counts the runs whose last frame is the FIRST
@@ -72,7 +73,7 @@ async function run(out, o) {
         const started = Date.now();
         // An emulated second is not a wall second: under load it has run 1/3 to 4 times as long.
         const r = await validate(
-          ['--inject', '--keys', t.keys, ...NO_TICK_CAP, ...(o.emulated ? ['--emulated-clock'] : []), '--screenshot', png, t.link],
+          ['--inject', '--keys', t.keys, ...NO_TICK_CAP, ...(o.emulated ? ['--emulated-clock'] : []), ...o.rest, '--screenshot', png, t.link],
           o.emulated ? t.secs * 10 + 300 : t.secs + 120,
           join(out, `${t.sha12}-${t.i}.stderr`),
           o.bin,
@@ -127,8 +128,10 @@ function selftest() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const [cmd, ...rest] = process.argv.slice(2);
-  const o = { runs: 5, jobs: 3, load: 0, emulated: false, bin: join(ROOT, 'target/release/wie_validate'), games: [], dirs: [] };
+  const [cmd, ...all] = process.argv.slice(2);
+  const cut = all.indexOf('--');
+  const rest = cut < 0 ? all : all.slice(0, cut);
+  const o = { runs: 5, jobs: 3, load: 0, emulated: false, bin: join(ROOT, 'target/release/wie_validate'), games: [], dirs: [], rest: cut < 0 ? [] : all.slice(cut + 1) };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--emulated-clock') o.emulated = true;

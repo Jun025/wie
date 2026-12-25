@@ -80,7 +80,8 @@
 //! has. A starved host therefore delivers the same script to a different screen — the key due at
 //! 10 s lands wherever the title got to in 10 s of a host that gave it a third of them. Under
 //! `--emulated-clock` the host clock is a `StepClock`: it moves `--clock-step-us` on each read the
-//! engine or the guest makes of it, and stands still otherwise. The guest's sleeps and timers, the
+//! engine or the guest makes of it and `--clock-paint-us` on each paint, and stands still
+//! otherwise. The guest's sleeps and timers, the
 //! key schedule, the `--shotdir` frames, `--stall-secs`, `--restart-at`, `--pacing`'s window and the
 //! deadline are all seconds of that one clock, so a run is the same run whatever the host is doing —
 //! tick for tick under the interpreter (`WIE_AOT=off`), which is what `emulated_clock_*` tests hold.
@@ -179,7 +180,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::{Instant as StdInstant, SystemTime, UNIX_EPOCH},
@@ -251,6 +252,8 @@ struct HeadlessScreen {
     /// `<width>x<height>:<fnv1a64 of the pixels>`. 0 (the default) keeps nothing.
     frame_log_cap: AtomicU64,
     frame_log: Mutex<Vec<String>>,
+    /// `--emulated-clock`: the clock each paint is charged to. Unset, a paint costs what the host took.
+    paint_clock: OnceLock<Arc<StepClock>>,
 }
 
 /// Does this frame contain content, i.e. >=2 distinct pixel values (as opposed to a
@@ -335,6 +338,7 @@ impl HeadlessScreen {
             max_center_nonuniform_bp: AtomicU64::new(0),
             frame_log_cap: AtomicU64::new(0),
             frame_log: Mutex::new(Vec::new()),
+            paint_clock: OnceLock::new(),
         }
     }
 }
@@ -352,6 +356,9 @@ impl Screen for HeadlessScreen {
     }
 
     fn paint(&self, image: &dyn Image) {
+        if let Some(clock) = self.paint_clock.get() {
+            clock.micros.fetch_add(clock.paint_us, Ordering::Relaxed);
+        }
         let data = image
             .colors()
             .iter()
@@ -727,14 +734,15 @@ struct HeadlessPlatform {
     emulated: Option<Arc<StepClock>>,
 }
 
-/// `--emulated-clock`'s host clock: `step_us` further on every read, and nowhere else — so its
-/// seconds count the engine's and the guest's clock reads, not the host's speed. The clock
-/// `wie-j2me/tests/test_pacing.rs` runs on (`test_utils::TestClock::stepping`), whose read belongs
-/// to its own platform. It starts at the same date every run: a title that seeds from the clock is
-/// dealt the same hand.
+/// `--emulated-clock`'s host clock: `step_us` further on every read and `paint_us` on every paint
+/// (`HeadlessScreen::paint`), and nowhere else — so its seconds count what the guest did, not the
+/// host's speed. The read half is the clock `wie-j2me/tests/test_pacing.rs` runs on
+/// (`test_utils::TestClock::stepping`), whose read belongs to its own platform. It starts at the
+/// same date every run: a title that seeds from the clock is dealt the same hand.
 struct StepClock {
     micros: AtomicU64,
     step_us: u64,
+    paint_us: u64,
 }
 
 /// 2026-01-01T00:00:00Z.
@@ -984,6 +992,10 @@ struct Args {
     /// slower handset, lower it for a faster one.
     #[arg(long, value_name = "US", default_value_t = 50, requires = "emulated_clock", value_parser = clap::value_parser!(u64).range(1..=1000))]
     clock_step_us: u64,
+    /// Microseconds one paint moves the `--emulated-clock`: a title that draws without ever sleeping
+    /// would otherwise paint thousands of frames in each of its seconds. 0 = a paint is free.
+    #[arg(long, value_name = "US", default_value_t = 16_000, requires = "emulated_clock", value_parser = clap::value_parser!(u64).range(0..=1_000_000))]
+    clock_paint_us: u64,
 }
 
 fn positive_or_zero_secs(s: &str) -> Result<f64, String> {
@@ -1601,8 +1613,12 @@ fn run(args: &Args, stdout: Arc<Mutex<Vec<u8>>>) -> Outcome {
         Arc::new(StepClock {
             micros: AtomicU64::new(0),
             step_us: args.clock_step_us,
+            paint_us: args.clock_paint_us,
         })
     });
+    if let Some(clock) = &emulated {
+        let _ = screen.paint_clock.set(clock.clone());
+    }
     let clock = Arc::new(SpeedClock::new());
     clock.set_speed(host_ms(emulated.as_deref()), args.speed);
 
@@ -3144,6 +3160,7 @@ mod tests {
             exited: Arc::new(AtomicBool::new(false)),
             font: wie_backend::Font::try_from_static(include_bytes!("../../../assets/neodgm.ttf")).expect("assets/neodgm.ttf failed to parse"),
             clock: Default::default(),
+            emulated: None,
         };
 
         // Through the trait, not the field: the defect was in the `Platform` impl.
@@ -3569,6 +3586,7 @@ mod tests {
         let clock = super::StepClock {
             micros: std::sync::atomic::AtomicU64::new(0),
             step_us: 250,
+            paint_us: 0,
         };
         assert_eq!(clock.peek_secs(), 0.0);
         let reads: Vec<f64> = (0..4).map(|_| super::host_ms(Some(&clock))).collect();
@@ -3588,6 +3606,7 @@ mod tests {
         assert_eq!(a.iter().map(|ev| ev.0).collect::<Vec<_>>(), b.iter().map(|ev| ev.0).collect::<Vec<_>>());
         for argv in [
             &["wie_validate", "--clock-step-us", "20", "g"][..],
+            &["wie_validate", "--clock-paint-us", "20", "g"],
             &["wie_validate", "--emulated-clock", "--clock-step-us", "0", "g"],
             &["wie_validate", "--emulated-clock", "--clock-step-us", "1001", "g"],
         ] {
@@ -3598,26 +3617,49 @@ mod tests {
     /// `--emulated-clock` on a committed fixture: the same keys are the same run, twice — ticks,
     /// paints, every frame, and how far the clock itself moved. On the wall clock no two runs share
     /// even a tick count. It ends where the script says in that clock's seconds (2.5 + 0.3 + four
-    /// gaps + 1), and a 50 ms step — a thousand times the default — is another run, so the clock
-    /// the guest reads is this one. Taking the clock out of `HeadlessPlatform::now`, or out of the
-    /// drive loop's `run_secs`, reddens the first assertion.
+    /// gaps + 1), and a 1 ms step — twenty times the default — is another run, so the clock the
+    /// guest reads is this one; so is a paint that costs half a second, so the screen charges it.
+    /// Taking the clock out of `HeadlessPlatform::now`, or out of the drive loop's `run_secs`,
+    /// reddens the first assertion.
     #[test]
     fn emulated_clock_replays_the_same_run_test() {
         use clap::Parser;
         use std::sync::{Arc, Mutex};
 
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../test_data/keydraw_ktf.zip");
-        let replay = |step: &str| {
-            let argv = ["wie_validate", "--inject", "--emulated-clock", "--clock-step-us", step, "--keys", "OK:1 NUM5:1 WAIT:1 OK:1"];
+        let replay = |step: &str, paint: &str| {
+            let argv = [
+                "wie_validate",
+                "--inject",
+                "--emulated-clock",
+                "--clock-step-us",
+                step,
+                "--clock-paint-us",
+                paint,
+                "--keys",
+                "OK:1 NUM5:1 WAIT:1 OK:1",
+            ];
             let args = super::Args::try_parse_from(argv.into_iter().chain(["--frame-hashes", "64", file])).unwrap();
             let r = super::run(&args, Arc::new(Mutex::new(Vec::new())));
             (r.verdict(), r.stop, r.input_steps, r.ticks, r.paints, r.frame_hashes, r.emulated_ms)
         };
-        let (first, second) = (replay("50"), replay("50"));
+        let (first, second) = (replay("50", "16000"), replay("50", "16000"));
         assert_eq!(first, second);
         assert_eq!((first.0, first.1, first.2), ("PASS", "deadline", 3));
-        assert!(first.5.as_ref().is_some_and(|frames| frames.len() >= 2), "the keys painted: {:?}", first.5);
+        assert!(
+            first.5.as_ref().is_some_and(|frames| frames.len() >= 2),
+            "the keys painted: {:?}",
+            first.5
+        );
         assert!(first.6.is_some_and(|ms| (7800..7900).contains(&ms)), "{:?}", first.6);
-        assert_ne!(replay("1000").3, first.3, "a coarser clock takes fewer ticks to the same deadline");
+        assert_ne!(
+            replay("1000", "16000").3,
+            first.3,
+            "a coarser clock takes fewer ticks to the same deadline"
+        );
+        assert!(
+            replay("50", "500000").3 < first.3,
+            "a dearer paint leaves fewer ticks before the same deadline"
+        );
     }
 }

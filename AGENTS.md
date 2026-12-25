@@ -431,6 +431,8 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   named out of it · a loader takes it), else `nongame` + `reason`. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`)
   and leaves frames · the result line · `repro.json` in the bundle, outside git. Nothing is repacked, renamed or unlocked; `body.txt` is never read. Fields · limits · rc: its header (`docs/report/0674`, `0676`).
 
+- **`scripts/play-step.mjs` · `scripts/key-replay-stability.mjs` — local only (same reason); how a key script is grown one look at a time, and held to one screen.** Both replay on `wie_validate --emulated-clock` — a clock that moves per clock read and per paint, so host load cannot put a key on another screen (`docs/keys/README.md`, `docs/report/0731`).
+
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
   scripts/corpus-name-inflow.mjs` (defaults to this branch's changes against `origin/main`; pass

@@ -22,7 +22,7 @@
 //   node scripts/report-repro.mjs filecheck <bundle dir>
 //       writes <bundle dir>/filecheck.json and prints its verdict. rc 0 = written · 2 = could not measure.
 //   node scripts/report-repro.mjs run <bundle dir> [--keys <file|list>] [--max-ticks N] [--secs 90]
-//        [--shot-every 5] [--boot-secs S] [--restart-at S] [--emulated-clock [--clock-step-us N]]
+//        [--shot-every 5] [--boot-secs S] [--restart-at S] [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]
 //       only when the verdict is ok / sibling-ok — on the corpus file, or on the attached one when
 //       the match is `attached`: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
@@ -69,7 +69,7 @@
 // report), else nothing. A recipe or nothing lasts --secs: cut there, or followed by the census
 // progress cycle until there. --keys runs exactly as long as it says. The player's save (`files.save`) goes in with
 // `--import-saves`, and the stores at the end are kept as repro/after.wiesav.
-// --emulated-clock (and its --clock-step-us) go to wie_validate as given: every second above is then
+// --emulated-clock (and its --clock-step-us · --clock-paint-us) go to wie_validate as given: every second above is then
 // a second of its emulated clock, so the keys meet the same screens on a busy host (docs/keys/README.md).
 // `measured` in repro.json is the count for the report's category — it does not decide `reproduced`
 // or `class`, which stay null for the lane that looked at the frames:
@@ -578,7 +578,7 @@ async function run(dir, o) {
       join(out, 'keys.txt'),
       ...(maxTicks > 0 ? ['--max-ticks', String(maxTicks)] : NO_TICK_CAP),
       ...(o.bootSecs ? ['--boot-secs', String(boot)] : []),
-      ...(o.emulatedClock ? ['--emulated-clock', ...(o.clockStepUs ? ['--clock-step-us', String(o.clockStepUs)] : [])] : []),
+      ...(o.emulatedClock ? ['--emulated-clock', ...(o.clockStepUs ? ['--clock-step-us', String(o.clockStepUs)] : []), ...(o.clockPaintUs ? ['--clock-paint-us', String(o.clockPaintUs)] : [])] : []),
       '--shotdir',
       shots,
       '--shot-every',
@@ -768,8 +768,8 @@ esac
     cases.push(['an explicit --keys runs exactly those', (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2' })).repro.recipe.keys === 'OK:1 WAIT:2']);
     const argv = () => readFileSync(join(tmp, 'argv'), 'utf8');
     const wallArgv = argv();
-    const emulated = (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2', emulatedClock: true, clockStepUs: '20' })).repro.recipe;
-    cases.push(['--emulated-clock reaches the validator and the recipe only when asked', !wallArgv.includes('--emulated-clock') && !('clock' in cut.recipe) && argv().includes(' --emulated-clock --clock-step-us 20 ') && emulated.clock === 'emulated']);
+    const emulated = (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2', emulatedClock: true, clockStepUs: '20', clockPaintUs: '8000' })).repro.recipe;
+    cases.push(['--emulated-clock reaches the validator and the recipe only when asked', !wallArgv.includes('--emulated-clock') && !('clock' in cut.recipe) && argv().includes(' --emulated-clock --clock-step-us 20 --clock-paint-us 8000 ') && emulated.clock === 'emulated']);
     const screen = (await run(bundle('screen', { game_sha256: same, category: 'screen' }), { ...opts, keys: 'OK:1' })).repro.measured;
     cases.push(['a screen report carries what the last frame holds', screen?.last_frame_content === true && screen.last_frame_center_nonuniform_pct === 12.5 && screen.last_frame_distinct_colors === null && screen.plays === 3]);
     let threw = null;
