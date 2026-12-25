@@ -29,6 +29,9 @@
 //       no game file; needs the wie_identify binary.
 //   options: [--bin target/release/wie_validate] [--identify-bin target/release/wie_identify]
 //            [--jobs <= 3] [--play-secs 600] [--long 600] [--budget 900] [--max-calls 60] [--no-lease] [--pin <sha>]
+//            [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]   the play and long runs — the ones a
+//            recipe goes into — on wie_validate's emulated clock, where host load cannot move a key onto
+//            another screen (docs/keys/README.md). The probes hold no recipe and stay on the wall clock.
 //
 // Build the two binaries first (`cargo build --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify`).
 // ★Do not wrap this in `build-slot`: it is its own driver. A bundle that plays takes about 24 minutes
@@ -456,7 +459,8 @@ export async function verifyBundle(dir, o) {
       recipe = join(d, 'recipe.keys');
       writeFileSync(recipe, existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : `${o.keys}\n`);
     }
-    const spec = { secs: o.playSecs, keys: recipe };
+    const clock = o.emulatedClock ? ['--emulated-clock', ...(o.clockStepUs ? ['--clock-step-us', String(o.clockStepUs)] : []), ...(o.clockPaintUs ? ['--clock-paint-us', String(o.clockPaintUs)] : [])] : [];
+    const spec = { secs: o.playSecs, keys: recipe, args: clock };
     await stage('play', () => !!run('P'), () => progress(t, spec, d, o.bin, 'P'));
     runs.P = measured('P', 'play');
     // One slow run on a loaded host reads exactly like a stall: a `stuck` is asked again, as the census asks.
@@ -469,7 +473,7 @@ export async function verifyBundle(dir, o) {
     const crashed = verdicts.find(([, v]) => v === 'error')?.[0] ?? null;
     const shown = runs[playRun ?? verdicts.at(-1)[0]];
     const curve = progressCurve(shown);
-    out.play = { reached: !!playRun, by: recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: recipe ? readFileSync(recipe, 'utf8').trim() : null };
+    out.play = { reached: !!playRun, by: recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: recipe ? readFileSync(recipe, 'utf8').trim() : null, ...(clock.length ? { clock: 'emulated' } : {}) };
     if (!playRun && crashed) {
       runs.L = runs[crashed]; // a long keyed run that ended on a FAIL line: the long run's verdict, without another 10 minutes
       j = describe();
@@ -483,7 +487,7 @@ export async function verifyBundle(dir, o) {
     }
 
     await stage('long', () => !!run('L'), async () => {
-      await longplay(t, { keys: recipe }, d, o.bin, o.long);
+      await longplay(t, { keys: recipe, args: clock }, d, o.bin, o.long);
       for (const f of pngs(join(d, 'L'))) if (shotTime(f) === null) rmSync(join(d, 'L', f)); // one per key: the timed ones are the record
     });
     runs.L = measured('L', 'long');
@@ -561,7 +565,7 @@ function drive(o) {
   }
   console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${todo.length} to judge again` : `${done.length} already judged · ${todo.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
   if (!todo.length) return 0;
-  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : [])];
+  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : []), ...(o.emulatedClock ? ['--emulated-clock'] : []), ...(o.clockStepUs ? ['--clock-step-us', o.clockStepUs] : []), ...(o.clockPaintUs ? ['--clock-paint-us', o.clockPaintUs] : [])];
   const lease = !o.noLease && existsSync(SLOT);
   let rc = 3;
   let calls = 0;
@@ -635,8 +639,9 @@ async function selftest(o) {
       bin,
       `#!/bin/sh
 for a; do f=$a; done
-while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; esac; shift; done
+while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; --emulated-clock) clock=emulated;; --clock-paint-us) clock="$clock $2";; esac; shift; done
 name=$(basename "$f"); key=\${name%.*}; run=$(basename "$shots"); p="${plan}/$key/$run"
+[ -d "${plan}/$key" ] && echo "\${clock:-wall}" > "${plan}/$key/$run.clock"
 { printf '%s %s ' "$name" "$run"; shasum -a 256 < "$f" | cut -c1-64; } >> "${plan}/calls"
 [ -n "$keys" ] && [ -f "$keys" ] && head -1 "$keys" > "${plan}/$key/$run.keys-head"
 nth=$(grep -c "^$name $run " "${plan}/calls"); [ -d "$p.$nth" ] && p="$p.$nth"
@@ -908,6 +913,9 @@ cat "$p/line"
     const byName = cli(lone.dir);
     const before = calls(lone).join();
     const recipeRun = cli(lone.dir, '--keys', 'DOWN:1 OK:2');
+    const clocked = bundle(all, undefined, { parent: join(tmp, 'clocked') });
+    const clockRun = cli(clocked.dir, '--emulated-clock', '--clock-paint-us', '8000');
+    const clockOf = (b) => ['A', 'B', 'P', 'L'].map((run) => readFileSync(join(plan, b.sha.slice(0, 12), `${run}.clock`), 'utf8').trim()).join();
     const afterRecipe = read(join(lone.dir, 'verify.json'));
     // One file the tool itself fails on (review F2): here `wie_identify` dies on the first bundle in name order.
     const four = [0, 1, 2, 3].map(() => bundle(all, undefined, { parent: join(tmp, 'poison') })).sort((a, b) => a.sha.localeCompare(b.sha));
@@ -936,6 +944,7 @@ cat "$p/line"
       ['a budget that is spent ends at the call cap with rc 3, not in a verdict', spentOut.status === 3 && leftOpen],
       ['a bundle named on the command line is judged the same way, rc 0', byName.status === 0 && read(join(lone.dir, 'verify.json'))?.verdict === 'playable' && /per file .* median/.test(byName.stdout)],
       ['--keys on a judged bundle runs the play and long runs again under the recipe, and keeps the probes', recipeRun.status === 0 && before === 'A,B,P,L' && calls(lone).join() === 'A,B,P,L,P,L' && afterRecipe?.verdict === 'playable' && afterRecipe.play.by === 'recipe' && !('progress' in read(join(lone.dir, 'compat-row.json')).axes)],
+      ['--emulated-clock reaches the play and long runs — not the probes — and the record says so, only when asked', clockRun.status === 0 && clockOf(clocked) === 'wall,wall,emulated 8000,emulated 8000' && read(join(clocked.dir, 'verify.json'))?.play.clock === 'emulated' && clockOf(lone) === 'wall,wall,wall,wall' && !('clock' in afterRecipe.play)],
       ['a file the tool fails on is that file’s «could not measure» (tool-error, rc 2): the rest of the batch is judged', poisonedFirst === '2,3,tool-error' && typeof read(join(four[0].dir, 'verify/unmeasured.json'))?.error === 'string' && new RegExp(`${four[0].sha.slice(0, 12)} UNMEASURED — tool-error`).test(poisoned.stdout)],
       ['and the next call does the same: rc 2, the judged ones kept and not run again', poisonedAgain.status === 2 && judgedOf(four) === 3 && /3 already judged · 1 to judge/.test(poisonedAgain.stdout) && four.slice(1).every((b) => calls(b).join() === 'A,B,P,L')],
       ['--force with --max erases and judges again that many, and leaves every other bundle as it was', keptBefore === 3 && forced.status === 0 && judgedOf(kept) === 3 && marks === 'false,true,true' && forcedRuns === 'A,B,P,L,A,B,P,L A,B,P,L A,B,P,L' && /3 bundles · 1 to judge again \(--max 1\)/.test(forced.stdout)],
@@ -958,7 +967,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rest = process.argv.slice(2);
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (['--force', '--no-lease', '--phase'].includes(a)) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = true;
+    if (['--force', '--no-lease', '--phase', '--emulated-clock'].includes(a)) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = true;
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = rest[++i];
     else o.dirs.push(a);
   }

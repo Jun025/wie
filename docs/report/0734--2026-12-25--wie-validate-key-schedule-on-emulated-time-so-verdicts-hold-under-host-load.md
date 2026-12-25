@@ -1,12 +1,12 @@
 ## [2026-12-25] 머리 없는 실행의 키 대본이 호스트가 바빠도 같은 화면에 닿는다 — `wie_validate --emulated-clock` (wie-validate-key-schedule-on-emulated-time-so-verdicts-hold-under-host-load)
 
-**무엇을**: `wie_validate` 에 `--emulated-clock` 을 더했다. 이 인자를 주면 검증기의 시계가 벽시계가 아니라 «읽힐 때 50µs · 그릴 때 16ms 씩만 가는 시계»가 되고, 게임의 잠 · 타이머와 키 일정 · 캡처 · 기한이 모두 그 시계의 초로 흐른다. 그 위에서 대본을 한 걸음씩 늘리는 `scripts/play-step.mjs`, 같은 대본이 몇 번 같은 화면에 닿는지 재는 `scripts/key-replay-stability.mjs` 를 더했고, `scripts/report-repro.mjs run` 이 새 인자를 그대로 넘긴다. 인자를 주지 않으면 전과 같다.
+**무엇을**: `wie_validate` 에 `--emulated-clock` 을 더했다. 이 인자를 주면 검증기의 시계가 벽시계가 아니라 «읽힐 때 50µs · 그릴 때 16ms 씩만 가는 시계»가 되고, 게임의 잠 · 타이머와 키 일정 · 캡처 · 기한이 모두 그 시계의 초로 흐른다. 그 위에서 대본을 한 걸음씩 늘리는 `scripts/play-step.mjs`, 같은 대본이 몇 번 같은 화면에 닿는지 재는 `scripts/key-replay-stability.mjs` 를 더했고, `scripts/report-repro.mjs run` 과 `scripts/intake-verify.mjs` 가 새 인자를 그대로 넘긴다. 인자를 주지 않으면 전과 같다.
 
 **왜**: 키 대본의 간격은 벽시계 초인데 이 Mac 은 종일 idle 0% 다. 게임은 느려지고 간격은 그대로라, 같은 대본이 다른 화면에 들어가고도 `PASS` 가 나온다. 사람 없이 내리는 판정(신고 재현 · 목록 밖 게임 검수 · 주간 퇴행 감시)이 그 값을 쓴다.
 
 **사용자 영향**: 이용자 화면에는 변화가 없다(브라우저 엔진 · wasm 공개 API 무접촉). 운영 쪽에서는 `--emulated-clock` 으로 돌린 재현이 호스트 부하와 무관하게 같은 화면을 낸다 — 다섯 게임 · 두 부하 조건 50회가 게임마다 한 장의 같은 그림이었다(§3).
 
-- 시작점 `origin/main` `82d5ec54b`. 측정에 쓴 새 바이너리는 `f89a3e067` 의 트리로 지은 release 다(그 뒤 main 의 #757 을 머지했다 — `patches/arm32_cpu` 의 호출 꼴만 바뀐 변경이다). 기준 바이너리는 `82d5ec54b` 의 release 다.
+- 시작점 `origin/main` `82d5ec54b`. 측정에 쓴 새 바이너리는 `f89a3e067` 의 트리로 지은 release 다(그 뒤 main 을 두 번 머지했다 — #757 은 `patches/arm32_cpu` 의 호출 꼴만, #756 은 `scripts/` 와 문서만 바꾼 변경이다). 기준 바이너리는 `82d5ec54b` 의 release 다.
 - 모든 측정은 인터프리터(`WIE_AOT=off`) · 동시 3 · `--max-ticks` 상한 해제다. 게임은 sha256 앞 12자로만 적는다.
 - ★한가한 호스트 조건은 만들지 못했다. 이 Mac 은 측정 내내 idle 0% 였다(load1 114~281). 아래의 두 조건은 «평소 포화»와 «평소 포화 + `yes` 30개»다.
 
@@ -42,10 +42,13 @@
 | `--clock-step-us N` | 50 | 시계를 한 번 읽을 때 가는 µs(1~1000). `--emulated-clock` 없이는 거절된다. |
 | `--clock-paint-us N` | 16000 | 화면을 한 번 그릴 때 가는 µs(0~1000000). `--emulated-clock` 없이는 거절된다. |
 | `report-repro.mjs run … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 위 셋을 `wie_validate` 로 그대로 넘긴다. `repro.json` 의 `recipe.clock` 에 `emulated` 가 적힌다. |
+| `intake-verify.mjs … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 대본이 들어가는 두 실행(플레이 · 장주행)에 위 셋을 넘긴다. 프로브 둘은 대본이 없어 벽시계 그대로다. `verify.json` 의 `play.clock` 에 `emulated` 가 적힌다. |
 | `key-replay-stability.mjs run … --emulated-clock [-- <wie_validate 인자>]` | 꺼짐 | 같은 대본을 여러 번 돌려 표를 낸다. |
 | `play-step.mjs <게임 파일 또는 묶음 dir> --keys <대본> [--append "<키 …>"] [-- <wie_validate 인자>]` | — | 언제나 `--emulated-clock` 으로 재생한다. |
 
 엔진의 시간은 전부 `Platform::now()` 하나로 들어온다(`wie-backend/src/executor.rs` · `system.rs`). 그래서 검증기 자신의 `HeadlessPlatform::now()` 와 `HeadlessScreen::paint` 만 바꿨다. 바뀐 Rust 파일은 `wie_cli/src/bin/wie_validate.rs` 하나다. 엔진 크레이트와 엔진 핀은 그대로다.
+
+`intake-verify.mjs` 의 플레이 · 장주행은 census 의 `progress` · `longplay` 를 부른다. 그 둘이 `spec.args`(더 넘길 `wie_validate` 인자 · 기본 없음)를 받게 했고, `--emulated-clock` 이 들어 있을 때만 kill 타이머를 `초 × 10 + 300` 으로 넓힌다. census 자신은 그 칸을 쓰지 않으므로 census 의 실행 인자와 타이머는 그대로다.
 
 **그리기에 시간을 물린 이유**: 처음에는 읽을 때만 가는 시계였다. 네 게임은 그 시계에서도 재생마다 같은 그림이었지만, SKT 71d1d8235bd1 은 잠들지 않고 그리는 게임이라 그 시계의 6.8초에 19,300장을 그렸다(1초에 약 2,840장 · 벽시계에서는 1초에 26장). 61초짜리 대본이 스크립트의 벽시계 상한(910초)을 두 번 넘겼다. 그리기 1회에 16ms(60Hz 한 프레임)를 물리자 같은 대본이 3,695장 · 벽시계 22초에 끝났다.
 
@@ -145,12 +148,12 @@ STAR:2 RIGHT:2 RIGHT:2
 4. **틱까지 같은 재생은 인터프리터에서만 말한다.** 네이티브 AOT 는 컴파일하는 동안에도 틱이 지나간다. 스크립트 셋은 `validate()` 를 거쳐 `WIE_AOT=off` 로 돈다. `wie_validate` 를 손으로 돌릴 때는 직접 줘야 한다.
 5. **새 시계의 1초가 벽시계 몇 초인지는 게임이 정한다.** 잠자는 시간은 벽시계를 쓰지 않는다. SKT 55c453b46254 는 46초 대본이 1.3초, LGT 3cc7a9b4cb15 는 180초 대본이 119초(`yes` 30개에서 402초 · 최대 459초)였다. 벽시계 상한은 호출자의 kill 타이머뿐이고 스크립트는 `대본 초 × 10 + 300` 을 쓴다.
 6. **실행 상태 저장 · 복원은 만들지 않았다.** 재생이 같아졌으므로 «화면 보기 → 키 덧붙이기 → 재생»은 지금 된다. 비용은 걸음마다 처음부터의 재생이다 — §6 의 SKT 게임은 걸음당 몇 초였고, LGT 3cc7a9b4cb15 는 대본 180초에 재생 한 번이 2분이다. 저장 · 복원을 막는 것은 실행기의 태스크가 Rust future 라는 점이다(`wie-backend/src/executor.rs` 의 `Task = Pin<Box<dyn Future …>>` — 잠든 태스크가 어디서 깨어날지는 바이트로 떠지지 않는다). 엔진 크레이트를 고쳐야 하는 일이고 이 티켓보다 크다.
-7. **`scripts/intake-verify.mjs` 연결은 남았다.** PR 756 이 아직 열려 있고 그 파일은 main 에 없다.
+7. **`scripts/intake-verify.mjs` 를 이었다.** PR 756 이 이 회차 도중 착지해 main 을 머지한 뒤 이었다. §6 의 게임을 연습 묶음으로 만들어 `--keys <§6 의 대본> --emulated-clock --play-secs 60 --long 60` 으로 돌렸다: 판정 `playable` · `play.by: recipe` · `play.clock: emulated` · 플레이 실행 `emulated_ms` 180,003 · 장주행 60,003 · 프로브 둘은 `emulated_ms` 없음 · 벽시계 75초. 기본 길이(600초 · 600초)로는 돌리지 않았다.
 8. beta clippy 는 이 회차 도중 `patches/arm32_cpu` 에서 red 였고(이 변경 밖 · 11건), main 에 착지한 #757 이 고쳤다. 머지한 뒤의 결과는 §8 에 있다.
 
 ### 8. 검증
 
-main 을 머지한 트리(#757 포함)에서 돌렸다.
+main 을 머지한 트리(#757 · #756 포함)에서 돌렸다.
 
 | 검사 | 결과 |
 |---|---|
@@ -164,17 +167,12 @@ main 을 머지한 트리(#757 포함)에서 돌렸다.
 | `node scripts/play-step.mjs selftest` | 7/7(가짜 `wie_validate` · 게임 파일 없음) |
 | `node scripts/key-replay-stability.mjs selftest` | 4/4 |
 | `node scripts/report-repro.mjs selftest` | 53/53(새 인자가 줄 때만 넘어가는지 포함) |
+| `node scripts/intake-verify.mjs selftest` | 68/68(67 + 새 인자가 플레이 · 장주행에만 닿고 기록에 적히는지) |
+| `node scripts/playability-census.mjs selftest` · `regression-diff.mjs selftest` · `player-data.mjs --selftest` | 70/70 · 26/26 · 81 규칙 |
 | 러너 픽스처(`draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` · `--timeout 5 text_j2me.jar`) | 넷 다 `PASS` · rc 0(`keydraw_*` 는 §5 · §7-3) |
 | `node scripts/check-engine-runner-fixtures.mjs` · `npm run audit` | OK · `AUDIT PASSED` |
 
-- `playability-census.mjs` 는 고치지 않았다(`validate` · `fingerprint` · `NO_TICK_CAP` 를 가져다 쓸 뿐이다).
+- `playability-census.mjs` 는 `progress` · `longplay` 가 `spec.args` 를 받게 한 것뿐이다(§2).
 - 부하를 건 `yes` 프로세스는 측정마다 도구가 내렸고, 끝난 뒤 `pgrep -x yes` 는 0 이다.
-- `AGENTS.md` 는 포인터 한 줄을 더해 849줄이다(상한 850).
+- `AGENTS.md` 는 `report-repro.mjs` 항의 끝에 포인터 한 문장을 더했다. 줄 수는 main 과 같은 849 다(상한 850).
 - proposals 0. `docs/player-updates` 항목 없음(게임이 도는 방식은 바뀌지 않았다).
-
-
-### 9. 게임 파일명 유입
-
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 7파일의 본문 전체): BOUNDED 65회 / 30쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 10회이고 전부 저장소에 커밋된 픽스처의 이름이다 — 이 기록 §5 · §7 · §8 의 9회와 `wie_validate.rs` 의 새 통합 테스트가 여는 픽스처 경로 1회. 나머지 55회는 원래 있던 글이다(`AGENTS.md` 20 · `scripts/report-repro.mjs` 5 · `wie_validate.rs` 30 — 도구는 고친 파일의 전체를 읽는다). SUFFIX-ATTACHED 1회는 `wie_validate.rs` 에 원래 있던 주석의 영어 낱말(복수형)이고 게임 이름이 아니다. 코퍼스 게임의 이름은 이 회차가 쓴 글에 없다 — 게임은 sha256 앞 12자로만 적었다.
-
-<!-- corpus-name-inflow v1 subjects=7 tree=e7e196baa2673e81 B=65/30 P=0/0 S=1/1 -->
