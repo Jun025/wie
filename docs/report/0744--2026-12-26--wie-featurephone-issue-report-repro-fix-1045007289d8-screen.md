@@ -103,3 +103,5 @@ upstream 의 `strings_are_positioned_at_the_requested_baseline`(공유 · KTF �
 - **LGT 자바 판 · SKT · J2ME 는 다른 길이다**(`org.kwis.msp.lcdui.Graphics` · MIDP `Graphics`). 0630 B3 의 나머지 판은 이 변경으로 달라지지 않는다.
 - **`--verify` 는 호스트가 바쁘면 판정을 미룬다**(`verify_load1_max 20`). 새 시계로 돌아도 그 문턱은 그대로라, 이 호스트가 지금 같으면(load1 150 이상) 묶음이 «고치고 있어요»에 머문다. 이 저장소가 고칠 수 있는 것이 아니다 — 회신에 적었다.
 - 본 캡처 22장(이용자의 사진 포함) · 추적 실행 27회 · 그 밖의 실행 25회. 후속 제안 0.
+
+`node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 8개): 유입 16건(BOUNDED 26회 / 16쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 16쌍 가운데 이 회차가 더한 줄에서 나온 것은 §6 의 시험 파일 이름 여섯(`test_data/` 에 커밋된 fixture — 게임이 아니다)이고, 나머지 열은 손댄 엔진 파일 셋에 전부터 있던 주석이다(이 회차의 diff 가 더한 줄에는 0).
