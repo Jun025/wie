@@ -34,6 +34,13 @@ Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine
   `coverage.yml`'s `--all-features` would build them.
 - One `#![allow(...)]` in `src/lib.rs` names the tarball's own clippy/rustc findings. A registry
   crate is never linted (cargo caps dependency lints); a member is, with `-D warnings`.
+- The seven `set_bit` calls in `src/arm.rs` and `src/thumb.rs` are written
+  `BitUtilExt::set_bit(x, ..)` instead of `x.set_bit(..)`. Rust 1.102 has an unstable
+  `u32::set_bit` (feature `get_set_bit`, rust-lang/rust#147702), and rustc's
+  `unstable_name_collisions` — 11 findings on beta, the Thumb call being a macro body used five
+  times — says the dotted call goes to std's once that stabilizes. The qualified call names the
+  trait's method on every toolchain. Not in the `allow` list above on purpose: that would quiet
+  the lint and leave the calls to change meaning.
 - `pub const WIE_PATCH` in `src/lib.rs` — the guard below.
 
 Diff against the tarball: `diff -r ~/.cargo/registry/src/*/arm32_cpu-0.1.2/src patches/arm32_cpu/src`.
