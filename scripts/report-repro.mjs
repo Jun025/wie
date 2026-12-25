@@ -22,7 +22,7 @@
 //   node scripts/report-repro.mjs filecheck <bundle dir>
 //       writes <bundle dir>/filecheck.json and prints its verdict. rc 0 = written · 2 = could not measure.
 //   node scripts/report-repro.mjs run <bundle dir> [--keys <file|list>] [--max-ticks N] [--secs 90]
-//        [--shot-every 5] [--boot-secs S] [--restart-at S]
+//        [--shot-every 5] [--boot-secs S] [--restart-at S] [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]
 //       only when the verdict is ok / sibling-ok — on the corpus file, or on the attached one when
 //       the match is `attached`: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
@@ -69,6 +69,10 @@
 // report), else nothing. A recipe or nothing lasts --secs: cut there, or followed by the census
 // progress cycle until there. --keys runs exactly as long as it says. The player's save (`files.save`) goes in with
 // `--import-saves`, and the stores at the end are kept as repro/after.wiesav.
+// --emulated-clock (and its --clock-step-us · --clock-paint-us) go to wie_validate as given: every second above is then
+// a second of its emulated clock, so the keys meet the same screens on a busy host (docs/keys/README.md).
+// repro.json's `recipe` then holds `clock: emulated` and, for each value given, `clock_step_us` ·
+// `clock_paint_us` — what running it again needs. A value without --emulated-clock is rc 2.
 // `measured` in repro.json is the count for the report's category — it does not decide `reproduced`
 // or `class`, which stay null for the lane that looked at the frames:
 //   wont-start  did a frame come, and by which timed shot
@@ -223,6 +227,19 @@ function needBin(path, what) {
 //                   entries, 13.9 MB unpacked, 6.0× the file's own size. 16 MB at that 6.0× is 96 MB,
 //                   so 128 MiB turns away no file the server takes that unpacks like a real package;
 //                   16,384 entries is 3× the most seen.
+// --emulated-clock and its two values: `clockArgs` as wie_validate takes them — null when a value
+// came without the flag, which wie_validate refuses and a caller must too, not run on the wall clock
+// — and `clockRecord` as a record keeps what a run was handed. A value not given is not written: it
+// was wie_validate's default at the record's engine pin.
+export function clockArgs(o) {
+  const values = [['--clock-step-us', o.clockStepUs], ['--clock-paint-us', o.clockPaintUs]].filter(([, v]) => v != null);
+  if (!o.emulatedClock) return values.length ? null : [];
+  return ['--emulated-clock', ...values.flatMap(([k, v]) => [k, String(v)])];
+}
+export const CLOCK_VALUE_ALONE = '--clock-step-us and --clock-paint-us are values of --emulated-clock: give that too';
+export const clockRecord = (args = []) =>
+  args.includes('--emulated-clock') ? { clock: 'emulated', ...Object.fromEntries(['step', 'paint'].filter((k) => args.includes(`--clock-${k}-us`)).map((k) => [`clock_${k}_us`, Number(args[args.indexOf(`--clock-${k}-us`) + 1])])) } : {};
+
 export const MAX_FILE_BYTES = 16 << 20;
 export const MAX_ENTRIES = 16384;
 export const MAX_EXPANDED = 128 << 20;
@@ -515,6 +532,8 @@ function shotDiff(theirs, ours, shots) {
 }
 
 async function run(dir, o) {
+  const clock = clockArgs(o);
+  if (!clock) throw new Unmeasured(CLOCK_VALUE_ALONE);
   const bundle = readBundle(dir);
   const { rows } = refreshIndex(o);
   let fc = read(join(dir, 'filecheck.json'));
@@ -577,6 +596,7 @@ async function run(dir, o) {
       join(out, 'keys.txt'),
       ...(maxTicks > 0 ? ['--max-ticks', String(maxTicks)] : NO_TICK_CAP),
       ...(o.bootSecs ? ['--boot-secs', String(boot)] : []),
+      ...clock,
       '--shotdir',
       shots,
       '--shot-every',
@@ -591,7 +611,8 @@ async function run(dir, o) {
       join(out, 'after.wiesav'),
       link,
     ];
-    r = await validate(args, secs + 120, join(out, 'validate.stderr'), o.bin);
+    // On the emulated clock the kill timer is the only wall budget: one of its seconds has cost up to 4 on a starved host.
+    r = await validate(args, clock.length ? secs * 10 + 300 : secs + 120, join(out, 'validate.stderr'), o.bin);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -611,7 +632,7 @@ async function run(dir, o) {
     engine_pin_tested: pin,
     reproduced: null,
     class: null,
-    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, restart_at: restartAt, source: chosen.source },
+    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, restart_at: restartAt, source: chosen.source, ...clockRecord(clock) },
     evidence,
     fix: null,
     note: null,
@@ -688,6 +709,7 @@ async function selftest(o) {
       `#!/bin/sh
 for a; do f=$a; done
 { basename "$f"; shasum -a 256 < "$f" | cut -c1-64; } > "${join(tmp, 'handed')}"
+echo "$*" > "${join(tmp, 'argv')}"
 while [ $# -gt 1 ]; do
   case "$1" in --shotdir) shots=$2;; --screenshot) last=$2;; --export-saves) blob=$2;; esac
   shift
@@ -762,6 +784,16 @@ esac
     const cut = (await run(withShot, { ...opts, secs: 20 })).repro;
     cases.push(['a recipe is chosen by the sha12 in its name, and cut at --secs', cut.recipe.source === `recipes-progress/${same.slice(0, 12)}.keys` && cut.run.secs >= 20 && cut.run.secs < 22 && /^(OK:1 ?)+$/.test(cut.recipe.keys)]);
     cases.push(['an explicit --keys runs exactly those', (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2' })).repro.recipe.keys === 'OK:1 WAIT:2']);
+    const argv = () => readFileSync(join(tmp, 'argv'), 'utf8');
+    const wallArgv = argv();
+    const emulated = (await run(withShot, { ...opts, keys: 'OK:1 WAIT:2', emulatedClock: true, clockStepUs: '20', clockPaintUs: '8000' })).repro.recipe;
+    cases.push(['--emulated-clock reaches the validator and the recipe only when asked', !wallArgv.includes('--emulated-clock') && !('clock' in cut.recipe) && argv().includes(' --emulated-clock --clock-step-us 20 --clock-paint-us 8000 ') && emulated.clock === 'emulated']);
+    const orphan = await run(withShot, { ...opts, keys: 'OK:1', clockStepUs: '20' }).catch((e) => e);
+    const plain = (await run(withShot, { ...opts, keys: 'OK:1', emulatedClock: true })).repro.recipe;
+    cases.push(
+      ['the recipe keeps the clock values it was given — enough to run it again — and none it was not', emulated.clock_step_us === 20 && emulated.clock_paint_us === 8000 && plain.clock === 'emulated' && !('clock_step_us' in plain) && !('clock_paint_us' in plain)],
+      ['a value of the emulated clock without --emulated-clock is refused (rc 2), not run on the wall clock', orphan instanceof Unmeasured && /--emulated-clock/.test(orphan.message)],
+    );
     const screen = (await run(bundle('screen', { game_sha256: same, category: 'screen' }), { ...opts, keys: 'OK:1' })).repro.measured;
     cases.push(['a screen report carries what the last frame holds', screen?.last_frame_content === true && screen.last_frame_center_nonuniform_pct === 12.5 && screen.last_frame_distinct_colors === null && screen.plays === 3]);
     let threw = null;
@@ -881,6 +913,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--no-fetch') o.fetch = false;
+    else if (a === '--emulated-clock') o.emulatedClock = true;
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = rest[++i];
     else o.dirs.push(a);
   }

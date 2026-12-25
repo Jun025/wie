@@ -213,11 +213,13 @@ function population(dirs) {
   return { titles: [...seen].map(([sha, path]) => ({ sha, path })).sort((a, b) => a.sha.localeCompare(b.sha)), files, excluded };
 }
 
-export function validate(args, killAfterSecs, stderrPath, bin = opt.bin) {
+// `spawned` is handed the child, for a caller that has to take it down itself when it is ended early.
+export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned) {
   return new Promise((done) => {
     // WIE_AOT=off: compat.json is a claim about the engine the product ships, and that is the interpreter
     // (wie_featurephone: `aot: None`). wie_validate's own default is native AOT (docs/report/0613).
     const child = spawn(bin, args, { env: { ...process.env, RUST_LOG: 'warn', RUST_MIN_STACK: '4194304', WIE_AOT: 'off' } });
+    spawned?.(child);
     let stdout = '';
     const tail = [];
     let warns = 0;
@@ -306,6 +308,10 @@ async function speed(t) {
 }
 
 const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join('\n');
+// `spec.args`: more wie_validate flags for a keyed run, from a caller that is not a census run — kept
+// in the run's record as `args`, so the record says what it was run with. Under
+// `--emulated-clock` the kill timer is the run's only wall budget — one of its seconds has cost 3.7 on a starved host.
+const killAfter = (secs, args = []) => (args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300);
 // `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
 export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long) {
   const f = join(d, 'L.json');
@@ -317,8 +323,8 @@ export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   // a title whose music starts in play then reads `silent` (15 such, docs/report/0388 §1).
   writeFileSync(keys, longKeys(spec.keys ? readFileSync(spec.keys, 'utf8') : '', reps));
   // The backstop ended this run's first pass at 3 of 10 minutes (NO_TICK_CAP).
-  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(secs), ...NO_TICK_CAP, '--shotdir', join(d, 'L'), '--shot-every', '20', ...RELAUNCH, ...firstRestart(t), t.path];
-  const r = await validate(args, secs + 300, join(d, 'L.stderr'), bin);
+  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(secs), ...NO_TICK_CAP, '--shotdir', join(d, 'L'), '--shot-every', '20', ...RELAUNCH, ...firstRestart(t), ...(spec.args ?? []), t.path];
+  const r = await validate(args, killAfter(secs, spec.args), join(d, 'L.stderr'), bin);
   // `--keys` also shoots once per key step; only the `tNNN.N` timer shots are evenly spaced.
   const timed = existsSync(join(d, 'L'))
     ? readdirSync(join(d, 'L'))
@@ -327,6 +333,7 @@ export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin
     : [];
   r.shots = timed.map((n) => sha256(readFileSync(join(d, 'L', n))));
   r.recipe = spec.keys ? basename(spec.keys) : null;
+  if (spec.args?.length) r.args = spec.args;
   writeFileSync(f, JSON.stringify(r));
 }
 
@@ -367,8 +374,8 @@ export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   // A recipe is a PREFIX (the path to where play starts — an ⒜ unlock), then the policy as usual.
   writeFileSync(keys, [spec.keys ? readFileSync(spec.keys, 'utf8') : '', ...Array(Math.ceil(total / 25)).fill(PROGRESS_KEYS)].join('\n'));
   const policy = v2 ? ['--stall-secs', String(PROGRESS_STALL), ...PROGRESS_ESCAPES.flatMap((e) => ['--stall-keys', e]), '--restart-at', String(secs), '--relaunch', '8'] : ['--relaunch', '3'];
-  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(total), ...NO_TICK_CAP, '--shotdir', shots, '--shot-every', String(PROGRESS_SHOT), ...policy, t.path];
-  const r = await validate(args, total + 300, join(d, `${stem}.stderr`), bin);
+  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(total), ...NO_TICK_CAP, '--shotdir', shots, '--shot-every', String(PROGRESS_SHOT), ...policy, ...(spec.args ?? []), t.path];
+  const r = await validate(args, killAfter(total, spec.args), join(d, `${stem}.stderr`), bin);
   const all = readdirSync(shots).filter((n) => n.endsWith('.png'));
   const timed = all.filter((n) => shotTime(n) !== null).sort(byShotTime);
   // Keep the timed frames (the curve's evidence, and the stuck frame to look at); drop per-key ones.
@@ -379,6 +386,7 @@ export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   r.secs = secs;
   r.policy = v2 ? 'v2' : 'v1';
   r.recipe = spec.keys ? basename(spec.keys) : null;
+  if (spec.args?.length) r.args = spec.args;
   writeFileSync(f, JSON.stringify(r));
 }
 // `--shot-every` frame time from its name (`<stem>__t1000.0.png` -> 1000), null for a per-key shot.

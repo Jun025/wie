@@ -29,6 +29,11 @@
 //       no game file; needs the wie_identify binary.
 //   options: [--bin target/release/wie_validate] [--identify-bin target/release/wie_identify]
 //            [--jobs <= 3] [--play-secs 600] [--long 600] [--budget 900] [--max-calls 60] [--no-lease] [--pin <sha>]
+//            [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]   the play and long runs — the ones a
+//            recipe goes into — on wie_validate's emulated clock, where host load cannot move a key onto
+//            another screen (docs/keys/README.md). The probes hold no recipe and stay on the wall clock.
+//            A play or long run already in `verify/` that was made on another clock, or with another
+//            value of it, is erased and run again. A value without --emulated-clock is rc 2.
 //
 // Build the two binaries first (`cargo build --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify`).
 // ★Do not wrap this in `build-slot`: it is its own driver. A bundle that plays takes about 24 minutes
@@ -85,7 +90,9 @@
 //   (emulator wall time spent on this file) · timing {stage: seconds} · stages [{stage, ok, capture}]
 //   · failure {stage, run, result, stop, error, wall, capture} or null — always set on `not-yet`, and
 //   on a `limited` whose cause is an engine error · play {reached, by, window_secs, last_new_secs,
-//   stall_secs, distinct_screens, recipe} or null · identity {container, platform, model, contentKey,
+//   stall_secs, distinct_screens, recipe, and — read off the play run's own record, when it ran on
+//   the emulated clock — clock: emulated · clock_step_us · clock_paint_us for each value it was
+//   given} or null · identity {container, platform, model, contentKey,
 //   title} · file_review · lock · netwall · net_connects · runs {A,B,P,P2,L: what each counted} ·
 //   row_check (what the list's own checker says of the draft row; [] = it passes) · notes · generatedAt.
 // compat-row.json (playable · limited only): one row with the key set of a list row. `title` is what
@@ -95,7 +102,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, tmpdir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
@@ -122,7 +129,7 @@ import {
   zipEntries,
 } from './playability-census.mjs';
 import { contractAxes, fromCensus, validateCompat } from './player-data.mjs';
-import { identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, zipOf } from './report-repro.mjs';
+import { CLOCK_VALUE_ALONE, clockArgs, clockRecord, identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, zipOf } from './report-repro.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -251,6 +258,10 @@ const counted = (r) =>
 //   «could not measure» every day (rc 2), never a verdict. None seen: `docs/report/0732`. If one
 //   shows up, count its starved calls in `verify/` and let the third stand.
 export const starved = (r) => /^died on SIGKILL/.test(r.reason ?? '') || (r.stop === 'deadline' && (r.ticks ?? 0) < 100);
+// The clock a play or long run was on, as the arguments that ask for it ('' = the wall clock): the
+// census keeps what the run was handed in its record (`args`). A record that holds wie_validate's
+// `emulated_ms` and no `args` was made before they were kept — no call's clock, so it is measured again.
+const clockOf = (r) => (r.args ?? (r.emulated_ms == null ? [] : ['?'])).join(' ');
 const dropRun = (d, n) => {
   for (const f of [n, `${n}.json`, `${n}.stderr`, `${n}.keys`]) rmSync(join(d, f), { recursive: true, force: true });
 };
@@ -267,8 +278,11 @@ function needBin(path, what) {
   if (!existsSync(path)) throw new Unmeasured(`${what} is not built at ${path} — cargo build --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify`);
 }
 // Captures and game bytes stay outside git: a bundle anywhere inside this repository's tree is not judged.
-const insideRepo = (dir) => {
-  const [real, root] = [realpathSync(dir), realpathSync(ROOT)];
+// Links are followed; a directory not made yet is where its nearest made parent really is.
+export const insideRepo = (dir) => {
+  let made = resolve(dir);
+  while (!existsSync(made)) made = dirname(made);
+  const [real, root] = [join(realpathSync(made), relative(made, resolve(dir))), realpathSync(ROOT)];
   return (real + sep).startsWith(root.endsWith(sep) ? root : root + sep);
 };
 
@@ -465,7 +479,15 @@ export async function verifyBundle(dir, o) {
       recipe = join(d, 'recipe.keys');
       writeFileSync(recipe, existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : `${o.keys}\n`);
     }
-    const spec = { secs: o.playSecs, keys: recipe };
+    const clock = clockArgs(o);
+    if (!clock) throw new Unmeasured(CLOCK_VALUE_ALONE);
+    // A play or long run on another clock, or another value of it, is another run: like the runs of
+    // another engine above, it is not mixed into this verdict — it is erased and measured again.
+    for (const n of ['P', 'P2', 'L']) {
+      const r = run(n);
+      if (r && clockOf(r) !== clock.join(' ')) dropRun(d, n);
+    }
+    const spec = { secs: o.playSecs, keys: recipe, args: clock };
     await stage('play', () => !!run('P'), () => progress(t, spec, d, o.bin, 'P'));
     runs.P = measured('P', 'play');
     // One slow run on a loaded host reads exactly like a stall: a `stuck` is asked again, as the census asks.
@@ -478,7 +500,7 @@ export async function verifyBundle(dir, o) {
     const crashed = verdicts.find(([, v]) => v === 'error')?.[0] ?? null;
     const shown = runs[playRun ?? verdicts.at(-1)[0]];
     const curve = progressCurve(shown);
-    out.play = { reached: !!playRun, by: recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: recipe ? readFileSync(recipe, 'utf8').trim() : null };
+    out.play = { reached: !!playRun, by: recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: recipe ? readFileSync(recipe, 'utf8').trim() : null, ...clockRecord(shown.args) };
     if (!playRun && crashed) {
       runs.L = runs[crashed]; // a long keyed run that ended on a FAIL line: the long run's verdict, without another 10 minutes
       j = describe();
@@ -492,7 +514,7 @@ export async function verifyBundle(dir, o) {
     }
 
     await stage('long', () => !!run('L'), async () => {
-      await longplay(t, { keys: recipe }, d, o.bin, o.long);
+      await longplay(t, { keys: recipe, args: clock }, d, o.bin, o.long);
       for (const f of pngs(join(d, 'L'))) if (shotTime(f) === null) rmSync(join(d, 'L', f)); // one per key: the timed ones are the record
     });
     runs.L = measured('L', 'long');
@@ -574,7 +596,7 @@ function drive(o) {
   }
   console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${todo.length} to judge again` : `${done.length} already judged · ${todo.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
   if (!todo.length) return 0;
-  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : [])];
+  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : []), ...clockArgs(o)];
   const lease = !o.noLease && existsSync(SLOT);
   let rc = 3;
   let calls = 0;
@@ -595,8 +617,8 @@ function drive(o) {
 // ── make-bundle: the same shape, from a file on this Mac ─────────────────────
 function makeBundle(file, parent, o) {
   needBin(o.identifyBin, 'wie_identify');
-  mkdirSync(parent, { recursive: true });
   if (insideRepo(parent)) throw new Unmeasured('a bundle is not made inside this repository');
+  mkdirSync(parent, { recursive: true });
   const buf = readFileSync(file);
   const sha = sha256(buf);
   const [contentKey, platform] = identify(o.identifyBin, [resolve(file)])[0];
@@ -649,8 +671,9 @@ async function selftest(o) {
       bin,
       `#!/bin/sh
 for a; do f=$a; done
-while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; esac; shift; done
+while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; --emulated-clock) clock=emulated;; --clock-paint-us) clock="$clock $2";; esac; shift; done
 name=$(basename "$f"); key=\${name%.*}; run=$(basename "$shots"); p="${plan}/$key/$run"
+[ -d "${plan}/$key" ] && echo "\${clock:-wall}" > "${plan}/$key/$run.clock"
 { printf '%s %s ' "$name" "$run"; shasum -a 256 < "$f" | cut -c1-64; } >> "${plan}/calls"
 [ -n "$keys" ] && [ -f "$keys" ] && head -1 "$keys" > "${plan}/$key/$run.keys-head"
 nth=$(grep -c "^$name $run " "${plan}/calls"); [ -d "$p.$nth" ] && p="$p.$nth"
@@ -938,7 +961,23 @@ cat "$p/line"
     const byName = cli(lone.dir);
     const before = calls(lone).join();
     const recipeRun = cli(lone.dir, '--keys', 'DOWN:1 OK:2');
+    const clocked = bundle(all, undefined, { parent: join(tmp, 'clocked') });
+    const clockRun = cli(clocked.dir, '--emulated-clock', '--clock-paint-us', '8000');
+    const clockOf = (b) => ['A', 'B', 'P', 'L'].map((run) => readFileSync(join(plan, b.sha.slice(0, 12), `${run}.clock`), 'utf8').trim()).join();
     const afterRecipe = read(join(lone.dir, 'verify.json'));
+    // A call cut after its play run, then gone on with on another clock (review of PR 759, F2) — both ways round.
+    const emu = { emulatedClock: true, clockPaintUs: '8000' };
+    const cutAfterPlay = () => {
+      let stages = 0;
+      return { over: () => ++stages > 2 }; // room for the probes and the play run
+    };
+    const [toEmu, toWall, sameClock] = [bundle(all), bundle(all), bundle(all)];
+    const cuts = [await judge(toEmu, cutAfterPlay()), await judge(toWall, { ...emu, ...cutAfterPlay() }), await judge(sameClock, { ...emu, ...cutAfterPlay() })];
+    const [vToEmu, vToWall, vSame] = [await judge(toEmu, emu), await judge(toWall), await judge(sameClock, emu)];
+    const sameRuns = calls(sameClock).join();
+    const vOtherValue = await judge(sameClock, { ...emu, clockPaintUs: '4000' });
+    const orphaned = bundle(all, undefined, { parent: join(tmp, 'orphaned') });
+    const orphanRun = cli(orphaned.dir, '--clock-paint-us', '8000');
     // One file the tool itself fails on (review F2): here `wie_identify` dies on the first bundle in name order.
     const four = [0, 1, 2, 3].map(() => bundle(all, undefined, { parent: join(tmp, 'poison') })).sort((a, b) => a.sha.localeCompare(b.sha));
     const dying = join(tmp, 'identify-dies.sh');
@@ -976,6 +1015,11 @@ cat "$p/line"
       ['a budget that is spent ends at the call cap with rc 3, not in a verdict', spentOut.status === 3 && leftOpen],
       ['a bundle named on the command line is judged the same way, rc 0', byName.status === 0 && read(join(lone.dir, 'verify.json'))?.verdict === 'playable' && /per file .* median/.test(byName.stdout)],
       ['--keys on a judged bundle runs the play and long runs again under the recipe, and keeps the probes', recipeRun.status === 0 && before === 'A,B,P,L' && calls(lone).join() === 'A,B,P,L,P,L' && afterRecipe?.verdict === 'playable' && afterRecipe.play.by === 'recipe' && !('progress' in read(join(lone.dir, 'compat-row.json')).axes)],
+      ['--emulated-clock reaches the play and long runs — not the probes — and the record says so, only when asked', clockRun.status === 0 && clockOf(clocked) === 'wall,wall,emulated 8000,emulated 8000' && read(join(clocked.dir, 'verify.json'))?.play.clock === 'emulated' && clockOf(lone) === 'wall,wall,wall,wall' && !('clock' in afterRecipe.play)],
+      ['a play run made on the wall clock is not carried into an emulated-clock verdict: it is run again, and the record is the clock it ran on', cuts.every((c) => c.threw instanceof More) && vToEmu.verdict === 'playable' && calls(toEmu).join() === 'A,B,P,P,L' && clockOf(toEmu) === 'wall,wall,emulated 8000,emulated 8000' && vToEmu.play.clock === 'emulated' && vToEmu.play.clock_paint_us === 8000 && !('clock_step_us' in vToEmu.play)],
+      ['nor an emulated-clock one into a wall-clock verdict', vToWall.verdict === 'playable' && calls(toWall).join() === 'A,B,P,P,L' && clockOf(toWall) === 'wall,wall,wall,wall' && !('clock' in vToWall.play)],
+      ['a run on the same clock is kept; another value of that clock is another run', vSame.verdict === 'playable' && sameRuns === 'A,B,P,L' && calls(sameClock).join() === 'A,B,P,L,P,L' && vOtherValue.play.clock_paint_us === 4000 && clockOf(sameClock) === 'wall,wall,emulated 4000,emulated 4000'],
+      ['a value of the emulated clock without --emulated-clock is rc 2, and nothing is run', orphanRun.status === 2 && /--emulated-clock/.test(orphanRun.stderr) && calls(orphaned).length === 0 && !existsSync(join(orphaned.dir, 'verify'))],
       ['a file the tool fails on is that file’s «could not measure» (tool-error, rc 2): the rest of the batch is judged', poisonedFirst === '2,3,tool-error' && typeof read(join(four[0].dir, 'verify/unmeasured.json'))?.error === 'string' && new RegExp(`${four[0].sha.slice(0, 12)} UNMEASURED — tool-error`).test(poisoned.stdout)],
       ['and the next call does the same: rc 2, the judged ones kept and not run again', poisonedAgain.status === 2 && judgedOf(four) === 3 && /3 already judged · 1 to judge/.test(poisonedAgain.stdout) && four.slice(1).every((b) => calls(b).join() === 'A,B,P,L')],
       ['--force with --max erases and judges again that many, and leaves every other bundle as it was', keptBefore === 3 && forced.status === 0 && judgedOf(kept) === 3 && marks === 'false,true,true' && forcedRuns === 'A,B,P,L,A,B,P,L A,B,P,L A,B,P,L' && /3 bundles · 1 to judge again \(--max 1\)/.test(forced.stdout)],
@@ -1001,7 +1045,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rest = process.argv.slice(2);
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (['--force', '--no-lease', '--phase'].includes(a)) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = true;
+    if (['--force', '--no-lease', '--phase', '--emulated-clock'].includes(a)) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = true;
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = rest[++i];
     else o.dirs.push(a);
   }
@@ -1012,6 +1056,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     process.exit(2);
   };
   try {
+    if (!clockArgs(o)) throw new Unmeasured(CLOCK_VALUE_ALONE);
     if (o.dirs[0] === 'selftest') process.exit(await selftest(o));
     else if (o.dirs[0] === 'make-bundle' && o.dirs.length === 3) makeBundle(o.dirs[1], resolve(o.dirs[2]), o);
     else if (o.phase) process.exit(await phase(o.dirs.map((p) => resolve(p)), o));
