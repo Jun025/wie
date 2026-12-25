@@ -90,3 +90,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 4파일의 본문 전체): BOUNDED 0회 / 0쌍 · SUFFIX-ATTACHED 1회 / 1쌍. SUFFIX-ATTACHED 1회는 `scripts/playability-census.mjs` 의 원래 있던 주석 속 메뉴 항목 이름이고 이 회차가 쓴 글이 아니다. 이 회차가 쓴 글에 코퍼스 게임의 이름은 없다 — 게임은 sha256 앞 12자로만 적었다.
 
+<!-- corpus-name-inflow v1 subjects=4 tree=42260c273d4ba38f B=0/0 P=0/0 S=1/1 -->
