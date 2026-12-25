@@ -85,7 +85,9 @@ if (a.includes('--seed')) {
 } else {
   const mode = existsSync(`${S}/mode`) ? readFileSync(`${S}/mode`, 'utf8').split(/\s+/) : [];
   const titles = (arg('--titles') ? readFileSync(arg('--titles'), 'utf8') : '').split('\n').map((l) => l.split('#')[0].trim().split(' ')).filter((c) => c[0]);
-  appendFileSync(`${S}/calls`, `${arg('--only')}${arg('--as') ? ` as ${arg('--as')}` : ''} ${dirs.join(' ')}\n`);
+  // What the driver handed this call: its phase, its corpus, and — a progress call — its two wall budgets.
+  const budget = arg('--kill-after') ? ` kill=${arg('--kill-after')} within=${Math.round((process.env.CENSUS_DEADLINE - Date.now() / 1000) / 100) * 100}` : '';
+  appendFileSync(`${S}/calls`, `${arg('--only')}${arg('--as') ? ` as ${arg('--as')}` : ''} ${dirs.join(' ')}${budget}\n`);
   if (arg('--only') === 'progress') {
     // 60 timed frames, each a new screen — or, for Z in a `z-dead` round, a run that failed.
     const screen = (i) => Array.from({ length: 256 }, (_, k) => (Math.floor(k / 8) === i % 32 || (i >= 32 && Math.floor(k / 8) === (i + 16) % 32) ? 255 : 0));
@@ -130,7 +132,8 @@ JS
   check '1주: 장주행이 없었던 게임은 «본 것»이 아니다(clock.seen)' "$(tr '\n' ' ' <"$S/root/clock.seen")" "$X $Z "
   check '1주: 원장 줄 — 입력을 받지 않는 가드는 못 잰 행이 아니다 · 대본 행 둘을 쟀다' "$(words)" 'unmeasured=0 progress=2/2'
   check '1주: 대본 행의 첫 판정이 기록이 된다' "$(held $X) · $(held $Z)" "2026-01-11 ok $PIN8 · 2026-01-11 ok $PIN8"
-  check '1주: intake 뿌리가 없으면 census 가 받는 디렉터리는 전과 같다' "$(cut -d' ' -f2- "$S/calls" | sed 's/^as P2 //' | sort -u)" "$S/none"
+  check '1주: intake 뿌리가 없으면 census 가 받는 디렉터리는 전과 같다' "$(cut -d' ' -f2- "$S/calls" | sed -e 's/^as P2 //' -e 's/ kill=.*//' | sort -u)" "$S/none"
+  check '1주: 진행 실행만 벽시계 상한 둘을 받는다 — 실행당 20분 · 단계 35분' "$(grep -c ' kill=' "$S/calls") $(grep -c "^progress $S/none kill=1200 within=2100$" "$S/calls")" '1 1'
   echo 'z-dead z-long-killed' >"$S/mode"
   round 2026-01-18 "$S/base2.json"
   check '2주: 탐침은 그대로인데 접혔던 게임이 장주행 대상이다' "$(grep -c "^$X 600 - emulated$" "$S/root/2026-01-18/long.titles")" 1
@@ -168,11 +171,12 @@ RECIPES=${WIE_RECIPES:-$REPO/game_lab/recipes-sound}
 LONG_RECIPES=${WIE_LONG_RECIPES:-$REPO/game_lab/recipes-long}
 PROGRESS_RECIPES=${WIE_PROGRESS_RECIPES:-$REPO/game_lab/recipes-progress}
 INTAKE=${WIE_INTAKE_ROOT:-$HOME/.local/share/fp-intake}
-# Play progress may add an hour to the round at most (docs/report/0741 §2): 20 rows, two at a time, cost up to 4.5 min of
-# CPU each; no new run starts after 40 min of wall time and none outlives 15 — so the phase ends inside 55.
+# Play progress may add an hour to the round at most (docs/report/0741 §2): 20 rows, two at a time, measured at 3 min
+# of CPU a row on average and 13 at most; no new run starts after 35 min of wall time and none outlives 20 — so the phase
+# ends inside 55 whatever the host does.
 PROGRESS_ROWS=${WIE_REGRESSION_PROGRESS_ROWS:-20}
-PROGRESS_SECS=${WIE_REGRESSION_PROGRESS_SECS:-2400}
-PROGRESS_KILL=${WIE_REGRESSION_PROGRESS_KILL:-900}
+PROGRESS_SECS=${WIE_REGRESSION_PROGRESS_SECS:-2100}
+PROGRESS_KILL=${WIE_REGRESSION_PROGRESS_KILL:-1200}
 OB=$HOME/orchestrator-live/bin
 NOTE=${WIE_REGRESSION_NOTE:-$OB/note} # a dry run points this at /usr/bin/true so the ledger never hears it
 export CENSUS_DEADLINE=$((T0 + ${WIE_REGRESSION_MAX_SECS:-21600}))
