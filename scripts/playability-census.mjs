@@ -45,7 +45,8 @@
 //           a per-shot diff against a time-aligned baseline is the upgrade if that bites.
 //   longplay  titles with boot/render/input ok get --long seconds of a looping key script
 //           with a shot every 20 s: error = FAIL line; short = the run ended before --long seconds
-//           without one (the guest quit — see longplayVerdict). Never `stall` (see judge()); the longest run
+//           without one (the guest quit — see longplayVerdict); n/a also when the census killed the run at
+//           its own limit (it left no line to read). Never `stall` (see judge()); the longest run
 //           of identical shots goes to census.tsv as `still`. A title whose 30 s probe already
 //           failed after painting is `error` without the long run.
 //   sound   ok = a Play with events reached the sink in ANY run (probes, long, speed); silent = none did. This is the
@@ -953,8 +954,14 @@ const endedEarly = (L) => !!L.stop && L.stop !== 'deadline';
 // B quit too the keys are not what ends it; when B stayed up the key loop walked it out (a «종료»
 // menu item, a notice that exits) — the script's ceiling, a recipe's job.
 const shortWall = (L, B) => `ended early (${L.stop}) — the unkeyed probe ${B?.stop === 'clean exit' ? 'quit too' : 'stayed up'}`;
+// ── longplay: a run the census killed at its limit measured nothing ─────────────────────────────
+// validate()'s SIGKILL leaves no result line, so its FAIL is ours, not the title's: on the emulated clock the
+// kill timer is the run's only wall budget (killAfter — 10.5× for a 600 s run, 5.3× was the most seen), and a host
+// busier than that would turn a guard into `error` and a weekly candidate. The same reading as intake-verify's `starved`.
+// The record stays on disk, so a resumed round does not run it again; regression-diff.mjs lists the row as unmeasured.
+const censusKilled = (L) => /^died on SIGKILL/.test(L.reason ?? '');
 const longplayVerdict = (probeErr, L, stderrPath) =>
-  probeErr ? 'error' : !L ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
+  probeErr ? 'error' : !L || censusKilled(L) ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
 // ponytail: no `stall` verdict. Measured on this census's first pass: of 40 runs with 4+ identical
 // 20 s shots, the ones opened were a sub-menu the key loop never backs out of (no CLR) and a
 // notice waiting for NUM1 — the script's ceiling, not a frozen engine — and on a starved host a
@@ -1145,6 +1152,12 @@ if (cmd === 'selftest') {
       ['a run whose game thread died is not a survivor', longplayVerdict(false, r, stderr) === 'error'],
       ['a run with no death survives', longplayVerdict(false, { result: 'UNMEASURED', uncaught_threads: 0 }, '/nonexistent') === 'ok'],
       ['a FAIL is still an error, no record is n/a', longplayVerdict(false, { result: 'FAIL', uncaught_threads: 0 }, '/nonexistent') === 'error' && longplayVerdict(false, null, '') === 'n/a'],
+      ['a run the census killed at its limit is unmeasured, not an error', await (async () => {
+        writeFileSync(bin, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+        const killed = await validate([], 1, join(tmp, 'K.stderr'), bin);
+        return killed.result === 'FAIL' && /census kill at 1s/.test(killed.reason) && longplayVerdict(false, killed, join(tmp, 'K.stderr')) === 'n/a';
+      })()],
+      ['… and a run that died on another signal is still an error', longplayVerdict(false, { result: 'FAIL', reason: 'died on SIGABRT', paints: 0 }, '/nonexistent') === 'error'],
       ['an older run is read off its tail', longplayVerdict(false, { result: 'UNMEASURED' }, join(tmp, 'old.stderr')) === 'error'],
       ['the wall is the exception, not the next log line', uncaughtOf(readFileSync(join(tmp, 'old.stderr'), 'latin1')) === 'java.lang.NullPointerException\n\tat java/lang/Thread.run()V'],
     );
