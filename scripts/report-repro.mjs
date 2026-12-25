@@ -94,7 +94,7 @@
 // under `measured` is still told apart by them: a match that never ends writes no record at its end.
 // `shot_diff` compares the player's screenshot with the last frame and with the nearest frame of the
 // run on the census's 16×16 luminance grid; 8 cells apart is the census's «another screen».
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -171,12 +171,16 @@ function identOf(buf) {
 }
 
 /** `contentKey · platform · model` per path, from the one place that computes them. */
-export function identify(bin, paths) {
+export function identify(bin, paths, timeout = 120_000) {
   const out = [];
   for (let i = 0; i < paths.length; i += 100) {
-    // stderr is not handed down to the screen — it can name a file. A failure carries it in what is thrown.
-    const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd().split('\n');
-    if (lines.length !== Math.min(100, paths.length - i)) throw new Error(`wie_identify printed ${lines.length} lines for ${Math.min(100, paths.length - i)} files`);
+    const n = Math.min(100, paths.length - i);
+    // stderr is not handed down to the screen — it can name a file. A failure carries its end in what
+    // is thrown, however the call failed: a non-zero exit, a signal, the time limit, a line too few or too many.
+    const r = spawnSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout, stdio: ['ignore', 'pipe', 'pipe'] });
+    const lines = (r.stdout ?? '').trimEnd().split('\n');
+    const why = r.error?.message ?? (r.status !== 0 ? `ended on ${r.signal ?? `rc ${r.status}`}` : lines.length !== n ? `printed ${lines.length} lines for ${n} files` : null);
+    if (why) throw new Error(`wie_identify failed: ${why}\n${(r.stderr ?? '').slice(-1000)}`.trimEnd());
     out.push(...lines.map((l) => l.split('\t').map((v) => (v === '-' ? null : v))));
   }
   return out;
@@ -232,15 +236,17 @@ function needBin(path, what) {
 //                   so 128 MiB turns away no file the server takes that unpacks like a real package;
 //                   16,384 entries is 3× the most seen.
 // --emulated-clock and its two values: `clockArgs` as wie_validate takes them — null when a value
-// came without the flag, which wie_validate refuses and a caller must too, not run on the wall clock
+// came without the flag, or one of the two flags came without a whole number after it (the last
+// word of a command line, or another flag where the number should be): wie_validate refuses those
+// and a caller must too, not run on the wall clock or on a default nobody asked for
 // — and `clockRecord` as a record keeps what a run was handed. A value not given is not written: it
 // was wie_validate's default at the record's engine pin.
 export function clockArgs(o) {
-  const values = [['--clock-step-us', o.clockStepUs], ['--clock-paint-us', o.clockPaintUs]].filter(([, v]) => v != null);
-  if (!o.emulatedClock) return values.length ? null : [];
-  return ['--emulated-clock', ...values.flatMap(([k, v]) => [k, String(v)])];
+  const values = [['--clock-step-us', 'clockStepUs'], ['--clock-paint-us', 'clockPaintUs']].filter(([, k]) => k in o).map(([flag, k]) => [flag, String(o[k])]);
+  if (values.some(([, v]) => !/^\d+$/.test(v)) || (!o.emulatedClock && values.length)) return null;
+  return o.emulatedClock ? ['--emulated-clock', ...values.flat()] : [];
 }
-export const CLOCK_VALUE_ALONE = '--clock-step-us and --clock-paint-us are values of --emulated-clock: give that too';
+export const CLOCK_VALUE_ALONE = '--clock-step-us and --clock-paint-us are values of --emulated-clock, each with a whole number after it: give that flag too, and the number';
 export const clockRecord = (args = []) =>
   args.includes('--emulated-clock') ? { clock: 'emulated', ...Object.fromEntries(['step', 'paint'].filter((k) => args.includes(`--clock-${k}-us`)).map((k) => [`clock_${k}_us`, Number(args[args.indexOf(`--clock-${k}-us`) + 1])])) } : {};
 
@@ -808,9 +814,13 @@ esac
     cases.push(['--emulated-clock reaches the validator and the recipe only when asked', !wallArgv.includes('--emulated-clock') && !('clock' in cut.recipe) && argv().includes(' --emulated-clock --clock-step-us 20 --clock-paint-us 8000 ') && emulated.clock === 'emulated']);
     const orphan = await run(withShot, { ...opts, keys: 'OK:1', clockStepUs: '20' }).catch((e) => e);
     const plain = (await run(withShot, { ...opts, keys: 'OK:1', emulatedClock: true })).repro.recipe;
+    const argvBefore = argv();
+    const valueless = [];
+    for (const more of [{ clockStepUs: undefined }, { clockPaintUs: undefined }, { clockStepUs: '--clock-paint-us' }]) valueless.push(await run(withShot, { ...opts, keys: 'OK:1', emulatedClock: true, ...more }).catch((e) => e));
     cases.push(
       ['the recipe keeps the clock values it was given — enough to run it again — and none it was not', emulated.clock_step_us === 20 && emulated.clock_paint_us === 8000 && plain.clock === 'emulated' && !('clock_step_us' in plain) && !('clock_paint_us' in plain)],
       ['a value of the emulated clock without --emulated-clock is refused (rc 2), not run on the wall clock', orphan instanceof Unmeasured && /--emulated-clock/.test(orphan.message)],
+      ['and so is one of its flags with no number after it — the last word of a command line, or another flag there', valueless.every((e) => e instanceof Unmeasured) && argv() === argvBefore],
     );
     // The list: a title it calls `emulated` runs there unasked and plays its docs/keys script whole; `wall` and unlisted do not.
     const keysDir = join(tmp, 'keys');
