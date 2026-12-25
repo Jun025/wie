@@ -50,3 +50,7 @@ error: could not compile `arm32_cpu` (lib) due to 11 previous errors
 - PR 의 green 은 beta 를 덮지 않는다(beta 다리는 빈 통과). 착지 전까지 beta 의 근거는 위 로컬 실행뿐이다.
 - beta cargo 는 `wie_cli` 매니페스트에 `unused dependency` 경고 6건을 낸다(`fast_image_resize` · `hqx` · `midir` · `rodio` · `softbuffer` · `winit`). cargo 매니페스트 경고라 `-- -D warnings` 에 걸리지 않고 rc 는 0 이다. 0558 · 0592 가 이미 적은 것이고 이 회차는 손대지 않았다.
 - upstream 의 `arm32_cpu` 0.1.2 는 점 호출 그대로다. 이 일곱 줄은 `patches/arm32_cpu/README.md` 의 «Carried along» 에 올라 있어 tarball 을 다시 들일 때 같이 옮긴다.
+
+### 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 4파일의 본문 전체): BOUNDED 6회 / 6쌍 · SUFFIX-ATTACHED 0회 / 0쌍. 6회는 전부 이 기록의 러너 표에 적은 픽스처 여섯 개의 이름이다 — repo 에 커밋된 `test_data/` 의 생성 픽스처이고 `AGENTS.md` 의 러너 절이 같은 이름을 싣고 있다. 게임 이름은 새로 쓰지 않았다.
