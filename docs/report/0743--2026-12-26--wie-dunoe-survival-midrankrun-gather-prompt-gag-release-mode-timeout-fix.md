@@ -90,3 +90,5 @@
 게임 파일 · 코퍼스는 읽지도 고치지도 않았다(이 회차의 jar 는 우리 소스에서 빌드한 것뿐이다). `node scripts/corpus-name-inflow.mjs` 의 결과와 표식은 아래다.
 
 `node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 7개): 유입 0건(BOUNDED 0회 / 0쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍).
+
+<!-- corpus-name-inflow v1 subjects=7 tree=da687fe4036d1481 B=0/0 P=0/0 S=0/0 -->
