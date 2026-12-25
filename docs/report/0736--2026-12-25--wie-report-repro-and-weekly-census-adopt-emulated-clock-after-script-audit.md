@@ -125,3 +125,5 @@
 ### 6. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 10파일의 본문 전체): BOUNDED 25회 / 14쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 0회다 — 25회는 전부 원래 있던 글의 커밋된 픽스처 이름이고(`AGENTS.md` 20 · `scripts/report-repro.mjs` 5 — 도구는 고친 파일의 전체를 읽는다), SUFFIX-ATTACHED 1회는 `scripts/playability-census.mjs` 의 원래 있던 주석 속 메뉴 항목 이름이다. 코퍼스 게임의 이름은 이 회차가 쓴 글에 없다 — 게임은 sha256 앞 12자로만 적었고, `docs/keys/clock.tsv` 의 이유 칸은 이미 저장소에 있는 대본 파일 이름만 쓴다.
+
+<!-- corpus-name-inflow v1 subjects=10 tree=956eae5bba729624 B=25/14 P=0/0 S=1/1 -->
