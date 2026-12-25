@@ -105,3 +105,5 @@ upstream 의 `strings_are_positioned_at_the_requested_baseline`(공유 · KTF �
 - 본 캡처 22장(이용자의 사진 포함) · 추적 실행 27회 · 그 밖의 실행 25회. 후속 제안 0.
 
 `node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 8개): 유입 16건(BOUNDED 26회 / 16쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 16쌍 가운데 이 회차가 더한 줄에서 나온 것은 §6 의 시험 파일 이름 여섯(`test_data/` 에 커밋된 fixture — 게임이 아니다)이고, 나머지 열은 손댄 엔진 파일 셋에 전부터 있던 주석이다(이 회차의 diff 가 더한 줄에는 0).
+
+<!-- corpus-name-inflow v1 subjects=8 tree=7f229e17c6d48f05 B=26/16 P=0/0 S=0/0 -->
