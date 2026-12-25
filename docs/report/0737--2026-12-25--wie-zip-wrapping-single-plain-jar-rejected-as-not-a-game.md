@@ -109,6 +109,7 @@
 | 고치기 전 wasm | 왕복 W 의 `d\g.jar` 부팅 줄 | 99/100 · `NoClassDefFoundError` |
 
 - 고친 뒤: `report-repro selftest` 68/68(종전 64 + 포크 이름 폭탄 4) · `intake-verify selftest` 78/78 · 왕복 100/100(종전 98 + `d\g.jar` 2) · `wrapped_jar` 이름 시험 16꼴(종전 11 + `\` 5).
+- `origin/main`(`d9da86b44` · #761 · #763 · #764 · #765 — 넷 다 `scripts/` 와 문서만 고친다)을 합친 트리에서 다시: `report-repro selftest` 75/75 · `intake-verify selftest` 84/84 · `cargo test --all` 1206 통과 · 0 실패. `intake-verify selftest` 의 첫 실행은 83/84 였다 — `main` 에서 온 줄 하나(«`wie_identify` 가 시간을 넘기면 stderr 를 싣는다»)가 500 ms 안에 셸이 뜨기를 기다리는데, load1 100 안팎에서 한 번 놓쳤고 다시 돌리니 통과했다. 이 회차가 고친 줄이 아니다.
 - 코퍼스 판별 표(§4 와 같은 464개): 이 회차를 고치기 전 head(`403b28f6`)의 바이너리와 고친 바이너리의 표가 바이트까지 같다(KTF 289 · LGT 91 · SKT 84).
 
 **하지 않은 것**
