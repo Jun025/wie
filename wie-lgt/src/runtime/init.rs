@@ -110,25 +110,29 @@ async fn get_import_table(_core: &mut ArmCore, _: &mut (), import_table: u32) ->
     Ok(import_table)
 }
 
+/// The same import gets the same stub every time it is asked for. A title's own loader asks once
+/// per import and keeps the answer, but the open SDK the `keydraw_lgt` fixture is built with asks
+/// again before every WIPI C call: with a stub minted per answer, 8 functions took 3,036 of the
+/// 4,096 stubs and the 800th repaint ended in "SVC stub space exhausted" (docs/report/0733).
 pub(crate) async fn get_import_function(core: &mut ArmCore, import_table: u32, function_index: u32) -> Result<u32> {
     tracing::debug!("get_import_function({import_table:#x}, {function_index})");
 
     if import_table == 0x1fb {
-        return core.make_svc_stub(SVC_CATEGORY_WIPIC, function_index);
+        return core.make_shared_svc_stub(SVC_CATEGORY_WIPIC, function_index);
     } else if import_table == 0x64 {
         return get_java_interface_method(core, function_index);
     } else if import_table == 1 && function_index == 0x32 {
-        return core.make_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::PendingException);
+        return core.make_shared_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::PendingException);
     } else if import_table == 1 {
-        return core.make_svc_stub(SVC_CATEGORY_STDLIB, function_index);
+        return core.make_shared_svc_stub(SVC_CATEGORY_STDLIB, function_index);
     }
 
     Ok(match (import_table, function_index) {
-        (0x1f8, 0x16) => core.make_svc_stub(SVC_CATEGORY_INIT, InitSvcId::SetDisplayProperty)?,
-        (0x1f8, 0x17) => core.make_svc_stub(SVC_CATEGORY_INIT, InitSvcId::ApplicationJarPath)?,
-        (0x1fc, 0x03) => core.make_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk1)?,
-        (0x1ff, 0x03) => core.make_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk2)?,
-        (0x201, 0x03) => core.make_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk3)?,
+        (0x1f8, 0x16) => core.make_shared_svc_stub(SVC_CATEGORY_INIT, InitSvcId::SetDisplayProperty)?,
+        (0x1f8, 0x17) => core.make_shared_svc_stub(SVC_CATEGORY_INIT, InitSvcId::ApplicationJarPath)?,
+        (0x1fc, 0x03) => core.make_shared_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk1)?,
+        (0x1ff, 0x03) => core.make_shared_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk2)?,
+        (0x201, 0x03) => core.make_shared_svc_stub(SVC_CATEGORY_JAVA_SYSTEM, JavaSystemSvcId::Unk3)?,
         _ => {
             return Err(WieError::FatalError(format!(
                 "Unknown import function: {import_table:#x}, {function_index:#x}"
@@ -234,8 +238,10 @@ mod tests {
     use wie_core_arm::{Allocator, ArmCore};
     use wie_util::{Result, read_generic, write_generic};
 
-    use super::{choose_entrypoint, get_java_interface_method, register_init_svc_handler};
-    use crate::runtime::{LgtJvmSupport, java::register_java_system_svc_handler};
+    use super::{choose_entrypoint, get_import_function, get_java_interface_method, register_init_svc_handler};
+    use crate::runtime::{
+        LgtJvmSupport, java::register_java_system_svc_handler, stdlib::register_stdlib_svc_handler, wipi_c::register_wipic_svc_handler,
+    };
 
     #[test]
     fn entrypoint_follows_raptor_header() {
@@ -244,6 +250,49 @@ mod tests {
         // 검은방2: the two agree, as in 89 of 90 corpus binaries.
         assert_eq!(choose_entrypoint(Some(0x2c8c4), Some(0x1000), 0x2d8c4), 0x2d8c4);
         assert_eq!(choose_entrypoint(None, Some(0x1000), 0x2d8c4), 0x2d8c4);
+    }
+
+    // The fixture SDK resolves an import before every call (`keydraw_lgt`: 8 WIPI C functions,
+    // 169 to 518 stubs each by the time the 4,096 ran out). One import of each kind the resolver
+    // answers, asked for more often than there are stubs.
+    #[test]
+    fn an_import_asked_for_again_is_the_same_stub() -> Result<()> {
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = done.clone();
+        let system_clone = system.clone();
+
+        system.spawn(async move || {
+            let (jvm, mut core, _) = crate::runtime::java::init_jvm(&system_clone).await?;
+            register_init_svc_handler(&mut core, 0)?;
+            register_java_system_svc_handler(&mut core, &jvm, 0)?;
+            register_wipic_svc_handler(&mut core, &system_clone, &jvm)?;
+            register_stdlib_svc_handler(&mut core, &system_clone)?;
+
+            let imports = [(0x1fb, 0x75), (0x64, 0x0f), (1, 0x32), (1, 0x3f9), (0x1f8, 0x16), (0x1fc, 0x03)];
+            let mut first = alloc::vec::Vec::new();
+            for (table, index) in imports {
+                first.push(get_import_function(&mut core, table, index).await?);
+            }
+            for _ in 0..wie_core_arm::SVC_STUB_CAPACITY {
+                for ((table, index), stub) in imports.into_iter().zip(&first) {
+                    assert_eq!(
+                        get_import_function(&mut core, table, index).await?,
+                        *stub,
+                        "import ({table:#x}, {index:#x})"
+                    );
+                }
+            }
+
+            done_clone.store(true, Ordering::Relaxed);
+            Ok(())
+        });
+
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
     }
 
     #[test]
