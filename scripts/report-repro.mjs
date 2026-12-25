@@ -22,7 +22,7 @@
 //   node scripts/report-repro.mjs filecheck <bundle dir>
 //       writes <bundle dir>/filecheck.json and prints its verdict. rc 0 = written · 2 = could not measure.
 //   node scripts/report-repro.mjs run <bundle dir> [--keys <file|list>] [--max-ticks N] [--secs 90]
-//        [--shot-every 5] [--boot-secs S] [--restart-at S] [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]
+//        [--shot-every 5] [--boot-secs S] [--restart-at S] [--emulated-clock [--clock-step-us N] [--clock-paint-us N]] [--wall-clock]
 //       only when the verdict is ok / sibling-ok — on the corpus file, or on the attached one when
 //       the match is `attached`: writes <bundle dir>/repro/ — shots/ (a frame every
 //       --shot-every seconds and one per key) · last.png · validate.json (wie_validate's line) ·
@@ -73,6 +73,10 @@
 // a second of its emulated clock, so the keys meet the same screens on a busy host (docs/keys/README.md).
 // repro.json's `recipe` then holds `clock: emulated` and, for each value given, `clock_step_us` ·
 // `clock_paint_us` — what running it again needs. A value without --emulated-clock is rc 2.
+// A title docs/keys/clock.tsv lists as `emulated` runs on that clock without being asked (`recipe.clock_from` says so),
+// and its docs/keys script is then played whole before --secs is counted: the list holds the titles whose script was
+// seen to reach its screen there (docs/report/0738). --wall-clock runs such a title on the wall clock; a title the
+// list calls `wall`, or does not hold, stays there unless --emulated-clock is given.
 // `measured` in repro.json is the count for the report's category — it does not decide `reproduced`
 // or `class`, which stay null for the lane that looked at the frames:
 //   wont-start  did a frame come, and by which timed shot
@@ -245,6 +249,14 @@ export function clockArgs(o) {
 export const CLOCK_VALUE_ALONE = '--clock-step-us and --clock-paint-us are values of --emulated-clock, each with a whole number after it: give that flag too, and the number';
 export const clockRecord = (args = []) =>
   args.includes('--emulated-clock') ? { clock: 'emulated', ...Object.fromEntries(['step', 'paint'].filter((k) => args.includes(`--clock-${k}-us`)).map((k) => [`clock_${k}_us`, Number(args[args.indexOf(`--clock-${k}-us`) + 1])])) } : {};
+
+// docs/keys/clock.tsv — `<sha12>\t<emulated|wall>\t<why>`, one title a line: the clock its headless runs use here and in
+// the weekly watch (scripts/regression-census.sh reads the same file). A title it does not hold is on the wall clock.
+export const CLOCK_LIST = 'docs/keys/clock.tsv';
+export function listedClock(sha12, file = join(ROOT, CLOCK_LIST)) {
+  if (!existsSync(file)) return null;
+  return readFileSync(file, 'utf8').split('\n').map((l) => l.split('\t')).find((c) => c[0] === sha12)?.[1] ?? null;
+}
 
 export const MAX_FILE_BYTES = 16 << 20;
 export const MAX_ENTRIES = 16384;
@@ -492,7 +504,7 @@ function chooseKeys(o, sha12, category) {
   if (o.keys) return { source: 'arg', steps: keySteps(existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : o.keys) };
   const lab = ['recipes-progress', 'recipes-long', 'recipes', 'recipes-sound'];
   if (category === 'sound') lab.unshift(lab.pop());
-  for (const [label, dir] of [['docs/keys', join(ROOT, 'docs/keys')], ...lab.map((d) => [d, join(o.corpus, d)])]) {
+  for (const [label, dir] of [['docs/keys', o.keysDir ?? join(ROOT, 'docs/keys')], ...lab.map((d) => [d, join(o.corpus, d)])]) {
     const file = existsSync(dir) && readdirSync(dir).filter((f) => f.endsWith('.keys') && f.includes(sha12)).sort()[0];
     if (file) return { source: `${label}/${file}`, steps: keySteps(readFileSync(join(dir, file), 'utf8')) };
   }
@@ -538,8 +550,8 @@ function shotDiff(theirs, ours, shots) {
 }
 
 async function run(dir, o) {
-  const clock = clockArgs(o);
-  if (!clock) throw new Unmeasured(CLOCK_VALUE_ALONE);
+  if (!clockArgs(o)) throw new Unmeasured(CLOCK_VALUE_ALONE);
+  if (o.wallClock && o.emulatedClock) throw new Unmeasured('--wall-clock and --emulated-clock were both given: one clock a run');
   const bundle = readBundle(dir);
   const { rows } = refreshIndex(o);
   let fc = read(join(dir, 'filecheck.json'));
@@ -570,13 +582,19 @@ async function run(dir, o) {
   mkdirSync(shots, { recursive: true });
 
   const chosen = chooseKeys(o, sha12, category);
+  // The list decides when nobody said: a listed title's script was seen to reach its screen on the emulated clock.
+  const onList = listedClock(sha12, o.keysDir && join(o.keysDir, 'clock.tsv')) === 'emulated';
+  const listed = onList && !o.emulatedClock && !o.wallClock;
+  const clock = clockArgs({ ...o, emulatedClock: o.emulatedClock || listed });
+  const whole = onList && clock.length && chosen.source.startsWith('docs/keys/') ? chosen.steps.length : 0;
   const boot = Number(o.bootSecs ?? 2.5);
   const cycle = keySteps(PROGRESS_KEYS);
   // --keys is run whole. A recipe or the default is --secs long: cut there (a progress recipe is
-  // written for 30 minutes), or followed by the cycle until there.
+  // written for 30 minutes), or followed by the cycle until there. A listed title's docs/keys script is a path
+  // to one screen: it is never cut short of it (`whole`).
   const steps = [];
   let secs = boot + 0.3 + 1;
-  for (let i = 0; chosen.source === 'arg' ? i < chosen.steps.length : secs < o.secs; i++) {
+  for (let i = 0; chosen.source === 'arg' ? i < chosen.steps.length : i < whole || secs < o.secs; i++) {
     secs += stepSecs(steps[steps.push(chosen.steps[i] ?? cycle[(i - chosen.steps.length) % cycle.length]) - 1]);
   }
   if (!steps.length) throw new Unmeasured('--keys is empty');
@@ -638,7 +656,7 @@ async function run(dir, o) {
     engine_pin_tested: pin,
     reproduced: null,
     class: null,
-    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, restart_at: restartAt, source: chosen.source, ...clockRecord(clock) },
+    recipe: { keys: steps.join(' '), save, max_ticks: maxTicks, boot_secs: boot, restart_at: restartAt, source: chosen.source, ...clockRecord(clock), ...(listed ? { clock_from: CLOCK_LIST } : {}) },
     evidence,
     fix: null,
     note: null,
@@ -804,6 +822,30 @@ esac
       ['a value of the emulated clock without --emulated-clock is refused (rc 2), not run on the wall clock', orphan instanceof Unmeasured && /--emulated-clock/.test(orphan.message)],
       ['and so is one of its flags with no number after it — the last word of a command line, or another flag there', valueless.every((e) => e instanceof Unmeasured) && argv() === argvBefore],
     );
+    // The list: a title it calls `emulated` runs there unasked and plays its docs/keys script whole; `wall` and unlisted do not.
+    const keysDir = join(tmp, 'keys');
+    mkdirSync(keysDir);
+    writeFileSync(join(keysDir, `x-${same.slice(0, 12)}-far.keys`), `# 30 s of path, longer than --secs\n${'OK:1 '.repeat(30)}`);
+    const list = (clock) => writeFileSync(join(keysDir, 'clock.tsv'), `# sha12\tclock\twhy\n${same.slice(0, 12)}\t${clock}\twhy\n`);
+    const listRun = async (more) => ({ recipe: (await run(withShot, { ...opts, keysDir, secs: 20, ...more })).repro.recipe, argv: argv() });
+    list('emulated');
+    const onList = await listRun();
+    const asked = await listRun({ emulatedClock: true });
+    const forcedWall = await listRun({ wallClock: true });
+    const both = await run(withShot, { ...opts, keysDir, wallClock: true, emulatedClock: true }).catch((e) => e);
+    list('wall');
+    const leftOnWall = await listRun();
+    cases.push(
+      ['a title the list calls emulated runs on that clock unasked, and the record says the list chose', onList.argv.includes(' --emulated-clock ') && onList.recipe.clock === 'emulated' && onList.recipe.clock_from === CLOCK_LIST && !('clock_from' in emulated)],
+      ['its docs/keys script is played whole, past --secs — asked for the clock or not', onList.recipe.source.startsWith('docs/keys/') && onList.recipe.keys.split(' ').length === 30 && asked.recipe.keys.split(' ').length === 30 && !('clock_from' in asked.recipe)],
+      ['--wall-clock keeps a listed title on the wall clock, cut at --secs as before', !forcedWall.argv.includes('--emulated-clock') && !('clock' in forcedWall.recipe) && forcedWall.recipe.keys.split(' ').length < 30],
+      ['a title the list leaves on the wall clock, or does not hold, runs there', !leftOnWall.argv.includes('--emulated-clock') && !('clock' in leftOnWall.recipe) && listedClock('0'.repeat(12), join(keysDir, 'clock.tsv')) === null],
+      ['--wall-clock with --emulated-clock is refused (rc 2)', both instanceof Unmeasured],
+      ['every title of the committed list is on one of the two clocks, once', (() => {
+        const rows = readFileSync(join(ROOT, CLOCK_LIST), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t'));
+        return rows.length > 0 && rows.every((c) => /^[0-9a-f]{12}$/.test(c[0]) && ['emulated', 'wall'].includes(c[1]) && c[2]) && new Set(rows.map((c) => c[0])).size === rows.length;
+      })()],
+    );
     const screen = (await run(bundle('screen', { game_sha256: same, category: 'screen' }), { ...opts, keys: 'OK:1' })).repro.measured;
     cases.push(['a screen report carries what the last frame holds', screen?.last_frame_content === true && screen.last_frame_center_nonuniform_pct === 12.5 && screen.last_frame_distinct_colors === null && screen.plays === 3]);
     let threw = null;
@@ -924,6 +966,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const a = rest[i];
     if (a === '--no-fetch') o.fetch = false;
     else if (a === '--emulated-clock') o.emulatedClock = true;
+    else if (a === '--wall-clock') o.wallClock = true;
     else if (a.startsWith('--')) o[a.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase())] = rest[++i];
     else o.dirs.push(a);
   }

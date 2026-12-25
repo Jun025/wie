@@ -7,6 +7,9 @@
 //        --population <out/population.json> --pair-corpus <dir> --pair-long <file>  links the downgraded rows for the pair
 //   node scripts/regression-diff.mjs report --base <compat> --new <compat> --long <titles> [--pair <compat> --pair-long <file>]
 //        --pin <sha> --tool-pin <sha> --started <epoch> --date <YYYY-MM-DD> --out <md>                   prints the suspect count
+//   candidates · report: [--clock-switched <file of sha12>]   rows whose long run is on the emulated clock for the first
+//        time this round (docs/keys/clock.tsv): what only that run can lower — longplay, sound, and a status no probe axis
+//        took down — is a note there, not a candidate. The shipped row was measured on the other clock.
 //   node scripts/regression-diff.mjs selftest
 //
 // Either vocabulary reads: the census's (`ok`/`n/a`/`none`/…, scripts/playability-census.mjs) and the
@@ -75,11 +78,12 @@ function rowDrift(b, n, long) {
   return out;
 }
 
-export function drift(base, cur, long = new Set()) {
+export function drift(base, cur, long = new Set(), switched = new Set()) {
   const B = rows(base);
   const down = [];
   const up = [];
   const policy = [];
+  const clock = [];
   const unmeasured = [];
   for (const [sha, b] of B) {
     const n = rows(cur).get(sha);
@@ -90,13 +94,16 @@ export function drift(base, cur, long = new Set()) {
     // In --long and the run happened (a title whose input is not ok never gets one).
     const ran = long.has(sha.slice(0, 12)) && norm(n.axes.longplay) !== 'unknown';
     const rowStatus = `${b.status} → ${n.status}`;
-    for (const d of rowDrift(b, n, ran)) {
-      const to = d.dir === 'up' ? up : d.axis !== 'status' && policyRow(b) ? policy : down;
+    const ds = rowDrift(b, n, ran);
+    const probeDown = ds.some((d) => d.dir === 'down' && PROBE_AXES.includes(d.axis));
+    const byClock = (d) => ran && switched.has(sha.slice(0, 12)) && (['longplay', 'sound'].includes(d.axis) || (d.axis === 'status' && !probeDown));
+    for (const d of ds) {
+      const to = d.dir === 'up' ? up : byClock(d) ? clock : d.axis !== 'status' && policyRow(b) ? policy : down;
       to.push({ sha12: sha.slice(0, 12), rowStatus, ...d });
     }
   }
   const added = [...rows(cur).keys()].filter((s) => !B.has(s)).map((s) => s.slice(0, 12));
-  return { down, up, policy, unmeasured, added };
+  return { down, up, policy, clock, unmeasured, added };
 }
 
 // Rows whose probe axes differ from the previous round: they get this round's long run.
@@ -111,11 +118,12 @@ export const confirm = (cands, pairDown) => cands.map((c) => ({ ...c, pair: pair
 const suspectRows = (cands) => new Set(cands.filter((c) => c.pair).map((c) => c.sha12)).size;
 const needsLong = (c, long) => long.has(c.sha12) && ['longplay', 'sound', 'status'].includes(c.axis);
 
-const sha12s = (file) => new Set(readFileSync(file, 'utf8').split('\n').map((l) => l.split('#')[0].trim().split(/\s+/)[0]).filter(Boolean).map((s) => s.slice(0, 12)));
+const sha12s = (file, keep = () => true) => new Set(readFileSync(file, 'utf8').split('\n').map((l) => l.split('#')[0].trim().split(/\s+/)).filter((c) => c[0] && keep(c)).map((c) => c[0].slice(0, 12)));
+const onEmulated = (c) => c[3] === 'emulated'; // a --long line: `<sha12> [secs] [recipe | -] [emulated]`
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
 // `started` is the round's first start: a resumed round's last invocation alone took seconds (2026-10-20 read «3s»).
-function markdown({ base, cur, long, res, pin, toolPin, started, now = Math.floor(Date.now() / 1000), date }) {
+function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, started, now = Math.floor(Date.now() / 1000), date }) {
   const elapsed = now - started;
   const sus = suspectRows(res.cands);
   const t = (xs, head, f) => (xs.length ? [head, `|${'---|'.repeat(head.split('|').length - 2)}`, ...xs.map(f)] : ['(없음)']);
@@ -124,8 +132,8 @@ function markdown({ base, cur, long, res, pin, toolPin, started, now = Math.floo
     '',
     `- 측정 바이너리 핀: \`${pin}\` (release \`wie_validate\` · 주간 감시면 origin/main, 손으로 돌렸으면 넘긴 sha)`,
     `- 도구 핀: \`${toolPin}\` · 대조 기준: \`docs/player-data/compat.json\` (enginePin \`${base.enginePin}\` · ${base.entries.length}행)`,
-    `- 걸린 시간: ${elapsed}s (${(elapsed / 3600).toFixed(2)}h) · 이번 회차 측정 행 ${cur.entries.length} · 미측 ${res.unmeasured.length} · 장주행(L 600s) 대상 ${long.size}행`,
-    `- ★퇴행 의심(짝 재현) **${sus}행** · 내림 후보 ${new Set(res.cands.map((c) => c.sha12)).size}행(${res.cands.length}건) · 올림(참고) ${res.up.length} · 정책 행 축 변화(참고) ${res.policy.length} — compat 는 고치지 않았다`,
+    `- 걸린 시간: ${elapsed}s (${(elapsed / 3600).toFixed(2)}h) · 이번 회차 측정 행 ${cur.entries.length} · 미측 ${res.unmeasured.length} · 장주행(L 600s) 대상 ${long.size}행 · 그 가운데 새 시계(\`--emulated-clock\`) ${emulated.size}행`,
+    `- ★퇴행 의심(짝 재현) **${sus}행** · 내림 후보 ${new Set(res.cands.map((c) => c.sha12)).size}행(${res.cands.length}건) · 올림(참고) ${res.up.length} · 정책 행 축 변화(참고) ${res.policy.length} · 시계 전환 차이(참고) ${res.clock.length} — compat 는 고치지 않았다`,
     '',
     '## 퇴행 의심 · 내림 후보 (sha12 · 축 · 전 → 후 · 짝 재측 · 재현)',
     '',
@@ -138,6 +146,9 @@ function markdown({ base, cur, long, res, pin, toolPin, started, now = Math.floo
     '',
     ...t(res.policy, '| sha12 | 축 | 전 | 후 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after} | ${c.rowStatus} |`),
     '',
+    ...(res.clock.length
+      ? ['## 시계 전환 차이 (참고 — 장주행을 이번 회차에 처음 새 시계로 잰 행 · compat 의 값은 벽시계로 잰 것이라 이 내림은 퇴행으로 세지 않는다 · 다음 회차부터 센다)', '', ...t(res.clock, '| sha12 | 축 | 전 | 후 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after} | ${c.rowStatus} |`), '']
+      : []),
     '## 올림 (참고 — compat 는 자동으로 고치지 않는다)',
     '',
     ...t(res.up, '| sha12 | 축 | 전 | 후 |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after} |`),
@@ -158,7 +169,7 @@ if (cmd === 'changed') {
   for (const s of changed(readJson(opt.base), readJson(opt.new))) console.log(s);
 } else if (cmd === 'candidates') {
   const long = sha12s(opt.long);
-  const { down } = drift(readJson(opt.base), readJson(opt.new), long);
+  const { down } = drift(readJson(opt.base), readJson(opt.new), long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined);
   const paths = new Map(readJson(opt.population).titles.map((t) => [t.sha.slice(0, 12), t.path]));
   rmSync(opt['pair-corpus'], { recursive: true, force: true });
   mkdirSync(opt['pair-corpus'], { recursive: true });
@@ -177,10 +188,10 @@ if (cmd === 'changed') {
   const base = readJson(opt.base);
   const cur = readJson(opt.new);
   const long = sha12s(opt.long);
-  const d = drift(base, cur, long);
+  const d = drift(base, cur, long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined);
   const pairDown = opt.pair ? drift(base, readJson(opt.pair), sha12s(opt['pair-long'])).down : [];
   const res = { ...d, cands: confirm(d.down, pairDown), paired: Boolean(opt.pair) };
-  writeFileSync(opt.out, markdown({ base, cur, long, res, pin: opt.pin, toolPin: opt['tool-pin'], started: Number(opt.started), date: opt.date }));
+  writeFileSync(opt.out, markdown({ base, cur, long, emulated: sha12s(opt.long, onEmulated), res, pin: opt.pin, toolPin: opt['tool-pin'], started: Number(opt.started), date: opt.date }));
   console.log(suspectRows(res.cands));
 } else if (cmd === 'selftest') {
   const ax = (o = {}) => ({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok', ...o });
@@ -233,6 +244,20 @@ if (cmd === 'changed') {
         ['a wall line beside another issue is not a policy row', k(twoLines.down) === '4:input'],
         ['a playable row with a wall note is not a policy row', k(drift({ entries: [row(4, 'playable', ax(), lock)] }, { entries: [row(4, 'playable', ax({ render: 'none' }), lock)] }).down) === '4:render'],
         ['elapsed counts from the round start, not the last invocation', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...lockDown, cands: [] }, started: 1000, now: 10799, date: 'd' }).includes('걸린 시간: 9799s (2.72h)')],
+      ];
+    })(),
+    ...(() => {
+      const shortRun = { entries: [row(1, 'limited', ax({ longplay: 'short', sound: 'silent' }))] };
+      const first = drift(base, shortRun, L1, L1);
+      const withProbe = drift(base, { entries: [row(1, 'limited', ax({ input: 'none', longplay: 'short' }))] }, L1, L1);
+      const md = markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: L1, emulated: L1, res: { ...first, cands: [] }, started: 0, now: 1, date: 'd' });
+      return [
+        ['a row whose long run is on the emulated clock for the first time: what that run lowers is a note', first.down.length === 0 && k(first.clock) === '1:longplay 1:sound 1:status'],
+        ['… and the same row a round later is a candidate again', k(drift(base, shortRun, L1).down) === '1:longplay 1:sound 1:status'],
+        ['… a probe axis going down that round still counts, and the status with it', k(withProbe.down) === '1:input 1:status' && k(withProbe.clock) === '1:longplay'],
+        ['… a switched row outside --long is read as any other', k(drift(base, cur, new Set(), L1).down) === '1:input 1:status'],
+        ['… and the round file names the note and counts the emulated rows', md.includes('시계 전환 차이 (참고') && md.includes('새 시계(`--emulated-clock`) 1행') && md.includes('시계 전환 차이(참고) 3')],
+        ['a --long line says which clock in its fourth word', onEmulated('a 600 - emulated'.split(' ')) && !onEmulated('a 600 /r/a.keys'.split(' ')) && !onEmulated(['a'])],
       ];
     })(),
     ['a status-only downgrade needs the long run in the pair only for a long row', needsLong({ sha12: '111111111111', axis: 'status' }, L1) && !needsLong({ sha12: '111111111111', axis: 'input' }, L1)],

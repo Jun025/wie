@@ -15,7 +15,9 @@
 //        [--secs 30] [--long 600] [--only probe|long|speed] <corpus dir>...
 //   node scripts/playability-census.mjs run … --only progress [--progress 1800] [--titles <file>] [--as P|P2] [--policy v1]
 //   node scripts/playability-census.mjs run … --only long --titles <file>   the long run, recipe-prefixed
-//        (`<sha12> [secs] [recipe keys file]`; keep the recipes in game_lab/ — they spell a title's menus.
+//        (`<sha12> [secs] [recipe keys file | -] [emulated]`; keep the recipes in game_lab/ — they spell a title's menus.
+//        `emulated` runs that title on wie_validate's emulated clock — the weekly watch writes it for the titles of
+//        docs/keys/clock.tsv, the census itself never does.
 //        game_lab/recipes-long/<sha12>.keys is the key order a row's shipped longplay `ok` was measured with:
 //        the default loop below walks those titles into their own quit item, so without it they read `short`)
 //   node scripts/playability-census.mjs run … --budget <secs>   stop handing out titles after <secs> (wait for
@@ -350,16 +352,16 @@ export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin
 // slot picker through.
 //   ponytail: a board game whose cursor walks the board without a move reads `ok` (a chess title,
 //   measured) — screen novelty cannot tell a cursor from play. Per-title recipes are the answer.
-// `--titles <file>` limits the run to listed titles, one per line: `<sha12> [secs] [recipe keys file]`.
-const titleList = () => {
-  if (!opt.titles) return null;
+// `--titles <file>` limits the run to listed titles, one per line: `<sha12> [secs] [recipe keys file | -] [emulated]`.
+export function parseTitles(text) {
   const m = new Map();
-  for (const l of readFileSync(resolve(opt.titles), 'utf8').split('\n')) {
-    const [sha, secs, keys] = l.split('#')[0].trim().split(/\s+/);
-    if (sha) m.set(sha.slice(0, 12), { secs: secs ? Number(secs) : null, keys: keys ? resolve(keys) : null });
+  for (const l of text.split('\n')) {
+    const [sha, secs, keys, clock] = l.split('#')[0].trim().split(/\s+/);
+    if (sha) m.set(sha.slice(0, 12), { secs: secs ? Number(secs) : null, keys: keys && keys !== '-' ? resolve(keys) : null, ...(clock === 'emulated' ? { args: ['--emulated-clock'] } : {}) });
   }
   return m;
-};
+}
+const titleList = () => (opt.titles ? parseTitles(readFileSync(resolve(opt.titles), 'utf8')) : null);
 // `d`, `bin` and `stem` are for a caller that is not a census run, as on probe().
 export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin, stem = opt.as ?? 'P') {
   const f = join(d, `${stem}.json`);
@@ -1034,6 +1036,10 @@ if (cmd === 'selftest') {
     ['a limited row with no failing axis still says why', knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'n/a', sound: 'ok', speed: 'n/a' }, 'limited', '000000000000', null, null).length === 1],
     ['a playable row with no failing axis says nothing', knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok' }, 'playable', '000000000000', null, null).length === 0],
     ['a play tip is not a known issue', !knownIssues({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok' }, 'playable', '61ed69520fd3', null, null).length && HAND_TIP['61ed69520fd3'].length === 1],
+    ['a --titles line can put its title on the emulated clock, with or without a recipe', (() => {
+      const m = parseTitles('aaaaaaaaaaaa\nbbbbbbbbbbbb 600 - emulated\ncccccccccccc 600 /r/c.keys emulated # note\ndddddddddddd 600 /r/d.keys\n');
+      return !m.get('aaaaaaaaaaaa').args && m.get('bbbbbbbbbbbb').keys === null && m.get('bbbbbbbbbbbb').args.join() === '--emulated-clock' && m.get('cccccccccccc').keys === '/r/c.keys' && m.get('cccccccccccc').args.length === 1 && !m.get('dddddddddddd').args;
+    })()],
     ['a long-run recipe comes before the loop', longKeys('NUM2:3', 2).split('\n')[0] === 'NUM2:3' && longKeys('NUM2:3', 2).split('\n').length === 3],
   ];
   // Progress: 60 shots over 600 s. New frames until 400 s, then the same two alternating (a blink).
