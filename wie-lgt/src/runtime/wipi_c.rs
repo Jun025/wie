@@ -64,7 +64,7 @@ use encoding_rs::EUC_KR;
 use spin::Mutex;
 use wie_backend::{
     System,
-    canvas::{PixelType, Rgb565Pixel, VecImageBuffer},
+    canvas::{FONT_SIZE, PixelType, Rgb565Pixel, VecImageBuffer},
 };
 use wie_core_arm::{ArmCore, EmulatedFunction, EmulatedFunctionParam, ResultWriter, SvcId};
 use wie_jvm_support::JvmSupport;
@@ -159,7 +159,7 @@ async fn handle_wipic_svc(core: &mut ArmCore, (system, jvm): &mut (System, Jvm),
         WIPICSvcId::CopyArea => wie_wipi_c::api::graphics::copy_area.into_body(),
         WIPICSvcId::DrawArc => wie_wipi_c::api::graphics::draw_arc.into_body(),
         WIPICSvcId::FillArc => wie_wipi_c::api::graphics::fill_arc.into_body(),
-        WIPICSvcId::DrawString => wie_wipi_c::api::graphics::draw_string.into_body(),
+        WIPICSvcId::DrawString => draw_string.into_body(),
         WIPICSvcId::GetRgbPixels => wie_wipi_c::api::graphics::get_rgb_pixels.into_body(),
         WIPICSvcId::SetRgbPixels => wie_wipi_c::api::graphics::set_rgb_pixels.into_body(),
         WIPICSvcId::FlushLcd => flush_lcd.into_body(),
@@ -413,6 +413,23 @@ async fn flush_lcd(
     }
 
     shared_graphics::flush_lcd(context, i, framebuffer, x, y, w, h).await
+}
+
+/// A clet's `y` is the top of the text; the shared `draw_string` reads it as the baseline, which is
+/// what a KTF title passes (one draws its bottom label at 314 of 320 rows — only a baseline fits).
+/// 1045007289d8 puts a label in its 19-row button at `button.y + 4` — where the top of a 12-row font
+/// goes to be centred. Read as a baseline, every string of the title sat an ascent too high, across
+/// the top edge of its box. `FONT_SIZE` is that ascent: what `primitives::draw_text` takes off again.
+async fn draw_string(
+    context: &mut dyn WIPICContext,
+    dst: WIPICIndirectPtr,
+    x: i32,
+    y: i32,
+    ptr_string: WIPICWord,
+    length: i32,
+    pgc: WIPICWord,
+) -> Result<()> {
+    shared_graphics::draw_string(context, dst, x, y.wrapping_add(FONT_SIZE as i32), ptr_string, length, pgc).await
 }
 
 // `MC_grpCreateImage`, with the image stored at the handset's 16bpp. LGT titles ask
@@ -1386,6 +1403,58 @@ mod tests {
             let _: u32 = core.run_function(draw, &[dst, 0, 0, 2, 1, handle, 0, 0, record]).await?;
             let drawn: u32 = read_generic(&core, dst_buf)?;
             assert_eq!(drawn, 0xf81f_aaaa, "the proc never sees the masked pixel");
+
+            done_clone.store(true, Ordering::Relaxed);
+            Ok(())
+        });
+
+        while !done.load(Ordering::Relaxed) {
+            system.tick()?;
+        }
+
+        Ok(())
+    }
+
+    /// A clet's text hangs from the `y` it gives: no ink above that row, ink in the rows a font's height below it.
+    ///
+    /// 1045007289d8 centres a label in a 19-row button at `button.y + 4`. Read as a baseline (the shared
+    /// reading, right for KTF) the label's ink started ten rows higher, across the button's top edge.
+    #[test]
+    fn wipic_draw_string_hangs_the_text_from_its_y() -> Result<()> {
+        let mut system = System::new(Box::new(TestPlatform::new()), "", "", DefaultTaskRunner);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_clone = done.clone();
+        let system_clone = system.clone();
+
+        system.spawn(async move || {
+            let (jvm, mut core, _) = init_jvm(&system_clone).await?;
+            register_wipic_svc_handler(&mut core, &system_clone, &jvm)?;
+            let create = core.make_svc_stub(SVC_CATEGORY_WIPIC, WIPICSvcId::CreateOffscreenFramebuffer)?;
+            let init = core.make_svc_stub(SVC_CATEGORY_WIPIC, WIPICSvcId::InitContext)?;
+            let set = core.make_svc_stub(SVC_CATEGORY_WIPIC, WIPICSvcId::SetContext)?;
+            let draw = core.make_svc_stub(SVC_CATEGORY_WIPIC, WIPICSvcId::DrawString)?;
+
+            let dst: u32 = core.run_function(create, &[32, 48]).await?;
+            let record = Allocator::alloc(&mut core, 52)?;
+            let _: u32 = core.run_function(init, &[record]).await?;
+            let _: u32 = core.run_function(set, &[record, 1, 0xffff]).await?; // FgPixelIdx, white
+            let text = Allocator::alloc(&mut core, 4)?;
+            core.write_bytes(text, &[0xb0, 0xa1, 0])?; // 가
+            let _: u32 = core.run_function(draw, &[dst, 2, 16, text, -1i32 as u32, record]).await?;
+
+            let (bpl, buf): (u32, u32) = (read_generic(&core, dst + 8)?, read_generic(&core, dst + 16)?);
+            let mut inked = Vec::new();
+            for y in 0..48u32 {
+                for x in 0..32u32 {
+                    if read_generic::<u16, _>(&core, buf + y * bpl + x * 2)? != 0 {
+                        inked.push(y);
+                        break;
+                    }
+                }
+            }
+            let (first, last) = (*inked.first().expect("the glyph left ink"), *inked.last().unwrap());
+            assert!(first >= 16, "no ink above the y the clet gave (first inked row {first})");
+            assert!(last < 16 + 14, "the glyph ends within a font's height of it (last inked row {last})");
 
             done_clone.store(true, Ordering::Relaxed);
             Ok(())

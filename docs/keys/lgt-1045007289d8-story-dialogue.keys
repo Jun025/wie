@@ -1,0 +1,26 @@
+# wie_validate --keys: LGT 1045007289d8 — 이용안내 → 생일 입력(1980 01 01) → 바이오리듬 → MENU →
+# 게임시작 → 스타일 선택 → the opening story, on its second speaker's line.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Key names only — no game bytes.
+# Timed on the emulated clock, from a first start (no save):
+#
+#   wie_validate --inject --emulated-clock --keys docs/keys/lgt-1045007289d8-story-dialogue.keys --shotdir <dir> <game>
+#
+# Every screen on the way draws its text with MC_grpDrawString and wraps it with MC_grpGetStringWidth.
+# Before docs/report/0744 three things were off in them (a player's report):
+#   00_boot    the notice's lines each ended and began on half a character, drawn as an empty box,
+#              and «OK» sat across the top edge of its button
+#   14_OK      the birthday prompt and the biorhythm labels stood ten rows above their boxes
+#   last       the speaker's name lay over the portrait and the first line of speech across the top
+#              edge of the speech box — text over the scene instead of over the box
+# Fixed = the last frame holds fewer than 330 distinct colours (`last_frame_distinct_colors`: 278 fixed,
+# 367 before — the glyph edges blended into the scene behind them) with all 20 keys in.
+WAIT:8            # 이용안내
+OK:3 WAIT:9       # 바이오리듬: the birthday prompt
+NUM1:1 NUM9:1 NUM8:1 NUM0:1 OK:2      # year
+NUM0:1 NUM1:1 OK:2                    # month
+NUM0:1 NUM1:1 OK:3 WAIT:3             # day → the three biorhythm values
+OK:3 WAIT:3       # the note about stats
+OK:3 WAIT:3       # MENU, cursor on 게임시작
+OK:3 WAIT:3       # 스타일 선택
+OK:3 WAIT:3 WAIT:3                    # the story loads
+OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3 OK:3 WAIT:3   # speech, a line a key

@@ -922,7 +922,7 @@ pub async fn draw_string(
     length: i32,
     ptr_graphics: WIPICWord,
 ) -> Result<()> {
-    let Some(string) = primitives::read_text(context, ptr_string, length)? else {
+    let Some(string) = primitives::read_text(context, ptr_string, length, false)? else {
         return Ok(());
     };
     let resolved = resolve_framebuffer(context, dst)?;
