@@ -85,3 +85,5 @@
 - `0741` §9 의 한계는 그대로다.
 
 ### 8. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체 — `0741` 의 5파일에 `scripts/census-drive.sh` 와 이 파일이 더해졌다): BOUNDED 20회 / 10쌍 · PREFIX-EMBEDDED 0 · SUFFIX-ATTACHED 1회 / 1쌍. `0741` §10 의 수와 같다. BOUNDED 20회는 전부 `AGENTS.md` 에 원래 있던 글 속의 커밋된 픽스처 이름(`test_data/` 의 것)이고, 이 회차가 그 파일에서 고친 것은 회차 번호 하나다. SUFFIX-ATTACHED 1회는 `scripts/playability-census.mjs` 의 원래 있던 주석 속 메뉴 항목 이름이다. 이 회차가 쓴 글 · 코드 · 시험에 코퍼스 게임의 이름은 없다 — 게임은 sha256 앞 12자로만 적었고, 시험의 파일은 게임이 아닌 글자다.
