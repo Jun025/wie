@@ -112,7 +112,7 @@ const [cmd, ...rest] = MAIN ? process.argv.slice(2) : [];
 // the host's short build-slot count on 10 cores: a census shares the Mac with every other lane's builds
 // (2026-10-02: 20 emulator processes at load1 240 — CLAUDE.md «측정 스윕»). Each `--budget` call takes one
 // `build-slot run --long` lease (scripts/census-drive.sh) and these jobs run inside it — no slots of their own.
-function jobsFor(requested, ncpu) {
+export function jobsFor(requested, ncpu) {
   if (requested === undefined) return Math.max(1, Math.min(3, Math.floor(ncpu / 2)));
   const n = Math.max(1, Math.floor(Number(requested)) || 1);
   return Math.min(n, ncpu);
@@ -121,7 +121,7 @@ function jobsFor(requested, ncpu) {
 // copies (10 + 10 jobs on 10 cores) put load1 back at 528-592. So the lock is a FIXED path, not
 // one derived from the script's location, and a second run WAITS rather than refusing — a ticket
 // must not fail quietly because another lane got there first. mkdir is the atomic test-and-set.
-const LOCK = process.env.WIE_CENSUS_LOCK || '/tmp/wie-playability-census.lock';
+export const LOCK = process.env.WIE_CENSUS_LOCK || '/tmp/wie-playability-census.lock';
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -132,7 +132,7 @@ const alive = (pid) => {
 };
 // ponytail: a dead holder whose pid was reused reads as alive (waits until that pid exits), and two
 // waiters reclaiming the same stale lock at once can both proceed; pid+start-time is the upgrade.
-async function hostLock(dir, pollMs = 2000) {
+export async function hostLock(dir, pollMs = 2000) {
   for (let told = false; ; ) {
     try {
       mkdirSync(dir);
@@ -306,19 +306,19 @@ async function speed(t) {
 }
 
 const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join('\n');
-async function longplay(t, spec = {}) {
-  const d = join(out, t.sha);
+// `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
+export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long) {
   const f = join(d, 'L.json');
   if (existsSync(f)) return;
   mkdirSync(join(d, 'L'), { recursive: true });
   const keys = join(d, 'long.keys');
-  const reps = Math.ceil(opt.long / 10);
+  const reps = Math.ceil(secs / 10);
   // A `--titles` recipe is a prefix here too: the loop alone never leaves some logos and menus, and
   // a title whose music starts in play then reads `silent` (15 such, docs/report/0388 §1).
   writeFileSync(keys, longKeys(spec.keys ? readFileSync(spec.keys, 'utf8') : '', reps));
   // The backstop ended this run's first pass at 3 of 10 minutes (NO_TICK_CAP).
-  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(opt.long), ...NO_TICK_CAP, '--shotdir', join(d, 'L'), '--shot-every', '20', ...RELAUNCH, ...firstRestart(t), t.path];
-  const r = await validate(args, opt.long + 300, join(d, 'L.stderr'));
+  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(secs), ...NO_TICK_CAP, '--shotdir', join(d, 'L'), '--shot-every', '20', ...RELAUNCH, ...firstRestart(t), t.path];
+  const r = await validate(args, secs + 300, join(d, 'L.stderr'), bin);
   // `--keys` also shoots once per key step; only the `tNNN.N` timer shots are evenly spaced.
   const timed = existsSync(join(d, 'L'))
     ? readdirSync(join(d, 'L'))
@@ -353,9 +353,8 @@ const titleList = () => {
   }
   return m;
 };
-async function progress(t, spec = {}) {
-  const stem = opt.as ?? 'P';
-  const d = join(out, t.sha);
+// `d`, `bin` and `stem` are for a caller that is not a census run, as on probe().
+export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin, stem = opt.as ?? 'P') {
   const f = join(d, `${stem}.json`);
   if (existsSync(f)) return;
   const secs = spec.secs ?? opt.progress;
@@ -369,7 +368,7 @@ async function progress(t, spec = {}) {
   writeFileSync(keys, [spec.keys ? readFileSync(spec.keys, 'utf8') : '', ...Array(Math.ceil(total / 25)).fill(PROGRESS_KEYS)].join('\n'));
   const policy = v2 ? ['--stall-secs', String(PROGRESS_STALL), ...PROGRESS_ESCAPES.flatMap((e) => ['--stall-keys', e]), '--restart-at', String(secs), '--relaunch', '8'] : ['--relaunch', '3'];
   const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(total), ...NO_TICK_CAP, '--shotdir', shots, '--shot-every', String(PROGRESS_SHOT), ...policy, t.path];
-  const r = await validate(args, total + 300, join(d, `${stem}.stderr`));
+  const r = await validate(args, total + 300, join(d, `${stem}.stderr`), bin);
   const all = readdirSync(shots).filter((n) => n.endsWith('.png'));
   const timed = all.filter((n) => shotTime(n) !== null).sort(byShotTime);
   // Keep the timed frames (the curve's evidence, and the stuck frame to look at); drop per-key ones.
@@ -399,7 +398,7 @@ function readProgress(d, stem) {
 // The time is read off the name, never the index: names sort as text, and `t1000.0` < `t990.0`.
 // Until 2026-10-02 the frames were sorted that way, so every run past 1000 s (the 30-min reps of
 // docs/report/0393) was judged on frames out of order. A run recorded then is re-ordered here.
-function progressCurve(r) {
+export function progressCurve(r) {
   const seen = [];
   const uniq = [];
   let lastNew = 0;
@@ -459,7 +458,7 @@ export function fingerprint(png, G = 16) {
 // after the restart · `saved` = it wrote, nothing came back · `none` = no write at all. '' = not recorded.
 const saveOf = (r) => (!r?.db ? '' : r.db.resumed_reads > 0 ? 'resume' : r.db.writes > 0 ? 'saved' : 'none');
 // ok | stuck | error for one run. The stall line is a third of the run (10 min of 30), floored at 3 min.
-function progressRun(r) {
+export function progressRun(r) {
   if (!r) return null;
   if (r.result === 'FAIL') return 'error';
   const { stall } = progressCurve(r);
@@ -552,13 +551,12 @@ const EYE_STUCK = new Set(['93d5b6b8ceb5', '94a34abdea21']);
 
 function judge(sha) {
   const d = join(out, sha);
-  const A = read(join(d, 'A.json'));
-  const B = read(join(d, 'B.json'));
-  const L = read(join(d, 'L.json'));
-  const S = read(join(d, 'S.json'));
-  const P = readProgress(d, 'P');
-  const P2 = readProgress(d, 'P2');
-  if (!A || !B) return null;
+  const runs = { A: read(join(d, 'A.json')), B: read(join(d, 'B.json')), L: read(join(d, 'L.json')), S: read(join(d, 'S.json')), P: readProgress(d, 'P'), P2: readProgress(d, 'P2') };
+  return runs.A && runs.B ? judgeRuns(runs, d, sha) : null;
+}
+// The axis rules alone, for a caller that keeps the runs somewhere else (`scripts/intake-verify.mjs`):
+// `d` is where `L.stderr` lies, and a run that was not made is null.
+export function judgeRuns({ A, B, L = null, S = null, P = null, P2 = null }, d, sha) {
   const painted = (A.paints ?? 0) + (B.paints ?? 0) > 0;
   const content = A.content || B.content;
   const ax = {};
@@ -611,7 +609,7 @@ export function maxRun(hs) {
   return best;
 }
 
-const status = (ax) =>
+export const status = (ax) =>
   ax.boot === 'ok' && ax.render === 'ok' && ax.input === 'ok' && ax.longplay === 'ok' ? 'playable' : ax.boot === 'ok' && ax.render === 'ok' ? 'limited' : 'not-yet';
 
 const ISSUE_KO = {
@@ -630,7 +628,7 @@ const ISSUE_KO = {
 // First line + the first platform frame; a panic gets its source location from stderr.
 // ★Only platform paths survive: an app's own class names can spell its title.
 const PLATFORM = /^(java|javax|org\/kwis|com\/skt|com\/ktf|com\/lgt|com\/xce|net\/wie|mmpp|wipi)\//;
-function wallOf(reason, stderrPath) {
+export function wallOf(reason, stderrPath) {
   const lines = (reason ?? '').split('\n').map((l) => l.trim());
   // A register dump (`R0: 0x…`) follows the message on ARM errors; it differs per title.
   const head = lines.filter((l) => !l.startsWith('at ')).join(' ').replace(/\s+R\d+:.*$/, '');
@@ -908,7 +906,7 @@ const HAND_TIP = {
 // shell showed «화면만» and nothing else on three rows, 2026-10-08). The axes say it for most; the one
 // gap is a title whose long run was never measured (input ok, longplay n/a) — say exactly that.
 const UNMEASURED_KO = '오래 플레이해 보는 검사를 아직 마치지 못해서, 끝까지 잘 되는지는 아직 확인하지 못했어요.';
-function knownIssues(ax, st, sha12, lock, net) {
+export function knownIssues(ax, st, sha12, lock, net) {
   if (lock) return [LOCK_KO[lock]];
   if (net) return [net];
   const issues = Object.entries(ax)
@@ -952,7 +950,7 @@ const longplayVerdict = (probeErr, L, stderrPath) =>
 // notice waiting for NUM1 — the script's ceiling, not a frozen engine — and on a starved host a
 // live title paints too rarely to tell. `still` in census.tsv keeps the count for a human.
 // The exception block after the line, up to the next timestamped log line — a cluster wall.
-const uncaughtOf = (text) => /Uncaught exception in thread -?\d+:\n([\s\S]*?)(?=\n[^\n]*\d{4}-\d\d-\d\dT\d\d:|$)/.exec(text)?.[1] ?? null;
+export const uncaughtOf = (text) => /Uncaught exception in thread -?\d+:\n([\s\S]*?)(?=\n[^\n]*\d{4}-\d\d-\d\dT\d\d:|$)/.exec(text)?.[1] ?? null;
 
 // NFC: macOS hands back file names decomposed (NFD), and PR titles are composed.
 const displayTitle = (p) =>

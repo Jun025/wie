@@ -1,0 +1,49 @@
+{
+ "date": "2026-12-25",
+ "task": "wie-featurephone-unverified-upload-batch-verify-kit",
+ "title": "지원 목록에 없는 게임 파일 한 묶음을 사람 없이 돌려 보고 파일마다 판정을 내는 도구",
+ "summary": "scripts/intake-verify.mjs 를 더했다. 묶음(game.bin + meta.json)을 원본 그대로 헤드리스로 돌려 일곱 가지 판정(playable · limited · not-yet · needs-play · locked · network-wall · not-a-game)을 verify.json 으로 쓰고, playable 과 limited 에는 지원 목록 행 초안 compat-row.json 을 함께 쓴다. 판정 규칙은 report-repro 의 정적 검토와 census 의 잠금 · 통신망 벽 · 프로브 · 축 판정 · 진도 정책 실행 · 장주행을 그대로 부른다.",
+ "report": "docs/report/0730--2026-12-25--wie-featurephone-unverified-upload-batch-verify-kit.md",
+ "changes": [
+  "scripts/intake-verify.mjs — 새 도구(묶음 1개 · --batch · make-bundle · selftest). 호출 하나가 build-slot --long 임대 하나를 잡고 반납한다",
+  "scripts/playability-census.mjs — judge 의 규칙 부분을 judgeRuns 로 떼어 export · longplay 와 progress 가 출력 자리 · 바이너리를 인자로 받는다 · hostLock 등 export(census 동작은 그대로)",
+  "scripts/report-repro.mjs — identify · zipOf export",
+  "scripts/player-data.mjs — 축 어휘 변환을 contractAxes 로 떼어 export(fromCensus 가 그것을 부른다)",
+  "AGENTS.md — local-only 스크립트 목록에 한 줄"
+ ],
+ "verification": [
+  "node scripts/intake-verify.mjs selftest — 게임 파일 없이 판정 일곱 가지와 판정 없음 네 가지 · 행 초안의 키 집합을 wie 와 셸의 compat.json 두 파일과 대조",
+  "기존 selftest: report-repro 52/52 · census 70/70 · player-data 81 규칙 — origin/main 과 같은 수",
+  "기록된 census(429 타이틀 · 장주행 371)를 origin/main 과 이 브랜치의 report 로 다시 내어 census.tsv · clusters.md · compat.json 이 바이트 동일",
+  "로컬 코퍼스와 커밋된 픽스처로 만든 묶음 10개를 --batch --max 10 한 번으로 판정(회차 기록 §5)"
+ ],
+ "limits": [
+  "«플레이 화면에 닿았다»는 화면 새로움(16×16 휘도 지문)으로 잰다 — 커서 깜박임과 진행을 가르지 못하는 census 진도 축의 한계를 그대로 가진다",
+  "횟수로 안 잡히는 서버 벽은 처음 보는 파일에서는 needs-play 로 나온다(census 손 표는 아는 sha 뿐이다)",
+  "로컬 코퍼스에는 지금 엔진에서 그린 뒤 오류로 끝나는 판이 없어 limited 는 커밋된 픽스처와 selftest 로만 확인했다"
+ ],
+ "proposals": [
+  {
+   "kind": "product",
+   "title": "LGT 픽스처가 키를 700번쯤 받으면 SVC 스텁 칸 4,096개를 다 쓰고 죽는다",
+   "plainSummary": "커밋된 시험 픽스처 keydraw_lgt.zip 에 키를 계속 넣으면 «SVC stub space exhausted» 로 끝납니다. 진도 정책 키로는 122초(글꼴 스텁 841번), 0.1초마다 확인 키 하나로는 21초(691~731번)이고 인터프리터와 네이티브 AOT 둘 다 같습니다. 결과 줄의 svc_stub_slots 가 4096/4096 이라, 호출 한 번에 칸을 5~6개 쓰고 돌려주지 않는 모양입니다. 27키만 넣는 기존 러너 줄은 55번쯤만 그려서 이 자리에 닿지 않습니다.",
+   "userBenefit": "같은 호출 경로를 타는 LGT 게임이 있다면 몇 분 플레이한 뒤 꺼지는 문제를 미리 막습니다. 게임 파일 없이 픽스처만으로 재현되므로 회귀 시험으로 남길 수 있습니다.",
+   "why": "이 회차의 개발 실행에서 실제로 났습니다(회차 기록 §8). 지원 목록의 LGT 78행은 600초 장주행을 통과하므로 지금 목록에 영향이 있다는 증거는 없지만, 스텁 칸이 호출 수에 비례해 닳는 경로가 하나 있다는 것은 확인됐습니다.",
+   "tradeoff": "원인을 아직 모릅니다. 픽스처의 그리기 경로(글꼴을 매번 새로 만든다)에만 있는 일일 수 있고, 그러면 고쳐도 실제 게임에는 변화가 없습니다.",
+   "effort": "M — 스텁을 만드는 자리(wie-core-arm make_svc_stub 호출부)에서 같은 대상에 칸을 다시 쓰는지 확인하고, 픽스처 장주행을 cargo test 로 남깁니다.",
+   "target": "wie-core-arm · wie_lgt 의 SVC 스텁 할당 · test_data/keydraw_lgt.zip"
+  },
+  {
+   "kind": "meta",
+   "title": "beta clippy 가 patches/arm32_cpu 에서 11건으로 red 다(unstable_name_collisions)",
+   "plainSummary": "2026-12-25 에 beta 툴체인을 다시 받으니(1.102.0-beta.2) cargo +beta clippy --all -- -D warnings 가 patches/arm32_cpu 의 set_bit 호출 11곳에서 «표준 라이브러리에 같은 이름의 메서드가 생길 수 있다»로 실패합니다. stable 은 green 입니다.",
+   "userBenefit": "토요일 주간 rust.yml 의 beta 다리가 red 가 되기 전에 막습니다. 그 red 는 그 뒤 첫 착지 회차가 떠안게 됩니다.",
+   "why": "이 회차의 커밋 전 게이트에서 실제로 났습니다. 이 회차가 고친 것은 스크립트와 문서뿐이라 이 PR 과 무관하고, PR 의 beta 다리는 빈 통과라 PR 검사에는 보이지 않습니다.",
+   "tradeoff": "patches/arm32_cpu 는 상류 크레이트의 패치 사본이라, 호출부 11곳을 정규화 문법으로 바꾸면 상류와의 차이가 늘어납니다. 크레이트 단위 allow 한 줄이 더 작지만 린트를 끕니다.",
+   "effort": "S — 호출 11곳을 BitUtilExt::set_bit(...) 으로 바꾸거나 그 크레이트에 allow 를 둡니다.",
+   "target": "patches/arm32_cpu/src/arm.rs 등 · rust.yml 의 beta 다리"
+  }
+ ],
+ "adoptedProposals": [],
+ "declinedProposals": []
+}
