@@ -987,9 +987,9 @@ struct Args {
     /// every run. Adds `emulated_ms` to the JSON. OFF by default; with it absent nothing changes.
     #[arg(long, default_value_t = false)]
     emulated_clock: bool,
-    /// Microseconds one read of the `--emulated-clock` moves it. The default was set on real titles so
-    /// that a script written in wall seconds still walks its path (docs/report/0731); raise it for a
-    /// slower handset, lower it for a faster one.
+    /// Microseconds one read of the `--emulated-clock` moves it: raise it for a slower handset, lower
+    /// it for a faster one. From 20 to 200 the five scripts it was measured on ended on the same
+    /// screens (docs/report/0734).
     #[arg(long, value_name = "US", default_value_t = 50, requires = "emulated_clock", value_parser = clap::value_parser!(u64).range(1..=1000))]
     clock_step_us: u64,
     /// Microseconds one paint moves the `--emulated-clock`: a title that draws without ever sleeping

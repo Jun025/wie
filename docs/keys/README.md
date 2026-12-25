@@ -3,7 +3,7 @@
 One file is one path to a screen: key names and gaps, never game bytes. Grammar: `--keys` in `wie_validate --help`.
 A file whose name carries a title's sha256 first 12 is what `scripts/report-repro.mjs run` plays for that title.
 
-## Writing a script for `--emulated-clock` (measured in `docs/report/0731`)
+## Writing a script for `--emulated-clock` (measured in `docs/report/0734`)
 
 1. A gap is wall seconds by default, and a busy host stretches the title but not the gap: the same file lands on another screen and still says PASS.
 2. Under `--emulated-clock` a gap is seconds of a clock that moves 50 µs per clock read and 16 ms per paint (`--clock-step-us`, `--clock-paint-us`) — the same run every time, frame for frame under `WIE_AOT=off`.

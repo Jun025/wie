@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Does one key script reach the same screen every time it is replayed on this host? The measurement
-// behind `wie_validate --emulated-clock` (docs/report/0731), kept so the answer can be asked again.
+// behind `wie_validate --emulated-clock` (docs/report/0734), kept so the answer can be asked again.
 //
 // Local only: it runs game files (Constraint 9). Frames and result lines go to <out dir>, which must
 // be outside the repo; a title is named by its sha256's first 12 in everything written and printed.

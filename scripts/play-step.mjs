@@ -2,7 +2,7 @@
 // One step of playing by looking: append keys to a script, replay the whole script from the first
 // frame, and say what the screen is now and whether it moved. A run cannot be saved and resumed —
 // replaying IS how it is continued, so the replay runs under `wie_validate --emulated-clock`, where
-// the same script is the same run on a busy host (docs/keys/README.md, docs/report/0731).
+// the same script is the same run on a busy host (docs/keys/README.md, docs/report/0734).
 //
 // Local only: it runs a game file (Constraint 9), read where it lies — not copied, repacked or
 // renamed. The key script is key names and may be committed; frames go to --out, never under the repo.
