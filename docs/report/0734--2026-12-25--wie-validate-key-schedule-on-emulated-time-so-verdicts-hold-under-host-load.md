@@ -176,3 +176,5 @@ main 을 머지한 트리(#757 포함)에서 돌렸다.
 ### 9. 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 7파일의 본문 전체): BOUNDED 65회 / 30쌍 · SUFFIX-ATTACHED 1회 / 1쌍. 이 회차가 새로 쓴 것은 10회이고 전부 저장소에 커밋된 픽스처의 이름이다 — 이 기록 §5 · §7 · §8 의 9회와 `wie_validate.rs` 의 새 통합 테스트가 여는 픽스처 경로 1회. 나머지 55회는 원래 있던 글이다(`AGENTS.md` 20 · `scripts/report-repro.mjs` 5 · `wie_validate.rs` 30 — 도구는 고친 파일의 전체를 읽는다). SUFFIX-ATTACHED 1회는 `wie_validate.rs` 에 원래 있던 주석의 영어 낱말(복수형)이고 게임 이름이 아니다. 코퍼스 게임의 이름은 이 회차가 쓴 글에 없다 — 게임은 sha256 앞 12자로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=e7e196baa2673e81 B=65/30 P=0/0 S=1/1 -->
