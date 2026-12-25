@@ -166,7 +166,8 @@ function identOf(buf) {
 export function identify(bin, paths) {
   const out = [];
   for (let i = 0; i < paths.length; i += 100) {
-    const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000 }).trimEnd().split('\n');
+    // stderr is not handed down to the screen — it can name a file. A failure carries it in what is thrown.
+    const lines = execFileSync(bin, paths.slice(i, i + 100), { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd().split('\n');
     if (lines.length !== Math.min(100, paths.length - i)) throw new Error(`wie_identify printed ${lines.length} lines for ${Math.min(100, paths.length - i)} files`);
     out.push(...lines.map((l) => l.split('\t').map((v) => (v === '-' ? null : v))));
   }
