@@ -41,8 +41,8 @@
 | `--emulated-clock` | 꺼짐 | 검증기의 시계를 «읽힐 때와 그릴 때만 가는 시계»로 바꾼다. 매 실행 2026-01-01T00:00:00Z 에서 시작한다. 결과 줄에 `emulated_ms` 가 더해진다. |
 | `--clock-step-us N` | 50 | 시계를 한 번 읽을 때 가는 µs(1~1000). `--emulated-clock` 없이는 거절된다. |
 | `--clock-paint-us N` | 16000 | 화면을 한 번 그릴 때 가는 µs(0~1000000). `--emulated-clock` 없이는 거절된다. |
-| `report-repro.mjs run … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 위 셋을 `wie_validate` 로 그대로 넘긴다. `repro.json` 의 `recipe.clock` 에 `emulated` 가 적힌다. |
-| `intake-verify.mjs … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 대본이 들어가는 두 실행(플레이 · 장주행)에 위 셋을 넘긴다. 프로브 둘은 대본이 없어 벽시계 그대로다. `verify.json` 의 `play.clock` 에 `emulated` 가 적힌다. |
+| `report-repro.mjs run … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 위 셋을 `wie_validate` 로 그대로 넘긴다. `repro.json` 의 `recipe.clock` 에 `emulated` 가, 값을 준 인자는 `recipe.clock_step_us` · `recipe.clock_paint_us` 에 적힌다(§8-A). |
+| `intake-verify.mjs … --emulated-clock [--clock-step-us N] [--clock-paint-us N]` | 꺼짐 | 대본이 들어가는 두 실행(플레이 · 장주행)에 위 셋을 넘긴다. 프로브 둘은 대본이 없어 벽시계 그대로다. `verify.json` 의 `play.clock` 에 `emulated` 가, 값을 준 인자는 `play.clock_step_us` · `play.clock_paint_us` 에 적힌다 — 이번 호출의 인자가 아니라 플레이 실행 기록에서 읽는다(§8-A). |
 | `key-replay-stability.mjs run … --emulated-clock [-- <wie_validate 인자>]` | 꺼짐 | 같은 대본을 여러 번 돌려 표를 낸다. |
 | `play-step.mjs <게임 파일 또는 묶음 dir> --keys <대본> [--append "<키 …>"] [-- <wie_validate 인자>]` | — | 언제나 `--emulated-clock` 으로 재생한다. |
 
@@ -176,6 +176,64 @@ main 을 머지한 트리(#757 · #756 포함)에서 돌렸다.
 - 부하를 건 `yes` 프로세스는 측정마다 도구가 내렸고, 끝난 뒤 `pgrep -x yes` 는 0 이다.
 - `AGENTS.md` 는 `report-repro.mjs` 항의 끝에 포인터 한 문장을 더했다. 줄 수는 main 과 같은 849 다(상한 850).
 - proposals 0. `docs/player-updates` 항목 없음(게임이 도는 방식은 바뀌지 않았다).
+
+### 8-A. 게이트② 반려 뒤 고친 것 (`wie-validate-key-schedule-on-emulated-time-so-verdicts-hold-under-host-load-fix`)
+
+검수가 스크립트 두 곳을 반려했다(F1 · F2)와 판정을 막지 않는 발견 넷(F3 ~ F6). 이 절은 그 수정이고 Rust 변경은 0 이다. 위 §8 의 selftest 수는 이 절의 표가 갈음한다.
+
+**F1 — 도구가 어떻게 끝나도 부하와 검증기가 남지 않는다.** `key-replay-stability.mjs` 는 INT · TERM 만 잡았고 검증기는 어느 신호에서도 내리지 않았다. 이제 INT · TERM · HUP 에서 자기가 띄운 `yes` 와 검증기를 직접 내린다. 잡을 수 없는 끝(SIGKILL · 도구의 예외)에는 도구가 띄운 «지킴이» 프로세스 하나가 맡는다: 도구는 띄운 pid 와 끝난 pid 를 지킴이의 stdin 으로 알리고, 지킴이는 그 파이프가 닫히면(= 도구가 사라지면) 목록에 남은 pid 만 내린 뒤 끝난다. 지킴이는 신호를 무시하고 stdin 이 닫힐 때만 끝난다. 검증기의 pid 는 census 의 `validate` 가 받는 다섯째 인자(띄운 자식을 넘겨받는 콜백 · 기본 없음)로 얻는다 — census 자신은 그 인자를 쓰지 않는다.
+
+가짜 검증기(끝나지 않는 `sleep`)와 `--load 2` 로 도구에 신호를 보내고 5초 안에 남은 것을 셌다. 고치기 전은 1회, 고친 뒤는 3회씩이다(load1 98~136).
+
+| 도구에 보낸 신호 | 고치기 전 — 남은 `yes` · 검증기 | 고친 뒤 — 남은 `yes` · 검증기 · 지킴이 |
+|---|---|---|
+| TERM | 0/2 · 1/1 | 0/2 · 0/1 · 0 (3회 모두) |
+| INT | 0/2 · 1/1 | 0/2 · 0/1 · 0 (3회 모두) |
+| HUP | 2/2 · 1/1 | 0/2 · 0/1 · 0 (3회 모두) |
+| KILL | 2/2 · 1/1 | 0/2 · 0/1 · 0 (3회 모두) |
+
+고치기 전 열은 검수의 표와 같다. selftest 는 네 신호와 «스스로 끝난 경우»(rc 0 · `results.json` 있음 · 잔류 0)를 본다.
+
+**F2 — 기록의 시계는 그 실행이 돈 시계다.** `intake-verify.mjs` 는 `play.clock` 을 이번 호출의 인자에서 적었고, `verify/` 에 이미 있는 플레이 · 장주행은 어느 시계로 돌았든 다시 돌리지 않았다. 이제 census 의 `progress` · `longplay` 가 넘겨받은 인자를 실행 기록의 `args` 에 남기고, `intake-verify` 는 P · P2 · L 기록의 시계(종류와 두 값)가 이번 호출과 다르면 그 기록을 지우고 다시 돌린다 — 엔진 핀이 다른 실행을 버리는 자리와 같은 방식이다. `play.clock` 과 두 값은 플레이 실행 기록에서 읽는다. `emulated_ms` 는 있는데 `args` 가 없는 기록(이 수정 전의 이 브랜치가 남긴 것)은 값을 알 수 없으므로 어느 호출과도 같지 않은 것으로 보고 다시 돌린다.
+
+검수의 재현(SKT 71d1d8235bd1 연습 묶음 · `--play-secs 10 --long 10` · 첫 호출은 `--budget 65 --max-calls 1` 로 플레이까지 돌고 rc 3)을 실제 검증기로 두 순서 모두 돌렸다:
+
+| 순서 | 판정 | `play.clock` | `P.json` 의 `emulated_ms` · `args` | `L.json` 의 `emulated_ms` | 플레이에 쓴 시간(두 호출 합) |
+|---|---|---|---|---|---|
+| 벽시계 → 새 시계 | playable | `emulated` | 130011 · `["--emulated-clock"]` | 10003 | 167.4초 |
+| 새 시계 → 벽시계 | playable | 없음 | 없음 · 없음 | 없음 | 167.2초 |
+
+두 순서 모두 플레이가 두 번 돌았다(합 167초 = 벽시계 실행 약 130초 + 새 시계 실행 약 37초). 고치기 전에는 첫 줄이 `play.clock: emulated` 인데 `P.json` 에 `emulated_ms` 가 없었다(검수 실측). selftest 는 두 순서 · 같은 시계는 그대로 쓰는 경우 · 값만 다른 경우를 본다.
+
+이미 판정이 끝난 묶음(`verify.json` 있음)은 종전대로 `--force` · `--keys` 없이는 다시 보지 않는다. 엔진 핀이 달라도 그렇다 — 같은 규칙이다.
+
+**F3 — «저장소 밖» 검사 하나.** `play-step.mjs` 와 `key-replay-stability.mjs` 가 `intake-verify.mjs` 의 `insideRepo` 를 가져다 쓴다(사본 없음). 그 함수는 아직 없는 디렉터리를 «실제로 있는 가장 가까운 부모»의 실제 경로로 푼다 — `--out` 은 만들기 전에 검사하기 때문이다. 저장소를 가리키는 심링크 아래의 `--out` 은 두 도구 모두 거절하고 저장소 안에 아무것도 만들지 않는다. `intake-verify make-bundle` 도 부모 디렉터리를 만들기 «전에» 검사한다(전에는 저장소 안에 빈 디렉터리를 만든 뒤 거절했다).
+
+**F4 — 기록만으로 다시 돌릴 수 있다.** 늘어난 칸:
+
+| 파일 | 칸 | 언제 적히나 | 값 |
+|---|---|---|---|
+| `repro.json` | `recipe.clock_step_us` · `recipe.clock_paint_us` | `--emulated-clock` 과 함께 그 값을 줬을 때 | 준 수(µs) |
+| `verify.json` | `play.clock_step_us` · `play.clock_paint_us` | 플레이 실행이 그 값으로 돌았을 때 | 준 수(µs) |
+| `verify/P.json` · `P2.json` · `L.json` | `args` | 호출자가 검증기 인자를 더 넘겼을 때(지금은 새 시계 인자뿐) | 넘긴 인자 배열 |
+
+값을 주지 않은 칸은 적지 않는다. 그때의 값은 같은 기록에 있는 엔진 핀의 `wie_validate` 기본값이다(지금 50 · 16000) — 기본값을 스크립트에 한 번 더 적지 않으려는 것이다. census 가 스스로 남기는 기록은 `args` 가 없어 그대로다.
+
+**F5 — 값만 주면 거절한다.** `report-repro.mjs run` 과 `intake-verify.mjs` 는 `--emulated-clock` 없이 `--clock-step-us` · `--clock-paint-us` 를 받으면 아무것도 돌리지 않고 rc 2 로 끝난다. 전에는 말없이 벽시계로 돌았다. 인자를 만드는 식은 `report-repro.mjs` 의 `clockArgs` 하나이고 `intake-verify.mjs` 가 가져다 쓴다(전에는 같은 식이 두 파일에 있었다).
+
+**F6 — 고치지 않았다(발견).** 새 시계의 kill 타이머는 `초 × 10 + 300` 이라 `intake-verify` 기본 길이면 플레이 한 번이 `build-slot --long` 임대 1건을 최대 7,500초(125분 · 임대 목표 30분의 4.2배) 쥘 수 있다. 권하는 값: 새 시계일 때 kill 을 `초 × 5 + 300` 으로, 기본 길이를 `--play-secs 360 · --long 480` 으로 — 지금까지 본 최악(새 시계 1초 = 벽시계 3.7초)에서 한 실행이 1,776초로 임대 목표 안이고 kill 은 2,700초다. 기본 길이 실행은 이번에도 재지 않았다.
+
+| 검증 | 결과 |
+|---|---|
+| `key-replay-stability.mjs selftest` | 7/7(4 + 신호 넷의 잔류 0 · 스스로 끝난 경우 · 심링크 `--out` 거절). 새 셋 중 둘은 고치기 전 red — 셋째는 고친 뒤 더했다 |
+| `play-step.mjs selftest` | 8/8(7 + 심링크 `--out` 거절 · 고치기 전 red) |
+| `intake-verify.mjs selftest` | 72/72(68 + 두 순서 · 같은 시계와 다른 값 · 값만 준 호출 거절 — 넷 다 고치기 전 red) |
+| `report-repro.mjs selftest` | 55/55(53 + 값 기록 · 값만 준 호출 거절 — 둘 다 고치기 전 red) |
+| `playability-census.mjs selftest` · `regression-diff.mjs selftest` | 70/70 · 26/26 |
+| `cargo fmt --all -- --check` · `cargo clippy --all -- -D warnings` · wasm32 clippy 둘 | 통과(Rust 변경 0). 전체 `cargo test` 와 게임 재현 50회는 다시 돌리지 않았다(티켓 지시) |
+
+- 이 회차가 띄운 `yes` · 가짜 검증기는 pid 로만 내렸고 끝난 뒤 남은 것은 0 이다. 연습 묶음 둘은 저장소 밖 스크래치에 만들어 디렉터리째 지웠다.
+- proposals 0. `docs/player-updates` 항목 없음.
 
 ### 9. 게임 파일명 유입
 

@@ -29,9 +29,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, relative, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { insideRepo } from './intake-verify.mjs';
 import { fingerprint, NO_TICK_CAP, validate } from './playability-census.mjs';
 import { MAX_FILE_BYTES, reviewArchive } from './report-repro.mjs';
 
@@ -63,7 +64,7 @@ export async function step(target, o) {
   if (!existsSync(o.bin)) throw new Stop(2, `wie_validate is not built at ${o.bin} — cargo build --release -p wie_cli --bin wie_validate`);
   const sha12 = sha256(readFileSync(game)).slice(0, 12);
   const out = resolve(o.out ?? join(tmpdir(), 'wie-play-step', sha12));
-  if (!relative(ROOT, out).startsWith('..')) throw new Stop(2, 'the out dir holds frames of a game file: put it outside the repo');
+  if (insideRepo(out)) throw new Stop(2, 'the out dir holds frames of a game file: put it outside the repo');
   mkdirSync(out, { recursive: true });
 
   const had = existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : '';
@@ -104,6 +105,7 @@ export async function step(target, o) {
 async function selftest() {
   const tmp = mkdtempSync(join(tmpdir(), 'wie-play-step-selftest-'));
   const cases = [];
+  const inRepo = join('target', `play-step-selftest-${process.pid}`); // git-ignored, and still inside the tree
   try {
     // 1×1 8-bit RGBA PNGs, as wie_validate writes them (filter 0): one black, one white.
     writeFileSync(join(tmp, 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64'));
@@ -139,6 +141,8 @@ echo '{"result":"PASS","stop":"deadline","input_steps":1,"input_steps_total":1,"
     mkdirSync(join(bundle, 'game'), { recursive: true });
     writeFileSync(join(bundle, 'game', 'x.zip'), 'PK not an archive');
     const refused = await step(bundle, o).catch((e) => e);
+    symlinkSync(ROOT, join(tmp, 'into-repo'));
+    const linked = await step(game, { ...o, out: join(tmp, 'into-repo', inRepo) }).catch((e) => e);
     cases.push(
       ['the first step makes the script and has no step before it', first.step === 1 && first.changed === null && first.cells_apart === null && first.keys === 1 && made === 'WAIT:5\n'],
       ['the replay is on the emulated clock, and what follows -- reaches the validator', /--inject --keys \S+ --max-ticks \d+ --emulated-clock --screenshot \S+step-001\.png --relaunch 1 \S+\.zip\n$/.test(argv) && !argv.includes('g.zip')],
@@ -147,9 +151,11 @@ echo '{"result":"PASS","stop":"deadline","input_steps":1,"input_steps_total":1,"
       ['a misspelt key is rc 2 and leaves the script as it was', bad instanceof Stop && bad.rc === 2 && readFileSync(keys, 'utf8') === before && before === 'WAIT:5\nOK:2\nDOWN:1 # into the menu\n'],
       ['without --append the script is replayed as it stands', replay.step === 4 && replay.appended === 0 && replay.changed === false && replay.keys === 3],
       ["a bundle's file that is no archive is refused before anything runs", refused instanceof Stop && refused.rc === 3],
+      ['an --out that is a link into the repo is rc 2, and nothing is made there', linked instanceof Stop && linked.rc === 2 && !existsSync(join(ROOT, inRepo))],
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+    rmSync(join(ROOT, inRepo), { recursive: true, force: true });
   }
   const failed = cases.filter(([, ok]) => !ok);
   for (const [name] of failed) console.error(`selftest FAIL: ${name}`);

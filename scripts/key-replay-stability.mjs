@@ -10,7 +10,9 @@
 //        [--bin target/release/wie_validate] [-- <wie_validate args …>]
 //       every game × run from the start, the interpreter (`WIE_AOT=off`), at most 3 at a time. Writes
 //       <out dir>/<sha12>-<run>.png (the last frame) and results.json. `--load N` keeps N `yes`
-//       processes running beside the runs and takes them down when it ends, however it ends.
+//       processes running beside the runs. They and the validators go down with the tool, however
+//       it ends: on INT · TERM · HUP it kills them itself, and a guard process that outlives it
+//       kills them when the tool is gone without a word (SIGKILL · a crash).
 //       What follows `--` goes to wie_validate as written (e.g. --clock-step-us 20).
 //       Wrap one call in one lease: `build-slot run --long -- node scripts/key-replay-stability.mjs run …`.
 //   node scripts/key-replay-stability.mjs table <out dir> [<out dir> …]
@@ -18,16 +20,18 @@
 //       directory's usual one — fewer than 8 cells apart on the census's 16×16 luminance grid, its
 //       «another screen» rule; `same pixels` is the largest group of byte-identical last frames.
 //   node scripts/key-replay-stability.mjs selftest      no game file
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
-import { extname, join, relative, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { insideRepo } from './intake-verify.mjs';
 import { fingerprint, NO_TICK_CAP, validate } from './playability-census.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const SELF = fileURLToPath(import.meta.url);
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const apart = (a, b) => a.filter((v, k) => Math.abs(v - b[k]) > 32).length;
 const ANOTHER_SCREEN = 8;
@@ -44,15 +48,38 @@ export function usual(fps) {
 export const sameScreen = (fps, ref) => fps.filter((f) => apart(f, ref) < ANOTHER_SCREEN).length;
 export const largestGroup = (keys) => Math.max(0, ...Object.values(keys.reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {})));
 
+// Signals are for the tool: the guard ends when its stdin does, and not before.
+const GUARD = `const live = new Set(); let rest = '';
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => {});
+process.stdin.on('data', (b) => { const ls = (rest + b).split('\\n'); rest = ls.pop(); for (const l of ls) l[0] === '-' ? live.delete(Number(l.slice(1))) : live.add(Number(l)); });
+process.stdin.on('end', () => { for (const p of live) try { process.kill(p, 'SIGKILL'); } catch {} });`;
+
 const idleTimes = () => cpus().reduce((s, c) => ({ idle: s.idle + c.times.idle, all: s.all + Object.values(c.times).reduce((a, b) => a + b, 0) }), { idle: 0, all: 0 });
 
 async function run(out, o) {
-  if (!relative(ROOT, out).startsWith('..')) throw new Error('the out dir holds frames of game files: put it outside the repo');
+  if (insideRepo(out)) throw new Error('the out dir holds frames of game files: put it outside the repo');
   mkdirSync(out, { recursive: true });
   const scratch = mkdtempSync(join(tmpdir(), 'wie-key-replay-'));
+  // The guard: told each pid this tool starts (`<pid>`) and each that ended (`-<pid>`), it kills the
+  // ones still listed when its stdin closes — which is this tool ending, however it ends.
+  const guard = spawn(process.execPath, ['-e', GUARD], { stdio: ['pipe', 'ignore', 'ignore'] });
+  guard.stdin.on('error', () => {}); // a guard that is gone is no reason to lose the runs
+  const kids = new Set();
+  const watch = (p) => {
+    kids.add(p);
+    guard.stdin.write(`${p.pid}\n`);
+    p.on('close', () => kids.delete(p) && guard.stdin.write(`-${p.pid}\n`));
+  };
   const yes = Array.from({ length: o.load }, () => spawn('yes', { stdio: 'ignore' }));
-  const down = () => yes.forEach((p) => p.kill('SIGKILL'));
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (down(), process.exit(130)));
+  yes.forEach(watch);
+  // Its own children first, the guard last: a tool killed between the two still has the guard.
+  const down = () => {
+    for (const p of kids) p.kill('SIGKILL');
+    kids.clear();
+    guard.kill('SIGKILL');
+    rmSync(scratch, { recursive: true, force: true });
+  };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => (down(), process.exit(130)));
   const rows = [];
   const before = idleTimes();
   const load1 = [loadavg()[0]];
@@ -77,6 +104,7 @@ async function run(out, o) {
           o.emulated ? t.secs * 10 + 300 : t.secs + 120,
           join(out, `${t.sha12}-${t.i}.stderr`),
           o.bin,
+          watch,
         );
         rows.push({ sha12: t.sha12, i: t.i, result: r.result, stop: r.stop ?? null, input_steps: r.input_steps ?? null, input_steps_total: r.input_steps_total ?? null, paints: r.paints ?? 0, emulated_ms: r.emulated_ms ?? null, wall_secs: Math.round((Date.now() - started) / 100) / 10, script_secs: Math.round(t.secs), pixels: existsSync(png) ? sha256(readFileSync(png)).slice(0, 16) : null });
       }
@@ -84,7 +112,6 @@ async function run(out, o) {
     await Promise.all(Array.from({ length: Math.min(3, o.jobs) }, worker));
   } finally {
     down();
-    rmSync(scratch, { recursive: true, force: true });
   }
   load1.push(loadavg()[0]);
   const after = idleTimes();
@@ -112,7 +139,49 @@ function table(dirs) {
   }
 }
 
-function selftest() {
+// The tool itself under a signal, beside two `yes` and a validator that never ends — or, with no
+// signal, one that ends in 2 s and lets the tool end by itself: what it had started, and what of
+// that is still there once the tool is gone (5 s is given). Only pids seen starting under this
+// call's own tool are looked at, and put down at the end.
+export async function leftAfter(signal, tmp) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fake = join(tmp, 'never-ends.sh');
+  writeFileSync(fake, `#!/bin/sh\nexec sleep ${signal ? 600 : 2}\n`, { mode: 0o755 });
+  writeFileSync(join(tmp, 'g.zip'), 'not a game — the fake binary never opens it');
+  writeFileSync(join(tmp, 'k.keys'), 'WAIT:1\n');
+  const out = join(tmp, `out-${signal}`);
+  const tool = spawn(process.execPath, [SELF, 'run', out, '--game', `${join(tmp, 'g.zip')}=${join(tmp, 'k.keys')}`, '--runs', '1', '--load', '2', '--bin', fake], { stdio: 'ignore' });
+  const gone = new Promise((r) => tool.on('close', r));
+  const comm = (pid) => spawnSync('ps', ['-o', 'comm=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim().split('/').pop();
+  const alive = (k) => comm(k.pid) === k.comm;
+  let kids = [];
+  for (let i = 0; i < 100 && !(kids.filter((k) => k.comm === 'yes').length === 2 && kids.some((k) => k.comm === 'sleep')); i++) {
+    await sleep(100);
+    kids = spawnSync('pgrep', ['-P', String(tool.pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map((pid) => ({ pid: Number(pid), comm: comm(pid) }));
+  }
+  if (signal) tool.kill(signal);
+  const rc = await gone;
+  for (let i = 0; i < 50 && kids.some(alive); i++) await sleep(100);
+  const left = kids.filter(alive);
+  for (const k of left) process.kill(k.pid, 'SIGKILL');
+  const count = (ks, c) => ks.filter((k) => k.comm === c).length;
+  return { signal, rc, results: existsSync(join(out, 'results.json')), yes: count(kids, 'yes'), validators: count(kids, 'sleep'), yes_left: count(left, 'yes'), validators_left: count(left, 'sleep'), others_left: left.length - count(left, 'yes') - count(left, 'sleep') };
+}
+
+async function selftest() {
+  const tmp = mkdtempSync(join(tmpdir(), 'wie-key-replay-selftest-'));
+  const inRepo = join('target', `key-replay-selftest-${process.pid}`); // git-ignored, and still inside the tree
+  let signals, refused;
+  try {
+    signals = [];
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGKILL', null]) signals.push(await leftAfter(sig, tmp));
+    symlinkSync(ROOT, join(tmp, 'into-repo'));
+    refused = await run(join(tmp, 'into-repo', inRepo), { load: 0, runs: 0, jobs: 1, games: [], rest: [] }).then(() => false, () => true);
+    refused &&= !existsSync(join(ROOT, inRepo));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+    rmSync(join(ROOT, inRepo), { recursive: true, force: true });
+  }
   const flat = (v) => Array(256).fill(v);
   const moved = (n) => flat(0).map((v, k) => (k < n ? 200 : v)); // n cells apart from flat(0)
   const cases = [
@@ -120,9 +189,12 @@ function selftest() {
     ['seven cells apart is the same screen, eight is another', sameScreen([moved(7), moved(8), flat(0)], flat(0)) === 2],
     ['byte-identical frames are counted as their largest group', largestGroup(['a', 'b', 'a', 'a', 'c']) === 3 && largestGroup([]) === 0],
     ['a script is as long as its gaps, plus boot and tail', Math.abs(scriptSecs('WAIT:6 OK:3 # note\nOK\n') - 13.4) < 1e-9],
+    ['a tool ended by TERM · INT · HUP · KILL leaves none of its `yes` and no validator behind', signals.every((s) => s.yes === 2 && s.validators === 1 && s.yes_left + s.validators_left + s.others_left === 0), JSON.stringify(signals)],
+    ['one that ends by itself does too, with rc 0 and its results written', signals.at(-1).rc === 0 && signals.at(-1).results && signals.slice(0, 4).every((s) => !s.results)],
+    ['an out dir that is a link into the repo is refused, and nothing is made there', refused],
   ];
   const bad = cases.filter(([, ok]) => !ok);
-  for (const [name] of bad) console.error(`selftest FAIL: ${name}`);
+  for (const [name, , more] of bad) console.error(`selftest FAIL: ${name}${more ? ` — ${more}` : ''}`);
   console.log(`key-replay-stability selftest: ${cases.length - bad.length}/${cases.length}`);
   return bad.length ? 1 : 0;
 }
@@ -142,7 +214,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     else if (a.startsWith('--')) o.dirs.length = 9; // not a flag of this tool: the usage line
     else o.dirs.push(resolve(a));
   }
-  if (cmd === 'selftest') process.exit(selftest());
+  if (cmd === 'selftest') process.exit(await selftest());
   else if (cmd === 'run' && o.dirs.length === 1 && o.games.length) await run(o.dirs[0], o);
   else if (cmd === 'table' && o.dirs.length) table(o.dirs);
   else {

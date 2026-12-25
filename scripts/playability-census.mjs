@@ -213,11 +213,13 @@ function population(dirs) {
   return { titles: [...seen].map(([sha, path]) => ({ sha, path })).sort((a, b) => a.sha.localeCompare(b.sha)), files, excluded };
 }
 
-export function validate(args, killAfterSecs, stderrPath, bin = opt.bin) {
+// `spawned` is handed the child, for a caller that has to take it down itself when it is ended early.
+export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned) {
   return new Promise((done) => {
     // WIE_AOT=off: compat.json is a claim about the engine the product ships, and that is the interpreter
     // (wie_featurephone: `aot: None`). wie_validate's own default is native AOT (docs/report/0613).
     const child = spawn(bin, args, { env: { ...process.env, RUST_LOG: 'warn', RUST_MIN_STACK: '4194304', WIE_AOT: 'off' } });
+    spawned?.(child);
     let stdout = '';
     const tail = [];
     let warns = 0;
@@ -306,7 +308,8 @@ async function speed(t) {
 }
 
 const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join('\n');
-// `spec.args`: more wie_validate flags for a keyed run, from a caller that is not a census run. Under
+// `spec.args`: more wie_validate flags for a keyed run, from a caller that is not a census run — kept
+// in the run's record as `args`, so the record says what it was run with. Under
 // `--emulated-clock` the kill timer is the run's only wall budget — one of its seconds has cost 3.7 on a starved host.
 const killAfter = (secs, args = []) => (args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300);
 // `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
@@ -330,6 +333,7 @@ export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin
     : [];
   r.shots = timed.map((n) => sha256(readFileSync(join(d, 'L', n))));
   r.recipe = spec.keys ? basename(spec.keys) : null;
+  if (spec.args?.length) r.args = spec.args;
   writeFileSync(f, JSON.stringify(r));
 }
 
@@ -382,6 +386,7 @@ export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   r.secs = secs;
   r.policy = v2 ? 'v2' : 'v1';
   r.recipe = spec.keys ? basename(spec.keys) : null;
+  if (spec.args?.length) r.args = spec.args;
   writeFileSync(f, JSON.stringify(r));
 }
 // `--shot-every` frame time from its name (`<stem>__t1000.0.png` -> 1000), null for a per-key shot.
