@@ -410,7 +410,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
 - **`scripts/regression-census.sh` — local only (same reason); the weekly regression watch over that census.**
   It measures `origin/main` on every title and reports only rows that went DOWN against
   `docs/player-data/compat.json`, pair-confirmed; it never writes compat. Rules: `scripts/regression-diff.mjs`
-  header (`selftest` there). Output: `~/orchestrator/reports/evidence/wie-weekly-regression/<date>.md` + one ledger line.
+  header (`selftest` there). Output: `~/orchestrator/reports/evidence/wie-weekly-regression/<date>.md` + one ledger line. A listed title only the intake queue holds is read there by sha256, and rows with a key script have their play progress held to their own last record, some each week in turn (`docs/report/0741`, `0742`).
   Its first step is **`scripts/perf-watch.sh`, the speed axis** the census cannot see: fixed samples, last round's pin
   against `origin/main` side by side, native CPU per 50M ticks (per 1000 paints on the Java-run samples that draw — two judging units) + browser paints per 30 s, pair-confirmed
   (`WIE_PERF_REGRESSION` / `WIE_PERF_CLEAR`, each with `unmeasured=<k>/<owed>` / `WIE_PERF_SKIPPED streak=` in round

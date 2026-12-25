@@ -5,7 +5,9 @@
 # One lease for the whole sweep held the long pool 5–7.5 h (2026-10-05~08) — never wrap this script
 # itself in build-slot. No host-load polling here: waiting for the lease is the throttle.
 # Keep drivers here; do not copy them into scratch (CLAUDE.md «측정 스윕»).
-# CENSUS_DEADLINE=<epoch s>: no call starts past it and none is budgeted past it (exit 3 = more remain).
+# CENSUS_DEADLINE=<epoch s>: no call starts past it and none is budgeted past it (exit 3 = more remain). The wait
+# for the lease is not inside that check — the census reads the same variable again before every title it hands out,
+# so a call whose lease came after the deadline runs nothing and exits 3.
 set -u
 cd "$(dirname "$0")/.."
 BUDGET=${CENSUS_BUDGET:-900} # + the longest title in flight: a 600 s progress run ends ≤ ~1700 s

@@ -14,6 +14,10 @@
 //   node scripts/playability-census.mjs run --bin <wie_validate> --out <dir> [--jobs <= ncpu, default min(3, ncpu/2)]
 //        [--secs 30] [--long 600] [--only probe|long|speed] <corpus dir>...
 //   node scripts/playability-census.mjs run … --only progress [--progress 1800] [--titles <file>] [--as P|P2] [--policy v1]
+//        titles are run longest first and, among equals, in the order of --titles (the weekly watch lists its rows by turn)
+//        [--gate probes]   a title needs only boot and render `ok`, not a clean long run as well — the weekly watch, whose
+//        round makes a long run on a few rows only
+//        [--kill-after <secs>]   no keyed run of this call outlives that much wall time (see killAfter())
 //   node scripts/playability-census.mjs run … --only long --titles <file>   the long run, recipe-prefixed
 //        (`<sha12> [secs] [recipe keys file | -] [emulated]`; keep the recipes in game_lab/ — they spell a title's menus.
 //        `emulated` runs that title on wie_validate's emulated clock — the weekly watch writes it for the titles of
@@ -22,6 +26,8 @@
 //        the default loop below walks those titles into their own quit item, so without it they read `short`)
 //   node scripts/playability-census.mjs run … --budget <secs>   stop handing out titles after <secs> (wait for
 //        the census lock included); exit 3 = more remain. One lease per call — `scripts/census-drive.sh` loops it.
+//        CENSUS_DEADLINE=<epoch s> (that driver's): no title is handed out past it either — exit 3. The driver reads
+//        it before it waits for its lease and this call then waits for the census lock; both waits can outlast it.
 //   node scripts/playability-census.mjs report --out <dir> --pin <wie sha>
 //        [--compat <compat.json>] [--changes <changes.json>] [--prs <gh-merged.json>]
 //        [--speed <browser runs.jsonl>]
@@ -195,7 +201,7 @@ if (out) mkdirSync(out, { recursive: true });
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 // ── population: one entry per sha256, first path wins ──────────────────────
-function population(dirs) {
+export function population(dirs) {
   const seen = new Map();
   const excluded = {};
   let files = 0;
@@ -241,7 +247,11 @@ export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned
         if (tail.length > 200) tail.shift();
       }
     });
-    const timer = setTimeout(() => child.kill('SIGKILL'), killAfterSecs * 1000);
+    let ours = false;
+    const timer = setTimeout(() => {
+      ours = true;
+      child.kill('SIGKILL');
+    }, killAfterSecs * 1000);
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       writeFileSync(stderrPath, tail.join('\n'));
@@ -251,8 +261,9 @@ export function validate(args, killAfterSecs, stderrPath, bin = opt.bin, spawned
         r = JSON.parse(line);
       } catch {
         // A signal here is the process dying (SIGABRT = an abort inside the engine), or our own
-        // SIGKILL at killAfterSecs; the reason says which.
-        r = { result: 'FAIL', reason: signal ? `died on ${signal}${signal === 'SIGKILL' ? ` (census kill at ${killAfterSecs}s)` : ''}` : `no result line (rc=${code})`, paints: 0 };
+        // SIGKILL at killAfterSecs; the reason says which. A SIGKILL that is not ours is the system's
+        // (memory pressure): the title's doing, so it carries no «census kill» and reads as any other death.
+        r = { result: 'FAIL', reason: signal ? `died on ${signal}${ours ? ` (census kill at ${killAfterSecs}s)` : ''}` : `no result line (rc=${code})`, paints: 0 };
       }
       r.rc = code;
       r.stderr_warns = warns;
@@ -314,7 +325,9 @@ const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join
 // `spec.args`: more wie_validate flags for a keyed run, from a caller that is not a census run — kept
 // in the run's record as `args`, so the record says what it was run with. Under
 // `--emulated-clock` the kill timer is the run's only wall budget — one of its seconds has cost 3.7 on a starved host.
-const killAfter = (secs, args = []) => (args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300);
+// `--kill-after <secs>` (keyed runs of this call) lowers that budget for a caller with a wall budget of its own: a run cut
+// there is the census's kill — unmeasured, never an `error`.
+export const killAfter = (secs, args = [], cap = opt['kill-after']) => Math.min(args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300, Number(cap ?? Infinity));
 // `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
 export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long) {
   const f = join(d, 'L.json');
@@ -393,7 +406,7 @@ export async function progress(t, spec = {}, d = join(out, t.sha), bin = opt.bin
   writeFileSync(f, JSON.stringify(r));
 }
 // `--shot-every` frame time from its name (`<stem>__t1000.0.png` -> 1000), null for a per-key shot.
-const shotTime = (n) => {
+export const shotTime = (n) => {
   const m = /__t(\d+\.\d)\.png$/.exec(n);
   return m ? Number(m[1]) : null;
 };
@@ -470,7 +483,7 @@ export function fingerprint(png, G = 16) {
 const saveOf = (r) => (!r?.db ? '' : r.db.resumed_reads > 0 ? 'resume' : r.db.writes > 0 ? 'saved' : 'none');
 // ok | stuck | error for one run. The stall line is a third of the run (10 min of 30), floored at 3 min.
 export function progressRun(r) {
-  if (!r) return null;
+  if (!r || censusKilled(r)) return null; // killed at the census's own limit: no line to read, as on the long run
   if (r.result === 'FAIL') return 'error';
   const { stall } = progressCurve(r);
   return stall >= Math.max(180, r.secs / 3) ? 'stuck' : 'ok';
@@ -491,12 +504,19 @@ function progressAxis(P, P2) {
 // flight finish, so a call lasts budget + its longest title. Done titles are skipped on the next call
 // (`run` is resumable), so the cut changes when a title is measured, never what it measures.
 //   ponytail: a probe that starves every time is re-tried on every call; the driver's call cap bounds it.
+// CENSUS_DEADLINE is read here, each time a title is about to be handed out — not once at the start: this call may
+// have waited for its build-slot lease and then for the host lock, and a caller's wall budget counts those waits.
 const T0 = Date.now();
 let more = false;
+const pastDeadline = () => Date.now() >= (Number(process.env.CENSUS_DEADLINE) || Infinity) * 1000;
+const moreRemain = () => {
+  console.error(`${pastDeadline() ? 'CENSUS_DEADLINE passed' : `--budget ${opt.budget}s spent`} — more titles remain; run again (exit 3)`);
+  process.exit(3);
+};
 async function pool(items, jobs, fn) {
   let i = 0;
   let n = 0;
-  const over = () => opt.budget !== undefined && Date.now() - T0 > Number(opt.budget) * 1000;
+  const over = () => (opt.budget !== undefined && Date.now() - T0 > Number(opt.budget) * 1000) || pastDeadline();
   await Promise.all(
     Array.from({ length: jobs }, async () => {
       while (i < items.length) {
@@ -959,7 +979,9 @@ const shortWall = (L, B) => `ended early (${L.stop}) — the unkeyed probe ${B?.
 // kill timer is the run's only wall budget (killAfter — 10.5× for a 600 s run, 5.3× was the most seen), and a host
 // busier than that would turn a guard into `error` and a weekly candidate. The same reading as intake-verify's `starved`.
 // The record stays on disk, so a resumed round does not run it again; regression-diff.mjs lists the row as unmeasured.
-const censusKilled = (L) => /^died on SIGKILL/.test(L.reason ?? '');
+// Only the kill validate() made itself: a SIGKILL from the system (a title that ate the memory) is an `error`.
+// A record from before validate() told the two apart says «census kill» on every SIGKILL and keeps that reading.
+const censusKilled = (L) => /^died on SIGKILL \(census kill/.test(L.reason ?? '');
 const longplayVerdict = (probeErr, L, stderrPath) =>
   probeErr ? 'error' : !L || censusKilled(L) ? 'n/a' : L.result === 'FAIL' || guestDied(L, stderrPath) ? 'error' : endedEarly(L) ? 'short' : 'ok';
 // ponytail: no `stall` verdict. Measured on this census's first pass: of 40 runs with 4+ identical
@@ -1047,6 +1069,7 @@ if (cmd === 'selftest') {
       const m = parseTitles('aaaaaaaaaaaa\nbbbbbbbbbbbb 600 - emulated\ncccccccccccc 600 /r/c.keys emulated # note\ndddddddddddd 600 /r/d.keys\n');
       return !m.get('aaaaaaaaaaaa').args && m.get('bbbbbbbbbbbb').keys === null && m.get('bbbbbbbbbbbb').args.join() === '--emulated-clock' && m.get('cccccccccccc').keys === '/r/c.keys' && m.get('cccccccccccc').args.length === 1 && !m.get('dddddddddddd').args;
     })()],
+    ['the kill timer: the run\'s time + 5 min, ten times that on the emulated clock, and never past --kill-after', killAfter(600) === 900 && killAfter(720, ['--emulated-clock']) === 7500 && killAfter(720, ['--emulated-clock'], '600') === 600 && killAfter(600, [], '2000') === 900],
     ['a long-run recipe comes before the loop', longKeys('NUM2:3', 2).split('\n')[0] === 'NUM2:3' && longKeys('NUM2:3', 2).split('\n').length === 3],
   ];
   // Progress: 60 shots over 600 s. New frames until 400 s, then the same two alternating (a blink).
@@ -1158,6 +1181,15 @@ if (cmd === 'selftest') {
         return killed.result === 'FAIL' && /census kill at 1s/.test(killed.reason) && longplayVerdict(false, killed, join(tmp, 'K.stderr')) === 'n/a';
       })()],
       ['… and a run that died on another signal is still an error', longplayVerdict(false, { result: 'FAIL', reason: 'died on SIGABRT', paints: 0 }, '/nonexistent') === 'error'],
+      ['… and so is one the system killed, not the census: no «census kill» in its reason', await (async () => {
+        writeFileSync(bin, '#!/bin/sh\nkill -9 $$\n', { mode: 0o755 });
+        const oom = await validate([], 30, join(tmp, 'O.stderr'), bin);
+        return oom.reason === 'died on SIGKILL' && longplayVerdict(false, oom, join(tmp, 'O.stderr')) === 'error' && progressRun({ ...oom, secs: 600, fp: [] }) === 'error';
+      })()],
+      ['a progress run the census killed is not measured, and its pair settles nothing', (() => {
+        const killed = { result: 'FAIL', reason: 'died on SIGKILL (census kill at 7500s)', secs: 600, fp: [] };
+        return progressRun(killed) === null && progressAxis(killed, null) === 'n/a';
+      })()],
       ['an older run is read off its tail', longplayVerdict(false, { result: 'UNMEASURED' }, join(tmp, 'old.stderr')) === 'error'],
       ['the wall is the exception, not the next log line', uncaughtOf(readFileSync(join(tmp, 'old.stderr'), 'latin1')) === 'java.lang.NullPointerException\n\tat java/lang/Thread.run()V'],
     );
@@ -1213,6 +1245,40 @@ if (cmd === 'selftest') {
     cases.push(['the run releases the lock on exit', !existsSync(lock)]);
     rmSync(tmp, { recursive: true, force: true });
   }
+  // `--only progress` through the real `run` path: two files that are not games, probes already on disk (boot and
+  // render `ok`, no long run), and a stand-in binary that writes down which file it was given.
+  {
+    const tmp = join('/tmp', `wie-census-progress-${process.pid}`);
+    rmSync(tmp, { recursive: true, force: true });
+    mkdirSync(join(tmp, 'corpus'), { recursive: true });
+    const shas = ['not a game 1', 'not a game 2'].map((text, i) => (writeFileSync(join(tmp, 'corpus', `${i}.zip`), text), sha256(Buffer.from(text)))).sort();
+    for (const s of shas) {
+      mkdirSync(join(tmp, 'out', s), { recursive: true });
+      for (const [stem, shot] of [['A', 'a'], ['B', 'b']]) writeFileSync(join(tmp, 'out', s, `${stem}.json`), JSON.stringify({ result: 'UNMEASURED', stop: 'deadline', paints: 5, content: true, shots: [shot] }));
+    }
+    const bin = join(tmp, 'fake.sh');
+    writeFileSync(bin, `#!/bin/sh\nfor a; do :; done\nshasum -a 256 "$a" | cut -c1-12 >>${join(tmp, 'ran')}\necho '{"result":"UNMEASURED","paints":1}'\n`, { mode: 0o755 });
+    // The turn order is not the sha order: the later sha first.
+    writeFileSync(join(tmp, 'titles'), [...shas].reverse().map((s) => `${s.slice(0, 12)} 600 - emulated\n`).join(''));
+    const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8').trim().split('\n') : []);
+    const run = (extra, env = {}) =>
+      new Promise((res) => {
+        const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'run', '--bin', bin, '--out', join(tmp, 'out'), '--only', 'progress', '--jobs', '1', '--titles', join(tmp, 'titles'), ...extra, join(tmp, 'corpus')], { env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock'), ...env } });
+        let err = '';
+        c.stderr.on('data', (d) => (err += d));
+        c.on('exit', (code) => res({ code, err }));
+      });
+    const plain = await run([]);
+    cases.push(['progress: without --gate probes a title with no clean long run is not a target', plain.code === 0 && ran().length === 0]);
+    const late = await run(['--gate', 'probes'], { CENSUS_DEADLINE: String(Math.floor(Date.now() / 1000) - 1) });
+    cases.push(['past CENSUS_DEADLINE no title is handed out — exit 3, nothing run', late.code === 3 && ran().length === 0 && late.err.includes('CENSUS_DEADLINE passed') && !existsSync(join(tmp, 'out', shas[0], 'P.json'))]);
+    const gated = await run(['--gate', 'probes'], { CENSUS_DEADLINE: String(Math.floor(Date.now() / 1000) + 600) });
+    cases.push(
+      ['progress: --gate probes takes a title on boot and render alone', gated.code === 0 && ran().length === 2 && shas.every((s) => existsSync(join(tmp, 'out', s, 'P.json')))],
+      ['progress: equal budgets run in the order --titles lists them, not by sha', ran().join() === [...shas].reverse().map((s) => s.slice(0, 12)).join()],
+    );
+    rmSync(tmp, { recursive: true, force: true });
+  }
   const bad = cases.filter(([, ok]) => !ok);
   for (const [name] of bad) console.error(`selftest FAIL: ${name}`);
   console.log(`selftest: ${cases.length - bad.length}/${cases.length}`);
@@ -1233,10 +1299,7 @@ if (cmd === 'run') {
   writeFileSync(join(out, 'population.json'), JSON.stringify({ ...pop, titles: all, dirs: [...new Set([...(prev?.dirs ?? []), ...opt.dirs.map((d) => resolve(d))])] }));
   console.error(`population: ${pop.files} files -> ${pop.titles.length} unique · excluded dirs ${JSON.stringify(pop.excluded)} · jobs ${opt.jobs}`);
   if (!opt.only || opt.only === 'probe') await pool(pop.titles, opt.jobs, probe);
-  if (more) {
-    console.error(`--budget ${opt.budget}s spent — more titles remain; run again (exit 3)`);
-    process.exit(3);
-  }
+  if (more) moreRemain();
   if (starved) console.error(`★${starved} probes starved (deadline, < 100 ticks, 0 paints) — not recorded; run again when the host is quieter`);
   if (opt.only === 'progress') {
     // Targets: playable, or limited with a clean longplay — the titles a player can get into.
@@ -1244,11 +1307,13 @@ if (cmd === 'run') {
     const cand = pop.titles.filter((t) => {
       if (list && !list.has(t.sha.slice(0, 12))) return false;
       const j = judge(t.sha);
-      return j && j.ax.boot === 'ok' && j.ax.render === 'ok' && j.ax.longplay === 'ok';
+      return j && j.ax.boot === 'ok' && j.ax.render === 'ok' && (j.ax.longplay === 'ok' || opt.gate === 'probes');
     });
-    // Longest budgets first, so a 60-minute run does not start last and set the wall time alone.
+    // Longest budgets first, so a 60-minute run does not start last and set the wall time alone; equal budgets in
+    // the order --titles lists them — the caller's turn order, so a call cut short drops the rows that were owed last.
     const spec = (t) => list?.get(t.sha.slice(0, 12)) ?? {};
-    cand.sort((a, b) => (spec(b).secs ?? opt.progress) - (spec(a).secs ?? opt.progress));
+    const turn = new Map([...(list?.keys() ?? [])].map((s, i) => [s, i]));
+    cand.sort((a, b) => (spec(b).secs ?? opt.progress) - (spec(a).secs ?? opt.progress) || (turn.get(a.sha.slice(0, 12)) ?? 0) - (turn.get(b.sha.slice(0, 12)) ?? 0));
     console.error(`progress: ${cand.length} titles × ${opt.progress}s default (as ${opt.as ?? 'P'})`);
     await pool(cand, opt.jobs, (t) => progress(t, spec(t)));
   } else if (opt.only === 'speed') {
@@ -1268,10 +1333,7 @@ if (cmd === 'run') {
     console.error(`longplay: ${cand.length} candidates × ${opt.long}s`);
     await pool(cand, opt.jobs, (t) => longplay(t, list?.get(t.sha.slice(0, 12)) ?? {}));
   }
-  if (more) {
-    console.error(`--budget ${opt.budget}s spent — more titles remain; run again (exit 3)`);
-    process.exit(3);
-  }
+  if (more) moreRemain();
 } else if (MAIN) {
   const pop = read(join(out, 'population.json'));
   const prs = opt.prs ? read(resolve(opt.prs)) : [];
