@@ -54,7 +54,7 @@
 | `row_check` | 행 초안을 지원 목록 검사기(`validateCompat`)에 넣은 결과 — 빈 배열이면 통과 | 추가 |
 | `notes` · `generatedAt` | 참고 코드(`meta-contentkey-differs`) · 쓴 시각 | 추가 |
 
-- ★**계약에 없는 동작 하나**: 잴 수 없었던 묶음에는 `verify.json` 을 쓰지 않는다(rc 2 · 이유는 `verify/unmeasured.json` 의 `reason` — `sha-mismatch` · `no-game-file` · `starved-probe` · `bundle-inside-repo`). 호스트가 굶긴 프로브를 `not-yet` 로 내면 건강한 판이 «고치는 중»으로 가기 때문이다. I-O 는 `verify.json` 이 없는 묶음을 «아직 판정 전»으로 두고 다음 날 다시 돌리면 된다.
+- ★**계약에 없는 동작 하나**: 잴 수 없었던 묶음에는 `verify.json` 을 쓰지 않는다(rc 2 · 이유는 `verify/unmeasured.json` 의 `reason` — `sha-mismatch` · `no-game-file` · `starved-probe` · `bundle-inside-repo`). 호스트가 굶긴 프로브를 `not-yet` 로 내면 건강한 판이 «고치는 중»으로 가기 때문이다. I-O 는 `verify.json` 이 없는 묶음을 «아직 판정 전»으로 두고 다음 날 다시 돌리면 된다. (고침 회차에서 사유가 늘었고 진도 · 장주행의 굶은 실행도 여기로 온다 — 지금 값은 `docs/report/0732` §2.)
 - 설계 §6.3 의 이름과 어긋난 칸은 없다(«계약 이탈» 0). 위 «추가» 칸은 전부 설계가 이름을 정하지 않은 것이다.
 - `meta.json` 에서 읽는 것은 `sha256` 과 `contentKey` 둘뿐이고 둘 다 없어도 돈다(I-A 가 열 이름을 다르게 정해도 영향이 없다).
 - rc: 0 = 전부 판정 · 2 = 잴 수 없었던 묶음이 있다 · 3 = 호출 상한(60)에 닿았고 남은 묶음이 있다(다시 부르면 이어서 한다).
@@ -160,4 +160,4 @@
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 고친 7파일의 본문 전체): BOUNDED 58회 / 39쌍 · SUFFIX-ATTACHED 5회 / 2쌍. BOUNDED 58회 가운데 48회는 고친 파일에 원래 있던 글이다 — `scripts/player-data.mjs` 27회(같은 이름 판정 표) · `AGENTS.md` 20회 · `scripts/report-repro.mjs` 5회 · `scripts/playability-census.mjs` 1회. 이 회차는 그 파일들에서 `export` 와 인자 몇 줄만 고쳤고 도구는 파일 전체를 읽는다. 이 회차가 새로 쓴 것은 10회다 — 이 기록 7회(이 절이 적은 이름 3회 포함) · worklog 2회 · `scripts/intake-verify.mjs` 1회이고, 전부 `test_data/` 에 커밋된 시험 픽스처의 이름(`helloworld_ktf` · `keydraw_ktf` · `keydraw_lgt`)이다. SUFFIX-ATTACHED 5회는 전부 원래 있던 줄이다(`player-data.mjs` 의 같은 이름 판정 표 4회 · `playability-census.mjs` 의 요령 문장 1회) — 이 회차가 쓴 줄은 0이다. 이 회차가 쓴 글에 게임 제목은 없고, 판은 sha256 앞 12자로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=501505392984e3b6 B=58/39 P=4/4 S=5/2 -->
+고침 회차(`docs/report/0732`) 뒤의 수는 그 기록 §6 에 있다 — 위 수는 이 회차를 마친 때의 트리를 잰 것이고, 표식도 그리로 옮겼다.
