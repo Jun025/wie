@@ -47,6 +47,18 @@
 //             and that directory is the one the engine's reader takes — see `zipDirectory`) ·
 //             `entries` and `expanded_bytes` against the limits below (`MAX_*`) · `platform`, the
 //             loader `wie_identify` says takes it · `is_game`. `bytes` is the file's own size.
+//             A zip that is none of the three carrier packages and holds exactly one `.jar` (any
+//             depth, any case; macOS's `__MACOSX/` · `._name` forks not counted) is that jar zipped
+//             up — a download's jar with its `.jad` and the site's files. The engine names and boots
+//             it as the jar on its own (`wie_backend::wrapped_jar`; the `.jad` and the rest are not
+//             read), so here it is `J2ME` (or the jar's carrier) and run like any other. Two jars
+//             or none: still no loader's.
+//             `container_hint` says what a file no loader takes looks like, from entry names alone —
+//             `android-apk` (the file is an Android app: named `.apk`, or `AndroidManifest.xml` and
+//             `classes.dex` at its root; or it holds exactly one `.apk` and no `.jar`, whatever data
+//             lies beside it) · `brew` (a `.mif` and a `.mod` in it) · else null, and null for
+//             every game. It is why a report can be answered, never a reason to run anything:
+//             `is_game` and the verdict do not read it.
 //   reason    why a verdict is `nongame`, the first check that failed, in this order:
 //             not-one-file (game/ holds more than a file, or a link) · too-large · sha-mismatch (the
 //             file's sha256, taken here, is not `game_sha256` — said even if the corpus holds the
@@ -61,7 +73,7 @@
 //   pin_delta the bundle's engine pin against origin/main: same · report-older (an ancestor) · unknown.
 //   verdict   unknown-file (no match) · locked · nongame (a reason above; for a corpus file: no
 //             loader takes it, or it sits in _nongame/) · ok (exact · attached) · sibling-ok.
-//   `match_by`, `corpus_sha256`, `reason` and `file_review.bytes` are additions to §4.5's shape.
+//   `match_by`, `corpus_sha256`, `reason`, `file_review.bytes` and `file_review.container_hint` are additions to §4.5's shape.
 //
 // ── run: what it presses, and what it counts ─────────────────────────────────
 // Keys: --keys, else the first recipe whose name carries the matched file's sha12 (docs/keys, then
@@ -280,6 +292,8 @@ function attachedGame(dir) {
   return { path, buf, bytes, sha256: sha256(buf), ext: /\.(zip|jar)$/i.exec(all[0].name)?.[0].toLowerCase() ?? null };
 }
 
+const ZIP_END = Buffer.from('PK\x05\x06', 'latin1'); // the end record's signature: without it no reader opens a file as a zip
+
 // The central directory, strictly: every entry it counts is there and points at a local header
 // inside the file. Bytes before the archive are allowed, as in the census's reader (some SKT jars carry 32).
 // ponytail: no zip64 — a package of at most 16 MB has no use for it, so it reads as broken.
@@ -291,11 +305,21 @@ function attachedGame(dir) {
 // directory this review never saw. So the last record must be one that reader keeps, with its
 // directory ending where the record begins (from there it does not fall back: it reads these
 // entries or fails). Anything else is `broken-archive`; nothing is skipped to an earlier record.
+//
+// An entry's name is the other thing that reader does not take from where one would look: when the
+// entry's extra field in the directory holds an Info-ZIP Unicode Path field (0x7075), it calls the
+// entry by that field's name, not the header's (`apply_extra_fields`: the last such field whose CRC is
+// the header name's and whose bytes are UTF-8 — the field's version is not looked at, and the local
+// header's copy never). `names` is the header's name and every such field's, held to no CRC: a name
+// the engine may call the entry by is one the review answers for. `name` stays the header's.
+// Sizes and the place of the data it does take as read here: from the directory, the local header
+// giving only where the data begins; a ZIP64 field counts only where a size or offset is all ones,
+// which is past the limits or the file here (docs/report/0737 §5-B).
 function zipDirectory(buf) {
   const need = (ok) => {
     if (!ok) throw new Refused('broken-archive');
   };
-  const e = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  const e = buf.lastIndexOf(ZIP_END);
   need(e >= 0 && e + 22 <= buf.length);
   const [disk, cdDisk, onDisk, n, offset, comment] = [buf.readUInt16LE(e + 4), buf.readUInt16LE(e + 6), buf.readUInt16LE(e + 8), buf.readUInt16LE(e + 10), buf.readUInt32LE(e + 16), buf.readUInt16LE(e + 20)];
   need(disk === 0 && cdDisk === 0 && onDisk === n && e + 22 + comment <= buf.length);
@@ -304,21 +328,42 @@ function zipDirectory(buf) {
   const out = [];
   for (let p = offset + shift, i = 0; i < n; i++) {
     need(p + 46 <= e && buf.readUInt32LE(p) === 0x02014b50);
-    const [method, crc, csize, usize, nl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28)];
+    const [method, crc, csize, usize, nl, xl] = [buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 16), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28), buf.readUInt16LE(p + 30)];
     const lo = buf.readUInt32LE(p + 42) + shift;
     need(lo + 30 <= buf.length && buf.readUInt32LE(lo) === 0x04034b50);
     const s = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
     need(s + csize <= buf.length);
-    out.push({ name: buf.toString('latin1', p + 46, p + 46 + nl), method, crc, usize, body: buf.subarray(s, s + csize) });
-    p += 46 + nl + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+    const names = [buf.toString('latin1', p + 46, p + 46 + nl)];
+    for (let x = p + 46 + nl, end = Math.min(x + xl, buf.length), len; x + 4 <= end; x += 4 + len) {
+      len = buf.readUInt16LE(x + 2);
+      if (buf.readUInt16LE(x) === 0x7075 && len >= 5 && x + 4 + len <= end) names.push(buf.toString('latin1', x + 9, x + 4 + len));
+    }
+    out.push({ name: names[0], names, method, crc, usize, body: buf.subarray(s, s + csize) });
+    p += 46 + nl + xl + buf.readUInt16LE(p + 32);
   }
   return out;
 }
 
+// What macOS's archiver adds for each file it packs: never the game, and not counted as an entry of its kind.
+const FORK = /(^|\/)(__MACOSX\/|\._[^/]*$)/;
 const escapes = (name) => {
   const n = name.replaceAll('\\', '/');
   return n.startsWith('/') || /^[a-z]:/i.test(n) || n.includes('\0') || n.split('/').includes('..');
 };
+
+/**
+ * `file_review.container_hint`: what a file no loader takes looks like, from its name and its entry
+ * names — nothing is unpacked. The rule is in the header; a file that is not a zip has only its name.
+ */
+export function containerHint(fileName, buf) {
+  let names = [];
+  try {
+    names = zipDirectory(buf).map((e) => e.name.replaceAll('\\', '/')).filter((n) => !n.endsWith('/') && !FORK.test(n));
+  } catch {}
+  const count = (re) => names.filter((n) => re.test(n)).length;
+  const apk = /\.apk$/i.test(fileName) || (names.includes('AndroidManifest.xml') && names.includes('classes.dex')) || (count(/\.apk$/i) === 1 && !count(/\.jar$/i));
+  return apk ? 'android-apk' : count(/\.mif$/i) && count(/\.mod$/i) ? 'brew' : null;
+}
 
 /**
  * §4.5 `file_review`, the half that needs no engine: is the archive whole (every entry unpacks to
@@ -329,12 +374,13 @@ const escapes = (name) => {
 export function reviewArchive(buf) {
   const r = { archive: 'ok', expanded_bytes: 0, entries: 0, classes: 0, reason: null };
   const walk = (b, inner) => {
-    // An OMA DRM container where the jar should be is not a zip, and is the lock check's to name.
-    if (inner && b.toString('latin1', 0, 4) === 'odcf') return;
+    // An OMA DRM container where the jar should be is not a zip, and is the lock check's to name —
+    // unless it holds a zip end record: the engine's reader skips whatever precedes an archive, those four bytes too.
+    if (inner && b.toString('latin1', 0, 4) === 'odcf' && !b.includes(ZIP_END)) return;
     const entries = zipDirectory(b);
     r.entries += entries.length;
     if (r.entries > MAX_ENTRIES) throw new Refused('too-many-entries');
-    if (entries.some((e) => escapes(e.name))) throw new Refused('path-escape');
+    if (entries.some((e) => e.names.some(escapes))) throw new Refused('path-escape');
     for (const e of entries) {
       r.expanded_bytes += e.usize;
       if (r.expanded_bytes > MAX_EXPANDED) throw new Refused('expands-too-large');
@@ -346,7 +392,14 @@ export function reviewArchive(buf) {
       if (!data || data.length !== e.usize || crc32(data) !== e.crc) throw new Refused('broken-archive');
       if (/\.class$/i.test(e.name)) r.classes++;
       // ponytail: one level, the level the loaders and `lockOf` open; a jar inside that jar is bytes.
-      if (!inner && /\.jar$/i.test(e.name)) walk(data, true);
+      // What macOS's archiver adds beside a jar (`__MACOSX/._g.jar`) is bytes too — a fork is not a zip —
+      // but its name does not make it one: the carriers' loaders pick their jar by name (`*.jar`), fork
+      // name or not, and unpack it. So a fork-named entry is passed over only when it holds no zip end
+      // record, which no reader can open; one that holds it is counted like any other jar (and a real
+      // fork that happened to hold those four bytes would read `broken-archive`). A jar by any of its names
+      // (`zipDirectory`) is a jar here, and a fork only when every one of those names is a fork's.
+      const jar = e.names.filter((n) => /\.jar$/i.test(n));
+      if (!inner && jar.length && !(jar.every((n) => FORK.test(n.replaceAll('\\', '/'))) && !data.includes(ZIP_END))) walk(data, true);
     }
   };
   try {
@@ -455,7 +508,7 @@ async function filecheck(dir, o) {
     // the engine reads it (to name its platform, then for the two probes) only once that passed.
     [match, match_by, row] = ['attached', 'sha256', null];
     const { classes, reason: refused, ...seen } = att.ext ? reviewArchive(att.buf) : { reason: 'not-an-archive' };
-    review = { bytes: att.bytes, archive: null, expanded_bytes: null, entries: null, ...seen, platform: null, is_game: false };
+    review = { bytes: att.bytes, archive: null, expanded_bytes: null, entries: null, ...seen, platform: null, is_game: false, container_hint: null };
     reason = refused;
     if (!reason) {
       needBin(o.identifyBin, 'wie_identify');
@@ -468,6 +521,7 @@ async function filecheck(dir, o) {
         else reason = 'not-a-game';
       });
     }
+    if (!review.is_game) review.container_hint = containerHint(att.path, att.buf);
   } else if (row) {
     wall = await lockAndWall(join(o.corpus, row.path), row.sha256, o.bin);
     if (!row.platform || row.path.startsWith('_nongame')) reason = 'not-a-game';
@@ -671,7 +725,8 @@ async function run(dir, o) {
 
 // A real zip — CRCs, deflate unless told otherwise — which `storedZip` is not: the review and the
 // engine's reader both take it. Selftests only (this one's and `scripts/intake-verify.mjs`'s).
-export function zipOf(files, method = 8) {
+// `extra[name]` is that entry's extra field in the directory — where both readers take a name from.
+export function zipOf(files, method = 8, extra = {}) {
   const parts = [];
   const cen = [];
   let off = 0;
@@ -686,12 +741,13 @@ export function zipOf(files, method = 8) {
     c.writeUInt32LE(data.length, 20);
     c.writeUInt32LE(raw.length, 24);
     c.writeUInt16LE(n.length, 28);
+    c.writeUInt16LE(extra[name]?.length ?? 0, 30);
     c.writeUInt32LE(off, 42);
     const l = Buffer.alloc(30);
     l.writeUInt32LE(0x04034b50, 0);
     c.copy(l, 8, 10, 30); // method · time · date · crc · both sizes · name length: the same 20 bytes
     parts.push(l, n, data);
-    cen.push(c, n);
+    cen.push(c, extra[name] ? Buffer.concat([n, extra[name]]) : n);
     off += 30 + n.length + data.length;
   }
   const dir = Buffer.concat(cen);
@@ -872,7 +928,7 @@ esac
     const freshDir = attach('attached', fresh);
     const got = await filecheck(freshDir, opts);
     const rv = got.file_review;
-    cases.push(['a file the report brought and we do not hold is reviewed, named by the engine, and ok to run', got.match === 'attached' && got.verdict === 'ok' && got.reason === null && got.corpus_ref === null && rv?.archive === 'ok' && rv.entries > 0 && rv.expanded_bytes > 0 && rv.bytes === fresh.length && rv.platform === 'KTF' && rv.is_game === true]);
+    cases.push(['a file the report brought and we do not hold is reviewed, named by the engine, and ok to run', got.match === 'attached' && got.verdict === 'ok' && got.reason === null && got.corpus_ref === null && rv?.archive === 'ok' && rv.entries > 0 && rv.expanded_bytes > 0 && rv.bytes === fresh.length && rv.platform === 'KTF' && rv.is_game === true && rv.container_hint === null]);
     rmSync(join(tmp, 'handed'), { force: true });
     const ranFresh = await run(freshDir, { ...opts, secs: 20 });
     const link = `${sha256(fresh).slice(0, 12)}.zip`;
@@ -895,9 +951,44 @@ esac
       ['the lock is asked of an attached file too', locked.match === 'attached' && locked.lock === 'drm' && locked.verdict === 'locked' && locked.file_review?.is_game === true],
     );
 
+    // A download's jar zipped up with its descriptor and the site's files, in none of the three packages:
+    // the engine names it as the jar on its own, so it is a game and goes to the probes like any other.
+    const drawJar = zipEntries(readFileSync(join(ROOT, 'test_data/draw_j2me.zip')))[0].data();
+    const wrapped = (await filecheck(attach('wrapped-jar', zipOf({ '__MACOSX/._G.JAR': 'fork', 'd/g.jad': 'MIDlet-Name: g\r\n', 'd/G.JAR': drawJar, 'd/save.db': 'x' })), opts)).file_review;
+    const twoJars = await filecheck(attach('two-jars', zipOf({ 'a.jar': drawJar, 'b.jar': drawJar })), opts);
+    cases.push(
+      ['a zip that only wraps one jar is the game that jar is — a fork beside it is not opened as a jar', wrapped?.archive === 'ok' && wrapped.platform === 'J2ME' && wrapped.is_game === true && wrapped.container_hint === null],
+      ['a zip of two jars is still no loader’s', twoJars.verdict === 'nongame' && twoJars.reason === 'not-a-game' && twoJars.file_review.platform === null && twoJars.file_review.container_hint === null],
+    );
+    // What a file no loader takes looks like — from names alone, and it moves neither `is_game` nor the verdict.
+    const apk = zipOf({ 'AndroidManifest.xml': 'x', 'classes.dex': 'x', 'res/a.png': 'x' });
+    const hints = [
+      ['a zip whose one content is an Android app', attach('apk-in-zip', zipOf({ 'app.apk': apk }, 0)), 'android-apk', 'not-a-game'],
+      ['an Android app zipped up with its data folder', attach('apk-with-data', zipOf({ 'App.APK': apk, 'data/x/lib.so': 'x', '__MACOSX/._App.APK': 'x' }, 0)), 'android-apk', 'not-a-game'],
+      ['an Android app under a .zip name', attach('apk-as-zip', apk), 'android-apk', 'not-a-game'],
+      ['an Android app as it is', attach('apk', apk, {}, 'x.APK'), 'android-apk', 'not-an-archive'],
+      ['a BREW package', attach('brew', zipOf({ 'g.mif': 'x', 'g/g.mod': 'x', 'g/a.bar': 'x' })), 'brew', 'not-a-game'],
+      ['a module without its .mif', attach('mod-alone', zipOf({ 'binary.mod': 'x' })), null, 'not-a-game'],
+      ['a note', attach('note-hint', zipOf({ 'readme.txt': 'hello' })), null, 'not-a-game'],
+    ];
+    for (const [what, d, hint, reason] of hints) {
+      const fc = await filecheck(d, opts);
+      cases.push([`${what} is nongame (${reason}) with the hint ${hint}`, fc.verdict === 'nongame' && fc.reason === reason && fc.file_review?.is_game === false && fc.file_review.container_hint === hint]);
+    }
+
     const patch = (buf, at, to) => Buffer.concat([buf.subarray(0, at), to, buf.subarray(at + to.length)]);
     const zeros = zipOf({ 'a.bin': Buffer.alloc(1 << 20) });
     const bomb = zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED + 1) });
+    const bombJar = zipOf({ 'binary.mod': Buffer.alloc(MAX_EXPANDED) });
+    // An Info-ZIP Unicode Path field: the name the engine's reader gives the entry whose header says `header`.
+    const renamed = (header, to) => {
+      const head = Buffer.alloc(9);
+      head.writeUInt16LE(0x7075, 0);
+      head.writeUInt16LE(5 + to.length, 2);
+      head[4] = 1;
+      head.writeUInt32LE(crc32(Buffer.from(header, 'latin1')), 5);
+      return { [header]: Buffer.concat([head, Buffer.from(to, 'latin1')]) };
+    };
     // Two directories in one file. The last end record lists the package's own entries; the record
     // before it lists those and one more, past the limit. `at` · `v` set one field of the last
     // record: with it naming disk 1 (or any of the others below) the engine's reader passes it over
@@ -918,11 +1009,18 @@ esac
       ['an entry that unpacks past the size it states', attach('understated', patch(zeros, zeros.lastIndexOf(Buffer.from('PK\x01\x02', 'latin1')) + 24, Buffer.from([16, 0, 0, 0]))), 'broken-archive', 'broken'],
       ['a small file that unpacks past the limit', attach('bomb', bomb), 'expands-too-large', 'ok'],
       ['a file whose last end record the engine would pass over for an earlier one', attach('two-directories', twoDirs(4, 1)), 'broken-archive', 'broken'],
-      ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': zipOf({ 'a.bin': Buffer.alloc(MAX_EXPANDED) }) }, 0)), 'expands-too-large', 'ok'],
+      ['a small file that unpacks past the limit inside its jar', attach('bomb-in-jar', zipOf({ 'a.jar': bombJar }, 0)), 'expands-too-large', 'ok'],
+      // The same jar under the names macOS's archiver gives a fork: a carrier's loader opens it all the same (LGT: any `*.jar` holding `binary.mod`).
+      ...['._g.jar', 'd\\._g.jar', '__MACOSX\\g.jar', '__MACOSX/._g.jar'].map((name, i) => [`a small file that unpacks past the limit inside a jar named like a fork (${JSON.stringify(name)})`, attach(`bomb-in-fork-${i}`, zipOf({ app_info: 'x', [name]: bombJar }, 0)), 'expands-too-large', 'ok']),
+      // The same jar again under a header name that is no jar's, which the engine's reader replaces with the field's `g.jar`.
+      ...[{}, { app_info: 'x' }].map((beside, i) => [`a small file that unpacks past the limit inside a jar only its Unicode Path field names one${i ? ', beside app_info' : ''}`, attach(`bomb-in-renamed-${i}`, zipOf({ ...beside, 'g.bin': bombJar }, 0, renamed('g.bin', 'g.jar'))), 'expands-too-large', 'ok']),
+      // The same jar behind the four bytes an OMA DRM container starts with: the engine's reader skips what precedes an archive.
+      ['a small file that unpacks past the limit inside a jar that starts like a DRM container', attach('bomb-in-odcf', zipOf({ app_info: 'x', 'g.jar': Buffer.concat([Buffer.from('odcf'), bombJar]) }, 0)), 'expands-too-large', 'ok'],
       ['more entries than the limit', attach('entries', zipOf(Object.fromEntries(Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => [`${i}`, ''])), 0)), 'too-many-entries', 'ok'],
       ['an entry named out of the archive', attach('dotdot', zipOf({ 'ok.class': 'x', 'a/../../b.class': 'x' })), 'path-escape', 'ok'],
       ['an entry named out of the archive, the other slash', attach('backslash', zipOf({ '..\\b.class': 'x' })), 'path-escape', 'ok'],
       ['an entry with an absolute name', attach('absolute', zipOf({ '/tmp/b.class': 'x' })), 'path-escape', 'ok'],
+      ['an entry its Unicode Path field names out of the archive', attach('renamed-out', zipOf({ 'ok.class': 'x' }, 8, renamed('ok.class', '../b.class'))), 'path-escape', 'ok'],
       ['a whole archive no loader takes', attach('note', zipOf({ 'readme.txt': 'hello' })), 'not-a-game', 'ok'],
       ['a jar with no class in it', attach('classless', zipOf({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: x\r\n' }), {}, 'x.jar'), 'not-a-game', 'ok'],
       ['a file of a kind the engine does not load', attach('descriptor', Buffer.from('MIDlet-Name: x\r\n'), {}, 'x.jad'), 'not-an-archive', null],
@@ -980,7 +1078,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     } else if (cmd === 'filecheck' && dir) {
       const fc = await filecheck(dir, o);
       const rv = fc.file_review;
-      const reviewed = rv ? ` · review ${rv.archive ?? '-'} · ${rv.entries ?? '-'} entries · ${rv.bytes} -> ${rv.expanded_bytes ?? '-'} B · ${rv.platform ?? '-'}` : '';
+      const reviewed = rv ? ` · review ${rv.archive ?? '-'} · ${rv.entries ?? '-'} entries · ${rv.bytes} -> ${rv.expanded_bytes ?? '-'} B · ${rv.platform ?? '-'}${rv.container_hint ? ` · looks like ${rv.container_hint}` : ''}` : '';
       console.log(`report-repro filecheck: ${fc.verdict}${fc.reason ? ` [${fc.reason}]` : ''} (match ${fc.match}${fc.match_by ? ` by ${fc.match_by}` : ''} · file ${fc.corpus_sha256?.slice(0, 12) ?? '-'}${reviewed} · lock ${fc.lock} · netwall ${fc.netwall} · compat ${fc.compat?.status ?? '-'} · pin ${fc.pin_delta})`);
     } else if (cmd === 'run' && dir) {
       const res = await run(dir, o);

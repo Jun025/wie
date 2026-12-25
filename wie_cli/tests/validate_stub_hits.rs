@@ -6,7 +6,8 @@
 //! Committed fixtures only (no game bytes). `helloworld_ktf.zip` hits the MIDP `Font` stubs on
 //! boot and binds ~1,400 SVC stubs; `draw_j2me.jar` — extracted at test time from
 //! `draw_j2me.zip`, since only the zip is committed — boots and renders a J2ME guest with no ARM
-//! core; `draw_j2me.zip` itself fails to load, so nothing runs at all — the zero control.
+//! core; this crate's `Cargo.toml` is no game file, so nothing runs at all — the zero control.
+//! (`draw_j2me.zip` was that control until a zip that only wraps one jar began to run as the jar.)
 
 use std::process::Command;
 
@@ -113,7 +114,7 @@ fn svc_stub_slots_capacity_is_null_without_an_arm_core_test() {
 
 #[test]
 fn stub_hits_is_zero_when_nothing_ran_test() {
-    let line = run("draw_j2me.zip");
+    let line = run_path(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"));
     assert!(line.contains(r#""result":"FAIL""#), "{line}");
     assert_eq!(object(&line, "stub_hits"), r#"{"count":0,"distinct":0,"first":[]}"#);
     assert_eq!(object(&line, "svc_stub_slots"), r#"{"used":0,"capacity":null}"#);
