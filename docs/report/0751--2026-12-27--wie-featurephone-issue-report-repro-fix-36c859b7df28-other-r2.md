@@ -121,3 +121,5 @@ test result: FAILED. 0 passed; 1 failed
 - **`recipe.expect` 의 색 수 문턱(180)은 이 화면 · 이 시계의 값이다.** 글자 그리기를 다시 바꾸는 착지는 이 값을 움직일 수 있다.
 - **`--verify` 는 호스트가 바쁘면 판정을 미룬다**(`verify_load1_max 20`). 이 호스트가 지금 같으면(load1 40 이상) 묶음이 «고치고 있어요» 에 머문다.
 - 본 화면 11장(앞 회차의 3장 · 전후를 나란히 놓은 확대 5장 포함) · 추적 실행 7회 · 브라우저 실행 5회(3번 호출) · 그 밖의 네이티브 실행 약 20회. 이 판의 클래스 파일 하나를 스크래치에 풀어 `javap` 로 읽었고 바로 지웠다(코퍼스 파일 · repo 밖). 후속 제안 0.
+
+`node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 8개): 유입 9건(BOUNDED 9회 / 9쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 9쌍 가운데 이 회차가 더한 줄에서 나온 것은 §7 의 시험 파일 이름 여섯(`test_data/` 에 커밋된 fixture — 게임이 아니다)이고, 나머지 셋은 손댄 파일 둘(`STATE.md` · `wie-j2me/src/emulator.rs`)에 전부터 있던 fixture 이름이다(이 회차의 diff 가 더한 줄에는 0).
