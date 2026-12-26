@@ -165,4 +165,4 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 - `scripts/player-data.mjs` 의 27회(이름 20개)와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표(`SAME_NAME_HAND` · `SAME_GAME`)와 그 주석이다 — 목록의 `title` 을 정하는 표라 이름이 거기 있어야 한다. 이 회차는 그 줄을 고치지 않았다. `AGENTS.md` 의 20회는 원래 있던 글 속의 픽스처 이름이다.
 - 이 회차가 쓴 시험의 이름(«Star Run» · «Twin» · «New Game» 등)과 사본 실행의 초안 이름은 지어낸 것이다. 사본 실행에서 도구가 출력한 목록의 이름은 이 문서에 옮기지 않았다 — 목록의 행은 sha256 앞 12자로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=6 tree=57ceff2d9e33758b B=57/36 P=4/4 S=4/1 -->
+이 절의 수는 PR head `07665ccc3` 때의 것이다. `-fix` 회차가 문서를 고친 뒤의 수와 표식은 `docs/report/0746` §7 에 있다(표식은 그쪽으로 옮겼다).
