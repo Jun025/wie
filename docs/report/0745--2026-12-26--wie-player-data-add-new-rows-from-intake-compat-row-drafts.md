@@ -58,7 +58,7 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 - 고친 것: `write` · `check` 가 코퍼스에서 못 찾은 행을 intake 뿌리(`--intake <dir>` · 없으면 `WIE_INTAKE_ROOT` · 없으면 `~/.local/share/fp-intake`)에서 찾는다. 찾는 일은 주간 퇴행 감시가 쓰는 `regression-diff.mjs intake` 를 그대로 부른다(바이트의 sha256 이 디렉터리 이름과 같아야 하고 · `game.bin` 이 링크면 뺀다 — `docs/report/0741` §3). 링크는 임시 디렉터리에 `<sha12>.<zip|jar>` 로 만들고 프로세스가 끝날 때 지운다. 파일은 그 자리에서 읽는다.
 - **어느 이름으로 읽는가.** 묶음에는 파일 이름이 없는데 엔진(`wie_identify`)은 이름으로 담긴 방식을 읽는다 — 같은 바이트가 `.zip` 과 `.jar` 에서 다른 지문을 낸다(§7 의 표). 지문의 접두로는 못 가른다: jar 하나를 감싼 zip 도 `jar:` 다(12-25 착지). 그래서 «행이 이미 가진 지문을 엔진이 그대로 내는 이름»으로 읽는다(`.zip` 먼저 · 다음 `.jar`). 어느 이름도 그 지문을 내지 않으면 접두대로 읽어 `check` 가 차이로 보인다. 접두만 보고 고르면 `write` 가 감싼 zip 의 맞는 지문을 «파일 자체의 MD5»로 조용히 바꿔 쓴다 — 그 개악은 selftest 가 red 로 낸다.
 - intake 뿌리가 없으면 전과 같다(찾은 것 0).
-- `content-key.mjs --selftest` 에 한 묶음을 더했다: 픽스처 셋(통신사 꾸러미 · 맨 jar · jar 하나를 감싼 zip — 꾸러미와 감싼 zip 은 커밋된 파일이고, 맨 jar 는 커밋되지 않는 생성물이라 `-fix` 회차부터 생성기 `drawFixtureJar()` 의 바이트를 쓴다 · `docs/report/0746`)을 묶음 꼴로 놓으면 sha256 으로 찾아 파일 그대로와 같은 지문을 낸다 · 바이트가 디렉터리 이름과 다른 묶음은 그 행의 파일이 아니다 · 지문이 틀린 행도 읽기는 한다(접두대로) · 뿌리가 없으면 0.
+- `content-key.mjs --selftest` 에 한 묶음을 더했다: 픽스처 셋(통신사 꾸러미 · 맨 jar · jar 하나를 감싼 zip — 꾸러미와 감싼 zip 은 커밋된 파일이고, 맨 jar 는 커밋되지 않는 생성물이라 `-fix` 회차부터 생성기 `drawFixtureJar()` 의 바이트를 쓴다 · `docs/report/0747`)을 묶음 꼴로 놓으면 sha256 으로 찾아 파일 그대로와 같은 지문을 낸다 · 바이트가 디렉터리 이름과 다른 묶음은 그 행의 파일이 아니다 · 지문이 틀린 행도 읽기는 한다(접두대로) · 뿌리가 없으면 0.
 
 ### 5. 시험
 
@@ -165,4 +165,4 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 - `scripts/player-data.mjs` 의 27회(이름 20개)와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표(`SAME_NAME_HAND` · `SAME_GAME`)와 그 주석이다 — 목록의 `title` 을 정하는 표라 이름이 거기 있어야 한다. 이 회차는 그 줄을 고치지 않았다. `AGENTS.md` 의 20회는 원래 있던 글 속의 픽스처 이름이다.
 - 이 회차가 쓴 시험의 이름(«Star Run» · «Twin» · «New Game» 등)과 사본 실행의 초안 이름은 지어낸 것이다. 사본 실행에서 도구가 출력한 목록의 이름은 이 문서에 옮기지 않았다 — 목록의 행은 sha256 앞 12자로만 적었다.
 
-이 절의 수는 PR head `07665ccc3` 때의 것이다. `-fix` 회차가 문서를 고친 뒤의 수와 표식은 `docs/report/0746` §7 에 있다(표식은 그쪽으로 옮겼다).
+이 절의 수는 PR head `07665ccc3` 때의 것이다. `-fix` 회차가 문서를 고친 뒤의 수와 표식은 `docs/report/0747` §7 에 있다(표식은 그쪽으로 옮겼다).
