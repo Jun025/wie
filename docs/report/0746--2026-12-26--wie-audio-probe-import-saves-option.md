@@ -46,3 +46,7 @@
 - `node scripts/check-engine-contract.mjs`(146 pass · 0 violation) · `npm run audit`(AUDIT PASSED) · `node scripts/check-doc-liveness-parity.mjs`(OK · 25줄).
 - 연번: 게이트를 돌리는 사이 열린 PR #769 가 0745 를 먼저 들어 `check-docs-report-serial` 이 red 였다. 늦게 든 쪽인 이 회차가 0746 으로 옮겼다(그 뒤 OK). 옮긴 뒤에는 `cargo fmt --all -- --check` · `AGENTS.md` 를 읽는 `dod_ci_parity` 시험 · 문서 검사기만 다시 돌렸다(바뀐 것은 파일 이름과 `AGENTS.md` 의 번호 네 글자다).
 - 후속 제안 0건(worklog 없음) · player-updates 없음(판의 동작이 바뀌지 않는다).
+
+### 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 견주어 더하거나 고친 3파일의 본문 전체): 유입 11건(BOUNDED 21회 / 11쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 21회 가운데 20회(10쌍)는 `AGENTS.md` 에 원래 있던 글 속의 커밋된 픽스처 이름(`test_data/` 의 것)이고 — 이 회차는 그 파일의 한 줄에 한 문장을 덧붙였고 거기에 게임 이름은 없다 — 나머지 1회는 이 문서가 적은 픽스처 `test_data/helloworld_ktf.zip` 이다. 코퍼스 게임의 이름은 0 이다 — 신고 묶음의 판은 sha256 앞 12자로만 적었다.
