@@ -26,6 +26,14 @@ pub use self::scaled::{FONT_GRID, ScaledCanvas, ScaledFont, ScaledFontSize, Scal
 
 pub const FONT_SIZE: f32 = 10.0;
 
+/// The coverage from which a pixel of a character is drawn in the text's colour itself, not mixed with what is
+/// under it. A handset's font is one bit a pixel, and a title can count on that: it draws a string, reads the
+/// pixels back (`Graphics2D.getPixel`) and takes those of the colour it set for the size of the font. A stroke of
+/// the bundled font is one grid unit wide — 5/6 of a pixel at `FONT_SIZE` — so the pixel that holds most of one
+/// holds 5/12 of it or more: from just under that, every stroke has such a pixel across its width. Mixed all the
+/// way, only a pixel two strokes met on was the colour, and the title sized the font by those.
+const INK: f32 = 0.4;
+
 // The second field keeps every character `draw_text` has drawn, rasterized (clones share it). Outlining
 // and rasterizing one again on every draw was 45% of `draw_text` (docs/report/0618).
 // ponytail: never evicted — one entry a distinct character drawn, in the font or not: a character the font
@@ -82,7 +90,7 @@ impl Font {
             glyph.min = (bounds.min.x, bounds.min.y);
             glyph.width = bounds.width() as usize;
             // called once a pixel of the box, row by row
-            outlined.draw(|_, _, c| glyph.coverage.push((c * 255.0) as u8));
+            outlined.draw(|_, _, c| glyph.coverage.push(if c >= INK { 255 } else { (c * 255.0) as u8 }));
         }
 
         let glyph = Arc::new(glyph);
@@ -1637,6 +1645,34 @@ mod tests {
         let rasterized = glyphs.iter().flatten().map(Arc::as_ptr).collect::<BTreeSet<_>>();
         assert_eq!((glyphs.iter().flatten().count(), rasterized.len()), (10, 3));
         assert_eq!(font.1.lock().len(), 3);
+    }
+
+    // A title sizes the font by reading back what it drew: black text on white, then the pixels that are black.
+    // SKT 36c859b7df28 draws four syllables at (0, 0) and takes `(x >> 3) + 1`, x the rightmost black pixel, for the
+    // width of a half-width character. A handset's one-bit font answers with the edge of the ink. Mixed all the
+    // way to the edge, the only black pixels were where two strokes met: the title read 6 for characters that
+    // advance 6⅔, broke its lines by that, and each ran off the right of the screen.
+    #[test]
+    fn test_text_reads_back_as_its_colour_up_to_the_edge_of_its_ink() {
+        let font = Font::try_from_static(include_bytes!("../../assets/neodgm.ttf")).unwrap();
+        let black = Color { a: 255, r: 0, g: 0, b: 0 };
+
+        for text in ["가나다라", "한글이야", "달빛마을", "ABCDEFGH"] {
+            let mut canvas = ImageBufferCanvas::new(VecImageBuffer::<ArgbPixel>::new(100, 20));
+            canvas.fill_rect(0, 0, 100, 20, WHITE, full_clip(100));
+            canvas.draw_text(&font, text, 0, 0, TextAlignment::Left, black, full_clip(100));
+
+            let rgb = |x, y| canvas.get_pixel(x, y).map(|color| (color.r, color.g, color.b)).unwrap();
+            let rightmost = |is: &dyn Fn((u8, u8, u8)) -> bool| (0..100).rev().find(|&x| (0..20).any(|y| is(rgb(x, y)))).unwrap();
+            let ink = rightmost(&|pixel| pixel != (255, 255, 255));
+            let own = rightmost(&|pixel| pixel == (0, 0, 0));
+            assert!(ink - own <= 1, "{text}: ink ends at {ink}, the text's own colour at {own}");
+
+            // what the title's formula makes of it: a cell no narrower than half of what a syllable advances
+            let advance = font.glyph(text.chars().next().unwrap()).advance;
+            let cells = if text.is_ascii() { 1.0 } else { 2.0 };
+            assert!(((own >> 3) + 1) as f32 * cells >= advance.floor(), "{text}: {own}");
+        }
     }
 
     #[test]

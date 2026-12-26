@@ -390,10 +390,12 @@ mod tests {
     // ★The regression axis for every title that was shipped: a jar without the line is drawn as it always was —
     // the host screen keeps its size, the scale stays 1, and the frame is the pinned one. The two hashes were
     // taken on `origin/main` cb8863de7, before the render scale existed; a change that moves them has changed
-    // what an unscaled title draws (the fixtures: one filled rect / one drawString).
+    // what an unscaled title draws (the fixtures: one filled rect / one drawString). The drawString one was taken
+    // again when text changed on purpose: a well covered pixel of a character is the colour itself (`canvas::INK`,
+    // docs/report/0751) — the same string in the same place, its strokes no longer mixed with the background.
     #[test]
     fn a_jar_without_the_line_is_drawn_as_it_always_was() {
-        for (fixture, pinned) in [(DRAW_FIXTURE, 0x922e_5865_02cf_cf25u64), (TEXT_FIXTURE, 0x4a22_f81b_c07a_5699u64)] {
+        for (fixture, pinned) in [(DRAW_FIXTURE, 0x922e_5865_02cf_cf25u64), (TEXT_FIXTURE, 0xc69b_8f0a_d42e_fbe9u64)] {
             let (width, height, pixels, scale) = settled_frame(fixture_jar(fixture, &[]));
             assert_eq!((width, height, scale), (240, 320, 1));
             assert_eq!(fnv1a(&pixels), pinned, "{:#018x}", fnv1a(&pixels));
