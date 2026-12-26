@@ -96,4 +96,4 @@
 - `scripts/player-data.mjs` 의 BOUNDED 23회(이름 20개)와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표와 그 주석이다. 이 회차는 그 줄을 고치지 않았다(`0745` §9 는 이 파일을 27회라고 적었다 — 도구가 낸 줄을 파일별로 세면 BOUNDED 는 23회이고, 합 64 = `AGENTS.md` 20 · `0745` 10 · 이 파일 5 · worklog 1 · `content-key.mjs` 5 · `player-data.mjs` 23 이다).
 - 이 회차가 쓴 시험과 증적의 이름(«Fifth» · «Made Up Zz Qq» 등)은 지어낸 것이다. 목록의 행은 sha256 앞 12자로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=d1ea3d1d36b77b98 B=64/38 P=4/4 S=4/1 -->
+<!-- corpus-name-inflow v1 subjects=7 tree=5e4c4438a9083ce1 B=64/38 P=4/4 S=4/1 -->
