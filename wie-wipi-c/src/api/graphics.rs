@@ -924,7 +924,7 @@ pub async fn get_font_descent(_: &mut dyn WIPICContext, font: i32) -> Result<i32
 pub async fn get_string_width(context: &mut dyn WIPICContext, font: i32, ptr_string: WIPICWord, length: i32) -> Result<i32> {
     tracing::debug!("MC_grpGetStringWidth({font}, {ptr_string:#x}, {length})");
 
-    let Some(string) = primitives::read_text(context, ptr_string, length)? else {
+    let Some(string) = primitives::read_text(context, ptr_string, length, true)? else {
         return Ok(0);
     };
     Ok(string_width(context.system().platform().font(), &string, FONT_SIZE) as i32)
@@ -941,7 +941,7 @@ pub async fn draw_string(
 ) -> Result<()> {
     tracing::debug!("MC_grpDrawString({:#x}, {x}, {y}, {ptr_string:#x}, {length}, {pgc:#x})", dst.0);
 
-    let Some(string) = primitives::read_text(context, ptr_string, length)? else {
+    let Some(string) = primitives::read_text(context, ptr_string, length, false)? else {
         return Ok(());
     };
 
@@ -1242,6 +1242,43 @@ mod tests {
         let image = framebuffer.image(&mut context)?;
         assert!((0..16).any(|y| (0..32).any(|x| image.get_pixel(x, y).r != 0)));
         assert!((bottom..32).all(|y| (0..32).all(|x| image.get_pixel(x, y).r == 0)));
+        Ok(())
+    }
+
+    /// A length that stops inside a two-byte character: measured, it is as wide as with the character
+    /// whole — the cut a title makes before the first too-wide length then never halves one — and drawn,
+    /// the half leaves no ink (it was the replacement glyph, an empty box).
+    #[futures_test::test]
+    async fn a_length_that_stops_mid_character_measures_it_whole_and_draws_none_of_it() -> Result<()> {
+        let system = System::new(Box::new(TestPlatform::new()), "test-pid", "test-aid", DefaultTaskRunner);
+        let mut context = TestContext::with_system(system);
+        let text = context.alloc_raw(8)?;
+        context.write_bytes(text, &[b'a', 0xb0, 0xa1, 0xb3, 0xaa, 0xb0, 0, 0])?; // a가나 and a first byte the string ends on
+        let mut widths = [0; 7];
+        for (length, width) in widths.iter_mut().enumerate() {
+            *width = get_string_width(&mut context, 0, text, length as i32).await?;
+        }
+        assert_eq!(widths[2], widths[3], "a + half of 가 is a가");
+        assert_eq!(widths[4], widths[5], "a가 + half of 나 is a가나");
+        assert!(widths[0] < widths[1] && widths[1] < widths[3] && widths[3] < widths[5], "{widths:?}");
+        // The string's last byte opens a character that never comes: there is nothing to take whole.
+        assert_eq!(widths[6], widths[5]);
+        assert_eq!(widths[6], get_string_width(&mut context, 0, text, -1).await?);
+
+        let graphics = context.alloc_raw(size_of::<WIPICGraphicsContext>() as u32)?;
+        init_context(&mut context, graphics).await?;
+        set_context(&mut context, graphics, WIPICGraphicsContextIdx::FgPixelIdx, 0xffff).await?;
+        let mut drawn = Vec::new();
+        for length in [1, 2, 3, 4] {
+            let destination = create_offscreen_framebuffer(&mut context, 48, 32).await?;
+            let framebuffer = FrameBuffer(read_generic(&context, context.data_ptr(destination)?)?);
+            framebuffer.write(&mut context, &[0; 48 * 32 * 2])?;
+            draw_string(&mut context, destination, 2, 16, text, length, graphics).await?;
+            drawn.push(framebuffer.image(&mut context)?.raw().to_vec());
+        }
+        assert!(drawn[0] != drawn[2], "a가 is not a");
+        assert!(drawn[0] == drawn[1], "a + half of 가 draws a");
+        assert!(drawn[2] == drawn[3], "a가 + half of 나 draws a가");
         Ok(())
     }
 

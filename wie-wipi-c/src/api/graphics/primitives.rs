@@ -7,8 +7,17 @@ use wie_util::{Result, read_null_terminated_string_bytes};
 
 use crate::{WIPICContext, api::graphics::FrameBuffer};
 
-pub fn read_text(context: &dyn WIPICContext, address: u32, length: i32) -> Result<Option<String>> {
-    let bytes = if length == -1 {
+/// The EUC-KR text of `length` bytes at `address` (`-1`: up to the NUL).
+///
+/// A title's `length` may stop on the first byte of a two-byte character: 1045007289d8 types a line out
+/// two bytes at a time, and wraps one by measuring a byte more each time and cutting before the first
+/// length that is too wide. `whole_last` says what becomes of that character. Taken whole, for a
+/// measure — a handset walks the bytes two at a time, so the half is as wide as the character and the
+/// cut never falls inside one; measured as the narrower replacement glyph, the too-wide length could be
+/// the whole character and the cut its half. Left out, for a draw — the half decoded to that glyph, an
+/// empty box at the end of the line every other step of the typing.
+pub fn read_text(context: &dyn WIPICContext, address: u32, length: i32, whole_last: bool) -> Result<Option<String>> {
+    let mut bytes = if length == -1 {
         read_null_terminated_string_bytes(context, address)?
     } else if length >= 0 {
         let mut bytes = vec![0; length as usize];
@@ -17,6 +26,20 @@ pub fn read_text(context: &dyn WIPICContext, address: u32, length: i32) -> Resul
     } else {
         return Ok(None);
     };
+
+    let mut whole = 0;
+    while whole < bytes.len() {
+        whole += if bytes[whole] > 0x80 { 2 } else { 1 };
+    }
+    if whole > bytes.len() {
+        // The byte after may not be mapped, and a NUL there ends the string on the half: nothing to take whole.
+        let mut next = [0];
+        if whole_last && length >= 0 && context.read_bytes(address.wrapping_add(length as u32), &mut next).is_ok() && next[0] != 0 {
+            bytes.push(next[0]);
+        } else {
+            bytes.pop();
+        }
+    }
 
     Ok(Some(encoding_rs::EUC_KR.decode(&bytes).0.into_owned()))
 }
