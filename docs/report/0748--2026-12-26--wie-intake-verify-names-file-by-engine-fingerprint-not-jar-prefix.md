@@ -85,3 +85,5 @@
 - 이 회차가 더한 줄에 걸린 이름은 커밋된 픽스처와 그 생성물의 이름 넷(`draw_j2me` · `text_j2me` · `helloworld_ktf` · `helloworld_lgt`)이고 전부 이 파일 안이다(§3 의 표와 그 아래 · 이 줄). 스크립트 넷과 `AGENTS.md` 에 더한 줄에는 걸린 이름이 없다.
 - 나머지는 고친 파일에 원래 있던 줄이다: `AGENTS.md` 의 러너 줄과 그 설명 · `scripts/content-key.mjs` 와 `scripts/intake-verify.mjs` 의 selftest 가 읽는 픽스처 이름.
 - 이 회차가 쓴 시험의 이름(«Wrapped Jar» · «Keyed Jar»)은 지어낸 것이다. 묶음은 sha256 앞 12자로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=7 tree=82b4eb0ebd880721 B=38/17 P=0/0 S=0/0 -->
