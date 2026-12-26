@@ -72,7 +72,7 @@
 - 웹 표면: `node scripts/check-engine-contract.mjs` 146 pass · `npm run audit` PASSED · `node scripts/contract-roundtrip.mjs` 100/100(이 트리의 wasm).
 - 엔진 러너 줄(`wie_validate` 픽스처 6줄)은 돌리지 않았다 — 엔진 코드를 건드리지 않았다. §3 이 같은 바이너리로 픽스처 여섯을 돌렸다.
 - 실제 이용자 묶음으로는 돌리지 않았다(티켓의 경계). 이 Mac 에는 intake 대기 줄(`~/.local/share/fp-intake`)이 아직 없다.
-- `--batch` 는 `verify.json` 이 있는 묶음을 다시 보지 않는다. 종전 도구가 이미 `not-yet` 으로 판정한 감싼 zip 묶음이 있다면 `--force` 로 다시 돌려야 한다. 그런 묶음은 `verify.json` 의 `notes` 에 `meta-contentkey-differs` 가 있는 것으로 고를 수 있다.
+- `--batch` 는 `verify.json` 이 있는 묶음을 다시 보지 않는다. 종전 도구가 이미 `not-yet` 으로 판정한 감싼 zip 묶음이 있다면 `--force` 로 다시 돌려야 한다. 그런 묶음을 `verify.json` 의 `notes` 에 든 `meta-contentkey-differs` 로 고를 수는 없다 — 종전 도구는 `meta.json` 의 `contentKey` 칸을 볼 때만 그 표시를 붙였고, 수거 도구가 쓰는 칸은 `content_key` 라서 실제 묶음의 `notes` 는 비어 있다(검수 F3). 고르는 법은 `verify.json` 의 `identity.contentKey` 가 `meta.json` 의 `content_key` 와 다른 묶음이다(`docs/report/0749` §4).
 - `key-mismatch` 인 묶음은 묶음이나 엔진의 지문 규칙이 바뀔 때까지 날마다 rc 2 로 남는다. 엔진의 지문 규칙이 바뀌는 착지 뒤에는 그 전에 올라온 묶음 가운데 지문이 달라지는 것이 그렇게 된다 — 그때는 그 묶음의 `meta.json` 을 다시 받아야 한다.
 - 이름을 정하려고 식별을 묶음당 한 번 더 부른다(두 이름을 한 번에 묻고, 고른 이름으로 다시 한 번).
 - `AGENTS.md` 는 `intake-verify.mjs` 줄 안에 가리킴을 넣었다(849줄 그대로).

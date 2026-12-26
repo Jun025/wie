@@ -29,7 +29,14 @@ import { drawFixtureJar } from './make-draw-fixture.mjs';
 const ROOT = new URL('..', import.meta.url).pathname;
 const COMPAT = join(ROOT, 'docs/player-data/compat.json');
 // Imported (scripts/intake-verify.mjs, scripts/regression-diff.mjs: `linkByKey` · `intakeLinks` · `native`) it runs nothing.
-const MAIN = !!process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+// No argv[1], or one that is no file (`node -e '…' write`): imported as well — never a throw out of the import.
+const MAIN = (() => {
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+})();
 const [cmd, ...rest] = MAIN ? process.argv.slice(2) : [];
 const opt = (name, fallback) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : fallback);
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -189,6 +196,12 @@ if (cmd === 'write' || cmd === 'check') {
   const off = intake(root, [{ ...held[0], contentKey: `zip:${'0'.repeat(32)}` }, { ...held[1], contentKey: `jar:${'0'.repeat(32)}` }]);
   if (!/\.zip$/.test(off.get(held[0].sha256) ?? '') || !/\.jar$/.test(off.get(held[1].sha256) ?? '')) bad++, console.error('selftest: a row whose key the file does not give is still read, as its prefix says — `check` must be able to show the difference');
   if (intake(join(root, 'none'), held).size) bad++, console.error('selftest: with no intake queue nothing is found');
+  // Imported where the first argument is a command word and no file: it loads, and the word is not run.
+  try {
+    execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(import.meta.url)})`, 'write'], { cwd: root, stdio: 'pipe' });
+  } catch (e) {
+    bad++, console.error(`selftest: imported with an argv[1] that is no file, it must load and run nothing — ${String(e.stderr ?? e).split('\n').find((l) => /Error/.test(l)) ?? e}`);
+  }
   if (bad) process.exit(1);
   console.log(`content-key selftest: native == wasm on ${paths.length} fixtures`);
 } else if (MAIN) {

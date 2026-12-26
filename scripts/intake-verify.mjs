@@ -7,11 +7,14 @@
 // ── Local only ───────────────────────────────────────────────────────────────
 // A bundle is `~/.local/share/fp-intake/<sha256>/` (contract: `~/orchestrator/planning/
 // featurephone-catalog-lead-v1.md` §6.3): `game.bin`, the file as the player's library held it, and
-// `meta.json`. Both are input, read as data. `game.bin` is read where it lies — never copied,
+// `meta.json` — the queue's row as otterpebble's `apps/featurephone/scripts/intake-pull.mjs` writes it, the D1
+// columns under their own names (`sha256` · `content_key` · `platform` · `ext` · `bytes` · `title` · …). Of those
+// this reads `sha256` and `content_key` (`contentKey`, as this tool's own rehearsal bundles once spelled it,
+// is read too and wins where both are there). Both are input, read as data. `game.bin` is read where it lies — never copied,
 // unpacked to disk, repacked, renamed or unlocked — and the engine is handed a link to it named
 // `<sha12>.<zip|jar>` in a scratch directory that is gone when the run returns, so frames, result
 // lines and error text carry that name. The engine reads the container off that name, so it is the
-// one — .zip, else .jar — under which the engine gives the contentKey meta.json carries: the name the
+// one — .zip, else .jar — under which the engine gives the content_key meta.json carries: the name the
 // player's shell loaded the file under (content-key.mjs `linkByKey`, the one rule; the key's prefix
 // does not say — a zip that only wraps one jar is keyed `jar:` too, and read as a jar on its own it
 // does not boot). Everything this writes stays in the bundle directory
@@ -28,7 +31,8 @@
 //       `verify/unmeasured.json` says why — run again) · 3 = the call cap was reached with bundles
 //       left (run again; what is done is kept).
 //   node scripts/intake-verify.mjs make-bundle <game file> <parent dir>
-//       a rehearsal bundle of the same shape from a file on this Mac (its bytes copied as they are).
+//       a rehearsal bundle of the same shape from a file on this Mac (its bytes copied as they are; meta.json
+//       holds the row's columns a file alone gives, under the row's names — keyed, and `ext`, as the file is named).
 //   node scripts/intake-verify.mjs selftest [--shell-compat <otterpebble …/lib/compat.json>]
 //       no game file; needs the wie_identify binary.
 //   options: [--bin target/release/wie_validate] [--identify-bin target/release/wie_identify]
@@ -84,7 +88,7 @@
 // unless a `verify/` directory is already there) · verify-not-a-directory (`verify` is a file or a
 // link: nothing is written, and the bundle is left as it is — by --force and --keys too, which
 // erase neither it nor a verify.json and compat-row.json beside it) · key-mismatch (meta.json
-// carries a contentKey and the engine gives it under neither name: what the shell ran is not what a
+// carries a content_key and the engine gives it under neither name: what the shell ran is not what a
 // run here would be, so there is no `not-yet` to say — it stays so until the bundle or the engine's
 // key changes) · starved-probe · starved-play · starved-long — a run the host starved (`starved` below) is no
 // measurement at any stage: its record is erased and the next call measures that run again, keeping
@@ -317,6 +321,8 @@ export async function verifyBundle(dir, o) {
       return {};
     }
   })();
+  // The queue's row names the key `content_key` (header); `contentKey` is the older spelling of this tool's own bundles.
+  const claimedKey = meta.contentKey ?? meta.content_key;
   const claimed = [basename(dir), meta.sha256].map((v) => String(v ?? '').toLowerCase()).filter((v) => HEX64.test(v));
   const d = join(dir, 'verify');
   if (lstatSync(d, { throwIfNoEntry: false })?.isDirectory() === false) throw new Unmeasured('verify-not-a-directory'); // not this tool's: left as it is
@@ -368,15 +374,15 @@ export async function verifyBundle(dir, o) {
     // to hold a class as well.
     const real = realpathSync(game);
     let names = ['zip', 'jar'];
-    if (typeof meta.contentKey === 'string') {
-      const [kept] = linkByKey([{ game: real, sha256: sha, contentKey: meta.contentKey }], scratch, (paths) => identify(o.identifyBin, paths).map(([key]) => key));
+    if (typeof claimedKey === 'string') {
+      const [kept] = linkByKey([{ game: real, sha256: sha, contentKey: claimedKey }], scratch, (paths) => identify(o.identifyBin, paths).map(([key]) => key));
       if (!kept) throw new Unmeasured('key-mismatch');
       names = [extname(kept).slice(1)];
     }
     let link = null;
     for (const ext of names) {
       const at = join(scratch, `${sha12}.${ext}`);
-      if (typeof meta.contentKey !== 'string') symlinkSync(real, at);
+      if (typeof claimedKey !== 'string') symlinkSync(real, at);
       const [contentKey, platform, model] = identify(o.identifyBin, [at])[0];
       if (platform && (ext === 'zip' || platform !== 'J2ME' || classes > 0)) {
         out.identity = { container: ext, platform, model, contentKey, title: titleOf(buf) };
@@ -657,7 +663,8 @@ function makeBundle(file, parent, o) {
   const dir = join(parent, sha);
   mkdirSync(dir, { recursive: true });
   copyFileSync(file, join(dir, 'game.bin'));
-  write(join(dir, 'meta.json'), { sha256: sha, contentKey, platform, size: buf.length, title: titleOf(buf) });
+  // The row's own names (header): a rehearsal that spelled the key another way hid that a pulled bundle's was never read.
+  write(join(dir, 'meta.json'), { sha256: sha, content_key: contentKey, platform, ext: extname(file).slice(1).toLowerCase(), bytes: buf.length, title: titleOf(buf) });
   console.log(`intake-verify make-bundle: ${sha.slice(0, 12)} ${platform ?? '-'} ${buf.length} B`);
 }
 
@@ -739,7 +746,7 @@ cat "$p/line"
       const dir = join(more.parent ?? parent, more.as ?? sha);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'game.bin'), bytes);
-      if (more.meta !== null) write(join(dir, 'meta.json'), { sha256: sha, size: bytes.length, ...more.meta });
+      if (more.meta !== null) write(join(dir, 'meta.json'), more.row ?? { sha256: sha, size: bytes.length, ...more.meta });
       for (const [run, { line, shots, stderr, kill, lock }] of Object.entries(planned)) {
         const p = join(plan, sha.slice(0, 12), run);
         mkdirSync(p, { recursive: true });
@@ -885,6 +892,35 @@ cat "$p/line"
     const offKey = bundle({ A: runsOf.A(), B: runsOf.B() }, zipOf({ 'game/game.jar': innerJar, 'off.txt': 'k' }), { meta: { contentKey: `jar:${'0'.repeat(32)}` } });
     const vOffKey = await judge(offKey);
     cases.push(['a bundle whose key the engine gives under neither name is «could not measure» (key-mismatch): no verdict — never a not-yet — and nothing is run', vOffKey.threw instanceof Unmeasured && vOffKey.threw.message === 'key-mismatch' && !existsSync(join(offKey.dir, 'verify.json')) && calls(offKey).length === 0]);
+
+    // ── the same, on a bundle as it is pulled ──
+    // meta.json is the queue's row, written as it came (otterpebble apps/featurephone/scripts/intake-pull.mjs; the
+    // columns of vault/intake.ts `handleIntakeRead`): the key is `content_key` there. The cases above spell it
+    // `contentKey`, as this tool's rehearsal bundles did — read as `contentKey` alone, no pulled bundle's key was seen.
+    const pulled = (bytes, content_key, ext) => ({ row: { sha256: sha256(bytes), content_key, platform: 'J2ME', ext, bytes: bytes.length, title: null, first_day: '2026-12-26', seen: 1, status: 'queued', note_code: null, pin: null, stored: 1, updated_at: '2026-12-26T00:00:00.000Z' } });
+    const pulledJarBytes = zipOf({ 'game/game.jar': innerJar, 'M.class': 'x', 'pulled.txt': 'j' });
+    const pulledJar = bundle({}, pulledJarBytes, pulled(pulledJarBytes, `jar:${md5(pulledJarBytes)}`, 'jar'));
+    const pulledZipBytes = zipOf({ 'game/game.jar': innerJar, 'pulled.txt': 'z' });
+    const pulledZip = bundle({}, pulledZipBytes, pulled(pulledZipBytes, `jar:${md5(innerJar)}`, 'zip'));
+    const [vPulledJar, vPulledZip] = [await judge(pulledJar), await judge(pulledZip)];
+    cases.push(['a pulled bundle (the queue’s row: `content_key`) is named by its key too — a jar the shell read as a jar is run as a jar, though it wraps one, and a zip that only wraps one as the zip', vPulledJar.identity?.container === 'jar' && vPulledJar.identity.contentKey === `jar:${md5(pulledJarBytes)}` && namedAs(pulledJar) === 'jar' && vPulledZip.identity?.container === 'zip' && vPulledZip.identity.contentKey === `jar:${md5(innerJar)}` && namedAs(pulledZip) === 'zip']);
+    const pulledOffBytes = zipOf({ 'game/game.jar': innerJar, 'off.txt': 'p' });
+    const pulledOff = bundle({ A: runsOf.A(), B: runsOf.B() }, pulledOffBytes, pulled(pulledOffBytes, `jar:${'0'.repeat(32)}`, 'zip'));
+    const vPulledOff = await judge(pulledOff);
+    cases.push(['a pulled bundle whose `content_key` the engine gives under neither name is key-mismatch: no verdict, and nothing is run', vPulledOff.threw instanceof Unmeasured && vPulledOff.threw.message === 'key-mismatch' && !existsSync(join(pulledOff.dir, 'verify.json')) && calls(pulledOff).length === 0]);
+    // Both spellings in one meta.json: `contentKey` is the one read.
+    const bothBytes = zipOf({ 'game/game.jar': innerJar, 'both.txt': 'b' });
+    const both = bundle({}, bothBytes, { meta: { contentKey: `jar:${md5(innerJar)}`, content_key: `jar:${'0'.repeat(32)}` } });
+    const vBoth = await judge(both);
+    cases.push(['where meta.json holds `contentKey` and `content_key`, `contentKey` is the key', vBoth.identity?.container === 'zip' && namedAs(both) === 'zip']);
+    // make-bundle writes the row's names: its rehearsal is judged down the same path as a pulled bundle.
+    const rehearsalBytes = zipOf({ 'game/game.jar': innerJar, 'M.class': 'x', 'rehearsal.txt': 'r' });
+    writeFileSync(join(tmp, 'rehearsal.jar'), rehearsalBytes);
+    const made = spawnSync(process.execPath, [SELF, 'make-bundle', join(tmp, 'rehearsal.jar'), parent, '--identify-bin', o.identifyBin], { encoding: 'utf8' });
+    const rehearsal = { dir: join(parent, sha256(rehearsalBytes)), sha: sha256(rehearsalBytes) };
+    const madeMeta = made.status === 0 ? read(join(rehearsal.dir, 'meta.json')) : {};
+    const vRehearsal = made.status === 0 ? await judge(rehearsal) : {};
+    cases.push(['make-bundle writes meta.json under the row’s names (`content_key` · `ext` · `bytes`, no `contentKey`), and the bundle is run under the name the file had', Object.keys(madeMeta).join() === 'sha256,content_key,platform,ext,bytes,title' && Object.keys(madeMeta).every((k) => k in pulled(rehearsalBytes, '', '').row) && madeMeta.content_key === `jar:${md5(rehearsalBytes)}` && madeMeta.ext === 'jar' && madeMeta.bytes === rehearsalBytes.length && vRehearsal.identity?.container === 'jar' && namedAs(rehearsal) === 'jar']);
 
     // ── what is no verdict ──
     const other = bundle({ A: runsOf.A(), B: runsOf.B() }, undefined, { as: 'e'.repeat(64) });

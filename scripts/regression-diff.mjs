@@ -30,7 +30,8 @@
 //        the name — .zip, else .jar — for which the engine gives the row's contentKey (content-key.mjs `intakeLinks`: the
 //        one rule, never the key's prefix — a zip that only wraps one jar is keyed `jar:` too). A row whose key neither
 //        name gives is not linked: the census never runs it, and the round lists it as unmeasured — not as a row that
-//        stopped booting.
+//        stopped booting. All three paths absolute: wie_identify is run from the repository's root, where a path
+//        relative to the caller's directory names nothing (rc 1).
 //   node scripts/regression-diff.mjs progress-pick --base <compat> --new <compat> --record <tsv> --clock <clock.tsv>
 //        --keys <docs/keys> --recipes "<dir> …" --rows <n> [--changed <file of paths>] --out <titles>
 //   node scripts/regression-diff.mjs progress-pair --round <dir> --new <compat> --out <titles>
