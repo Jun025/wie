@@ -49,6 +49,4 @@
 
 ### 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 견주어 더하거나 고친 3파일의 본문 전체): 유입 11건(BOUNDED 21회 / 11쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 21회 가운데 20회(10쌍)는 `AGENTS.md` 에 원래 있던 글 속의 커밋된 픽스처 이름(`test_data/` 의 것)이고 — 이 회차는 그 파일의 한 줄에 한 문장을 덧붙였고 거기에 게임 이름은 없다 — 나머지 1회는 이 문서가 적은 픽스처 `test_data/helloworld_ktf.zip` 이다. 코퍼스 게임의 이름은 0 이다 — 신고 묶음의 판은 sha256 앞 12자로만 적었다.
-
-<!-- corpus-name-inflow v1 subjects=3 tree=cd3553556cc0d974 B=22/11 P=0/0 S=0/0 -->
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 견주어 더하거나 고친 3파일의 본문 전체): 유입 11건(BOUNDED 22회 / 11쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 22회 가운데 20회(10쌍)는 `AGENTS.md` 에 원래 있던 글 속의 커밋된 픽스처 이름(`test_data/` 의 것)이고 — 이 회차는 그 파일의 한 줄에 한 문장을 덧붙였고 거기에 게임 이름은 없다 — 나머지 2회(1쌍)는 이 문서가 두 번 적은 픽스처 `test_data/helloworld_ktf.zip` 이다(이 절의 것 포함). 코퍼스 게임의 이름은 0 이다 — 신고 묶음의 판은 sha256 앞 12자로만 적었다.
