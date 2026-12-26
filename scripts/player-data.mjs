@@ -21,7 +21,7 @@
 // scripts/content-key.mjs from the local corpus; here it is held to the ledger's jar keys.
 // ★No game bytes: titles, content hashes and sentences only.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -396,7 +396,10 @@ const ROW_KEYS = ['sha256', 'contentKey', 'platform', 'model', 'title', 'status'
 export const NAME_MAX = 40; // code points; the listed names end at 16
 // Control and format characters (bidi overrides, zero-width), unassigned and private-use code points, lone
 // surrogates, line breaks, and U+FFFD — what a descriptor decoded in the wrong charset leaves.
-const NAME_REFUSED = /[\p{C}\p{Zl}\p{Zp}\uFFFD]/u;
+// What shows as nothing though its category is a letter, a mark or a symbol (Hangul fillers, variation selectors,
+// U+2800 blank braille): a name of those is an empty cell on the page, and one at the end of a listed name reads as
+// that game. `<` `>`: a page that puts a title inside a <script> block is closed by one; no listed name holds any.
+const NAME_REFUSED = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFD<>]/u;
 export function nameErrors(name) {
   if (typeof name !== 'string') return ['fileTitle is not text'];
   if (!name.trim()) return ['the file names nothing (empty fileTitle) — a person names it, in the draft'];
@@ -404,7 +407,7 @@ export function nameErrors(name) {
   const chars = [...name];
   if (chars.length > NAME_MAX) e.push(`fileTitle is ${chars.length} characters, over ${NAME_MAX}`);
   const bad = [...new Set(chars.filter((ch) => NAME_REFUSED.test(ch)))].map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-  if (bad.length) e.push(`fileTitle holds ${bad.slice(0, 5).join(' ')} — no control, format, unassigned or undecoded character in a name`);
+  if (bad.length) e.push(`fileTitle holds ${bad.slice(0, 5).join(' ')} — no control, format, invisible, unassigned or undecoded character, and no < or >, in a name`);
   else if (name !== name.replace(/\s+/g, ' ').trim()) e.push('fileTitle has spaces at an end, two in a row, or a space that is not U+0020');
   else if (!stripMarkers(name).title) e.push('nothing is left of fileTitle once the file markers are off');
   return e;
@@ -457,6 +460,12 @@ export function addRows(compat, drafts, { regroup = false } = {}) {
   }
   if (e.length) throw new Error(e.join('\n  '));
   return c;
+}
+
+// Written beside the list and renamed over it: a write cut short leaves the committed file as it was.
+function writeCompat(c) {
+  writeFileSync(`${COMPAT}.tmp`, JSON.stringify(c, null, 1) + '\n');
+  renameSync(`${COMPAT}.tmp`, COMPAT);
 }
 
 function readUpdates() {
@@ -651,6 +660,7 @@ function selftest() {
     for (const [name, ok] of rowCases) if (!ok) bad++, console.error(`selftest: import-rows — ${name}`);
   }
   let counted = 0;
+  const top = (c) => JSON.stringify({ ...c, entries: 0 }); // the list without its rows
   // add-rows: made-up drafts against a made-up page (a lone KTF row, a lone SKT row, an LGT pair told apart by screen size).
   const draft = (ch, fileTitle, extra = {}) => ({ ...good.entries[0], sha256: ch.repeat(64), contentKey: `zip:${ch.repeat(32)}`, title: fileTitle, game: fileTitle, fileTitle, ...extra });
   const addPage = { ...good, entries: retitle([draft('a', 'Star Run'), draft('c', 'KBO 야구', { platform: 'SKT' }), draft('d', 'Twin [큰화면]', { platform: 'LGT' }), draft('e', 'Twin [작은화면]', { platform: 'LGT' })]) };
@@ -671,9 +681,11 @@ function selftest() {
     const third = add([draft('1', 'Twin 1.2', { platform: 'LGT' })]);
     const joined = add([draft('1', 'Star Run 2.0')], { regroup: true });
     const named = add([draft('1', 'Real Name', { title: 'Twin', game: 'KBO 야구', variant: '큰화면' })]);
+    const holds = (name, cp, o) => refused(add([draft('1', name)], o), new RegExp(`holds U\\+${cp} `));
     const addCases = [
       ['one draft lands as one row: named from fileTitle, in a list row\'s key order, and the page still validates', Array.isArray(one) && one.length === 5 && row(one, '1').title === 'New Game' && row(one, '1').fileTitle === 'New Game [1.0]' && row(one, '1').variant === null && Object.keys(row(one, '1')).join() === ROW_KEYS.join() && validateCompat({ ...addPage, entries: one }).length === 0],
       ['the listed rows are byte for byte what they were', kept(one) && kept(two) && kept(cross) && kept(third)],
+      ['nothing of the list but its rows moves: generatedAt and enginePin are the committed ones', top(addRows(addPage, [draft('1', 'New Game')])) === top(addPage)],
       ['several drafts land together, in the order retitle() gives', Array.isArray(two) && two.length === 6 && row(two, '2').status === 'limited' && JSON.stringify(retitle(two)) === JSON.stringify(two)],
       ['a file the list already holds is refused', refused(add([draft('a', 'Other Name')]), /^a{12}: already a row/)],
       ['… and takes the whole batch with it', refused(add([draft('1', 'New Game'), draft('a', 'Star Run')]), /already a row/)],
@@ -701,6 +713,11 @@ function selftest() {
       ['control characters are refused and named by code point', refused(add([draft('1', 'a\u0000b')]), /holds U\+0000 /) && refused(add([draft('1', 'a\tb')]), /holds U\+0009 /) && refused(add([draft('1', 'a\u001b[31mb')]), /holds U\+001B /) && refused(add([draft('1', 'a\u0085b')]), /holds U\+0085 /)],
       ['bidi overrides and zero-width characters are refused', refused(add([draft('1', 'abc\u202Edef')]), /holds U\+202E /) && refused(add([draft('1', 'a\u200Bb')]), /holds U\+200B /) && refused(add([draft('1', '\uFEFFab')]), /holds U\+FEFF /)],
       ['a failed decode, a line separator and a lone surrogate are refused', refused(add([draft('1', 'a\uFFFDb')]), /holds U\+FFFD /) && refused(add([draft('1', 'a\u2028b')]), /holds U\+2028 /) && refused(add([draft('1', 'a\uD800b')]), /holds U\+D800 /)],
+      ['a name that is one invisible letter or mark is refused', [['\u3164', '3164'], ['\u115F', '115F'], ['\u1160', '1160'], ['\uFFA0', 'FFA0'], ['\u034F', '034F']].every(([t, cp]) => holds(t, cp))],
+      ['blank braille is refused, alone and inside a name', holds('\u2800', '2800') && holds('a\u2800b', '2800')],
+      ['an invisible character inside or at the end of a name is refused', holds('a\uFE0Fb', 'FE0F') && holds('a\u{E0100}b', 'E0100') && holds('a\u180Bb', '180B') && holds('a\u17B4b', '17B4') && holds('ab\u3164', '3164')],
+      ['a listed name with an invisible character at its end is not another game, with --regroup too', [undefined, { regroup: true }].every((o) => holds('Star Run\u3164', '3164', o))],
+      ['a name with < or > is refused', holds('a<b', '003C') && holds('a>b', '003E') && holds('</script><script src=//a.bc></script>', '003C')],
       ['spaces are refused where a name has none: at an end, doubled, not U+0020', [' ab', 'ab ', 'a  b', 'a\u00A0b', 'a\u3000b'].every((t) => refused(add([draft('1', t)]), /fileTitle has spaces/))],
     ];
     for (const [name, ok] of addCases) if (!ok) bad++, console.error(`selftest: add-rows — ${name}`);
@@ -780,12 +797,31 @@ function selftest() {
       ['a batch with one refused draft, a torn file, a missing file, a group it may not move or a mistyped flag is rc 1 and writes nothing', refusals.every((r) => r.status === 1 && /^add-rows refused, nothing written:/.test(r.stderr)) && readFileSync(page, 'utf8') === was],
       ['no draft at all is a usage error', run().status === 2 && run('--regroup').status === 2 && readFileSync(page, 'utf8') === was],
       ['two drafts land, and every listed row is in the file as it was', run(d1, d2).status === 0 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 6 && addPage.entries.every((x) => readFileSync(page, 'utf8').includes(JSON.stringify(x, null, 1).replace(/^/gm, '  ')))],
+      ['… and the file\'s generatedAt and enginePin are the committed ones', top(JSON.parse(readFileSync(page, 'utf8'))) === top(addPage)],
       ['the same drafts again are refused, and the file stays', run(d1, d2).status === 1 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 6],
       ['--regroup reaches the command, and says which listed row it regrouped', /1 rows added \(4{12}=playable KTF "Star Run"\) · 1 listed rows regrouped \(a{12}\)/.test(run('--regroup', dTwin).stdout)],
       ['what it wrote passes the checker of the same copy', spawnSync(process.execPath, [join(cli, 'scripts/player-data.mjs'), 'normalize']).status === 0 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 7 && validateCompat(JSON.parse(readFileSync(page, 'utf8'))).length === 0],
     ];
     for (const [name, ok] of cliCases) if (!ok) bad++, console.error(`selftest: add-rows command — ${name}`);
     counted += cliCases.length;
+    // The write, cut short: under a file-size limit of one block the process ends inside the write (killed, or EFBIG).
+    // The draft and the census are good ones — the same call lands once the limit is off — so what failed is the write.
+    const script = join(cli, 'scripts/player-data.mjs');
+    const cut = (...a) => spawnSync('sh', ['-c', 'ulimit -f 1 && exec "$@"', 'sh', process.execPath, script, ...a], { encoding: 'utf8' });
+    const [d5, none] = [file('5.json', draft('5', 'Fifth')), file('census.json', { entries: [] })];
+    const cutShort = (...a) => {
+      const was = readFileSync(page, 'utf8');
+      const r = cut(...a);
+      return r.status !== 0 && !/refused/.test(r.stderr) && readFileSync(page, 'utf8') === was;
+    };
+    const cutCases = [
+      ['add-rows cut short inside its write leaves the list as it was', cutShort('add-rows', d5)],
+      ['… and the same draft lands once the limit is off', run(d5).status === 0 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 8],
+      ['import-rows cut short inside its write leaves the list as it was', cutShort('import-rows', none)],
+      ['… and the same census is read once the limit is off', spawnSync(process.execPath, [script, 'import-rows', none]).status === 0],
+    ];
+    for (const [name, ok] of cutCases) if (!ok) bad++, console.error(`selftest: the list's write — ${name}`);
+    counted += cutCases.length;
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -834,7 +870,7 @@ else if (cmd === 'import') {
   }
   const before = new Map(compat.entries.map((x) => [x.sha256, JSON.stringify(x)]));
   const moved = c.entries.filter((x) => JSON.stringify(x) !== before.get(x.sha256));
-  writeFileSync(COMPAT, JSON.stringify(c, null, 1) + '\n');
+  writeCompat(c);
   console.log(`import-rows: ${census.entries.length} rows read · ${moved.length} changed${moved.length ? ` (${moved.map((x) => `${x.sha256.slice(0, 12)}=${x.status}`).join(' ')})` : ''} -> docs/player-data/compat.json`);
 } else if (cmd === 'add-rows') {
   const files = args.filter((a) => a !== '--regroup');
@@ -860,7 +896,7 @@ else if (cmd === 'import') {
   const before = new Map(compat.entries.map((x) => [x.sha256, JSON.stringify(x)]));
   const added = c.entries.filter((x) => !before.has(x.sha256));
   const regrouped = c.entries.filter((x) => before.has(x.sha256) && JSON.stringify(x) !== before.get(x.sha256));
-  writeFileSync(COMPAT, JSON.stringify(c, null, 1) + '\n');
+  writeCompat(c);
   console.log(`add-rows: ${added.length} rows added (${added.map((x) => `${x.sha256.slice(0, 12)}=${x.status} ${x.platform} ${JSON.stringify(x.title)}`).join(' · ')})${regrouped.length ? ` · ${regrouped.length} listed rows regrouped (${regrouped.map((x) => x.sha256.slice(0, 12)).join(' ')})` : ''} -> docs/player-data/compat.json`);
   console.log('next: node scripts/content-key.mjs write, then check (docs/contracts/featurephone-public-data.md §4)');
 } else if (cmd === 'normalize') {

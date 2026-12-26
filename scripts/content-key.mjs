@@ -139,13 +139,14 @@ if (cmd === 'write' || cmd === 'check') {
   const root = mkdtempSync(join(tmpdir(), 'content-key-selftest-'));
   process.on('exit', () => rmSync(root, { recursive: true, force: true }));
   const bundle = (sha, bytes) => (mkdirSync(join(root, sha), { recursive: true }), writeFileSync(join(root, sha, 'game.bin'), bytes), sha);
-  const rowOf = (i, sha) => ({ sha256: sha, contentKey: fromNative[i].contentKey });
   // A package, a jar on its own, and a zip that wraps one jar — keyed `jar:` like the second, read as a zip like the first.
-  const kinds = ['helloworld_ktf.zip', 'draw_j2me.jar', 'draw_j2me.zip'].map((f) => paths.indexOf(join(dir, f)));
-  const held = kinds.map((i) => rowOf(i, bundle(createHash('sha256').update(readFileSync(paths[i])).digest('hex'), readFileSync(paths[i]))));
-  const other = rowOf(kinds[0], bundle('0'.repeat(64), readFileSync(paths[kinds[0]])));
+  // The jar's bytes come from the generator: `*.jar` is never committed, so a clean checkout has no test_data/draw_j2me.jar.
+  const fixture = (f) => [readFileSync(join(dir, f)), fromNative[paths.indexOf(join(dir, f))]];
+  const kinds = [fixture('helloworld_ktf.zip'), [drawFixtureJar(), { contentKey: drawKey, platform: 'J2ME', model: null }], fixture('draw_j2me.zip')];
+  const held = kinds.map(([bytes, id]) => ({ sha256: bundle(createHash('sha256').update(bytes).digest('hex'), bytes), contentKey: id.contentKey }));
+  const other = { sha256: bundle('0'.repeat(64), kinds[0][0]), contentKey: kinds[0][1].contentKey };
   const got = intake(root, [...held, other]);
-  if (got.size !== 3 || got.has(other.sha256) || !native(held.map((x) => got.get(x.sha256))).every((n, k) => same(n, fromNative[kinds[k]])))
+  if (got.size !== 3 || got.has(other.sha256) || !native(held.map((x) => got.get(x.sha256))).every((n, k) => same(n, kinds[k][1])))
     bad++, console.error(`selftest: a row's file in the intake queue must be found by its sha256 and keyed as the file itself is, whatever its container — found ${got.size} of 3`);
   const off = intake(root, [{ ...held[0], contentKey: `zip:${'0'.repeat(32)}` }, { ...held[1], contentKey: `jar:${'0'.repeat(32)}` }]);
   if (!/\.zip$/.test(off.get(held[0].sha256) ?? '') || !/\.jar$/.test(off.get(held[1].sha256) ?? '')) bad++, console.error('selftest: a row whose key the file does not give is still read, as its prefix says — `check` must be able to show the difference');

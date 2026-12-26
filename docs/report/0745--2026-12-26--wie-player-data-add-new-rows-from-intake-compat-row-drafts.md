@@ -58,7 +58,7 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 - 고친 것: `write` · `check` 가 코퍼스에서 못 찾은 행을 intake 뿌리(`--intake <dir>` · 없으면 `WIE_INTAKE_ROOT` · 없으면 `~/.local/share/fp-intake`)에서 찾는다. 찾는 일은 주간 퇴행 감시가 쓰는 `regression-diff.mjs intake` 를 그대로 부른다(바이트의 sha256 이 디렉터리 이름과 같아야 하고 · `game.bin` 이 링크면 뺀다 — `docs/report/0741` §3). 링크는 임시 디렉터리에 `<sha12>.<zip|jar>` 로 만들고 프로세스가 끝날 때 지운다. 파일은 그 자리에서 읽는다.
 - **어느 이름으로 읽는가.** 묶음에는 파일 이름이 없는데 엔진(`wie_identify`)은 이름으로 담긴 방식을 읽는다 — 같은 바이트가 `.zip` 과 `.jar` 에서 다른 지문을 낸다(§7 의 표). 지문의 접두로는 못 가른다: jar 하나를 감싼 zip 도 `jar:` 다(12-25 착지). 그래서 «행이 이미 가진 지문을 엔진이 그대로 내는 이름»으로 읽는다(`.zip` 먼저 · 다음 `.jar`). 어느 이름도 그 지문을 내지 않으면 접두대로 읽어 `check` 가 차이로 보인다. 접두만 보고 고르면 `write` 가 감싼 zip 의 맞는 지문을 «파일 자체의 MD5»로 조용히 바꿔 쓴다 — 그 개악은 selftest 가 red 로 낸다.
 - intake 뿌리가 없으면 전과 같다(찾은 것 0).
-- `content-key.mjs --selftest` 에 한 묶음을 더했다: 커밋된 픽스처 셋(통신사 꾸러미 · 맨 jar · jar 하나를 감싼 zip)을 묶음 꼴로 놓으면 sha256 으로 찾아 파일 그대로와 같은 지문을 낸다 · 바이트가 디렉터리 이름과 다른 묶음은 그 행의 파일이 아니다 · 지문이 틀린 행도 읽기는 한다(접두대로) · 뿌리가 없으면 0.
+- `content-key.mjs --selftest` 에 한 묶음을 더했다: 픽스처 셋(통신사 꾸러미 · 맨 jar · jar 하나를 감싼 zip — 꾸러미와 감싼 zip 은 커밋된 파일이고, 맨 jar 는 커밋되지 않는 생성물이라 `-fix` 회차부터 생성기 `drawFixtureJar()` 의 바이트를 쓴다 · `docs/report/0746`)을 묶음 꼴로 놓으면 sha256 으로 찾아 파일 그대로와 같은 지문을 낸다 · 바이트가 디렉터리 이름과 다른 묶음은 그 행의 파일이 아니다 · 지문이 틀린 행도 읽기는 한다(접두대로) · 뿌리가 없으면 0.
 
 ### 5. 시험
 
@@ -108,7 +108,7 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 
 저장소의 `compat.json` 은 건드리지 않았다. 스크래치 디렉터리에 `scripts/` · `docs/player-data` · `docs/contracts` · `docs/player-updates` 를 복사하고 거기서 돌렸다(스크립트는 자기 자리에서 뿌리를 정한다). 사본의 `compat.json` 은 시작과 끝에 저장소의 것과 같은 바이트이고(sha256 앞 12자 `834268b2290b`), 저장소 쪽은 `git status` 에 나오지 않는다.
 
-- intake 뿌리: 스크래치에 `intake-verify.mjs make-bundle` 로 만든 묶음 둘 — 커밋된 픽스처 `test_data/text_j2me.jar`(맨 jar) · `test_data/mmpp_j2me.zip`(jar 하나를 감싼 zip). 게임 파일이 아니다. 이 둘을 고른 이유: 다른 픽스처 9개는 `game_lab/fpperf-f1/` 아래에 사본이 있어 코퍼스에서 잡힌다(이 회차 실측) — intake 길을 타지 않는다.
+- intake 뿌리: 스크래치에 `intake-verify.mjs make-bundle` 로 만든 묶음 둘 — `test_data/text_j2me.jar`(맨 jar · 커밋된 파일이 아니다: `*.jar` 는 `.gitignore` 에 걸리고 `node scripts/make-draw-fixture.mjs` 가 만드는 생성물이다. 커밋된 것은 `text_j2me.zip` 이다) · 커밋된 픽스처 `test_data/mmpp_j2me.zip`(jar 하나를 감싼 zip). 게임 파일이 아니다. 이 둘을 고른 이유: 다른 픽스처 9개는 `game_lab/fpperf-f1/` 아래에 사본이 있어 코퍼스에서 잡힌다(이 회차 실측) — intake 길을 타지 않는다.
 - 초안: 지어낸 것. 픽스처 둘의 초안은 지문 · 통신사를 `wie_identify` 가 그 픽스처에서 낸 값으로, 이름은 지어서 적었다. 나머지는 어느 파일의 것도 아닌 sha256(같은 글자 64개)이다.
 - 코퍼스: 로컬 `game_lab`(읽기만 · zip/jar 591개 · 목록 429행 전부가 거기 있다).
 - 바이너리: ★이 트리에서 빌드한 것이 아니다 — 빌드 슬롯 줄이 길어(short 3칸 만석 · 대기 8 ~ 11) 형제 트리의 것을 썼다. `wie_identify` = 이 저장소 본 체크아웃의 `target/release/`(12-26 08:50 빌드 · 그 트리의 HEAD 는 이 브랜치의 base 와 `wie-lgt` · `wie-wipi-c` 의 그리기 파일 4개만 다르다) · wasm = 작업 트리 `wie-2` 의 `web/src/wasm`(12-26 07:01 빌드 · 그 트리의 HEAD 는 이 브랜치의 base 와 같다). 둘 다 식별 코드의 마지막 변경(12-25 16:43) 뒤의 빌드다. 이 트리의 12-03 바이너리는 낡아서 쓰지 않았다(`draw_j2me.zip` 을 못 알아본다).
@@ -135,7 +135,7 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 
 ### 7. 이 회차가 본 것 — intake 검수가 jar 하나를 감싼 zip 을 맨 jar 로 읽는다(고치지 않았다)
 
-같은 바이트를 두 이름으로 `wie_identify` 에 주었다(커밋된 픽스처 · 지문은 앞 4자만):
+같은 바이트를 두 이름으로 `wie_identify` 에 주었다(픽스처 — `text_j2me.jar` 는 생성기가 만든 것이고 나머지 셋은 커밋된 파일이다 · 지문은 앞 4자만):
 
 | 픽스처 | `.zip` 으로 | `.jar` 로 |
 |---|---|---|
@@ -150,7 +150,7 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 
 - 게이트(이 트리 · Rust 변경 0): `cargo fmt --all -- --check` rc 0 · `cargo clippy --all -- -D warnings` rc 0 · wasm clippy 두 줄 rc 0 · `RUST_MIN_STACK=4194304 cargo test --all` rc 0(테스트 바이너리 89 · passed 1206 · failed 0 · ignored 1) · `cargo +beta clippy --all -- -D warnings` rc 0.
 - `contract` 잡의 것: `player-data.mjs --selftest` 116 · `player-data.mjs` OK(429 titles) · `check-doc-liveness-parity` · `check-engine-runner-fixtures` · `check-worklog-json` · `audit-no-leak.sh` rc 0 · `regression-diff.mjs selftest` 74/74 · `AGENTS.md` 849줄.
-- 실제 이용자 묶음으로는 돌리지 않았다(티켓의 경계). 묶음은 커밋된 픽스처로 만든 것이고, 이 Mac 에는 intake 뿌리가 아직 없다.
+- 실제 이용자 묶음으로는 돌리지 않았다(티켓의 경계). 묶음은 픽스처(생성기가 만든 jar 하나 · 커밋된 zip 하나)로 만든 것이고, 이 Mac 에는 intake 뿌리가 아직 없다.
 - 이름의 «뜻»은 보지 않는다 — 광고 글귀 · 남의 게임 이름 · 욕설은 글자로는 정상이다. `add-rows` 가 넣은 이름을 그대로 출력하므로 그 회차의 PR 에서 사람이 본다.
 - 거부된 이름을 주는 옵션은 없다. 초안의 `fileTitle` 을 사람이 고쳐 다시 넣는다(초안은 저장소 밖 묶음 디렉터리에 있다).
 - `--regroup` 으로 들어간 묶음의 `sameTitle` 은 `undetermined` 다. `same-game` 은 종전대로 `SAME_GAME` 에 손으로 적는다.
