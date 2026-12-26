@@ -76,3 +76,11 @@
 - 실제 이용자 묶음으로는 돌리지 않았다(티켓의 경계). 이 Mac 에는 intake 대기 줄(`~/.local/share/fp-intake`)이 아직 없다. `content_key` 꼴은 otterpebble 소스의 열 목록대로 만든 것이다.
 - 행의 `ext` 는 읽지 않는다. 이름은 `0748` 의 규칙대로 지문으로만 고른다.
 - 이용자 화면이 바뀌지 않으므로 `docs/player-updates/` 항목은 없다. 후속 제안 0.
+
+### 6. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 8파일의 본문 전체): BOUNDED 43회 / 19쌍 · PREFIX-EMBEDDED 0회 / 0쌍 · SUFFIX-ATTACHED 0회 / 0쌍.
+
+- 이 회차가 더한 줄에 걸린 이름은 커밋된 픽스처와 그 생성물의 이름 둘(`draw_j2me` · `text_j2me`)이고 전부 이 파일 안이다(§2 의 표 · 이 줄). 스크립트 셋과 `0748` 에 더한 줄에는 걸린 이름이 없다.
+- 나머지는 `0748` 회차가 센 것이다(그 파일 §7).
+- 이 회차가 만든 묶음은 sha256 앞 12자로만 적었다.
