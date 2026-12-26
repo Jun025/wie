@@ -154,3 +154,8 @@ upstream 과의 차이는 수만 다시 쟀고 들이지 않았다(티켓 Contra
 - 후속 제안 0(worklog 없음) — 후보 셋은 `STATE.md` «다음» · 위 §4 · 회신에 있다.
 
 ### 8. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`: 유입 5건(BOUNDED · 8회 / 5쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 도구는 손댄 파일의 본문 전체를 센다 — 다섯 쌍은 전부
+`STATE.md` 와 `docs/state-next-history.md` 에 **이미 있던 줄**의 시험 픽스처 이름 넷이다(이 repo 의 `test_data/` 에 있는 자작 픽스처이고 코퍼스의 파일 이름과 겹친다).
+이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에 그 넷은 0건이다. 접은 49줄과 후보는 판을 sha12 로만 적는다. 신고 글과 게임 이름은 옮기지 않았다.
+
