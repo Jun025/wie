@@ -10,7 +10,11 @@
 // `meta.json`. Both are input, read as data. `game.bin` is read where it lies — never copied,
 // unpacked to disk, repacked, renamed or unlocked — and the engine is handed a link to it named
 // `<sha12>.<zip|jar>` in a scratch directory that is gone when the run returns, so frames, result
-// lines and error text carry that name. Everything this writes stays in the bundle directory
+// lines and error text carry that name. The engine reads the container off that name, so it is the
+// one — .zip, else .jar — under which the engine gives the contentKey meta.json carries: the name the
+// player's shell loaded the file under (content-key.mjs `linkByKey`, the one rule; the key's prefix
+// does not say — a zip that only wraps one jar is keyed `jar:` too, and read as a jar on its own it
+// does not boot). Everything this writes stays in the bundle directory
 // (`verify.json`, `compat-row.json`, `verify/`), and a bundle inside this repository is refused: game
 // bytes and game frames never reach git, CI or a PR (Constraint 9). What it prints names a file by its
 // sha256's first 12 and says nothing of its title. Nothing leaves this machine.
@@ -79,7 +83,10 @@
 // rc 2. reason = sha-mismatch · no-game-file · bundle-inside-repo (for these two nothing is written
 // unless a `verify/` directory is already there) · verify-not-a-directory (`verify` is a file or a
 // link: nothing is written, and the bundle is left as it is — by --force and --keys too, which
-// erase neither it nor a verify.json and compat-row.json beside it) · starved-probe · starved-play · starved-long — a run the host starved (`starved` below) is no
+// erase neither it nor a verify.json and compat-row.json beside it) · key-mismatch (meta.json
+// carries a contentKey and the engine gives it under neither name: what the shell ran is not what a
+// run here would be, so there is no `not-yet` to say — it stays so until the bundle or the engine's
+// key changes) · starved-probe · starved-play · starved-long — a run the host starved (`starved` below) is no
 // measurement at any stage: its record is erased and the next call measures that run again, keeping
 // the others · tool-error — this tool failed on the file (`error` holds what was thrown, and the end
 // of what `wie_identify` wrote to stderr when it was the one that failed, however it failed —
@@ -98,7 +105,8 @@
 //   so, when it ran on the emulated clock, clock: emulated · clock_step_us · clock_paint_us for
 //   each value it was given} or null · identity {container, platform, model, contentKey,
 //   title} · file_review · lock · netwall · net_connects · runs {A,B,P,P2,L: what each counted} ·
-//   row_check (what the list's own checker says of the draft row; [] = it passes) · notes · generatedAt.
+//   row_check (what the list's own checker says of the draft row; [] = it passes) · notes ([]: its
+//   one code, a key that differed from meta.json's, is `key-mismatch` above now) · generatedAt.
 // compat-row.json (playable · limited only): one row with the key set of a list row. `title` is what
 // the file's own descriptor names it; `knownIssues_ko` holds the census's axis sentences and nothing
 // written by hand; `changes` is empty. A recipe run ships no `progress` (the contract's rule).
@@ -106,10 +114,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
+import { linkByKey } from './content-key.mjs';
 import {
   HAND_WALL,
   hostLock,
@@ -351,14 +360,23 @@ export async function verifyBundle(dir, o) {
   needBin(o.identifyBin, 'wie_identify');
   const scratch = mkdtempSync(join(tmpdir(), 'wie-intake-'));
   try {
-    // The container is how the player's shell loaded the file. meta.json's contentKey says which
-    // (`zip:` · `jar:`); without it a carrier package is tried first, then a jar on its own —
-    // `identify` calls every bare jar J2ME, so that one has to hold a class as well.
-    const said = /^(zip|jar):/.exec(String(meta.contentKey ?? ''))?.[1];
+    // The container is how the player's shell loaded the file, and the bundle keeps no name. The key
+    // meta.json carries is the engine's own under that name, so the file is read under the name that
+    // gives it again (`linkByKey` — not the key's prefix: a zip that only wraps one jar is keyed
+    // `jar:`). A key neither name gives is no verdict about the file. Without a key a carrier package
+    // is tried first, then a jar on its own — `identify` calls every bare jar J2ME, so that one has
+    // to hold a class as well.
+    const real = realpathSync(game);
+    let names = ['zip', 'jar'];
+    if (typeof meta.contentKey === 'string') {
+      const [kept] = linkByKey([{ game: real, sha256: sha, contentKey: meta.contentKey }], scratch, (paths) => identify(o.identifyBin, paths).map(([key]) => key));
+      if (!kept) throw new Unmeasured('key-mismatch');
+      names = [extname(kept).slice(1)];
+    }
     let link = null;
-    for (const ext of said ? [said] : ['zip', 'jar']) {
+    for (const ext of names) {
       const at = join(scratch, `${sha12}.${ext}`);
-      symlinkSync(realpathSync(game), at);
+      if (typeof meta.contentKey !== 'string') symlinkSync(real, at);
       const [contentKey, platform, model] = identify(o.identifyBin, [at])[0];
       if (platform && (ext === 'zip' || platform !== 'J2ME' || classes > 0)) {
         out.identity = { container: ext, platform, model, contentKey, title: titleOf(buf) };
@@ -367,7 +385,6 @@ export async function verifyBundle(dir, o) {
       }
     }
     if (!link) return finish('not-a-game', ['not-a-game']);
-    if (typeof meta.contentKey === 'string' && meta.contentKey !== out.identity.contentKey) out.notes.push('meta-contentkey-differs');
 
     const found = lockOf(link);
     if (found === 'drm') {
@@ -844,6 +861,31 @@ cat "$p/line"
     const vBare = await judge(bare);
     cases.push(['a jar on its own is run as a jar, and keyed as one', vBare.verdict === 'playable' && vBare.identity?.container === 'jar' && vBare.identity.platform === 'J2ME' && /^jar:/.test(vBare.identity.contentKey) && rowOf(bare)?.platform === 'J2ME' && rowOf(bare).title === 'Bare Jar' && readFileSync(join(plan, 'calls'), 'utf8').includes(`${bare.sha.slice(0, 12)}.jar A`)]);
 
+    // ── the name the engine is handed: the one that gives the key the bundle carries ──
+    // A zip that only wraps one jar is keyed by the jar inside — `jar:`, like a jar on its own. Read as one it is
+    // another file (another key) and never boots: the prefix does not name the container.
+    const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
+    const namedAs = (b) => [...new Set(readFileSync(join(plan, 'calls'), 'utf8').split('\n').filter((l) => l.startsWith(b.sha.slice(0, 12))).map((l) => l.split(' ')[0].slice(13)))].join();
+    const innerJar = zipOf({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: Wrapped Jar\r\n', 'M.class': 'x' });
+    const wrappedZip = zipOf({ 'game/game.jar': innerJar, 'game/game.jad': 'MIDlet-Name: Wrapped Jar\r\n' });
+    const wrapped = bundle({ A: runsOf.A(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() }, wrappedZip, { meta: { contentKey: `jar:${md5(innerJar)}` } });
+    const vWrapped = await judge(wrapped);
+    cases.push(['a zip that only wraps one jar is run as the zip it is — the name that gives the key the bundle carries, not the one its `jar:` prefix names', vWrapped.verdict === 'playable' && vWrapped.identity?.container === 'zip' && vWrapped.identity.platform === 'J2ME' && vWrapped.identity.contentKey === `jar:${md5(innerJar)}` && rowOf(wrapped)?.contentKey === `jar:${md5(innerJar)}` && namedAs(wrapped) === 'zip']);
+    // The same archive under a key the shell would have given it as a jar on its own (the file was named `.jar` there): run as that.
+    const asJarBytes = zipOf({ 'game/game.jar': innerJar, 'M.class': 'x' });
+    const asJar = bundle({}, asJarBytes, { meta: { contentKey: `jar:${md5(asJarBytes)}` } });
+    const keyedBareBytes = zipOf({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: Keyed Jar\r\n', 'M.class': 'y' });
+    const keyedBare = bundle({}, keyedBareBytes, { meta: { contentKey: `jar:${md5(keyedBareBytes)}` } });
+    const packageBytes = zipOf({ ...own, 'keyed.txt': 'k' });
+    writeFileSync(join(tmp, 'package.zip'), packageBytes);
+    const keyedPackage = bundle({}, packageBytes, { meta: { contentKey: identify(o.identifyBin, [join(tmp, 'package.zip')])[0][0] } });
+    const [vAsJar, vKeyedBare, vKeyedPackage] = [await judge(asJar), await judge(keyedBare), await judge(keyedPackage)];
+    cases.push(['with a key, a jar on its own is still run as a jar and a carrier package as a zip — and a wrapped jar the shell read as a jar is run as that', vKeyedBare.identity?.container === 'jar' && namedAs(keyedBare) === 'jar' && /^zip:[0-9a-f]{32}$/.test(vKeyedPackage.identity?.contentKey ?? '') && vKeyedPackage.identity.platform === 'KTF' && namedAs(keyedPackage) === 'zip' && vAsJar.identity?.container === 'jar' && namedAs(asJar) === 'jar']);
+    // A key the engine gives under neither name: what the shell ran is not what a run here would be.
+    const offKey = bundle({ A: runsOf.A(), B: runsOf.B() }, zipOf({ 'game/game.jar': innerJar, 'off.txt': 'k' }), { meta: { contentKey: `jar:${'0'.repeat(32)}` } });
+    const vOffKey = await judge(offKey);
+    cases.push(['a bundle whose key the engine gives under neither name is «could not measure» (key-mismatch): no verdict — never a not-yet — and nothing is run', vOffKey.threw instanceof Unmeasured && vOffKey.threw.message === 'key-mismatch' && !existsSync(join(offKey.dir, 'verify.json')) && calls(offKey).length === 0]);
+
     // ── what is no verdict ──
     const other = bundle({ A: runsOf.A(), B: runsOf.B() }, undefined, { as: 'e'.repeat(64) });
     const vOther = await judge(other);
@@ -983,6 +1025,8 @@ cat "$p/line"
     // ── the command line: one batch, bare calls, a budget that cuts it ──
     const cliWith = (identifyBin, ...args) => spawnSync(process.execPath, [SELF, ...args, '--no-lease', '--bin', bin, '--identify-bin', identifyBin, '--pin', 'c'.repeat(40), '--long', '60'], { encoding: 'utf8', env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
     const cli = (...args) => cliWith(o.identifyBin, ...args);
+    const offKeyCli = cli(offKey.dir);
+    cases.push(['… on the command line that is rc 2 and `verify/unmeasured.json` says key-mismatch', offKeyCli.status === 2 && read(join(offKey.dir, 'verify/unmeasured.json'))?.reason === 'key-mismatch' && !existsSync(join(offKey.dir, 'verify.json')) && calls(offKey).length === 0]);
     const batch = join(tmp, 'batch');
     const all = { A: runsOf.A(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() };
     const three = [

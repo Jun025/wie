@@ -25,8 +25,12 @@
 //        that round's file says so. A guard is in every round anyway and is not counted. Anything unreadable: rc 1 —
 //        a missing --clock-switched too, unless that round's --long has no `emulated` line (a round from before the
 //        clock list wrote none and has no note).
-//   node scripts/regression-diff.mjs intake --base <compat> --root <fp-intake dir> --corpus <dir>   prints the link count:
-//        the rows whose file lies in <root>/<sha256>/game.bin, linked into --corpus by sha12 (intakeLinks()).
+//   node scripts/regression-diff.mjs intake --base <compat> --root <fp-intake dir> --corpus <dir> --identify-bin <wie_identify>
+//        prints the link count: the rows whose file lies in <root>/<sha256>/game.bin, linked into --corpus by sha12 under
+//        the name — .zip, else .jar — for which the engine gives the row's contentKey (content-key.mjs `intakeLinks`: the
+//        one rule, never the key's prefix — a zip that only wraps one jar is keyed `jar:` too). A row whose key neither
+//        name gives is not linked: the census never runs it, and the round lists it as unmeasured — not as a row that
+//        stopped booting.
 //   node scripts/regression-diff.mjs progress-pick --base <compat> --new <compat> --record <tsv> --clock <clock.tsv>
 //        --keys <docs/keys> --recipes "<dir> …" --rows <n> [--changed <file of paths>] --out <titles>
 //   node scripts/regression-diff.mjs progress-pair --round <dir> --new <compat> --out <titles>
@@ -82,6 +86,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
+import { intakeLinks, native } from './content-key.mjs';
 import { parseTitles, population, progressRun, shotTime } from './playability-census.mjs';
 
 // `short` (the guest ended the long run early) is a measured value here, ranked with `no`: a row the shipped
@@ -197,24 +202,6 @@ export function reask(d, long, asked = new Map(), guards = new Set()) {
   return { again, capped: capped.map(([s]) => s) };
 }
 const readAsked = (p) => new Map(readOr(p, (f) => readFileSync(f, 'utf8'), '').split('\n').map((l) => l.split(' ')).filter((c) => /^\d+$/.test(c[1] ?? '')).map((c) => [c[0], Number(c[1])]));
-
-// Listed titles whose file came through the intake queue and is not in the corpus: `<root>/<sha256>/game.bin`
-// (scripts/intake-verify.mjs — the file as the player's library held it). One link a row into `corpus`, named by sha12
-// like the pair corpus, so the census reads the file where it lies: no byte is copied, into game_lab or anywhere.
-// The bytes must be the sha256 the directory names — other bytes are another file. No root, or nothing of ours in it:
-// nothing is made, and the round is the one it was before.
-export function intakeLinks(base, root, corpus) {
-  let n = 0;
-  for (const e of base.entries) {
-    const game = join(root, e.sha256, 'game.bin');
-    if (!lstatSync(game, { throwIfNoEntry: false })?.isFile() || sha256(readFileSync(game)) !== e.sha256) continue; // a link is not the file
-    mkdirSync(corpus, { recursive: true });
-    const link = join(corpus, `${e.sha256.slice(0, 12)}.${/^jar:/.test(e.contentKey ?? '') ? 'jar' : 'zip'}`);
-    if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(game, link);
-    n++;
-  }
-  return n;
-}
 
 // ── play progress (header «Play progress») ───────────────────────────────────────────────────────
 const RANKP = { ok: 2, stuck: 1, error: 0 };
@@ -400,7 +387,13 @@ if (cmd === 'changed') {
   if (opt.reask) writeFileSync(opt.reask, [...r.again.map(([s, n]) => `${s} ${n}`), ...r.capped.map((s) => `${s} capped`)].map((l) => l + '\n').join(''));
   process.stdout.write(lines(r.again.map(([s]) => s)));
 } else if (cmd === 'intake') {
-  console.log(intakeLinks(readJson(opt.base), opt.root, opt.corpus));
+  // Listed titles whose file came through the intake queue and is not in the corpus, one link a row, named by sha12
+  // like the pair corpus. The engine is asked only when the queue holds one of them.
+  const keysOf = (paths) => {
+    if (!opt['identify-bin']) throw new Error('intake: --identify-bin <wie_identify> — the engine names the container, the key prefix does not');
+    return native(paths, opt['identify-bin']).map((n) => n.contentKey);
+  };
+  console.log([...intakeLinks(readJson(opt.base).entries, opt.root, opt.corpus, keysOf).values()].filter(Boolean).length);
 } else if (cmd === 'progress-pick') {
   const pick = progressPick({ base: readJson(opt.base), cur: readJson(opt.new), record: readRecord(opt.record), clock: readOr(opt.clock, (f) => readFileSync(f, 'utf8'), ''), keysDir: opt.keys, recipeDirs: opt.recipes.split(/\s+/).filter(Boolean), changed: readOr(opt.changed, (f) => readFileSync(f, 'utf8'), '').split('\n'), count: Number(opt.rows) });
   writeFileSync(opt.out, pickTitles(pick));
@@ -560,26 +553,43 @@ if (cmd === 'changed') {
       ];
     })(),
     ...(() => {
-      // The intake queue: <root>/<sha256>/game.bin, no game bytes — any bytes whose sha256 a row names.
+      // The intake queue: <root>/<sha256>/game.bin, no game bytes — any bytes whose sha256 a row names, and a stand-in
+      // engine. It keys A as a package and C as a jar on its own; D is a zip that only wraps one jar — keyed `jar:`
+      // under the name `.zip`, and another key as a jar on its own; E's row carries a key the engine gives under no name.
       const tmp = mkdtempSync(join(tmpdir(), 'wie-regression-diff-'));
       const put = (dir, bytes) => (mkdirSync(join(tmp, 'root', dir), { recursive: true }), writeFileSync(join(tmp, 'root', dir, 'game.bin'), bytes));
-      const [a, b2, c] = ['not a game A', 'not a game B', 'not a game C'].map((t) => sha256(Buffer.from(t)));
-      put(a, 'not a game A');
+      const [a, b2, c, d, e] = ['A', 'B', 'C', 'D', 'E'].map((t) => sha256(Buffer.from(`not a game ${t}`)));
+      for (const [dir, t] of [[a, 'A'], [c, 'C'], [d, 'D'], [e, 'E']]) put(dir, `not a game ${t}`);
       put(b2, 'other bytes under that name');
-      put(c, 'not a game C');
-      const listed = { entries: [{ sha256: a, contentKey: 'zip:x' }, { sha256: b2, contentKey: 'zip:x' }, { sha256: c, contentKey: 'jar:x' }, { sha256: '9'.repeat(64) }] };
-      const n = intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus'));
+      const engine = { [`${a.slice(0, 12)}.zip`]: 'zip:a', [`${a.slice(0, 12)}.jar`]: 'jar:a-as-jar', [`${c.slice(0, 12)}.jar`]: 'jar:c', [`${d.slice(0, 12)}.zip`]: 'jar:d', [`${d.slice(0, 12)}.jar`]: 'jar:d-as-jar', [`${e.slice(0, 12)}.zip`]: 'jar:e-now', [`${e.slice(0, 12)}.jar`]: 'jar:e-as-jar' };
+      const asked = [];
+      const keysOf = (paths) => (asked.push(paths.length), paths.map((p) => engine[p.split('/').pop()] ?? null));
+      const listed = [{ sha256: a, contentKey: 'zip:a' }, { sha256: b2, contentKey: 'zip:b' }, { sha256: c, contentKey: 'jar:c' }, { sha256: d, contentKey: 'jar:d' }, { sha256: e, contentKey: 'jar:e' }, { sha256: '9'.repeat(64) }];
+      const at = (sha, ext, corpus = 'corpus') => join(tmp, corpus, `${sha.slice(0, 12)}.${ext}`);
+      const links = intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus'), keysOf);
       const pop = population([join(tmp, 'corpus')]);
-      const none = intakeLinks(listed, join(tmp, 'no-such-root'), join(tmp, 'corpus2'));
+      const none = intakeLinks(listed, join(tmp, 'no-such-root'), join(tmp, 'corpus2'), keysOf);
+      const askedOnce = asked.join() === '8'; // both names of the four held files, in one call — and none for a queue that is not there
       symlinkSync(join(tmp, 'root', a, 'game.bin'), join(tmp, 'linked.bin'));
       mkdirSync(join(tmp, 'root2', a), { recursive: true });
       symlinkSync(join(tmp, 'linked.bin'), join(tmp, 'root2', a, 'game.bin'));
       const out = [
-        ['a listed title in the intake queue is found by its sha256 and read where it lies', n === 2 && pop.titles.map((t) => t.sha).sort().join() === [a, c].sort().join() && pop.titles.find((t) => t.sha === a).path === join(tmp, 'corpus', `${a.slice(0, 12)}.zip`) && lstatSync(join(tmp, 'corpus', `${c.slice(0, 12)}.jar`)).isSymbolicLink()],
-        ['… bytes that are not the sha256 their directory names are left out', !existsSync(join(tmp, 'corpus', `${b2.slice(0, 12)}.zip`))],
-        ['… a second call links nothing twice', intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus')) === 2],
-        ['no intake directory: nothing is linked and nothing is made', none === 0 && !existsSync(join(tmp, 'corpus2'))],
-        ['a game.bin that is a link is not the file', intakeLinks(listed, join(tmp, 'root2'), join(tmp, 'corpus3')) === 0],
+        ['a listed title in the intake queue is found by its sha256 and read where it lies', links.get(a) === at(a, 'zip') && links.get(c) === at(c, 'jar') && pop.titles.find((t) => t.sha === a).path === at(a, 'zip') && lstatSync(at(c, 'jar')).isSymbolicLink() && !existsSync(at(a, 'jar')) && !existsSync(at(c, 'zip'))],
+        ['… under the name the engine gives its row’s key for, not the one the key’s prefix names: a zip that wraps one jar stays a zip', links.get(d) === at(d, 'zip') && !existsSync(at(d, 'jar'))],
+        ['… a row whose key neither name gives is not linked: the census does not run it, so it is unmeasured — never a row that stopped booting', links.get(e) === null && !existsSync(at(e, 'zip')) && !existsSync(at(e, 'jar')) && pop.titles.map((t) => t.sha).sort().join() === [a, c, d].sort().join()],
+        ['… bytes that are not the sha256 their directory names are left out', !links.has(b2) && !existsSync(at(b2, 'zip')) && !existsSync(at(b2, 'jar'))],
+        ['… a second call links nothing twice', [...intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus'), keysOf).values()].filter(Boolean).length === 3 && population([join(tmp, 'corpus')]).titles.length === 3],
+        ['no intake directory: nothing is linked, nothing is made and the engine is not asked', none.size === 0 && !existsSync(join(tmp, 'corpus2')) && askedOnce],
+        ['a game.bin that is a link is not the file', intakeLinks(listed, join(tmp, 'root2'), join(tmp, 'corpus3'), keysOf).size === 0],
+        ['an engine that does not answer leaves no link under either name', (() => {
+          try {
+            intakeLinks(listed, join(tmp, 'root'), join(tmp, 'corpus4'), () => {
+              throw new Error('no engine');
+            });
+          } catch (err) {
+            return err.message === 'no engine' && population([join(tmp, 'corpus4')]).titles.length === 0;
+          }
+        })()],
       ];
       rmSync(tmp, { recursive: true, force: true });
       return out;

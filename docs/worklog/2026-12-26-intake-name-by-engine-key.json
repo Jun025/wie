@@ -1,0 +1,27 @@
+{
+ "date": "2026-12-26",
+ "task": "wie-intake-verify-names-file-by-engine-fingerprint-not-jar-prefix",
+ "title": "jar 하나를 감싼 zip 으로 올린 게임이 검수와 주간 감시에서도 zip 으로 읽힌다",
+ "summary": "2026-12-26-player-data-add-rows#p0 을 구현했다. intake 묶음의 파일 이름을 정하는 규칙을 scripts/content-key.mjs 의 linkByKey 한 곳에 두고(.zip · .jar 두 이름으로 엔진에 물어 묶음이 적은 지문이 나오는 이름을 쓴다) scripts/intake-verify.mjs 와 주간 감시의 regression-diff.mjs intake 가 그것을 부른다. 어느 이름으로도 그 지문이 안 나오면 판정을 내지 않는다(검수 = key-mismatch · 주간 감시 = 링크 없음 → 못 잰 행).",
+ "report": "docs/report/0748--2026-12-26--wie-intake-verify-names-file-by-engine-fingerprint-not-jar-prefix.md",
+ "changes": [
+  "scripts/content-key.mjs — linkByKey · intakeLinks · native 를 export(불러 쓰면 아무것도 실행하지 않는다) · write/check 의 intake 읽기가 그 함수를 쓴다",
+  "scripts/intake-verify.mjs — 묶음에 지문이 있으면 linkByKey 로 이름을 정한다 · 못 정하면 key-mismatch(판정 없음) · selftest 84 → 88",
+  "scripts/regression-diff.mjs — intake 가 --identify-bin 을 받아 같은 함수로 링크한다 · selftest 74 → 77",
+  "scripts/regression-census.sh — 회차 빌드에 wie_identify 를 더해 intake 단계에 넘긴다 · 드라이버 selftest 의 대역 게임을 감싼 zip 꼴로",
+  "AGENTS.md — intake-verify 줄 안의 가리킴(줄 수 그대로)"
+ ],
+ "verification": [
+  "커밋된 픽스처로 만든 묶음 6개를 main 의 도구와 이 브랜치의 도구로 판정(회차 기록 §3)",
+  "규칙을 되돌린 개악 4종이 selftest 에서 red(회차 기록 §4)",
+  "intake-verify selftest 88/88 · regression-diff selftest 77/77 · regression-census 드라이버 selftest 29/29 · content-key --selftest"
+ ],
+ "limits": [
+  "실제 이용자 묶음으로는 돌리지 않았다(티켓의 경계)",
+  "key-mismatch 인 묶음은 묶음이나 엔진의 지문 규칙이 바뀔 때까지 날마다 «못 쟀다»(rc 2)로 남는다"
+ ],
+ "proposals": [],
+ "adoptedProposals": [
+  "2026-12-26-player-data-add-rows#p0"
+ ]
+}
