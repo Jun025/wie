@@ -93,5 +93,5 @@
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체): BOUNDED 64회 / 38쌍 · PREFIX-EMBEDDED 4회 / 4쌍 · SUFFIX-ATTACHED 4회 / 1쌍. 앞 핀에서는 57회 / 36쌍 · 4회 / 4쌍 · 4회 / 1쌍이었다(`0745` §9).
 
 - 늘어난 7회 / 2쌍은 전부 픽스처 이름 둘(`draw_j2me` · `text_j2me`)이다. `0745` 의 고친 문장에서 2회, 이 파일에서 5회(§2 의 3회와 이 줄의 2회)이고, 새 쌍 둘은 «이 파일 × 그 두 이름»이다. `scripts/content-key.mjs` 는 5회 그대로다(읽던 파일 이름 하나가 빠지고 주석에 하나가 들었다).
-- `scripts/player-data.mjs` 의 27회와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표와 그 주석이다. 이 회차는 그 줄을 고치지 않았다.
+- `scripts/player-data.mjs` 의 BOUNDED 23회(이름 20개)와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표와 그 주석이다. 이 회차는 그 줄을 고치지 않았다(`0745` §9 는 이 파일을 27회라고 적었다 — 도구가 낸 줄을 파일별로 세면 BOUNDED 는 23회이고, 합 64 = `AGENTS.md` 20 · `0745` 10 · 이 파일 5 · worklog 1 · `content-key.mjs` 5 · `player-data.mjs` 23 이다).
 - 이 회차가 쓴 시험과 증적의 이름(«Fifth» · «Made Up Zz Qq» 등)은 지어낸 것이다. 목록의 행은 sha256 앞 12자로만 적었다.
