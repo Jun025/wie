@@ -178,5 +178,21 @@ YAML 이 아니라 JSON 인 이유: 파서 의존을 새로 들이지 않는다(
   ★`check` 는 로컬에서만 돌고(게임 파일을 읽는다), 빼먹으면 CI 가 대신 잡지 못한다: CI 가 사실과 대조하는 지문은 장부(`docs/contracts/runtime-adjustments.tsv`)에 `scope` 가 `zip` 으로 오른 꾸러미뿐이다
   (몇 개인지: `awk -F'\t' '$8=="zip"{print $3}' docs/contracts/runtime-adjustments.tsv | sort -u | wc -l` · 전체 행 수는 `node scripts/player-data.mjs` 의 `titles`). 그 밖의 행은 형식만 맞으면 통과한다 —
   끝 글자를 바꿔도, `null` 로 바꿔도, **다른 행의 지문으로 바꿔치기해도 rc=0** 이다(다른 게임이 같은 게임으로 읽히는 형상 · 2026-11-22 검수 실측). 그 행들을 지키는 것은 `check` 뿐이다.
+- **목록에 없던 파일을 새 행으로 넣을 때**(2026-12-26 · `scripts/intake-verify.mjs` 가 묶음마다 남긴 행 초안 `compat-row.json` · `docs/report/0745`):
+  `node scripts/player-data.mjs add-rows <compat-row.json>...` → `node scripts/content-key.mjs write` → `node scripts/content-key.mjs check` → `node scripts/player-data.mjs` → 커밋.
+  `import`(전수 조사 한 벌로 목록을 통째로 바꾼다)와 `import-rows`(이미 있는 행만 다시 잰 값으로 바꾼다)는 그대로이고, 새 행은 이 명령으로만 들어온다. 초안을 손으로 `compat.json` 에 붙이지 않는다.
+  - **전부 아니면 0**: 초안 하나라도 거부되면 아무것도 쓰지 않는다(rc 1 · 사유는 sha256 앞 12자로 가리킨다). 이미 있는 판(같은 `sha256`) · 같은 초안 두 번 · 행의 키 12개 밖의 키 · 빈 배열이 아닌 `changes` · 검사기(`validateCompat`)가 거부하는 값은 전부 거부다.
+    쓸 때는 옆의 `compat.json.tmp` 에 다 쓴 뒤 이름을 바꾼다 — 쓰다가 끊겨도 목록은 그대로다(`import-rows` 도 같다).
+  - **이름은 `fileTitle` 만 읽는다.** 초안의 `title`·`game`·`variant` 는 읽지 않고 여느 행처럼 `retitle()` 이 `fileTitle` 에서 다시 만든다. 정규화(`gameKey`)해서 같은 이름의 묶음이 목록에 있으면 그 묶음의 표기를 따른다.
+  - **`fileTitle` 은 이용자가 올린 파일에서 나온 글이고 목록은 공개 화면이다 — 그대로 받거나 거부하고, 고쳐 쓰지 않는다**(`fileTitle` 은 «파일이 적은 이름»의 기록이다). 거부: 빈 이름 · 파일 표식뿐인 이름 ·
+    40자(코드 포인트 · 지금 목록의 가장 긴 이름은 16자) 초과 · 제어 문자와 서식 문자(방향 뒤집기 · 폭 없는 글자) · 미배정/사용자 영역 · 짝 잃은 서러게이트 · 줄 나눔 문자 · `U+FFFD`(다른 문자셋으로 풀린 흔적) ·
+    화면에 아무것도 안 보이는 글자(`Default_Ignorable_Code_Point` — 한글 채움 문자 · 이형 선택자 등 — 와 `U+2800`; 이름 전체든 가운데든 끝이든) · `<` · `>`(제목을 `<script>` 안에 싣는 화면이 그 글자에서 닫힌다) ·
+    앞뒤 공백 · 겹친 공백 · `U+0020` 이 아닌 공백. 거부된 이름은 사람이 파일의 설명 파일을 보고 초안의 `fileTitle` 에 적는다.
+  - **목록에 있던 행은 한 바이트도 바뀌지 않는다**(자리만 `retitle()` 의 순서대로 밀린다). 새 파일이 기존 행을 바꾸게 되는 초안은 거부된다 — ⑴같은 통신사의 같은 이름이라 기존 행에 `sameTitle` 이 붙거나 `variant` 가 바뀌는 경우:
+    두 파일을 위 §1 `sameTitle` 의 근거로 견준 뒤 `--regroup` 을 준다(그 두 칸만 움직이고, 움직인 행을 출력한다). ⑵새 파일의 표기가 묶음의 대표 표기를 바꾸는 경우: `SAME_NAME_HAND` 에 그 파일의 `title` 을 목록의 표기로 적는다(`--regroup` 으로도 안 열린다).
+  - **`contentKey` 가 목록의 행과 같은데 이름이 다르면 거부다** — 본체가 같으면 같은 게임이고(지금 지문을 나눠 갖는 묶음 가운데 `game` 이 갈리는 것은 0), 파일이 적은 이름으로 그것을 가르지 않는다. `SAME_NAME_HAND` 로 이름을 맞춘다.
+  - 초안의 `contentKey` 는 검수 때 엔진이 낸 값이다. 뒤따르는 `write` 가 파일에서 다시 쓰고 `check` 가 대조한다 — 둘 다 코퍼스에 없는 행의 파일을 intake 묶음(`~/.local/share/fp-intake/<sha256>/game.bin` · `--intake <dir>` 또는 `WIE_INTAKE_ROOT`)에서 그 자리에서 읽는다(묶음 밖으로 옮기지 않는다).
+    묶음에는 파일 이름이 없고 엔진은 이름으로 담긴 방식을 읽는다 — 행이 이미 가진 지문을 엔진이 그대로 내는 이름(`.zip` 먼저 · 다음 `.jar`)으로 읽는다. 접두로는 못 가른다(jar 하나를 감싼 zip 도 `jar:` 다).
+  - 커밋된 `generatedAt`·`enginePin` 은 건드리지 않는다(위 §1).
 - 게임 동작을 바꾸는 PR: 항목 파일 1개를 같은 PR 에 넣는다(`AGENTS.md` §Landing paperwork).
 - ★main 을 머지한 브랜치가 그 «머지 전» 측정으로 compat.json 을 다시 쓰면 받은 행이 옛 값으로 되돌아간다 — `node scripts/check-compat-revert.mjs`(`contract` 잡)가 red 로 낸다. 의도한 되돌림은 그 PR 의 worklog `intendedCompatReverts: ["<sha12>:<필드>"]` 로만 통과한다.
