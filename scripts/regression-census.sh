@@ -7,7 +7,7 @@
 #                                               driver over its rounds in a sandbox (a stand-in census, never the real ledger)
 #
 # 1. host-load-guard --status --recovered ≠ 0 → one «skipped» ledger line, rc 0.
-# 2. release wie_validate from origin/main in its own worktree (build-slot, short pool), copied into the round;
+# 2. release wie_validate (and wie_identify, which names the intake links) from origin/main in its own worktree (build-slot, short pool), copied into the round;
 #    the census tools below run from that worktree at the same pin, or the round stops (INCOMPLETE stage=tool-pin).
 # 3. probes A·B on every title; then the 600 s long run on the guards (2 + live LGT 5), on the rows whose
 #    probe axes moved since the previous round (the shipped compat when there is none), and on the rows the
@@ -25,7 +25,10 @@
 #    leftovers could not be read, `recheck=failed`.
 # The corpus is game_lab/working · broken and then, for a listed title they do not hold, the intake queue
 # (WIE_INTAKE_ROOT, default ~/.local/share/fp-intake/<sha256>/game.bin): linked into the round by sha12, read where it
-# lies, never copied. No such directory: nothing changes.
+# lies, never copied. No such directory: nothing changes. A bundle keeps no file name and the engine reads the container
+# off one, so the link is named — .zip, else .jar — by asking the round's own wie_identify which name gives the row's
+# contentKey (content-key.mjs `linkByKey`; the key's prefix does not say: a zip that only wraps one jar is keyed `jar:`
+# too). A row whose key neither name gives is not linked — an unmeasured row of the round, never a candidate.
 # The clock: a title the measured tree's docs/keys/clock.tsv calls `emulated` has its long run (3 and the pair) on
 # wie_validate's emulated clock — the same frames whatever the host load (docs/report/0738). The probes stay on the wall
 # clock for every title: probe A is the speed reading, and neither probe has a script to keep on its screens. The first
@@ -54,6 +57,10 @@ if [[ ${1:-} == selftest ]]; then
   S=$(mktemp -d) && mkdir -p "$S/build/scripts" "$S/build/docs/keys" "$S/home" "$S/recipes" "$S/root/2026-01-04" || exit 1
   X=aaaaaaaaaaaa Y=1b107b96bf4e Z=cccccccccccc
   cp scripts/regression-diff.mjs "$S/build/scripts/" || exit 1
+  echo "export * from '$REPO/scripts/content-key.mjs';" >"$S/build/scripts/content-key.mjs"
+  # The engine's stand-in: W is a zip that only wraps one jar — the key its row carries (`jar:w`) comes out under the name
+  # `.zip`, and another one under `.jar`.
+  printf '%s\n' '#!/bin/sh' 'for f; do case "$f" in *.zip) printf "jar:w\tJ2ME\t-\n" ;; *) printf "jar:w-as-jar\tJ2ME\t-\n" ;; esac; done' >"$S/wie_identify" && chmod +x "$S/wie_identify" || exit 1
   printf '%s\temulated\tselftest\n' $X $Y $Z >"$S/build/docs/keys/clock.tsv"
   echo OK:1 >"$S/recipes/$X.keys" && echo OK:2 >"$S/recipes/$Z.keys"
   # `report` is a no-op (the stand-in `run` below already wrote the compat); regression-diff.mjs imports the real rules through it.
@@ -77,7 +84,7 @@ if (a.includes('--seed')) {
   // first whose probes of X and Z read no input: so the first round's probes «moved».
   const shipped = [row(X, 'playable', {}), row(Y, 'limited', { input: 'no', longplay: 'unknown' })];
   put(`${S}/base.json`, [...shipped, row(Z, 'playable', {})]);
-  put(`${S}/base2.json`, [...shipped, row(Z, 'limited', { longplay: 'unknown' }), row(W, 'limited', { input: 'no', longplay: 'unknown' })]);
+  put(`${S}/base2.json`, [...shipped, row(Z, 'limited', { longplay: 'unknown' }), { ...row(W, 'limited', { input: 'no', longplay: 'unknown' }), contentKey: 'jar:w' }]);
   put(`${S}/root/2026-01-04/compat.json`, [X, Y, Z].map((s) => row(s, 'limited', { input: 'none', longplay: 'n/a' })));
   put(`${S}/root/2026-01-04/base-compat.json`, [...shipped, row(Z, 'playable', {})]);
   writeFileSync(`${S}/root/2026-01-04/long.titles`, ''); // a round from before the clock list: no clock.switched, nothing left over
@@ -116,7 +123,7 @@ JS
   g init -q && g add -A && g commit -q -m stand-in || exit 1
   PIN8=$(g rev-parse HEAD | cut -c1-8)
   round() { # <date> [shipped page] [intake root]: one weekly round, its summary line (stderr) in $S/err
-    mkdir -p "$S/root/$1" && cp "${2:-$S/base.json}" "$S/root/$1/base-compat.json" && git -C "$S/build" rev-parse HEAD >"$S/root/$1/pin" && : >"$S/root/$1/wie_validate" && chmod +x "$S/root/$1/wie_validate"
+    mkdir -p "$S/root/$1" && cp "${2:-$S/base.json}" "$S/root/$1/base-compat.json" && git -C "$S/build" rev-parse HEAD >"$S/root/$1/pin" && : >"$S/root/$1/wie_validate" && chmod +x "$S/root/$1/wie_validate" && cp "$S/wie_identify" "$S/root/$1/wie_identify"
     : >"$S/calls"
     HOME=$S/home WIE_REGRESSION_HAND=1 WIE_REGRESSION_DATE=$1 WIE_REGRESSION_ROOT=$S/root WIE_REGRESSION_EVIDENCE=$S/evid WIE_REGRESSION_BUILD_TREE=$S/build \
       WIE_REGRESSION_NOTE=$S/note WIE_CORPUS=$S/none WIE_RECIPES=$S/none WIE_LONG_RECIPES=$S/none WIE_PROGRESS_RECIPES=$S/recipes WIE_INTAKE_ROOT=${3:-$S/no-intake} bash "$0" >/dev/null 2>"$S/err"
@@ -151,7 +158,7 @@ JS
   round 2026-01-25 "$S/base2.json" "$S/intake"
   check '3주: 후보였던 게임은 다시 묻지 않는다(참고만 다시 묻는다)' "$(grep -c "^$X " "$S/root/2026-01-25/long.titles")" 0
   check '3주: 지난 회차에 강제 종료된 장주행은 다시 묻고 연속 회차를 센다' "$(grep -c "^$Z 600 - emulated$" "$S/root/2026-01-25/long.titles") $(cat "$S/root/2026-01-25/reask")" "1 $Z 2"
-  check '3주: intake 에만 있는 목록 게임은 sha256 으로 찾아 그 자리에서 읽는다(링크)' "$(readlink "$S/root/2026-01-25/intake-corpus/${W:0:12}.zip")" "$S/intake/$W/game.bin"
+  check '3주: intake 에만 있는 목록 게임은 sha256 으로 찾아 그 자리에서 읽는다(링크) — 이름은 엔진이 그 행의 지문을 내는 쪽(.zip)이고 지문 접두(jar:)가 가리키는 쪽이 아니다' "$(readlink "$S/root/2026-01-25/intake-corpus/${W:0:12}.zip") $(ls "$S/root/2026-01-25/intake-corpus" | wc -l | tr -d ' ')" "$S/intake/$W/game.bin 1"
   check '3주: census 가 그 디렉터리를 코퍼스 다음으로 받는다 — 그 게임은 못 잰 행이 아니다' "$(grep -c "^probe $S/none $S/root/2026-01-25/intake-corpus$" "$S/calls") $(last) $(words)" "1 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 progress=2/2"
   # What `noted` is asked of a round: one that ran titles on the emulated clock and has lost its clock.switched does not
   # read (rc 1 → recheck=failed); the round from before the clock list never wrote one (rc 0).
@@ -257,11 +264,11 @@ if [[ ! -x $R/wie_validate ]]; then
   git fetch -q origin main || exit 1
   [[ -d $BUILD ]] || git worktree add -q --detach "$BUILD" origin/main || exit 1
   git -C "$BUILD" checkout -q --detach origin/main || exit 1
-  build=(cargo build -q --release -p wie_cli --bin wie_validate)
+  build=(cargo build -q --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify)
   if [[ -x $OB/build-slot ]]; then (cd "$BUILD" && "$OB/build-slot" run -- "${build[@]}"); else (cd "$BUILD" && "${build[@]}"); fi || exit 1
   git -C "$BUILD" rev-parse HEAD >"$R/pin"
   git -C "$BUILD" show HEAD:docs/player-data/compat.json >"$R/base-compat.json"
-  cp "$BUILD/target/release/wie_validate" "$R/wie_validate"
+  cp "$BUILD/target/release/wie_identify" "$R/wie_identify" && cp "$BUILD/target/release/wie_validate" "$R/wie_validate" # wie_validate last: it is what says the round is built
 fi
 PIN=$(cat "$R/pin")
 git -C "$BUILD" checkout -q --detach "$PIN" 2>/dev/null # a resumed round: the tree may have moved since its build
@@ -274,7 +281,7 @@ incomplete() {
   exit 1
 }
 [[ $TOOL_PIN == "$PIN" ]] || incomplete tool-pin
-linked=$(node "$T/regression-diff.mjs" intake --base "$R/base-compat.json" --root "$INTAKE" --corpus "$R/intake-corpus") || linked=0
+linked=$(node "$T/regression-diff.mjs" intake --base "$R/base-compat.json" --root "$INTAKE" --corpus "$R/intake-corpus" --identify-bin "$R/wie_identify") || linked=0
 ((linked > 0)) && CORPUS+=("$R/intake-corpus")
 
 # Probes on every title, then the long run on the guards, the rows that moved, and the rows of the previous round's clock note.
@@ -350,7 +357,7 @@ sus=$(node "$T/regression-diff.mjs" report --base "$R/base-compat.json" --new "$
 cp "$R/out/compat.json" "$R/compat.json"
 sort -u -o "$ROOT/clock.seen" "$ROOT/clock.seen" "$R/clock.ran" # only a title whose long run happened has had its first round
 # Keep this round and the one before it whole; older rounds keep only their compat.json (a round is ≈1.8 GB of frames, measured 2026-10-20).
-ls -d "$ROOT"/*/ | sort -r | tail -n +3 | while read -r d; do rm -rf "${d}out" "${d}pair" "${d}pair-corpus" "${d}intake-corpus" "${d}wie_validate"; done
+ls -d "$ROOT"/*/ | sort -r | tail -n +3 | while read -r d; do rm -rf "${d}out" "${d}pair" "${d}pair-corpus" "${d}intake-corpus" "${d}wie_validate" "${d}wie_identify"; done
 echo "regression-census: $MD · suspects $sus · candidates $n · $(($(date +%s) - T0))s" >&2
 words=$(cat "$R/ledger.words" 2>/dev/null)
 if ((sus > 0)); then note "WIE_REGRESSION_SUSPECT n=$sus pin=${PIN:0:8}${words:+ $words}"; else note "WIE_REGRESSION_CLEAR pin=${PIN:0:8}${words:+ $words}"; fi

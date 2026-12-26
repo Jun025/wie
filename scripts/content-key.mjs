@@ -19,7 +19,7 @@
 // with `npm run build:wasm`). Contract: docs/contracts/featurephone-public-data.md §1.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,8 +28,18 @@ import { drawFixtureJar } from './make-draw-fixture.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const COMPAT = join(ROOT, 'docs/player-data/compat.json');
-const [cmd, ...rest] = process.argv.slice(2);
+// Imported (scripts/intake-verify.mjs, scripts/regression-diff.mjs: `linkByKey` · `intakeLinks` · `native`) it runs nothing.
+// No argv[1], or one that is no file (`node -e '…' write`): imported as well — never a throw out of the import.
+const MAIN = (() => {
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+})();
+const [cmd, ...rest] = MAIN ? process.argv.slice(2) : [];
 const opt = (name, fallback) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : fallback);
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /** sha256 -> path of the first .zip/.jar under `dir` with that content, for the hashes in `wanted`. */
 function corpus(dir, wanted) {
@@ -37,40 +47,75 @@ function corpus(dir, wanted) {
   for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!e.isFile() || !/\.(zip|jar)$/.test(e.name)) continue;
     const path = join(e.parentPath, e.name);
-    const sha = createHash('sha256').update(readFileSync(path)).digest('hex');
+    const sha = sha256(readFileSync(path));
     if (wanted.has(sha) && !found.has(sha)) found.set(sha, path);
   }
   return found;
 }
 
 /**
- * sha256 -> a link to `<root>/<sha256>/game.bin`, for the rows of `entries` that queue holds. The links are made by
- * regression-diff.mjs's `intake` (called, not copied: bytes held to the directory's sha256, a linked game.bin
- * skipped) in a scratch directory that goes when this process does. The engine reads the container off the name,
- * and a bundle keeps none: a row's file is read under the name — `<sha12>.zip`, else `.jar` — that gives the key
- * the row already carries (the engine's own, from when the file came in). The key's prefix does not say which: a
- * zip that only wraps one jar is keyed `jar:` as well. A key neither name gives is read as its prefix says, so
- * `check` shows it as a difference.
+ * The name a file of the intake queue is read under. The engine reads the container off the name, and a bundle keeps
+ * none (`game.bin`): each of `files` ({ game, sha256, contentKey }) is linked into `dir` as `<sha12>.zip` and as
+ * `<sha12>.jar`, the engine is asked for both (`keysOf(paths)` — one contentKey a path), and the link that gives the
+ * key the file already carries (the engine's own, from when the file came in) is the one kept. Returns that path per
+ * file — null, and no link, where neither name gives the key: nothing is known of such a file under either name.
+ * The key's prefix does not say which: a zip that only wraps one jar is keyed `jar:` as well, and read as a jar on
+ * its own it is another file, one that does not boot.
+ * The one place the rule is written — `intake` below, scripts/intake-verify.mjs and the weekly watch's
+ * `regression-diff.mjs intake` all name the file through here.
+ */
+export function linkByKey(files, dir, keysOf) {
+  if (!files.length) return [];
+  mkdirSync(dir, { recursive: true });
+  const names = files.flatMap((f) => ['zip', 'jar'].map((ext) => join(dir, `${f.sha256.slice(0, 12)}.${ext}`)));
+  for (const [i, at] of names.entries()) rmSync(at, { force: true }), symlinkSync(files[i >> 1].game, at);
+  let keys;
+  try {
+    keys = keysOf(names);
+  } catch (e) {
+    for (const at of names) rmSync(at, { force: true }); // an engine that did not answer leaves no name behind
+    throw e;
+  }
+  return files.map((f, i) => {
+    const pair = [2 * i, 2 * i + 1];
+    const kept = f.contentKey == null ? undefined : pair.find((k) => keys[k] === f.contentKey);
+    for (const k of pair) if (k !== kept) rmSync(names[k], { force: true });
+    return kept === undefined ? null : names[kept];
+  });
+}
+
+/**
+ * sha256 -> the link `linkByKey` kept in `dir` (null: no name gives the row's key), for the rows of `entries` whose
+ * file the intake queue holds: `<root>/<sha256>/game.bin` (scripts/intake-verify.mjs — the file as the player's
+ * library held it), read where it lies — no byte is copied, into game_lab or anywhere. The bytes must be the sha256
+ * the directory names — other bytes are another file — and a game.bin that is a link is not the file. No root, or
+ * nothing of ours in it: nothing is made.
+ */
+export function intakeLinks(entries, root, dir, keysOf) {
+  const held = entries.map((x) => ({ ...x, game: join(root, x.sha256, 'game.bin') })).filter((f) => lstatSync(f.game, { throwIfNoEntry: false })?.isFile() && sha256(readFileSync(f.game)) === f.sha256);
+  const links = linkByKey(held, dir, keysOf);
+  return new Map(held.map((f, i) => [f.sha256, links[i]]));
+}
+
+/**
+ * `intakeLinks` for `write` · `check`, in a scratch directory that goes when this process does. A key neither name
+ * gives is read as its prefix says, so `check` shows it as a difference.
  */
 function intake(root, entries) {
   const dir = mkdtempSync(join(tmpdir(), 'content-key-intake-'));
   process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
-  const links = (ext) => {
-    writeFileSync(join(dir, `${ext}.json`), JSON.stringify({ entries: entries.map((x) => ({ sha256: x.sha256, contentKey: `${ext}:` })) }));
-    execFileSync(process.execPath, [join(ROOT, 'scripts/regression-diff.mjs'), 'intake', '--base', join(dir, `${ext}.json`), '--root', root, '--corpus', join(dir, ext)]);
-    return (x) => join(dir, ext, `${x.sha256.slice(0, 12)}.${ext}`);
-  };
-  const [zip, jar] = [links('zip'), links('jar')];
-  const held = entries.filter((x) => existsSync(zip(x)));
-  if (!held.length) return new Map();
-  const keys = native(held.flatMap((x) => [zip(x), jar(x)])).map((n) => n.contentKey);
-  return new Map(held.map((x, i) => [x.sha256, (keys[2 * i] === x.contentKey ? zip : keys[2 * i + 1] === x.contentKey || /^jar:/.test(x.contentKey ?? '') ? jar : zip)(x)]));
+  const links = intakeLinks(entries, root, dir, (paths) => native(paths).map((n) => n.contentKey));
+  for (const x of entries) {
+    if (links.get(x.sha256) !== null) continue;
+    links.set(x.sha256, join(dir, `${x.sha256.slice(0, 12)}.${/^jar:/.test(x.contentKey ?? '') ? 'jar' : 'zip'}`));
+    symlinkSync(join(root, x.sha256, 'game.bin'), links.get(x.sha256));
+  }
+  return links;
 }
 
 const blank = (v) => (v === '-' ? null : v);
-/** One identity per path, from the native binary (`--bin`, else a release `cargo run`). */
-function native(paths) {
-  const bin = opt('--bin');
+/** One identity per path, from the native binary (`bin` — here `--bin` — else a release `cargo run`). */
+export function native(paths, bin = opt('--bin')) {
   const [exe, ...pre] = bin ? [bin] : ['cargo', 'run', '-q', '--release', '-p', 'wie_identify', '--'];
   const lines = execFileSync(exe, [...pre, ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }).trimEnd().split('\n');
   if (lines.length !== paths.length) throw new Error(`wie_identify printed ${lines.length} lines for ${paths.length} files`);
@@ -151,9 +196,15 @@ if (cmd === 'write' || cmd === 'check') {
   const off = intake(root, [{ ...held[0], contentKey: `zip:${'0'.repeat(32)}` }, { ...held[1], contentKey: `jar:${'0'.repeat(32)}` }]);
   if (!/\.zip$/.test(off.get(held[0].sha256) ?? '') || !/\.jar$/.test(off.get(held[1].sha256) ?? '')) bad++, console.error('selftest: a row whose key the file does not give is still read, as its prefix says — `check` must be able to show the difference');
   if (intake(join(root, 'none'), held).size) bad++, console.error('selftest: with no intake queue nothing is found');
+  // Imported where the first argument is a command word and no file: it loads, and the word is not run.
+  try {
+    execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(import.meta.url)})`, 'write'], { cwd: root, stdio: 'pipe' });
+  } catch (e) {
+    bad++, console.error(`selftest: imported with an argv[1] that is no file, it must load and run nothing — ${String(e.stderr ?? e).split('\n').find((l) => /Error/.test(l)) ?? e}`);
+  }
   if (bad) process.exit(1);
   console.log(`content-key selftest: native == wasm on ${paths.length} fixtures`);
-} else {
+} else if (MAIN) {
   console.error('usage: content-key.mjs [write | check | --selftest] [--corpus <dir>] [--bin <wie_identify>] [--wasm <dir>]');
   process.exit(2);
 }
