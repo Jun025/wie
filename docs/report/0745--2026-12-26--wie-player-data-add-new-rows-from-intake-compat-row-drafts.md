@@ -164,3 +164,5 @@ node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
 - 이 회차가 더한 줄에 걸린 이름은 커밋된 픽스처 이름 셋뿐이다(`test_data/` 의 `draw_j2me` · `helloworld_ktf` · `text_j2me` — 이 파일 5회 · worklog 1회 · `scripts/content-key.mjs` 5회 가운데 이 회차가 더한 것). 도구가 낸 이름 31개를 이 커밋이 더한 줄 449개와 대조해 확인했다.
 - `scripts/player-data.mjs` 의 27회(이름 20개)와 SUFFIX-ATTACHED 4회 / 1쌍은 원래 있던 손 표(`SAME_NAME_HAND` · `SAME_GAME`)와 그 주석이다 — 목록의 `title` 을 정하는 표라 이름이 거기 있어야 한다. 이 회차는 그 줄을 고치지 않았다. `AGENTS.md` 의 20회는 원래 있던 글 속의 픽스처 이름이다.
 - 이 회차가 쓴 시험의 이름(«Star Run» · «Twin» · «New Game» 등)과 사본 실행의 초안 이름은 지어낸 것이다. 사본 실행에서 도구가 출력한 목록의 이름은 이 문서에 옮기지 않았다 — 목록의 행은 sha256 앞 12자로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=6 tree=26354741301a3259 B=57/36 P=4/4 S=4/1 -->
