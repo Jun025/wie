@@ -6,6 +6,8 @@
 //   node scripts/player-data.mjs --selftest           each rule must reject its mutation
 //   node scripts/player-data.mjs import <census.json> census `report` output -> docs/player-data/compat.json
 //   node scripts/player-data.mjs import-rows <census.json>  a partial re-measure: only the rows that file lists
+//   node scripts/player-data.mjs add-rows [--regroup] <compat-row.json>...
+//                                                     new rows from intake drafts (scripts/intake-verify.mjs) — all or none
 //   node scripts/player-data.mjs normalize            re-derive names/groups, order and runtimeAdjustments in docs/player-data/compat.json
 //   node scripts/player-data.mjs build --out <dir>    write the shipped compat.json + updates.json
 //                                                     (publish-artifact.yml; needs full history)
@@ -19,7 +21,7 @@
 // scripts/content-key.mjs from the local corpus; here it is held to the ledger's jar keys.
 // ★No game bytes: titles, content hashes and sentences only.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -357,7 +359,7 @@ export function fromCensus(c) {
 // value. `locked` follows the census too: set when it finds the lock, dropped when it no longer does. `short` is a reading (the long run happened and the guest ended it), so it lands as `unknown`.
 // What a census does not make stays as committed: contentKey, names, order, runtimeAdjustments, `generatedAt`,
 // and every row the file does not list. Refused, nothing written: a row the page does not have (new rows come
-// in by `import`), and a row with no long run — its census `limited` would only mean «not run this time».
+// in by `import` or `add-rows`), and a row with no long run — its census `limited` would only mean «not run this time».
 export function mergeCensusRows(compat, census) {
   const by = new Map(census.entries.map((x) => [x.sha256, x]));
   const have = new Set(compat.entries.map((e) => e.sha256));
@@ -383,6 +385,78 @@ export function mergeCensusRows(compat, census) {
     return out;
   });
   return { ...compat, entries };
+}
+
+// New rows from intake drafts — the `compat-row.json` scripts/intake-verify.mjs leaves beside a file nobody listed:
+// one list row, these 12 keys. All or none; a file the list already holds (same sha256) is refused.
+const ROW_KEYS = ['sha256', 'contentKey', 'platform', 'model', 'title', 'status', 'axes', 'knownIssues_ko', 'changes', 'fileTitle', 'game', 'variant'];
+// A draft's name is text out of a file a player uploaded, and the list is a public page. Only `fileTitle` is read
+// (`title`/`game`/`variant` are derived from it again, as for every row), and it is taken as it is or refused —
+// never rewritten: `fileTitle` is the record of what the file says.
+export const NAME_MAX = 40; // code points; the listed names end at 16
+// Control and format characters (bidi overrides, zero-width), unassigned and private-use code points, lone
+// surrogates, line breaks, and U+FFFD — what a descriptor decoded in the wrong charset leaves.
+const NAME_REFUSED = /[\p{C}\p{Zl}\p{Zp}\uFFFD]/u;
+export function nameErrors(name) {
+  if (typeof name !== 'string') return ['fileTitle is not text'];
+  if (!name.trim()) return ['the file names nothing (empty fileTitle) — a person names it, in the draft'];
+  const e = [];
+  const chars = [...name];
+  if (chars.length > NAME_MAX) e.push(`fileTitle is ${chars.length} characters, over ${NAME_MAX}`);
+  const bad = [...new Set(chars.filter((ch) => NAME_REFUSED.test(ch)))].map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  if (bad.length) e.push(`fileTitle holds ${bad.slice(0, 5).join(' ')} — no control, format, unassigned or undecoded character in a name`);
+  else if (name !== name.replace(/\s+/g, ' ').trim()) e.push('fileTitle has spaces at an end, two in a row, or a space that is not U+0020');
+  else if (!stripMarkers(name).title) e.push('nothing is left of fileTitle once the file markers are off');
+  return e;
+}
+
+// What joining a (platform, game) group moves on the rows already in it; nothing else of a listed row may move.
+const GROUP_KEYS = ['variant', 'sameTitle'];
+/** `compat` with `drafts` added as new rows, or throws with every reason. `regroup`: listed rows may move in GROUP_KEYS. */
+export function addRows(compat, drafts, { regroup = false } = {}) {
+  const e = [];
+  const have = new Set(compat.entries.map((x) => x.sha256));
+  const seen = new Set();
+  drafts.forEach((d, i) => {
+    const ok = d && typeof d === 'object' && typeof d.sha256 === 'string' && HEX64.test(d.sha256);
+    const say = (m) => e.push(`${ok ? d.sha256.slice(0, 12) : `draft ${i + 1}`}: ${m}`);
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return say('not a row (one object, the 12 keys of a list row)');
+    if (!ok) say('sha256 must be 64 lowercase hex');
+    else if (have.has(d.sha256)) say('already a row of the committed compat.json');
+    else if (seen.has(d.sha256)) say('given twice');
+    seen.add(d.sha256);
+    const extra = Object.keys(d).filter((k) => !ROW_KEYS.includes(k));
+    if (extra.length) say(`${extra.length} keys a draft row does not carry (${extra.slice(0, 5).map((k) => JSON.stringify(k)).join(' ')}) — a row has ${ROW_KEYS.join(' · ')}`);
+    if (!PLATFORMS.includes(d.platform)) say(`platform not in ${PLATFORMS}`);
+    if (!(Array.isArray(d.changes) && !d.changes.length)) say('changes must be [] — `build` derives a row\'s history from docs/player-updates');
+    for (const m of nameErrors(d.fileTitle)) say(m);
+  });
+  if (e.length) throw new Error(e.join('\n  '));
+  // In a list row's key order; `title`, `game` and `variant` are placeholders retitle() writes over.
+  const c = { ...compat, entries: retitle([...compat.entries, ...drafts.map((d) => Object.fromEntries(ROW_KEYS.map((k) => [k, d[k]])))]) };
+  e.push(...validateCompat(c).map((m) => m.replace(/^compat\.entries\[(\d+)\]/, (_, i) => c.entries[i]?.sha256?.slice(0, 12) ?? `entries[${i}]`)));
+  // One body, one game: today no two rows that share a contentKey differ in `game`, and a name out of a file does not open that.
+  for (const g of contentKeyGroups(c.entries).shared) {
+    const fresh = g.find((x) => !have.has(x.sha256));
+    const other = g.find((x) => x.game !== fresh?.game);
+    if (fresh && other)
+      e.push(`${fresh.sha256.slice(0, 12)}: the same body (contentKey) as ${other.sha256.slice(0, 12)} ${JSON.stringify(other.game)}, under another name ${JSON.stringify(fresh.game)} — one game, one name: give this file that name in SAME_NAME_HAND`);
+  }
+  const now = new Map(c.entries.map((x) => [x.sha256, x]));
+  for (const row of compat.entries) {
+    const got = now.get(row.sha256);
+    const moved = [...new Set([...Object.keys(row), ...Object.keys(got)])].filter((k) => JSON.stringify(row[k]) !== JSON.stringify(got[k]));
+    const held = moved.filter((k) => !(regroup && GROUP_KEYS.includes(k)));
+    if (!held.length) continue;
+    const why = held.every((k) => GROUP_KEYS.includes(k))
+      ? 'a draft joins its (platform, game) group — compare the files as §1 `sameTitle` says, then pass --regroup'
+      : held.includes('title') || held.includes('game')
+        ? 'a draft\'s spelling would rename its game — give the new file the listed name in SAME_NAME_HAND'
+        : 'the committed list is not what retitle() derives — `normalize` first, in its own change';
+    e.push(`${row.sha256.slice(0, 12)} ${row.platform} ${JSON.stringify(row.title)}: this listed row would change in ${held.join(' · ')} — ${why}`);
+  }
+  if (e.length) throw new Error(e.join('\n  '));
+  return c;
 }
 
 function readUpdates() {
@@ -576,6 +650,62 @@ function selftest() {
     ];
     for (const [name, ok] of rowCases) if (!ok) bad++, console.error(`selftest: import-rows — ${name}`);
   }
+  let counted = 0;
+  // add-rows: made-up drafts against a made-up page (a lone KTF row, a lone SKT row, an LGT pair told apart by screen size).
+  const draft = (ch, fileTitle, extra = {}) => ({ ...good.entries[0], sha256: ch.repeat(64), contentKey: `zip:${ch.repeat(32)}`, title: fileTitle, game: fileTitle, fileTitle, ...extra });
+  const addPage = { ...good, entries: retitle([draft('a', 'Star Run'), draft('c', 'KBO 야구', { platform: 'SKT' }), draft('d', 'Twin [큰화면]', { platform: 'LGT' }), draft('e', 'Twin [작은화면]', { platform: 'LGT' })]) };
+  {
+    const add = (drafts, o) => {
+      try {
+        return addRows(addPage, drafts, o).entries;
+      } catch (err) {
+        return err.message;
+      }
+    };
+    const row = (out, ch) => (Array.isArray(out) ? out.find((x) => x.sha256[0] === ch) : undefined);
+    const kept = (out, but = []) => Array.isArray(out) && addPage.entries.every((x) => JSON.stringify(row(out, x.sha256[0]), (k, v) => (but.includes(k) ? undefined : v)) === JSON.stringify(x, (k, v) => (but.includes(k) ? undefined : v)));
+    const refused = (out, re) => typeof out === 'string' && re.test(out);
+    const one = add([draft('1', 'New Game [1.0]')]);
+    const two = add([draft('1', 'New Game'), draft('2', 'Zeta', { platform: 'J2ME', status: 'limited', knownIssues_ko: ['멈춰요.'] })]);
+    const cross = add([draft('1', 'kbo야구')]);
+    const third = add([draft('1', 'Twin 1.2', { platform: 'LGT' })]);
+    const joined = add([draft('1', 'Star Run 2.0')], { regroup: true });
+    const named = add([draft('1', 'Real Name', { title: 'Twin', game: 'KBO 야구', variant: '큰화면' })]);
+    const addCases = [
+      ['one draft lands as one row: named from fileTitle, in a list row\'s key order, and the page still validates', Array.isArray(one) && one.length === 5 && row(one, '1').title === 'New Game' && row(one, '1').fileTitle === 'New Game [1.0]' && row(one, '1').variant === null && Object.keys(row(one, '1')).join() === ROW_KEYS.join() && validateCompat({ ...addPage, entries: one }).length === 0],
+      ['the listed rows are byte for byte what they were', kept(one) && kept(two) && kept(cross) && kept(third)],
+      ['several drafts land together, in the order retitle() gives', Array.isArray(two) && two.length === 6 && row(two, '2').status === 'limited' && JSON.stringify(retitle(two)) === JSON.stringify(two)],
+      ['a file the list already holds is refused', refused(add([draft('a', 'Other Name')]), /^a{12}: already a row/)],
+      ['… and takes the whole batch with it', refused(add([draft('1', 'New Game'), draft('a', 'Star Run')]), /already a row/)],
+      ['a draft given twice is refused', refused(add([draft('1', 'New Game'), draft('1', 'New Game')]), /given twice/)],
+      ['a draft of a listed game on another carrier takes the listed spelling', row(cross, '1')?.title === 'KBO 야구' && row(cross, '1').game === 'KBO 야구' && row(cross, '1').fileTitle === 'kbo야구' && !('sameTitle' in row(cross, '1'))],
+      ['a draft whose spelling would rename a listed game is refused, with --regroup too', [undefined, { regroup: true }].every((o) => refused(add([draft('1', 'KBO 야 구')], o), /^c{12} SKT "KBO 야구": this listed row would change in title · game/))],
+      ['a draft that joins a listed group without moving it lands with the group\'s verdict and its own label', row(third, '1')?.sameTitle === 'undetermined' && row(third, '1').variant === '1.2' && row(third, '1').title === 'Twin'],
+      ['a draft that would put a verdict on a lone listed row is refused', refused(add([draft('1', 'Star Run [2.0]')]), /^a{12} KTF "Star Run": this listed row would change in sameTitle — .*--regroup/)],
+      ['a draft that would take a listed row\'s label away is refused', refused(add([draft('1', 'Twin [큰화면]', { platform: 'LGT' })]), /^d{12} LGT "Twin": this listed row would change in variant/)],
+      ['--regroup lets it in: both rows carry the verdict, and nothing else of the listed row moved', row(joined, '1')?.sameTitle === 'undetermined' && row(joined, 'a').sameTitle === 'undetermined' && row(joined, '1').variant === '2.0' && kept(joined, GROUP_KEYS) && !kept(joined)],
+      ['one draft the checker refuses takes the batch with it, named by its sha12', refused(add([draft('1', 'New Game'), draft('2', 'Zeta', { status: 'boots' })]), /^2{12}: status not in/)],
+      ['a limited draft with no sentence is refused by the list\'s own rule', refused(add([draft('1', 'New Game', { status: 'limited' })]), /needs at least one knownIssues_ko/)],
+      ['a draft with no contentKey, or a typed one, is refused', refused(add([draft('1', 'New Game', { contentKey: undefined })]), /contentKey must be/) && refused(add([draft('1', 'New Game', { contentKey: 'zip:1' })]), /contentKey must be/)],
+      ['a key a draft row does not carry is refused', ['runtimeAdjustments', 'sameTitle', 'locked', 'playTips_ko', 'note'].every((k) => refused(add([draft('1', 'New Game', { [k]: ['lock-lift'] })]), /keys a draft row does not carry/))],
+      ['a draft with a history is refused', refused(add([draft('1', 'New Game', { changes: [{ date: '2026-12-26', enginePin: null, summary_ko: '돼요.' }] })]), /changes must be \[\]/)],
+      ['what is no row is refused, not thrown on', [null, [], 'x', { ...draft('1', 'New Game'), sha256: 'xyz' }, { ...draft('1', 'New Game'), sha256: ['1'.repeat(64)] }].every((d) => refused(add([d]), /^draft 1: /)) && ['PSP', undefined, 7].every((v) => refused(add([draft('1', 'New Game', { platform: v })]), /^1{12}: platform not in/))],
+      ['the same body as a listed row under another name is refused', refused(add([draft('1', 'Other Name', { contentKey: `zip:${'a'.repeat(32)}` })]), /^1{12}: the same body \(contentKey\) as a{12} "Star Run", under another name "Other Name"/)],
+      ['… and under the listed name it is that game\'s other file', row(add([draft('1', 'Star Run [2.0]', { contentKey: `zip:${'a'.repeat(32)}` })], { regroup: true }), '1')?.game === 'Star Run'],
+      // The name: text out of an uploaded file. Taken as it is, or refused — never cleaned up.
+      ['the draft\'s own title, game and variant are not read', row(named, '1')?.title === 'Real Name' && row(named, '1').game === 'Real Name' && row(named, '1').variant === null && kept(named)],
+      ['a name of 40 characters and a Korean name land', row(add([draft('1', 'x'.repeat(NAME_MAX))]), '1')?.title === 'x'.repeat(NAME_MAX) && row(add([draft('1', '한글 게임 2')]), '1')?.title === '한글 게임 2'],
+      ['a name of 41 characters is refused, counted in code points', refused(add([draft('1', '가'.repeat(NAME_MAX + 1))]), /fileTitle is 41 characters, over 40/) && row(add([draft('1', '😀'.repeat(NAME_MAX))]), '1') !== undefined],
+      ['no name is refused: empty, spaces, not text, missing', ['', '   ', 7, null, undefined].every((t) => refused(add([draft('1', 'x', { fileTitle: t })]), /the file names nothing|fileTitle is not text/))],
+      ['a name that is only file markers is refused', refused(add([draft('1', '[1]')]), /nothing is left of fileTitle/) && refused(add([draft('1', 'ktf 1.0')]), /nothing is left of fileTitle/)],
+      ['control characters are refused and named by code point', refused(add([draft('1', 'a\u0000b')]), /holds U\+0000 /) && refused(add([draft('1', 'a\tb')]), /holds U\+0009 /) && refused(add([draft('1', 'a\u001b[31mb')]), /holds U\+001B /) && refused(add([draft('1', 'a\u0085b')]), /holds U\+0085 /)],
+      ['bidi overrides and zero-width characters are refused', refused(add([draft('1', 'abc\u202Edef')]), /holds U\+202E /) && refused(add([draft('1', 'a\u200Bb')]), /holds U\+200B /) && refused(add([draft('1', '\uFEFFab')]), /holds U\+FEFF /)],
+      ['a failed decode, a line separator and a lone surrogate are refused', refused(add([draft('1', 'a\uFFFDb')]), /holds U\+FFFD /) && refused(add([draft('1', 'a\u2028b')]), /holds U\+2028 /) && refused(add([draft('1', 'a\uD800b')]), /holds U\+D800 /)],
+      ['spaces are refused where a name has none: at an end, doubled, not U+0020', [' ab', 'ab ', 'a  b', 'a\u00A0b', 'a\u3000b'].every((t) => refused(add([draft('1', t)]), /fileTitle has spaces/))],
+    ];
+    for (const [name, ok] of addCases) if (!ok) bad++, console.error(`selftest: add-rows — ${name}`);
+    counted += addCases.length;
+  }
   const withProgress = (v) => fromCensus({ ...good, entries: [{ ...good.entries[0], axes: { ...good.entries[0].axes, ...v } }] }).entries[0].axes;
   if (
     withProgress({ progress: 'stuck' }).progress !== 'stuck' ||
@@ -634,11 +764,33 @@ function selftest() {
     symlinkSync(fileURLToPath(import.meta.url), join(repo, 'link.mjs'));
     const viaLink = spawnSync(process.execPath, [join(repo, 'link.mjs'), 'no-such-command']).status;
     if (viaLink !== 2) bad++, console.error(`selftest: called through a symlink the script must still run (usage rc=2), got rc=${viaLink}`);
+    // add-rows as a command, on a copy of this script beside a made-up page: the file is written once, after every check.
+    const cli = join(repo, 'cli');
+    for (const d of ['scripts', 'docs/player-data', 'docs/contracts']) mkdirSync(join(cli, d), { recursive: true });
+    copyFileSync(fileURLToPath(import.meta.url), join(cli, 'scripts/player-data.mjs'));
+    copyFileSync(LEDGER, join(cli, 'docs/contracts/runtime-adjustments.tsv'));
+    const page = join(cli, 'docs/player-data/compat.json');
+    writeFileSync(page, JSON.stringify(addPage, null, 1) + '\n');
+    const file = (name, d) => (writeFileSync(join(cli, name), typeof d === 'string' ? d : JSON.stringify(d)), join(cli, name));
+    const run = (...a) => spawnSync(process.execPath, [join(cli, 'scripts/player-data.mjs'), 'add-rows', ...a], { encoding: 'utf8' });
+    const was = readFileSync(page, 'utf8');
+    const [d1, d2, dBad, dTwin] = [file('1.json', draft('1', 'New Game')), file('2.json', draft('2', 'Zeta')), file('bad.json', draft('3', 'a\u202Eb')), file('twin.json', draft('4', 'Star Run [2.0]'))];
+    const refusals = [run(d1, dBad), run(d1, file('torn.json', '{"sha256":')), run(d1, join(cli, 'none.json')), run(d1, dTwin), run('--regrup', d1)];
+    const cliCases = [
+      ['a batch with one refused draft, a torn file, a missing file, a group it may not move or a mistyped flag is rc 1 and writes nothing', refusals.every((r) => r.status === 1 && /^add-rows refused, nothing written:/.test(r.stderr)) && readFileSync(page, 'utf8') === was],
+      ['no draft at all is a usage error', run().status === 2 && run('--regroup').status === 2 && readFileSync(page, 'utf8') === was],
+      ['two drafts land, and every listed row is in the file as it was', run(d1, d2).status === 0 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 6 && addPage.entries.every((x) => readFileSync(page, 'utf8').includes(JSON.stringify(x, null, 1).replace(/^/gm, '  ')))],
+      ['the same drafts again are refused, and the file stays', run(d1, d2).status === 1 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 6],
+      ['--regroup reaches the command, and says which listed row it regrouped', /1 rows added \(4{12}=playable KTF "Star Run"\) · 1 listed rows regrouped \(a{12}\)/.test(run('--regroup', dTwin).stdout)],
+      ['what it wrote passes the checker of the same copy', spawnSync(process.execPath, [join(cli, 'scripts/player-data.mjs'), 'normalize']).status === 0 && JSON.parse(readFileSync(page, 'utf8')).entries.length === 7 && validateCompat(JSON.parse(readFileSync(page, 'utf8'))).length === 0],
+    ];
+    for (const [name, ok] of cliCases) if (!ok) bad++, console.error(`selftest: add-rows command — ${name}`);
+    counted += cliCases.length;
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
   if (bad) process.exit(1);
-  console.log(`player-data selftest: ${cases.length + ledgerCases.length + 4 + 15 + 7 + 11} rules each reject their mutation`);
+  console.log(`player-data selftest: ${cases.length + ledgerCases.length + 4 + 15 + 7 + 11 + counted} rules each reject their mutation`);
 }
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -684,6 +836,33 @@ else if (cmd === 'import') {
   const moved = c.entries.filter((x) => JSON.stringify(x) !== before.get(x.sha256));
   writeFileSync(COMPAT, JSON.stringify(c, null, 1) + '\n');
   console.log(`import-rows: ${census.entries.length} rows read · ${moved.length} changed${moved.length ? ` (${moved.map((x) => `${x.sha256.slice(0, 12)}=${x.status}`).join(' ')})` : ''} -> docs/player-data/compat.json`);
+} else if (cmd === 'add-rows') {
+  const files = args.filter((a) => a !== '--regroup');
+  if (!files.length) {
+    console.error('usage: player-data.mjs add-rows [--regroup] <compat-row.json>...');
+    process.exit(2);
+  }
+  const compat = JSON.parse(readFileSync(COMPAT, 'utf8'));
+  let c;
+  try {
+    const drafts = files.map((f) => {
+      try {
+        return JSON.parse(readFileSync(f, 'utf8'));
+      } catch {
+        throw new Error(`${f}: unreadable, or not JSON`); // the parser's own message quotes the text
+      }
+    });
+    c = addRows(compat, drafts, { regroup: args.includes('--regroup') });
+  } catch (err) {
+    console.error(`add-rows refused, nothing written:\n  ${err.message}`);
+    process.exit(1);
+  }
+  const before = new Map(compat.entries.map((x) => [x.sha256, JSON.stringify(x)]));
+  const added = c.entries.filter((x) => !before.has(x.sha256));
+  const regrouped = c.entries.filter((x) => before.has(x.sha256) && JSON.stringify(x) !== before.get(x.sha256));
+  writeFileSync(COMPAT, JSON.stringify(c, null, 1) + '\n');
+  console.log(`add-rows: ${added.length} rows added (${added.map((x) => `${x.sha256.slice(0, 12)}=${x.status} ${x.platform} ${JSON.stringify(x.title)}`).join(' · ')})${regrouped.length ? ` · ${regrouped.length} listed rows regrouped (${regrouped.map((x) => x.sha256.slice(0, 12)).join(' ')})` : ''} -> docs/player-data/compat.json`);
+  console.log('next: node scripts/content-key.mjs write, then check (docs/contracts/featurephone-public-data.md §4)');
 } else if (cmd === 'normalize') {
   // Re-derives title/game/variant/sameTitle from fileTitle and puts each group's representative first.
   const c = JSON.parse(readFileSync(COMPAT, 'utf8'));
@@ -725,6 +904,6 @@ else if (cmd === 'import') {
     console.log(`built -> ${args[oi + 1]}/{compat,updates}.json (${out.updates.entries.length} updates)`);
   }
 } else {
-  console.error('usage: player-data.mjs [--selftest | import <census compat.json> | import-rows <census compat.json> | normalize | build --out <dir>]');
+  console.error('usage: player-data.mjs [--selftest | import <census compat.json> | import-rows <census compat.json> | add-rows [--regroup] <compat-row.json>... | normalize | build --out <dir>]');
   process.exit(2);
 }

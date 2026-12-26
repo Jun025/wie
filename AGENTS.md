@@ -402,7 +402,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   **waits** for it — it does not fail. A dead holder's lock is reclaimed.
 
 - **`scripts/content-key.mjs` — local only (same reason); it writes and checks `compat.json`'s `contentKey`.**
-  `write` runs the `wie_identify` binary over the corpus files; `check` holds the committed values to that binary
+  `write` runs the `wie_identify` binary over the corpus files (a listed row only the intake queue holds is read there, by sha256); `check` holds the committed values to that binary
   **and** to the wasm `identify()` export, row by row (rc 2 = a row's file is not on disk, not a pass). The key is
   never typed in and never re-derived in a script — change `wie_identify::identify`, then `write`. What CI can see
   without game bytes (shape, every row keyed, the ledger's jar keys) is in `player-data.mjs` (`docs/report/0567`).
@@ -431,7 +431,7 @@ after every deploy. The one after that does **not** run in CI and is **local-onl
   named out of it · a loader takes it), else `nongame` + `reason`. `run <bundle dir>` then plays it headless from the player's save (`wie_validate --import-saves`)
   and leaves frames · the result line · `repro.json` in the bundle, outside git. Nothing is repacked, renamed or unlocked; `body.txt` is never read. Fields · limits · rc: its header (`docs/report/0674`, `0676`). `--emulated-clock` replays on a clock that moves per clock read and per paint, so host load cannot put a key on another screen; `scripts/play-step.mjs` grows a script on it one look at a time and `scripts/key-replay-stability.mjs` counts how often it lands (`docs/keys/README.md`, `docs/report/0734`). A title `docs/keys/clock.tsv` lists as `emulated` runs there unasked — here, and in the long run of `regression-census.sh` (`docs/report/0738`).
 
-- **`scripts/intake-verify.mjs` — local only (same reason); how a file the list does not hold and nobody reported is judged here.** `--batch <parent of the fp-intake bundles> [--max N]` runs each `game.bin` as it came — that review, the census's lock and network-wall rules, its probes, progress policy and long run, all called, never copied — into `verify.json` (seven verdicts) and, for `playable` · `limited`, a `compat-row.json` draft. It takes its own `build-slot --long` lease per call: never wrap it (`docs/report/0730`).
+- **`scripts/intake-verify.mjs` — local only (same reason); how a file the list does not hold and nobody reported is judged here.** `--batch <parent of the fp-intake bundles> [--max N]` runs each `game.bin` as it came — that review, the census's lock and network-wall rules, its probes, progress policy and long run, all called, never copied — into `verify.json` (seven verdicts) and, for `playable` · `limited`, a `compat-row.json` draft (into the list: `player-data.mjs add-rows`, `docs/contracts/featurephone-public-data.md` §4). It takes its own `build-slot --long` lease per call: never wrap it (`docs/report/0730`).
 
 - **`scripts/corpus-name-inflow.mjs` — local only (same reason); a round that reports a "게임
   파일명 유입" number RUNS IT rather than re-deriving the predicate.** `node
