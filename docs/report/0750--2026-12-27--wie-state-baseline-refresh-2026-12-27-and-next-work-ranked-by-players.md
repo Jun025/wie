@@ -159,3 +159,4 @@ upstream 과의 차이는 수만 다시 쟀고 들이지 않았다(티켓 Contra
 `STATE.md` 와 `docs/state-next-history.md` 에 **이미 있던 줄**의 시험 픽스처 이름 넷이다(이 repo 의 `test_data/` 에 있는 자작 픽스처이고 코퍼스의 파일 이름과 겹친다).
 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에 그 넷은 0건이다. 접은 49줄과 후보는 판을 sha12 로만 적는다. 신고 글과 게임 이름은 옮기지 않았다.
 
+<!-- corpus-name-inflow v1 subjects=3 tree=00e257aa7cb717fd B=8/5 P=1/1 S=0/0 -->
