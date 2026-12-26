@@ -123,3 +123,5 @@ test result: FAILED. 0 passed; 1 failed
 - 본 화면 11장(앞 회차의 3장 · 전후를 나란히 놓은 확대 5장 포함) · 추적 실행 7회 · 브라우저 실행 5회(3번 호출) · 그 밖의 네이티브 실행 약 20회. 이 판의 클래스 파일 하나를 스크래치에 풀어 `javap` 로 읽었고 바로 지웠다(코퍼스 파일 · repo 밖). 후속 제안 0.
 
 `node scripts/corpus-name-inflow.mjs`(이 회차가 `origin/main` 에 견주어 더하거나 고친 파일 8개): 유입 9건(BOUNDED 9회 / 9쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 9쌍 가운데 이 회차가 더한 줄에서 나온 것은 §7 의 시험 파일 이름 여섯(`test_data/` 에 커밋된 fixture — 게임이 아니다)이고, 나머지 셋은 손댄 파일 둘(`STATE.md` · `wie-j2me/src/emulator.rs`)에 전부터 있던 fixture 이름이다(이 회차의 diff 가 더한 줄에는 0).
+
+<!-- corpus-name-inflow v1 subjects=8 tree=c6eb035ca279460b B=9/9 P=1/1 S=0/0 -->
