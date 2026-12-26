@@ -86,4 +86,4 @@
 - 나머지는 고친 파일에 원래 있던 줄이다: `AGENTS.md` 의 러너 줄과 그 설명 · `scripts/content-key.mjs` 와 `scripts/intake-verify.mjs` 의 selftest 가 읽는 픽스처 이름.
 - 이 회차가 쓴 시험의 이름(«Wrapped Jar» · «Keyed Jar»)은 지어낸 것이다. 묶음은 sha256 앞 12자로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=82b4eb0ebd880721 B=38/17 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=8 tree=36bce9525fdd43e0 B=43/19 P=0/0 S=0/0 -->
