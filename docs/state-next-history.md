@@ -471,3 +471,60 @@ KTF·LGT 의 그리기 경로는 여전히 왕복 검사의 단언 밖이다 ⑶
     schedule run 은 아직 0건이고 `main` 의 손 실행도 0건이다 — 주 1회 그물(6다리 · coverage)은 한 번도 안 돌았다. `doc-liveness` 의 마지막은 10-31 이다.
   - 11-28 에도 안 뜨면 그 뒤 첫 게이트③ 회차가 `AGENTS.md` «A red weekly run has an owner» 의 ⑶(손으로 1회 + 운영자에게 올림)을 진다
     (#586 착지 2026-11-21T18:41Z 에서 8일 = 11-29T18:41Z).
+
+## 2026-12-27 이관 — 2026-12-12 판의 머리 첫 줄 · 위치 표 · `## 다음` 머리와 후보 셋 · «상시»
+
+> `STATE.md` 의 머리 첫 줄 · 「fork 의 현재 위치」 표 · `## 다음` 의 머리 문단 · «기다리는 것» · «후보(미발권)» 셋 · «상시» 를
+> **2026-12-27 이관 직전 그대로**(`origin/main` `5ecfff34`) 옮긴 것이다. 고치지 않았다 — 수치·판정은 기록 시점의 값이다.
+> 그 뒤의 값은 `STATE.md` 에 있다. 이관 회차: `docs/report/0750`.
+
+### (옛) 머리 첫 줄
+
+> 실측 기준일 **2026-12-12**(`wie-state-baseline-refresh-2026-12-12-after-722-landing` · 위치 표 · `## 다음` 의 머리와 «상시» · «완료로 접은 항목»을 다시 쟀다 — «사람 몫»과 «보류»는 다시 재지 않았다: 그 줄들은 2026-11-22 ~ 27 의 것이다 · «보류»의 ARM 처리량 줄에 가리킴 한 줄만 더했다).
+
+### (옛) fork 의 현재 위치 (2026-12-12 실측)
+
+| 축 | 값 |
+|---|---|
+| `git merge-base origin/main upstream/main` | `d5242bbf`(upstream 2026-11-23) — 2026-11-26 판과 같다. 조각 S3 의 병합(PR #617 · `docs/report/0586`) 뒤로 upstream 을 들인 착지가 없다 |
+| behind / ahead | **279** / 3,862 (`origin/main` `dd2585d8` ↔ `upstream/main` `ed3ee173` 2026-12-11) · 11-26 에는 23 / 3,305 |
+| upstream 쪽 델타 | 279커밋(병합 제외) · 546파일 **+51,151/−20,413**(`git diff --shortstat origin/main...upstream/main`) · `git merge-tree` 충돌 파일 **174** |
+| RustJava | 우리 = crates.io `jvm*` · `rustjava-runtime` `=0.7.1`(정확 고정 · PR #683 · `docs/report/0651`) ↔ upstream = 같은 다섯 줄이 `^0.8.0`(`upstream/main` `ed3ee173` 의 `Cargo.toml`) |
+| compat (`docs/player-data/compat.json`) | 429행 · playable **422** · limited 5 · not-yet 2 · `progress=stuck` **92** · enginePin `4ac38566` |
+| GitHub Actions | push · PR run 은 돈다. `schedule` 이벤트도 돈다 — 2026-11-27 뒤 21건(조회 2026-12-12). 주 1회 셋(`rust.yml` · `coverage.yml` · `doc-liveness`)은 두 번씩 전부 success 다. 일일 Security audit 는 **12-08 부터 나흘째 failure** 다(«다음»의 후보 ⑶ · «상시») |
+| 열린 PR | 0(이 회차의 PR 을 빼고 · `gh pr list -R Jun025/wie --state open`) |
+
+### (옛) `## 다음` 머리 문단 · «기다리는 것» · «후보(미발권)» 셋
+
+2026-11-27 판에 적혀 있던 일과 그 뒤의 착지 77건(PR #646 ~ #722)은 전부 «완료로 접은 항목»으로 갔다.
+지금 **발권된 일은 0건**이고(열린 PR 0), 아래 셋은 **후보(미발권)** 다 — 발권 여부의 정본은 `~/orchestrator/tasks/` 다.
+
+**기다리는 것**
+- **2026-12-13(일) 05:00 의 주간 퇴행 감시** — 마지막 완주(12-06 · 핀 `b8f76a12`) 뒤의 착지 25건이 처음 거친다(아래 «상시»). 퇴행 의심이 나오면 그 행이 다음 일이다.
+
+**후보(미발권)** — 셋 다 관측한 사실만 적는다. 크기와 순서는 총괄이 정한다.
+- ⑴ **설명 파일 없이 올린 SKT jar 한 판이 240 × 320 화면 가운데 120 폭으로 그려지고 제목 그림에 세로 검은 띠가 보인다**(`docs/report/0694` §5 · 신고 묶음 `dc94e8bf43cb` 의 판).
+  작은 단말용으로 그려진 SKT 판 묶음(`docs/report/0644` — 82판 가운데 26판)과 같은 모양이다. 0644 는 꾸러미 안 단서 일곱 갈래를 재고 «가르는 단서가 없다»로 닫아
+  규칙을 넣지 않았고(판마다의 크기 추정은 «장부 행 후보»로 남겼다), 0694 는 설명 파일이 없는 jar 에서도 그 결론이 같다고 적었다.
+- ⑵ **`wie-j2me` 의 `from_jar` 도 manifest 가 없으면 `JAR manifest not found` 로 끝난다**(`docs/report/0694` §5). #722 가 고친 것은 `wie-skt` 쪽뿐이다.
+  그런 J2ME 파일을 본 관측은 0건이다(0694 가 그렇게 적었다 — 이 회차는 코퍼스를 다시 세지 않았다).
+- ⑶ **일일 Security audit 가 2026-12-08 부터 나흘째 red 다**(이 회차가 새로 봤다 · 티켓 없음). `cargo audit` 스텝이 `serde_json 1.0.151` 의 취약점 3건으로 선다 —
+  `RUSTSEC-2026-0649` · `RUSTSEC-2026-0650`(고친 판 ≥ 1.0.157) · `RUSTSEC-2026-0659`(≥ 1.0.156). run `48031676606`(12-08)과 `48792442049`(12-11)의 로그가 같은 셋을 낸다.
+  `Cargo.lock` 의 `serde_json` 은 1.0.151 이다. 억제는 길이 아니다(`AGENTS.md` Constraint 5).
+
+### (옛) 상시 · 정해진 날
+
+- **주간 퇴행 감시**(`scripts/regression-census.sh`) — launchd 가 매주 일요일 05:00 에 돌린다. 2026-11-22 를 건너뛴 뒤 두 번 연속 완주했다
+  (`~/orchestrator/reports/evidence/wie-weekly-regression/` 의 `2026-11-29.md` · `2026-12-06.md`).
+  - 11-29: 핀 `7e8bc4f9` · 퇴행 의심 0 · 내림 후보 3 · 17,165초.
+  - **마지막 완주 = 12-06**: 핀 `b8f76a12` · 퇴행 의심 **1** · 내림 후보 1 · 13,564초. 그 1행(`2dbde9acca99` · 소리 ok → 없음)은 퇴행이 아니다 —
+    `docs/report/0682` §6-3 이 세 바이너리에서 같은 0회를 쟀고 `docs/report/0687` 이 까닭을 적었다(그 판은 음악이 꺼진 채 시작한다 · sound `ok` 는 그대로 두고 진행 요령 1줄을 더했다).
+    지원 현황의 `ok` 가 그대로이므로, 기본 키로 재는 다음 회차에 같은 행이 다시 뜨면 그 두 문서를 먼저 읽어라.
+  - 손으로 돌린 전수 점검이 한 번 더 있다: `docs/report/0682` §6-2(2026-12-07 · 핀 `ff9b0a28d` · 429판 · 의심 0 · 내림 후보 0).
+  - 12-06 핀 뒤의 착지 **25건**(first-parent · `git rev-list --first-parent --count b8f76a12..origin/main`)은 정시 감시를 아직 안 거쳤다(0682 의 핀 뒤로는 13건).
+    다음 정시 = **2026-12-13(일) 05:00**.
+- **CI 의 주 1회 축**(0553 · PR #586) — `rust.yml` 6다리 전부와 `coverage.yml` 은 schedule·수동 실행에서만 돈다(토 19:17Z · 19:47Z).
+  `schedule` 이벤트는 2026-11-27 뒤 **21건**이다(2026-12-12 조회 · `gh api 'repos/Jun025/wie/actions/runs?event=schedule&created=>=2026-11-27' --jq .total_count`).
+  - 토요일 cron 셋은 두 번씩 돌았고 전부 success 다: `rust.yml` 11-29T00:41Z · 12-06T00:59Z · `coverage.yml` 11-29T00:49Z · 12-06T01:14Z · `doc-liveness` 11-29T01:34Z · 12-06T01:52Z
+    (cron 시각보다 5시간 남짓 늦게 뜬다). 다음 차례는 12-12(토) 19:17Z 의 cron 이다.
+  - 일일 Security audit 15건: 11-27 ~ 12-07 success 11 · **12-08 ~ 12-11 failure 4**(위 후보 ⑶).
