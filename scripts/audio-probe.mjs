@@ -28,6 +28,12 @@
 //     --json             print one JSON object per run instead of the table
 //     --soundfont <file> pass it to the engine as the soundfont URL (served from this probe), so the
 //                        run is the shell's soundfont session rather than FM only
+//     --import-saves <file>  hand a `WIESAV01` blob (what `export_saves()` gave a shell — a problem report's
+//                        `save.wiesav`) to `import_saves()` before the first tick, so every run starts from that
+//                        player's records: a title that keeps its sound setting in its save is silent without it.
+//                        The file is only read. A file that is not there exits 2 before any browser starts; one
+//                        the engine refuses (`import_saves false`) stops that run and the probe exits 1 — it
+//                        is never measured as if no save had been given.
 //     --jobs <n>         runs at once (default 3; each is its own browser)
 //     --speed <x>        call `set_speed(x)` right after boot. Repeatable: each speed is its own run
 //                        (build × game × speed), as at the same time as the rest. Omitted = never called.
@@ -108,7 +114,7 @@ const contract = JSON.parse(await readFile(path.join(root, "docs/contracts/featu
 const DEFAULT_KEYS = "OK OK LEFT_SOFT_KEY NUM5 DOWN OK DOWN OK UP OK LEFT OK RIGHT OK NUM5 LEFT_SOFT_KEY RIGHT_SOFT_KEY DOWN DOWN OK UP OK STAR HASH NUM1 OK OK";
 
 const args = process.argv.slice(2);
-const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium", isolated: false };
+const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, saves: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium", isolated: false };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   const next = () => {
@@ -123,6 +129,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--stats-every") opt.statsEvery = Number(next());
   else if (a === "--json") opt.json = true;
   else if (a === "--soundfont") opt.soundfont = path.resolve(next());
+  else if (a === "--import-saves") opt.saves = path.resolve(next());
   else if (a === "--jobs") opt.jobs = Number(next());
   else if (a === "--speed") opt.speeds.push(Number(next()));
   else if (a === "--paint-window") opt.window = next().split(",").map(Number);
@@ -143,6 +150,11 @@ if (!["chromium", "webkit"].includes(opt.browser)) usage("--browser must be chro
 if (opt.browser !== "chromium" && opt.throttles.length) usage("--cpu-throttle needs --browser chromium");
 if (opt.window && !(opt.window.length === 2 && opt.window[0] >= 0 && opt.window[1] > opt.window[0])) usage("--paint-window wants <a,b> with 0 <= a < b");
 if (!(opt.secs > 0) || !(opt.keyMs >= 0) || !(opt.statsEvery > 0) || !(opt.jobs >= 1)) usage("--secs / --key-ms / --stats-every / --jobs must be positive numbers");
+if (opt.saves)
+  await readFile(opt.saves).catch((e) => {
+    console.error(`audio-probe: --import-saves ${opt.saves} cannot be read (${e.code ?? e.message})`);
+    process.exit(2);
+  });
 const unknownKeys = opt.keys.filter((k) => !(k in contract.keyMidpCodes));
 if (unknownKeys.length) usage(`not in the contract key vocabulary: ${unknownKeys.join(", ")}`);
 
@@ -179,6 +191,7 @@ const server = createServer(async (req, res) => {
   if ((m = url.pathname.match(/^\/wasm\/(\d+)\/([\w.]+)$/)) && opt.wasm[m[1]]) file = path.join(opt.wasm[m[1]], m[2]);
   if ((m = url.pathname.match(/^\/game\/(\d+)$/)) && opt.games[m[1]]) file = opt.games[m[1]];
   if (url.pathname === "/soundfont" && opt.soundfont) file = opt.soundfont;
+  if (url.pathname === "/saves" && opt.saves) file = opt.saves;
   try {
     const data = await readFile(file);
     const type = file.endsWith(".js") ? "text/javascript" : file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
@@ -294,7 +307,7 @@ const INIT = () => {
     };
 };
 
-const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, keys, statsEvery, width, height, soundfontUrl, speed, window: win, margin }) => {
+const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, keys, statsEvery, width, height, soundfontUrl, savesUrl, speed, window: win, margin }) => {
   const probe = window.__probe;
   const mod = await import(`/wasm/${wasmIdx}/wie_web.js`);
   const wasm = await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
@@ -318,6 +331,9 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
   const ctorStart = performance.now();
   const emu = new mod.WieEmulator(gameName, bytes, canvas, ctx, master, width, height, soundfontUrl);
   const ctorMs = performance.now() - ctorStart;
+  // --import-saves: before the first tick, as the shell restores a player's records. A refused blob ends the run —
+  // going on would measure the title without its save, which is the silent run this option exists to avoid.
+  if (savesUrl && emu.import_saves(new Uint8Array(await (await fetch(savesUrl)).arrayBuffer())) !== true) throw new Error("import_saves false — the engine did not take the --import-saves file (not a WIESAV01 blob it reads)");
   const buildMs = ctorMs; // the same span under the name the memory line (0623) reads
   const wasmMemBoot = memBytes();
   let memLast = wasmMemBoot;
@@ -514,6 +530,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     resentBytes: probe.resentBytes,
     exportSavesMs: saves?.ms ?? null,
     exportSavesBytes: saves?.bytes ?? null,
+    ...(savesUrl ? { savesImported: true } : {}), // absent without --import-saves: that output is as it was
     wakeTicks,
     margin: margin ?? null,
     paints: probe.paints,
@@ -588,6 +605,7 @@ const runOne = ([w, g, x, c, , m]) =>
             width: contract.screen.width,
             height: contract.screen.height,
             soundfontUrl: opt.soundfont ? "/soundfont" : undefined,
+            savesUrl: opt.saves ? "/saves" : undefined,
             speed: x,
             window: opt.window,
             margin: m,
@@ -629,7 +647,7 @@ for (const r of results) {
   console.log(`  achieved median ${f4(r.achievedMedian)} · min ${f4(r.achievedMin)} · under 0.9×speed ${r.achievedUnder === null ? "-" : `${Math.round(r.achievedUnder * 100)}%`} · frame median ${r.frameMedianMs} ms · p95 ${r.frameP95Ms} ms · max ${r.frameMaxMs} ms`);
   const n1 = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
   console.log(`  identify ${n1(r.identifyMs)} ms · constructor ${n1(r.ctorMs)} ms · first paint ${n1(r.firstPaintMs)} ms (${r.bootTicks ?? "-"} ticks, ${n1(r.bootBusyMs)} ms in tick) · present ${n1(r.presentMs)} ms / ${r.presentBytes} B · wasm memory ${r.wasmMemBoot ?? "-"} → ${r.wasmMemEnd ?? "-"} B`);
-  console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B in ${n1(r.postMs)} ms (${r.sends} plays carried events · ${r.resentBytes} B of them a song already sent) · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B`);
+  console.log(`  key→paint ${r.keyToPaintN} keys: median ${r.keyToPaintTicks ?? "-"} ticks / ${n1(r.keyToPaintMs)} ms · play ticks median ${n1(r.playTickMsMedian)} ms (all ticks ${n1(r.tickMedianMs)}) · posted ${r.postBytes} B in ${n1(r.postMs)} ms (${r.sends} plays carried events · ${r.resentBytes} B of them a song already sent) · export_saves ${typeof r.exportSavesMs === "number" ? r.exportSavesMs.toFixed(3) : "-"} ms / ${r.exportSavesBytes ?? "-"} B${r.savesImported === undefined ? "" : ` · import_saves ${r.savesImported}`}`);
   if (r.presentPath) console.log(`  present path ${n1(r.presentPath.usPerPaint)} µs/paint (convert ${n1(r.presentPath.convertUs)} · new ImageData ${n1(r.presentPath.imageDataUs)} · putImageData ${n1(r.presentPath.putImageDataUs)} · drawImage ${n1(r.presentPath.drawImageUs)}) · alloc ${Math.round(r.presentPath.allocBytesPerPaint)} B in ${n1(r.presentPath.allocCallsPerPaint)} calls/paint · ${r.presentPath.shareOfTickPct.toFixed(2)}% of tick time${r.isolated ? "" : " · 100 µs clock (--isolated)"}`);
   console.log(`  rms mean ${f4(r.rmsMean)} · 2nd half ${f4(r.rmsSecondHalf)} · max ${f4(r.rmsMax)} · silent ${r.silentSeconds}/${r.seconds}s`);
   if (r.pageErrors?.length) console.log(`  page errors: ${r.pageErrors.slice(0, 3).join(" | ")}`);
