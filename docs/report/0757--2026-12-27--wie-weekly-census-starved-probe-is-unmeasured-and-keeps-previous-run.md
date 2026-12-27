@@ -124,3 +124,9 @@
 - 12-27 회차 디렉터리에는 쓰지 않았다(새 규칙의 보고는 스크래치로 냈다 · 회차 디렉터리에 그 뒤 바뀐 파일 0).
 
 후속 제안: 0건.
+
+### 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`: 유입 10쌍(BOUNDED 20회) + 판단 필요 1쌍(SUFFIX-ATTACHED). 전부 이 회차가 한 줄씩 고친 파일에 전부터 있던 글이다 — BOUNDED 는 `AGENTS.md` 의 커밋된 시험 픽스처 이름(`test_data/` · 게임이 아니다)과 시험 파일 이름 한 곳, SUFFIX-ATTACHED 는 `playability-census.mjs` 의 기존 주석 한 줄. 이 회차가 더한 줄에 걸린 것은 0 이다.
+
+
