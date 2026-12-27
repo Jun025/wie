@@ -1480,7 +1480,7 @@ mod tests {
             [R0, R1, R2, R3, R4, R5, R6, R7, R8, SB, SL, FP, IP, SP, LR, PC, Cpsr]
         };
         // (thumb code at 0x1000, r0, end, budgets of the successive runs) -> the way the last run stops
-        let cases: [(&[u8], u32, u32, &[u32], &str); 13] = [
+        let cases: [(&[u8], u32, u32, &[u32], &str); 14] = [
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[0, 2], "yield after 2"), // nop; nop; bx lr
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[2, 10], "end after 1"),
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[3], "end after 3"), // at the end with the budget spent: the end wins
@@ -1525,6 +1525,7 @@ mod tests {
                 &[10],
                 "end after 3",
             ), // nop; bx r0 → ARM state at 0x1008: bx lr
+            (&[0xf8, 0x46, 0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[2], "yield after 2"), // mov r8, pc (step); nop; nop; bx lr
         ];
         for (code, r0, end, budgets, expected) in cases {
             let outcomes = [None, Some(Box::new(DeferredExecutor(Default::default())) as Box<dyn CompiledExecutor>)].map(|backend| {
