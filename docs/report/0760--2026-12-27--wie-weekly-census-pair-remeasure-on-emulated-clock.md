@@ -114,3 +114,7 @@ bash scripts/census-drive.sh --bin <216d89b1 의 release wie_validate> --out <sc
 - 재지 않은 것: 드라이버 전체를 실제 코퍼스로 돌리지 않았다(§4 는 짝 단계의 명령을 손으로 부른 것이다 · 드라이버의 배선은 자가시험의 모래상자 회차가 본다). 짝 장주행을 실제 바이너리 둘로 나란히 돌려 보지 않았다(12-27 자료에는 걸리는 행이 없다).
 
 후속 제안: 0건.
+
+### 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 5파일의 본문 전체): 유입 10쌍(BOUNDED 20회) + 판단 필요 1쌍(SUFFIX-ATTACHED 1회) · PREFIX-EMBEDDED 0. `0757` · `0759` 회차가 같은 파일들에서 센 값과 같다 — 이 회차가 더한 줄에 걸린 것은 0 이다. BOUNDED 는 `AGENTS.md` 의 커밋된 시험 픽스처 이름과 시험 파일 이름 한 곳, SUFFIX-ATTACHED 는 `playability-census.mjs` 의 기존 주석 한 줄이다. 행은 sha256 앞 12자로만 적었다.
