@@ -163,4 +163,5 @@ main 에서도 느린 판은 네이티브 해석기 실행을 `--profile-out` �
 
 ### 8. 게임 파일명 유입
 
-(커밋 뒤에 도구를 돌려 적는다.)
+`node scripts/corpus-name-inflow.mjs`: 유입 1건(BOUNDED · 1회 / 1쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 도구는 손댄 파일의 본문 전체를 센다 — 그 한 쌍은 `STATE.md` 에 **이미 있던 줄**의 시험 픽스처 이름 하나다
+(이 repo 의 `test_data/` 에 있는 자작 픽스처이고 코퍼스의 파일 이름과 겹친다). 이 회차가 더한 줄(`git diff origin/main...HEAD` 의 `+` 줄)에는 0건이다. 판은 sha12 로만 적었고, 신고 글과 게임 이름 · 화면의 글귀는 옮기지 않았다(§4 의 안내는 뜻만 풀어 적었다).
