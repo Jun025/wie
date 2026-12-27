@@ -14,15 +14,18 @@
 #    previous round put in its clock note (below).
 # 4. regression-diff.mjs: DOWN rows are candidates; candidates are re-measured once with the same binary
 #    (the pair) and only those that go down again are «suspects». UP rows are a note. compat is not written.
+#    A probe axis that both readings took down off probes the host starved is neither: the row is «미측» (its header).
 # 5. play progress: the rows that have a script, WIE_REGRESSION_PROGRESS_ROWS of them a round in turn, each against its
 #    own last record ($ROOT/progress.tsv); a lower one is run once more. Rules: regression-diff.mjs «Play progress».
+#    The rows the previous round picked and did not get to are this round's first.
 #    No run of it starts after WIE_REGRESSION_PROGRESS_SECS of wall time — the waits for the lease and the census lock
 #    count — or outlives WIE_REGRESSION_PROGRESS_KILL (a run cut there is «못 잼», and so is a row left unrun); a record
 #    that does not read, or is gone after a round that had one, is «못 잼» with the reason and is not written over; the
 #    phase never stops the round.
 # 6. evidence md (sha12 only) + one ledger line: WIE_REGRESSION_SUSPECT n=<n> pin=<sha8> | WIE_REGRESSION_CLEAR pin=<sha8>,
-#    then `unmeasured=<n>` (the round file's «미측 행»), `progress=<measured>/<picked>` and, when the previous round's
-#    leftovers could not be read, `recheck=failed`.
+#    then `unmeasured=<n>` (the round file's «미측 행»), `starved=<sha12>,…` (the rows of it whose DOWN both readings
+#    took off starved probes), `progress=<measured>/<picked>` and, when the previous round's leftovers could not be
+#    read, `recheck=failed`.
 # The corpus is game_lab/working · broken and then, for a listed title they do not hold, the intake queue
 # (WIE_INTAKE_ROOT, default ~/.local/share/fp-intake/<sha256>/game.bin): linked into the round by sha12, read where it
 # lies, never copied. No such directory: nothing changes. A bundle keeps no file name and the engine reads the container
@@ -85,6 +88,8 @@ if (a.includes('--seed')) {
   const shipped = [row(X, 'playable', {}), row(Y, 'limited', { input: 'no', longplay: 'unknown' })];
   put(`${S}/base.json`, [...shipped, row(Z, 'playable', {})]);
   put(`${S}/base2.json`, [...shipped, row(Z, 'limited', { longplay: 'unknown' }), { ...row(W, 'limited', { input: 'no', longplay: 'unknown' }), contentKey: 'jar:w' }]);
+  // A page on which only X's input can go down: its early end is already listed.
+  put(`${S}/base3.json`, [row(X, 'limited', { longplay: 'unknown' }), shipped[1], row(Z, 'limited', { longplay: 'unknown' })]);
   put(`${S}/root/2026-01-04/compat.json`, [X, Y, Z].map((s) => row(s, 'limited', { input: 'none', longplay: 'n/a' })));
   put(`${S}/root/2026-01-04/base-compat.json`, [...shipped, row(Z, 'playable', {})]);
   writeFileSync(`${S}/root/2026-01-04/long.titles`, ''); // a round from before the clock list: no clock.switched, nothing left over
@@ -109,9 +114,14 @@ if (a.includes('--seed')) {
   } else {
     const clock = new Map(titles.map((c) => [c[0], c[3] ?? 'wall']));
     const long = (t) => (mode.includes('z-long-killed') && t === Z ? 'n/a' : ({ emulated: 'short', wall: 'ok' }[clock.get(t.slice(0, 12))] ?? 'n/a'));
-    const played = (t) => row(t, long(t) === 'ok' ? 'playable' : 'limited', { longplay: long(t) });
+    // `x-down`: X's probes read no input, in the round and in its pair — off probes that idled (5M ticks), or with
+    // `x-hungry` off probes that got 800 ticks of their 30 s and painted 4 times (playability-census.mjs `starvedTicks`);
+    // `x-hungry-b`: only the probe that gets no keys (B) did — the one whose starving cannot take input down.
+    const down = mode.includes('x-down');
+    const played = (t) => row(t, long(t) === 'ok' && !(down && t === X) ? 'playable' : 'limited', { longplay: long(t), ...(down && t === X ? { input: 'none' } : {}) });
     const intake = dirs.find((d) => existsSync(join(d, `${W.slice(0, 12)}.zip`)));
-    mkdirSync(arg('--out'), { recursive: true });
+    mkdirSync(`${arg('--out')}/${X}`, { recursive: true });
+    if (down) for (const stem of ['A', 'B']) writeFileSync(`${arg('--out')}/${X}/${stem}.json`, JSON.stringify({ stop: 'deadline', ms: 30000, paints: 4, ticks: mode.includes('x-hungry-b') ? (stem === 'B' ? 800 : 5e6) : mode.includes('x-hungry') ? 800 : 5e6 }));
     put(`${arg('--out')}/compat.json`, [played(X), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), played(Z), ...(intake ? [row(W, 'limited', { input: 'none', longplay: 'n/a' })] : [])]);
     writeFileSync(`${arg('--out')}/population.json`, JSON.stringify({ titles: [X, Y, Z].map((sha) => ({ sha, path: `/nonexistent/${sha.slice(0, 12)}.zip` })) }));
   }
@@ -128,6 +138,7 @@ JS
     HOME=$S/home WIE_REGRESSION_HAND=1 WIE_REGRESSION_DATE=$1 WIE_REGRESSION_ROOT=$S/root WIE_REGRESSION_EVIDENCE=$S/evid WIE_REGRESSION_BUILD_TREE=$S/build \
       WIE_REGRESSION_NOTE=$S/note WIE_CORPUS=$S/none WIE_RECIPES=$S/none WIE_LONG_RECIPES=$S/none WIE_PROGRESS_RECIPES=$S/recipes WIE_INTAKE_ROOT=${3:-$S/no-intake} bash "$0" >/dev/null 2>"$S/err"
   }
+  mkdir -p "$S/root/perf/out" "$S/root/0-kept/out" && : >"$S/root/perf/wie_validate" || exit 1 # not rounds: perf-watch.sh's own directory, and any other name
   pass=0 fail=0
   check() { if [[ $2 == "$3" ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1 — got «$2»"; fi; }
   last() { tail -1 "$S/ledger" | cut -d' ' -f1-2; }
@@ -154,8 +165,10 @@ JS
   check '2주: 내려간 대본 행만 한 번 더 잰다' "$(cut -d' ' -f1 "$S/root/2026-01-18/progress.pair.titles") $(grep -c '^progress as P2 ' "$S/calls")" "$Z 1"
   check '2주: 회차 md 의 플레이 진행 표에 지난 기록과 두 판정이 적힌다' "$(grep -c "^| \`$Z\` | ok (\`$PIN8\`) | error | error | \*\*퇴행 의심\*\* |$" "$S/evid/2026-01-18.md")" 1
   check '2주: 내려간 행은 기록을 덮지 않는다' "$(held $Z)" "2026-01-18 ok $PIN8"
+  check '2주: 앞 회차(1주)는 통째로 남는다 — 날짜 꼴이 아닌 디렉터리(perf/)는 회차로 세지 않는다' "$([[ -d $S/root/2026-01-11/out && -e $S/root/2026-01-11/wie_validate ]] && echo kept)" kept
   : >"$S/mode"
   round 2026-01-25 "$S/base2.json" "$S/intake"
+  check '3주: 두 회차 앞(1주)은 compat.json 만 남고 앞 회차(2주)는 통째로 남는다 · 날짜 꼴이 아닌 이름은 지우지 않는다' "$(ls "$S/root/2026-01-11" | grep -c -x -e out -e wie_validate) $([[ -s $S/root/2026-01-11/compat.json && -d $S/root/2026-01-18/out && -e $S/root/2026-01-18/wie_validate ]] && echo kept) $([[ -d $S/root/perf/out && -e $S/root/perf/wie_validate && -d $S/root/0-kept/out ]] && echo untouched)" '0 kept untouched'
   check '3주: 후보였던 게임은 다시 묻지 않는다(참고만 다시 묻는다)' "$(grep -c "^$X " "$S/root/2026-01-25/long.titles")" 0
   check '3주: 지난 회차에 강제 종료된 장주행은 다시 묻고 연속 회차를 센다' "$(grep -c "^$Z 600 - emulated$" "$S/root/2026-01-25/long.titles") $(cat "$S/root/2026-01-25/reask")" "1 $Z 2"
   check '3주: intake 에만 있는 목록 게임은 sha256 으로 찾아 그 자리에서 읽는다(링크) — 이름은 엔진이 그 행의 지문을 내는 쪽(.zip)이고 지문 접두(jar:)가 가리키는 쪽이 아니다' "$(readlink "$S/root/2026-01-25/intake-corpus/${W:0:12}.zip") $(ls "$S/root/2026-01-25/intake-corpus" | wc -l | tr -d ' ')" "$S/intake/$W/game.bin 1"
@@ -181,6 +194,20 @@ JS
   round 2026-02-22 "$S/base2.json"
   check '7주: 기록은 옆의 임시 파일에 다 쓴 뒤 이름을 바꾼다 — 그 자리가 막히면 제자리에 쓰지 않고 못 잼으로 적는다' "$(grep -c '^progress' "$S/calls") $(words | grep -o 'progress=.*') $([[ $(cat "$S/root/progress.tsv") == "$good" ]] && echo same)" '1 progress=unmeasured same'
   rmdir "$S/root/progress.tsv.tmp"
+  # A DOWN the probes read twice: a suspect — unless both readings came off probes the host starved.
+  echo x-down >"$S/mode"
+  round 2026-02-23 "$S/base3.json"
+  check '기록을 쓰지 못한 회차(7주)가 고른 대본 행은 다음 회차의 앞자리다 — 다 돌린 회차 뒤에는 남은 것이 없다' "$(grep -o 'owed=[0-9]*' "$S/root/2026-02-23/progress.titles") $(grep -c '지난 회차가 고르고 못 돌려 맨 앞에 둔 행 2' "$S/evid/2026-02-23.md")" 'owed=2 1'
+  check '굶지 않은 프로브가 본 · 짝 두 번 읽은 내림은 의심이다' "$(counts) $(last) $(words | grep -o 'unmeasured=[0-9]*')" 'suspects 1 · candidates 1 WIE_REGRESSION_SUSPECT n=1 unmeasured=0'
+  echo 'x-down x-hungry' >"$S/mode"
+  round 2026-02-24 "$S/base3.json"
+  check '굶은 프로브가 본 · 짝 두 번 읽은 내림은 의심이 아니라 미측이다 — 회차 md 의 미측 행에 tick 과 함께 적힌다' "$(counts | cut -d' ' -f1-2) $(last) $(words | grep -o 'unmeasured=[0-9]*') $(grep -c "^- 굶은 프로브가 읽은 내림.*\`$X\` input ok → no (본 800/800 · 짝 800/800)" "$S/evid/2026-02-24.md")" "suspects 0 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=1 1"
+  check '… 원장 줄이 그 행의 sha12 를 적는다' "$(words | cut -d' ' -f1-2)" "unmeasured=1 starved=$X"
+  check '… 그 회차가 둘을 다 돌렸으면 다음 회차에 앞자리로 넘길 행이 없다' "$(grep -o 'owed=[0-9]*' "$S/root/2026-02-24/progress.titles")" 'owed=0'
+  echo 'x-down x-hungry-b' >"$S/mode"
+  round 2026-02-25 "$S/base3.json"
+  check '키를 넣은 프로브는 돌았고 키 없는 프로브만 굶은 채 본 · 짝 두 번 읽은 입력 내림은 의심이다 — 미측으로 숨지 않는다' "$(counts) $(last) $(words | grep -o 'unmeasured=[0-9]*') $(words | grep -c 'starved=')" 'suspects 1 · candidates 1 WIE_REGRESSION_SUSPECT n=1 unmeasured=0 0'
+  : >"$S/mode"
   # The lease wait (census-drive.sh and the census themselves, a stand-in build-slot that lets go only after the deadline):
   # nothing is run past CENSUS_DEADLINE, and the call says more remain.
   mkdir -p "$S/slot/orchestrator-live/bin" "$S/late/corpus" && echo 'not a game' >"$S/late/corpus/x.zip"
@@ -336,7 +363,7 @@ if [[ ! -e $R/progress.titles ]]; then
   if [[ ! -e $R/progress.failed ]]; then
     git -C "$BUILD" diff --name-only "$(cat "$P/pin" 2>/dev/null)" "$PIN" >"$R/progress.changed" 2>/dev/null # this week's engine changes: their carriers first
     node "$T/regression-diff.mjs" progress-pick --base "$R/base-compat.json" --new "$R/out/compat.json" --record "$R/progress.base.tsv" --clock "$BUILD/docs/keys/clock.tsv" --keys "$BUILD/docs/keys" \
-      --recipes "$PROGRESS_RECIPES $LONG_RECIPES" --rows "$PROGRESS_ROWS" --changed "$R/progress.changed" --out "$R/progress.titles" >/dev/null || rm -f "$R/progress.titles"
+      --recipes "$PROGRESS_RECIPES $LONG_RECIPES" --rows "$PROGRESS_ROWS" --changed "$R/progress.changed" --owed "$P/progress.titles" --owed-date "${P##*/}" --out "$R/progress.titles" >/dev/null || rm -f "$R/progress.titles"
   fi
 fi
 if [[ -s $R/progress.titles ]]; then
@@ -357,7 +384,9 @@ sus=$(node "$T/regression-diff.mjs" report --base "$R/base-compat.json" --new "$
 cp "$R/out/compat.json" "$R/compat.json"
 sort -u -o "$ROOT/clock.seen" "$ROOT/clock.seen" "$R/clock.ran" # only a title whose long run happened has had its first round
 # Keep this round and the one before it whole; older rounds keep only their compat.json (a round is ≈1.8 GB of frames, measured 2026-10-20).
-ls -d "$ROOT"/*/ | sort -r | tail -n +3 | while read -r d; do rm -rf "${d}out" "${d}pair" "${d}pair-corpus" "${d}intake-corpus" "${d}wie_validate" "${d}wie_identify"; done
+# A round is a directory named by its date, nothing else: perf/ (perf-watch.sh's) sorted first and was counted as one, so
+# the round before lost its out and its binary a week early (2026-12-27) — and a name that sorted last lost its `out`.
+ls -d "$ROOT"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ | sort -r | tail -n +3 | while read -r d; do rm -rf "${d}out" "${d}pair" "${d}pair-corpus" "${d}intake-corpus" "${d}wie_validate" "${d}wie_identify"; done
 echo "regression-census: $MD · suspects $sus · candidates $n · $(($(date +%s) - T0))s" >&2
 words=$(cat "$R/ledger.words" 2>/dev/null)
 if ((sus > 0)); then note "WIE_REGRESSION_SUSPECT n=$sus pin=${PIN:0:8}${words:+ $words}"; else note "WIE_REGRESSION_CLEAR pin=${PIN:0:8}${words:+ $words}"; fi
