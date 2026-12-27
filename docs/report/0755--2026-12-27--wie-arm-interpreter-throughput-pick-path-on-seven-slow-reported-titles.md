@@ -230,4 +230,4 @@ main = `5ecfff34e799`(0753 이 잰 그 빌드 · `origin/main` `79925c7b0` 까�
 `AGENTS.md` 10쌍과 `STATE.md` 1쌍은 **이미 있던 줄**이고(이 회차는 `AGENTS.md` 에 한 문장, `STATE.md` 에 여섯 줄을 더했고 거기에는 0건), 이 문서의 6쌍은 §6 러너 블록 표에 적은 픽스처 여섯이다.
 판은 sha12 로만 적었고, 신고 글과 게임 이름 · 화면의 글귀는 옮기지 않았다(§3 · §9 의 안내 창은 뜻만 풀어 적었다).
 
-<!-- corpus-name-inflow v1 subjects=10 tree=956a0af0a06be477 B=27/17 P=1/1 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=10 tree=930c72fc33a205ca B=27/17 P=1/1 S=0/0 -->
