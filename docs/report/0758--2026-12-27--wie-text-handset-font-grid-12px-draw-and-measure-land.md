@@ -433,4 +433,4 @@ main 과 브랜치의 같은 키 · 같은 장면을 2배(숫자는 5배)로 나
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f <스크래치 경로>` 로 pid 만 확인). `nohup` 0.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 `origin/main` 에 견주어 더하거나 고친 7파일): 유입 9건(BOUNDED 9회 / 9쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 아홉 쌍은 전부 `test_data/` 에 커밋된 픽스처 이름이다(게임이 아니다) — 이 기록의 엔진 러너 줄에 여섯, 손댄 파일 둘(`STATE.md` · `wie-j2me/src/emulator.rs`)에 전부터 있던 셋. 판은 전부 sha12 로만 적었고 게임 안의 글은 옮기지 않았다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=09972507658d6064 B=9/9 P=1/1 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=7 tree=36d48d776894ce01 B=9/9 P=1/1 S=0/0 -->
