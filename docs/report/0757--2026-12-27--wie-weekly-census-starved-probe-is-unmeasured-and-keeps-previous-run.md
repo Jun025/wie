@@ -128,3 +128,5 @@
 ### 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`: 유입 10쌍(BOUNDED 20회) + 판단 필요 1쌍(SUFFIX-ATTACHED). 전부 이 회차가 한 줄씩 고친 파일에 전부터 있던 글이다 — BOUNDED 는 `AGENTS.md` 의 커밋된 시험 픽스처 이름(`test_data/` · 게임이 아니다)과 시험 파일 이름 한 곳, SUFFIX-ATTACHED 는 `playability-census.mjs` 의 기존 주석 한 줄. 이 회차가 더한 줄에 걸린 것은 0 이다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=a9eccd44107280ff B=20/10 P=0/0 S=1/1 -->
