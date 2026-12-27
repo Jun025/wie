@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "fix",
+  "titles": ["36c859b7df28c3eda8b62643d5528a060725e4aff63aecc29e0d294b625654b1"],
+  "summary_ko": "대사 줄의 끝 글자가 화면 오른쪽 밖으로 잘리던 문제를 고쳤어요.",
+  "pr": "https://github.com/Jun025/wie/pull/773"
+}

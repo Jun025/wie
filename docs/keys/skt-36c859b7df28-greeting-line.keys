@@ -1,0 +1,13 @@
+# wie_validate --keys: SKT 36c859b7df28 — 로고 → 첫 화면에서 확인 → 도입 대화의 첫 대사(화면 아래 두 줄 상자).
+# Recorded 2026-12-27 on 5ecfff34e (docs/report/0751). Key names only — no game bytes.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Every key is the default 0.15 s tap.
+#
+#   node scripts/play-step.mjs <game> --keys docs/keys/skt-36c859b7df28-greeting-line.keys
+#   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/skt-36c859b7df28-greeting-line.keys --emulated-clock
+#
+# ★The screen it ends on is the one a player reported: the first line of the box ran off the right edge and its
+# last syllable was gone. The title sizes the font at boot by drawing four syllables and reading the black pixels
+# back; it breaks every line by that width, so where the first line ends says what it read (0751 §2).
+# The head WAIT:9 is the boot wait. Timed on the emulated clock (`--emulated-clock`; docs/keys/clock.tsv).
+WAIT:9
+OK:2 OK:3
