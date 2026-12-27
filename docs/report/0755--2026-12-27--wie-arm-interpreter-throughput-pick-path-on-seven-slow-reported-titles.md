@@ -239,4 +239,4 @@ main = `5ecfff34e799`(0753 이 잰 그 빌드 · `origin/main` `79925c7b0` 까�
 - **발견 5** — `STATE.md` 의 «여섯판» → «여섯 판».
 - 고치지 않은 것: 발견 3(«+16 ~ +56 %» 의 위 끝은 한 판 `49ade89578c5` 가 만든 값이고 그 판의 폭은 검수의 재측까지 넣으면 1.088 ~ 1.566 이다 — 제목과 `STATE.md` 의 수는 그대로 두었다) · 발견 4(작업 회신의 자리표).
 
-<!-- corpus-name-inflow v1 subjects=10 tree=7c5dc7dd417f15e6 B=27/17 P=1/1 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=10 tree=143ed641fb8e6603 B=27/17 P=1/1 S=0/0 -->
