@@ -391,12 +391,12 @@ mod tests {
     // the host screen keeps its size, the scale stays 1, and the frame is the pinned one. The two hashes were
     // taken on `origin/main` cb8863de7, before the render scale existed; a change that moves them has changed
     // what an unscaled title draws (the fixtures: one filled rect / one drawString). The drawString one was taken
-    // again when text changed on purpose: a pixel a character covers 5/6 of is the colour itself (`canvas::INK`,
-    // docs/report/0751) — the same string in the same place, a stroke that lies on one pixel no longer mixed
-    // with the background.
+    // again each time text changed on purpose: a pixel a character covers well is the colour itself (`canvas::INK`,
+    // docs/report/0751), and a character is drawn on the handset's 12-pixel em (docs/report/0756) — the same
+    // string from the same pen position, each character 12 or 6 pixels on from the last.
     #[test]
     fn a_jar_without_the_line_is_drawn_as_it_always_was() {
-        for (fixture, pinned) in [(DRAW_FIXTURE, 0x922e_5865_02cf_cf25u64), (TEXT_FIXTURE, 0xd2b6_7f7c_13af_18b2u64)] {
+        for (fixture, pinned) in [(DRAW_FIXTURE, 0x922e_5865_02cf_cf25u64), (TEXT_FIXTURE, 0x9eb2_3548_712c_c4b5u64)] {
             let (width, height, pixels, scale) = settled_frame(fixture_jar(fixture, &[]));
             assert_eq!((width, height, scale), (240, 320, 1));
             assert_eq!(fnv1a(&pixels), pinned, "{:#018x}", fnv1a(&pixels));

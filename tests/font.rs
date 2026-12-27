@@ -44,12 +44,12 @@ fn injected_font_preserves_metrics_and_rasterization() {
     let owned_font = Font::try_from_vec(FONT_DATA.to_vec()).unwrap();
 
     for font in [&static_font, &owned_font] {
-        assert_eq!(string_width(font, "Hello, WIE!", 10.0), 73.333336);
-        assert_eq!(string_width(font, "가나다", 10.0), 40.0);
-        // the hash is of text as `canvas::INK` draws it (a pixel covered 5/6 in the colour itself — docs/report/0751)
-        assert_eq!(raster_hash(font), 0x4df73febbad6b3dd);
+        assert_eq!(string_width(font, "Hello, WIE!", 10.0), 66.0);
+        assert_eq!(string_width(font, "가나다", 10.0), 36.0);
+        // the hash is of text on the handset's 12-pixel em, as `canvas::INK` draws it (docs/report/0756)
+        assert_eq!(raster_hash(font), 0x366a1a660b03fccd);
         // again: this time from the glyphs the font kept
-        assert_eq!(raster_hash(font), 0x4df73febbad6b3dd);
+        assert_eq!(raster_hash(font), 0x366a1a660b03fccd);
     }
 }
 
