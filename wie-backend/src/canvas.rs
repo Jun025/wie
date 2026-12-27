@@ -28,11 +28,22 @@ pub const FONT_SIZE: f32 = 10.0;
 
 /// The coverage from which a pixel of a character is drawn in the text's colour itself, not mixed with what is
 /// under it. A handset's font is one bit a pixel, and a title can count on that: it draws a string, reads the
-/// pixels back (`Graphics2D.getPixel`) and takes those of the colour it set for the size of the font. A stroke of
-/// the bundled font is one grid unit wide — 5/6 of a pixel at `FONT_SIZE` — so the pixel that holds most of one
-/// holds 5/12 of it or more: from just under that, every stroke has such a pixel across its width. Mixed all the
-/// way, only a pixel two strokes met on was the colour, and the title sized the font by those.
-const INK: f32 = 0.4;
+/// pixels back (`Graphics2D.getPixel`) and takes those of the colour it set for the size of the font. Mixed all
+/// the way, only a pixel two strokes met on was the colour, and the title sized the font by those.
+///
+/// A stroke of the bundled font is one grid unit wide — 5/6 of a pixel at `FONT_SIZE` — and so is the narrowest
+/// gap between two strokes, so the value has to be read for both.
+/// - The stroke: across its width it lies on the pixels one of three ways — 5/6 of one, 4/6 of one and 1/6 of the
+///   next, or 3/6 and 2/6. Only the first is the colour itself: the pixel holds as much of a stroke as a pixel
+///   can. The other two are mixed as they always were, so not every stroke has such a pixel — two places in six
+///   do, and where two strokes meet.
+/// - The gap: no pixel of a one-unit gap is covered 5/6 by the strokes around it (7/9 at most, at a gap's closed
+///   end), so none is closed. Lower, and they are: from 2/3 a few, from a half a quarter of them — at 0.4 `에`
+///   and `예` came out the same picture, and at anything up to 2/3 `벤` and `볜` half a pixel apart.
+///
+/// So: no more than 5/6, more than 7/9. A pixel's coverage here is a count of 1/36ths, and this sits between 28
+/// and 30 of them (measured over every Hangul syllable — docs/report/0751 §3).
+const INK: f32 = 0.8;
 
 // The second field keeps every character `draw_text` has drawn, rasterized (clones share it). Outlining
 // and rasterizing one again on every draw was 45% of `draw_text` (docs/report/0618).
@@ -1181,7 +1192,13 @@ pub fn string_width(font: &Font, string: &str, pt_size: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use alloc::{borrow::Cow, collections::BTreeSet, sync::Arc, vec, vec::Vec};
+    use alloc::{
+        borrow::Cow,
+        collections::{BTreeMap, BTreeSet},
+        sync::Arc,
+        vec,
+        vec::Vec,
+    };
     use spin::Mutex;
 
     use wie_util::Result;
@@ -1651,9 +1668,10 @@ mod tests {
     // SKT 36c859b7df28 draws four syllables at (0, 0) and takes `(x >> 3) + 1`, x the rightmost black pixel, for the
     // width of a half-width character. A handset's one-bit font answers with the edge of the ink. Mixed all the
     // way to the edge, the only black pixels were where two strokes met: the title read 6 for characters that
-    // advance 6⅔, broke its lines by that, and each ran off the right of the screen.
+    // advance 6⅔, broke its lines by that, and each ran off the right of the screen. Not every stroke is the
+    // colour itself now either (`INK`), so what is held is the title's arithmetic and not the edge of the ink.
     #[test]
-    fn test_text_reads_back_as_its_colour_up_to_the_edge_of_its_ink() {
+    fn test_text_read_back_by_its_colour_is_no_narrower_than_it_advances() {
         let font = Font::try_from_static(include_bytes!("../../assets/neodgm.ttf")).unwrap();
         let black = Color { a: 255, r: 0, g: 0, b: 0 };
 
@@ -1666,12 +1684,74 @@ mod tests {
             let rightmost = |is: &dyn Fn((u8, u8, u8)) -> bool| (0..100).rev().find(|&x| (0..20).any(|y| is(rgb(x, y)))).unwrap();
             let ink = rightmost(&|pixel| pixel != (255, 255, 255));
             let own = rightmost(&|pixel| pixel == (0, 0, 0));
-            assert!(ink - own <= 1, "{text}: ink ends at {ink}, the text's own colour at {own}");
 
             // what the title's formula makes of it: a cell no narrower than half of what a syllable advances
             let advance = font.glyph(text.chars().next().unwrap()).advance;
             let cells = if text.is_ascii() { 1.0 } else { 2.0 };
-            assert!(((own >> 3) + 1) as f32 * cells >= advance.floor(), "{text}: {own}");
+            let read = ((own >> 3) + 1) as f32 * cells;
+            assert!(read >= advance.floor(), "{text}: ink ends at {ink}, the text's own colour at {own}");
+        }
+    }
+
+    // Two characters are never the same picture. A gap between two strokes of the bundled font is as narrow as a
+    // stroke, and an `INK` that takes a half-covered pixel for the colour closes the ones that lie across two
+    // pixels: at 0.4 `에` and `예`, `낮` and `낯` were drawn pixel for pixel alike — 412 syllables shared a picture
+    // with another, 8 of them among the 2,350 of KS X 1001. Every Hangul syllable (those 2,350 are among them) and
+    // printable ASCII, as `draw_text` places them: the box's corner from the pen, its width, its coverage.
+    #[test]
+    fn test_no_two_characters_are_drawn_as_the_same_picture() {
+        let font = Font::try_from_static(include_bytes!("../../assets/neodgm.ttf")).unwrap();
+
+        let mut pictures = BTreeMap::new();
+        let mut same = Vec::new();
+        for c in ('!'..='~').chain('가'..='힣') {
+            let glyph = font.glyph(c);
+            let picture = (glyph.min.0.to_bits(), glyph.min.1.to_bits(), glyph.width, glyph.coverage.clone());
+            if let Some(other) = pictures.insert(picture, c) {
+                same.push((other, c));
+            }
+        }
+        assert_eq!(pictures.len() + same.len(), 94 + 11172);
+        assert!(
+            same.is_empty(),
+            "{} characters are drawn as another's picture: {:?}",
+            same.len(),
+            &same[..same.len().min(8)]
+        );
+    }
+
+    // Different pictures are not yet told apart: at 0.55 the test above is green with `벤` and `볜` half a pixel
+    // apart, and `0` and `8` closer than they were. So the pairs a player mixes up first stay as far apart as text
+    // mixed all the way has them — the difference in coverage summed, in whole pixels; each floor is that text's
+    // own value (docs/report/0751 §3). Measure the rest of the font again when `INK` or `FONT_SIZE` moves.
+    #[test]
+    fn test_look_alike_characters_are_no_closer_than_mixed_all_the_way() {
+        let font = Font::try_from_static(include_bytes!("../../assets/neodgm.ttf")).unwrap();
+        let picture = |c| {
+            let glyph = font.glyph(c);
+            let mut pixels = [0i32; 24 * 24];
+            for (i, coverage) in glyph.coverage.iter().enumerate() {
+                let (x, y) = (
+                    (i % glyph.width) as i32 + glyph.min.0 as i32 + 4,
+                    (i / glyph.width) as i32 + glyph.min.1 as i32 + 16,
+                );
+                pixels[(y * 24 + x) as usize] = *coverage as i32;
+            }
+            pixels
+        };
+
+        let pairs = [
+            ('0', '8', 4.4),
+            ('6', '8', 4.85),
+            ('8', 'B', 2.09),
+            ('에', '예', 2.85),
+            ('엔', '옌', 1.68),
+            ('벤', '볜', 1.5),
+            ('낮', '낯', 1.39),
+        ];
+        for (a, b, floor) in pairs {
+            let apart = picture(a).iter().zip(picture(b)).map(|(a, b)| (a - b).abs()).sum::<i32>() as f32 / 255.0;
+            assert!(apart >= floor, "{a} and {b} are {apart} pixels apart, {floor} when mixed all the way");
         }
     }
 
