@@ -6,7 +6,10 @@
 #   bash scripts/regression-census.sh selftest  the comparison against two fake compats (regression-diff.mjs), then this
 #                                               driver over its rounds in a sandbox (a stand-in census, never the real ledger)
 #
-# 1. host-load-guard --status --recovered ≠ 0 → one «skipped» ledger line, rc 0.
+# 1. host-load-guard --status --recovered ≠ 0 → the round waits: it looks again every WIE_REGRESSION_GUARD_EVERY (10 min)
+#    and goes on once the host has recovered. No look is later than WIE_REGRESSION_GUARD_WAIT (90 min) after the round's
+#    start: still busy then → one «skipped» ledger line, rc 0. The planned-reboot drain opening while it waits ends the
+#    wait at once (SKIPPED reason=uptime-drain). Nothing is held and no ledger line is written while it waits («The wait», at the loop).
 # 2. release wie_validate (and wie_identify, which names the intake links) from origin/main in its own worktree (build-slot, short pool), copied into the round;
 #    the census tools below run from that worktree at the same pin, or the round stops (INCOMPLETE stage=tool-pin).
 # 3. probes A·B on every title; then the 600 s long run on the guards (2 + live LGT 5), on the rows whose
@@ -171,7 +174,7 @@ JS
   round() { # <date> [shipped page] [intake root]: one weekly round, its summary line (stderr) in $S/err. Its binary's --help names the emulated clock
     mkdir -p "$S/root/$1" && cp "${2:-$S/base.json}" "$S/root/$1/base-compat.json" && git -C "$S/build" rev-parse HEAD >"$S/root/$1/pin" && printf '#!/bin/sh\necho "      --emulated-clock"\n' >"$S/root/$1/wie_validate" && chmod +x "$S/root/$1/wie_validate" && cp "$S/wie_identify" "$S/root/$1/wie_identify"
     : >"$S/calls"
-    HOME=$S/home WIE_REGRESSION_HAND=1 WIE_REGRESSION_DATE=$1 WIE_REGRESSION_ROOT=$S/root WIE_REGRESSION_EVIDENCE=$S/evid WIE_REGRESSION_BUILD_TREE=$S/build \
+    HOME=$S/home WIE_REGRESSION_HAND=${HAND-1} WIE_REGRESSION_DATE=$1 WIE_REGRESSION_ROOT=$S/root WIE_REGRESSION_EVIDENCE=$S/evid WIE_REGRESSION_BUILD_TREE=$S/build \
       WIE_REGRESSION_NOTE=$S/note WIE_CORPUS=$S/none WIE_RECIPES=$S/none WIE_LONG_RECIPES=$S/none WIE_PROGRESS_RECIPES=$S/recipes WIE_INTAKE_ROOT=${3:-$S/no-intake} bash "$0" >/dev/null 2>"$S/err"
   }
   mkdir -p "$S/root/perf/out" "$S/root/0-kept/out" && : >"$S/root/perf/wie_validate" || exit 1 # not rounds: perf-watch.sh's own directory, and any other name
@@ -315,6 +318,36 @@ JS
   round 2026-03-13 "$S/base4.json"
   check '프로브는 두 판 다 멀쩡하고 짝 장주행이 하나도 못 돈 주(12-27 의 꼴): 프로브 축은 닫지만 그 행은 판정한 행이 아니다 — CLEAR 가 아니라 못 끝낸 회차 · 표는 축마다 누가 못 읽었는지 적는다' "$(counts) $(last) $(tail -1 "$S/ledger" | grep -o 'unmeasured=.* pair=cut') $(md 2026-03-13 "^| \`$X\` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |") $(md 2026-03-13 "^| \`$X\` | status | playable | limited | 미측 | 미측 | 못 잼 |")" "suspects 0 · candidates 1 WIE_REGRESSION_INCOMPLETE stage=pair unmeasured=1 unpaired=$X pair=cut 1 1"
   : >"$S/mode"
+  # «The wait»: the weekly path (no WIE_REGRESSION_HAND), where the round looks at the host after the speed axis. The speed
+  # axis is a stand-in that only says it ran. The guard answers one line of $S/guard a look — its rc, and a second word
+  # opens the reboot drain as it answers; nothing left = recovered.
+  mkdir -p "$S/home/orchestrator-live/bin" && printf '#!/bin/sh\necho perf >>"%s/looks"\n' "$S" >"$S/perf" || exit 1
+  cat >"$S/home/orchestrator-live/bin/host-load-guard" <<SH
+#!/bin/sh
+read -r rc open <"$S/guard" || rc=0
+sed 1d "$S/guard" >"$S/guard.next" && mv "$S/guard.next" "$S/guard"
+echo look >>"$S/looks"
+[ -z "\$open" ] || : >"$S/drain"
+exit "\${rc:-0}"
+SH
+  chmod +x "$S/home/orchestrator-live/bin/host-load-guard"
+  weekly() { # <the guard's answers> [seconds between looks] [the wait's end, seconds after the start]: a weekly round on 2026-03-14
+    printf '%s' "$1" >"$S/guard" && : >"$S/looks" && rm -f "$S/drain" && lines=$(wc -l <"$S/ledger")
+    HAND= WIE_REGRESSION_PERF=$S/perf WIE_REGRESSION_DRAIN=$S/drain WIE_REGRESSION_GUARD_EVERY=${2:-1} WIE_REGRESSION_GUARD_WAIT=${3:-60} round 2026-03-14 "$S/base4.json"
+  }
+  said() { echo "$(($(wc -l <"$S/ledger") - lines)) $(tail -1 "$S/ledger" | cut -d' ' -f1-3)"; } # the ledger lines that round added, and the last one's first words
+  looks() { grep -c "^${1:-look}$" "$S/looks"; }
+  weekly $'1\n1\n'
+  check '기다림: 막힘 → 막힘 → 회복이면 이어서 돈다 — 속도 축 1번 · 가드 3번 · census 가 돌고 · 원장은 결말 1줄(SKIPPED 가 아니다)' "$? $(looks perf) $(looks) $(($(grep -c '^probe ' "$S/calls") > 0)) $(said | cut -d' ' -f1-3)" "0 1 3 1 1 WIE_REGRESSION_CLEAR pin=$PIN8"
+  weekly "$(printf '1\n%.0s' {1..30})"$'\n' 1 5
+  n=$(looks)
+  check '기다림: 시작 뒤 상한까지 막히면 SKIPPED 1줄 · rc 0 · census 0 — 그 사이 다시 봤고(2번 이상) 상한 뒤에는 보지 않는다' "$? $((n >= 2 && n <= 6)) $(wc -l <"$S/calls" | tr -d ' ') $(said)" '0 1 0 1 WIE_REGRESSION_SKIPPED reason=host-load date=2026-03-14'
+  weekly $'1 drain\n' 30 600
+  check '기다림: 막힌 자리에 재부팅 드레인이 열려 있으면 바로 끝난다 — 가드 1번(잠들지 않는다) · SKIPPED reason=uptime-drain 1줄' "$? $(looks) $(wc -l <"$S/calls" | tr -d ' ') $(said)" '0 1 0 1 WIE_REGRESSION_SKIPPED reason=uptime-drain date=2026-03-14'
+  weekly $'1\n0 drain\n'
+  check '기다림: 기다리는 사이 드레인이 열리면 그 자리에서 호스트가 회복했어도 시작하지 않는다' "$? $(looks) $(wc -l <"$S/calls" | tr -d ' ') $(said)" '0 2 0 1 WIE_REGRESSION_SKIPPED reason=uptime-drain date=2026-03-14'
+  touch "$S/drain.open" && WIE_REGRESSION_DRAIN=$S/drain.open HAND= WIE_REGRESSION_PERF=$S/perf round 2026-03-14 "$S/base4.json"
+  check '기다린 적이 없으면 드레인을 보지 않는다(시작 전의 드레인은 래퍼가 본다 — 종전과 같다)' "$? $(last)" "0 WIE_REGRESSION_CLEAR pin=$PIN8"
   # The lease wait (census-drive.sh and the census themselves, a stand-in build-slot that lets go only after the deadline):
   # nothing is run past CENSUS_DEADLINE, and the call says more remain.
   mkdir -p "$S/slot/orchestrator-live/bin" "$S/late/corpus" && echo 'not a game' >"$S/late/corpus/x.zip"
@@ -348,6 +381,11 @@ INTAKE=${WIE_INTAKE_ROOT:-$HOME/.local/share/fp-intake}
 PROGRESS_ROWS=${WIE_REGRESSION_PROGRESS_ROWS:-20}
 PROGRESS_SECS=${WIE_REGRESSION_PROGRESS_SECS:-2100}
 PROGRESS_KILL=${WIE_REGRESSION_PROGRESS_KILL:-1200}
+# «The wait» (at the loop below): seconds between two looks at the host, the last look's limit counted from the round's
+# start, and the ops marker of the planned-reboot drain (the wrapper's guard ① reads the same file).
+GUARD_EVERY=${WIE_REGRESSION_GUARD_EVERY:-600}
+GUARD_WAIT=${WIE_REGRESSION_GUARD_WAIT:-5400}
+DRAIN=${WIE_REGRESSION_DRAIN:-$HOME/orchestrator/events/.dispatch-pause-uptime}
 OB=$HOME/orchestrator-live/bin
 NOTE=${WIE_REGRESSION_NOTE:-$OB/note} # a dry run points this at /usr/bin/true so the ledger never hears it
 export CENSUS_DEADLINE=$((T0 + ${WIE_REGRESSION_MAX_SECS:-21600}))
@@ -383,11 +421,39 @@ census_report() { node "$T/playability-census.mjs" report --out "$1" --pin "${2:
 # WIE_REGRESSION_HAND=1 is a round a person runs on a slice (WIE_CORPUS, its own WIE_REGRESSION_ROOT, NOTE=/usr/bin/true):
 # no speed axis, and no host-load skip — they chose the hour, and every sweep still waits for its build-slot lease.
 if [[ -z ${WIE_REGRESSION_HAND:-} ]]; then
-  bash scripts/perf-watch.sh || true
+  bash "${WIE_REGRESSION_PERF:-scripts/perf-watch.sh}" || true
 
-  if [[ -x $OB/host-load-guard ]] && ! "$OB/host-load-guard" --status --recovered >&2; then
-    note "WIE_REGRESSION_SKIPPED reason=host-load date=$DATE (이번 주 건너뜀)"
+  # The wait. The ops wrapper (~/orchestrator/launchd/wrappers/cc-wie-regression-census) looked at the host before it
+  # started this script and wrote the day down as run, so its later slots do not look again: a SKIPPED from here is
+  # the week gone. A host that got busy during the speed axis is therefore waited for, not given up on.
+  # · One number ends the wait, counted from the round's start (T0), like the round's own limit — which does not move,
+  #   so the round still ends inside 6 h of its start and the wrapper's last slot inside its day. What the wait takes
+  #   the census loses: after the speed axis it took 2.78–4.20 h in the seven weekly rounds 10-25 … 12-20, and
+  #   6 h − 90 min = 4.5 h holds the longest; 3 h would have cut three of the seven at the limit (docs/report/0763).
+  # · Nothing is held while it waits: no build-slot lease is asked for, and not the census lock. That lock belongs to
+  #   one census call (its holder is that call's pid — playability-census.mjs hostLock); held here it would stop every
+  #   other census on the host for up to 90 min of measuring nothing, and this round's own calls behind this shell.
+  #   Not held, a census that began meanwhile costs the round the wait for its call in flight (≤ ~15 min + one title).
+  #   The sweeps below throttle on their lease alone, as before — this is the start gate, not a poll inside a driver.
+  # · The planned-reboot drain is looked at from the first «busy» on: open then, or opened while this slept, it ends
+  #   the wait even on the look that finds the host recovered — a round is not started into a reboot. A round that
+  #   never waited does not look at it (the wrapper did, before the start).
+  skipped() { # <reason> <what happened>
+    note "WIE_REGRESSION_SKIPPED reason=$1 date=$DATE (이번 주 건너뜀 · $2)"
     exit 0
+  }
+  if [[ -x $OB/host-load-guard ]]; then
+    looks=0 busy=
+    while :; do
+      looks=$((looks + 1))
+      if "$OB/host-load-guard" --status --recovered >&2; then go=1; else go= busy=1; fi
+      [[ -n $busy && -e $DRAIN ]] && skipped uptime-drain "host-load 를 기다리던 중 재부팅 드레인 · ${looks}번 봤다"
+      [[ -n $go ]] && break
+      left=$((T0 + GUARD_WAIT - $(date +%s)))
+      ((left >= GUARD_EVERY)) || skipped host-load "시작 뒤 ${GUARD_WAIT}s 까지 ${looks}번 봤다"
+      echo "regression-census: host busy (look $looks) — looking again in ${GUARD_EVERY}s · the wait ends in ${left}s" >&2
+      sleep "$GUARD_EVERY"
+    done
   fi
 fi
 
