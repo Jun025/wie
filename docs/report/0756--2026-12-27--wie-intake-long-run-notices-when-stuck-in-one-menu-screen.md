@@ -91,3 +91,4 @@
 - 이 문서 · 커밋 메시지 · PR 에 게임 이름과 전체 해시는 적지 않았다(앞 12자만).
 
 
+<!-- corpus-name-inflow v1 subjects=3 tree=bed4d622dcda0927 B=1/1 P=0/0 S=1/1 -->
