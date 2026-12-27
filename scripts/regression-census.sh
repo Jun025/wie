@@ -16,11 +16,12 @@
 #    clock — the same frames whatever the host load — by this round's binary and, at the same moment, by the previous
 #    round's. A row DOWN again by this one and not by that one is a «suspect»; not DOWN by this one is closed as the
 #    host's («부하 탓으로 닫음», counted — that clock does not see a fault only real time shows); DOWN by both is «앞
-#    회차부터» (named apart) only when the previous round raised it itself ($P/pair.verdicts), else a suspect too. No
+#    회차부터» (named apart) only when the previous round raised that row itself ($P/pair.verdicts), else a suspect too. No
 #    previous binary, or one from before that clock: this one alone against the shipped page, and the round file says
 #    «앞 판과 견주지 못했다». A candidate the pair did not get to read — the round's limit, a run's kill timer — is
-#    «못 잰 행», named in the ledger line, and the round goes on to its file; a pair that judged none of them ends the
-#    round INCOMPLETE stage=pair, not CLEAR. UP rows are a note. compat is not written. (Its header «The pair».)
+#    «못 잰 행», named in the ledger line, and the round goes on to its file; when only its long run was cut, its probe
+#    axes are judged all the same (a dead input both probes read is that week's suspect). A pair that judged no row of
+#    them ends the round INCOMPLETE stage=pair, not CLEAR. UP rows are a note. compat is not written. (Its header «The pair».)
 # 5. play progress: the rows that have a script, WIE_REGRESSION_PROGRESS_ROWS of them a round in turn, each against its
 #    own last record ($ROOT/progress.tsv); a lower one is run once more. Rules: regression-diff.mjs «Play progress».
 #    The rows the previous round picked and did not get to are this round's first.
@@ -33,7 +34,8 @@
 #    healthcheck's silence alarm counts CLEAR · SUSPECT · SKIPPED only, so weeks of these are heard as «못 끝냈다»),
 #    then `unmeasured=<n>` (the round file's «미측 행»), `starved=<sha12>,…` (the rows of it whose DOWN both readings
 #    took off starved probes), the pair's `unpaired=<sha12>,…` · `load=<rows>` · `since-prev=<sha12>,…` · `pair=alone` ·
-#    `pair=cut`, `progress=<measured>/<picked>` and, when the previous round's leftovers could not be read, `recheck=failed`.
+#    `pair=cut`, `progress=<measured>/<picked>` and, when the previous round's leftovers could not be read — its files, or
+#    the verdicts of a pair that had candidates — `recheck=failed`.
 # The corpus is game_lab/working · broken and then, for a listed title they do not hold, the intake queue
 # (WIE_INTAKE_ROOT, default ~/.local/share/fp-intake/<sha256>/game.bin): linked into the round by sha12, read where it
 # lies, never copied. No such directory: nothing changes. A bundle keeps no file name and the engine reads the container
@@ -127,25 +129,34 @@ if (a.includes('--seed')) {
       writeFileSync(`${arg('--out')}/${s.padEnd(64, '0')}/${arg('--as') ?? 'P'}.json`, JSON.stringify(mode.includes('z-dead') && s === Z.slice(0, 12) ? { result: 'FAIL', reason: 'panic', secs: 600, shot_names: [], shots: [], fp: [] } : ok));
     }
   } else {
+    // `pair-long-cut`: the pair's probes are read by both binaries, and its long runs are cut at the limit — the call
+    // says more remain (exit 3) and leaves what the probe call wrote.
+    if (pairCall && arg('--only') === 'long' && mode.includes('pair-long-cut')) process.exit(3);
     const clock = new Map(titles.map((c) => [c[0], c[3] ?? 'wall']));
-    const long = (t) => (mode.includes('z-long-killed') && t === Z ? 'n/a' : ({ emulated: 'short', wall: 'ok' }[clock.get(t.slice(0, 12))] ?? 'n/a'));
+    // `x-short`: a play fault — X's long run ends early on either clock, by this round's binary and by the one beside it.
+    const early = (t) => mode.includes('x-short') && t === X && clock.has(X.slice(0, 12));
+    const long = (t) => (mode.includes('z-long-killed') && t === Z ? 'n/a' : early(t) ? 'short' : ({ emulated: 'short', wall: 'ok' }[clock.get(t.slice(0, 12))] ?? 'n/a'));
     // `x-down`: X's probes read no input in the round — off probes that idled (5M ticks), or with `x-hungry` off probes
     // that got 800 ticks of their 30 s and painted 4 times (playability-census.mjs `starvedTicks`). In the pair, on the
     // emulated clock, this round's binary reads the same again — off records of its own, which got their time — unless
     // `pair-fine`; with `pair-cut` it does not get to X and says more remain (exit 3). The binary beside it reads X as the
-    // shipped page does, unless `prev-down` — or, with `prev-cut`, does not get to X — and every long run `ok`.
+    // shipped page does, unless `prev-down` — or, with `prev-cut`, does not get to X — and every long run it is asked
+    // for `ok` (a call with no long run for X leaves it unmade, as the census does). `z-shook`: Z's probes read no input
+    // in the round and are fine in the pair — a candidate the pair closes as the host's.
     const down = mode.includes('x-down') && !(pairCall && mode.includes('pair-fine'));
     const played = (t) => row(t, long(t) === 'ok' && !(down && t === X) ? 'playable' : 'limited', { longplay: long(t), ...(down && t === X ? { input: 'none' } : {}) });
     const intake = dirs.find((d) => existsSync(join(d, `${W.slice(0, 12)}.zip`)));
     const cut = pairCall && mode.includes('pair-cut');
     mkdirSync(`${arg('--out')}/${X}`, { recursive: true });
     if (down && !cut) for (const stem of ['A', 'B']) writeFileSync(`${arg('--out')}/${X}/${stem}.json`, JSON.stringify({ stop: 'deadline', ms: 30000, paints: 4, ...(pairCall ? { ticks: 5e6, emulated_ms: 30000 } : { ticks: mode.includes('x-hungry') ? 800 : 5e6 }) }));
-    put(`${arg('--out')}/compat.json`, [...(cut ? [] : [played(X)]), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), played(Z), ...(intake ? [row(W, 'limited', { input: 'none', longplay: 'n/a' })] : [])]);
+    const shook = mode.includes('z-shook') && !pairCall;
+    put(`${arg('--out')}/compat.json`, [...(cut ? [] : [played(X)]), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), shook ? row(Z, 'limited', { input: 'none', longplay: 'n/a' }) : played(Z), ...(intake ? [row(W, 'limited', { input: 'none', longplay: 'n/a' })] : [])]);
     const population = JSON.stringify({ titles: [X, Y, Z].map((sha) => ({ sha, path: `/nonexistent/${sha.slice(0, 12)}.zip` })) });
     writeFileSync(`${arg('--out')}/population.json`, population);
     if (arg('--beside-out')) {
       mkdirSync(arg('--beside-out'), { recursive: true });
-      put(`${arg('--beside-out')}/compat.json`, [...(mode.includes('prev-cut') ? [] : [row(X, 'playable', mode.includes('prev-down') ? { input: 'none' } : {})]), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), row(Z, 'playable', {})]);
+      const [dead, beside] = [mode.includes('prev-down'), !clock.has(X.slice(0, 12)) ? 'n/a' : early(X) ? 'short' : 'ok'];
+      put(`${arg('--beside-out')}/compat.json`, [...(mode.includes('prev-cut') ? [] : [row(X, beside === 'ok' && !dead ? 'playable' : 'limited', { longplay: beside, ...(dead ? { input: 'none' } : {}) })]), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), row(Z, 'playable', {})]);
       writeFileSync(`${arg('--beside-out')}/population.json`, population);
     }
     if (cut) process.exit(3);
@@ -175,7 +186,8 @@ JS
   check '1주: 새 시계 첫 장주행의 내림은 참고다 — 후보 0 · CLEAR' "$(counts) $(last)" "suspects 0 · candidates 0 WIE_REGRESSION_CLEAR pin=$PIN8"
   check '1주: 그 참고는 회차 md 의 참고 표에 적힌다(후보 표가 아니다)' "$(grep -c "^| \`$X\` | longplay | ok | short | playable → limited |$" "$S/evid/2026-01-11.md")" 1
   check '1주: 장주행이 없었던 게임은 «본 것»이 아니다(clock.seen)' "$(tr '\n' ' ' <"$S/root/clock.seen")" "$X $Z "
-  check '1주: 원장 줄 — 입력을 받지 않는 가드는 못 잰 행이 아니다 · 대본 행 둘을 쟀다' "$(words)" 'unmeasured=0 progress=2/2'
+  check '1주: 원장 줄 — 입력을 받지 않는 가드는 못 잰 행이 아니다 · 대본 행 둘을 쟀다 · 앞 회차는 짝 판정 파일이 생기기 전의 회차다' "$(words)" 'unmeasured=0 progress=2/2 recheck=failed'
+  check '1주: 앞 회차에 후보가 있었는데 짝 판정(pair.verdicts)이 없으면 회차 md 가 그 회차와 사유를 적는다 — 파일이 생기기 전의 회차도(12-27 의 꼴)' "$(grep -c '^- ★지난 회차 재확인 \*\*못 함\*\*: .* — 앞 회차(2026-01-04)에는 내림 후보가 2행(4건) 있었는데 그 회차의 짝 판정(pair.verdicts)이 없다 — ' "$S/evid/2026-01-11.md")" 1
   check '1주: 대본 행의 첫 판정이 기록이 된다' "$(held $X) · $(held $Z)" "2026-01-11 ok $PIN8 · 2026-01-11 ok $PIN8"
   check '1주: intake 뿌리가 없으면 census 가 받는 디렉터리는 전과 같다' "$(cut -d' ' -f2- "$S/calls" | sed -e 's/^as P2 //' -e 's/ kill=.*//' | sort -u)" "$S/none"
   check '1주: 진행 실행만 벽시계 상한 둘을 받는다 — 실행당 20분 · 단계 35분 · 프로브만 보는 문(--gate probes)' "$(grep -c ' kill=' "$S/calls") $(grep -c "^progress $S/none kill=1200 within=2100 gate=probes$" "$S/calls")" '1 1'
@@ -268,6 +280,40 @@ JS
   round 2026-03-05 "$S/base4.json"
   check '프로브 축과 함께 내려간 status 에도 짝 장주행을 건다 — 프로브가 부하로 흔들린 주에 들어온 플레이 고장은 그 주의 의심이다(부하 탓으로 닫히지 않는다)' "$(counts) $(last) $(words | grep -c 'load=') $(md 2026-03-05 "^| \`$X\` | status | playable | limited | limited | 내려가지 않음 | \*\*재현\*\* — 이번 판에서만 |") $(md 2026-03-05 "^| \`$X\` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |")" 'suspects 1 · candidates 1 WIE_REGRESSION_SUSPECT n=1 0 1 1'
   check '… 나란히 도는 짝 장주행은 목록에 없는 게임도 두 판 다 새 시계다' "$(cat "$S/root/2026-03-05/pair.long.recipes") · $(grep -c "^long $S/root/2026-03-05/pair-corpus clock=emulated beside=$S/root/2026-03-04/wie_validate$" "$S/calls")" "$X 600 - emulated · 1"
+  # The first review's three weeks (#781): week 1 is the round above — the fault was raised on `status`. Week 2 the
+  # probes are quiet and X's long run ends early by both binaries; week 3 nothing moved and X is not asked.
+  echo x-short >"$S/mode"
+  round 2026-03-06 "$S/base4.json"
+  check '… 그 다음 주(검수 표의 2주): 장주행이 두 판 다 일찍 끝난다 — 앞 주에 그 행을 status 로 올렸으니 longplay 도 «앞 회차부터»다(같은 고장이 두 주 내리 새 의심이 아니다)' "$(counts) $(last) $(words | cut -d' ' -f1-2) $(md 2026-03-06 "^| \`$X\` | longplay | ok | short | short | short | 앞 회차부터 |") $(md 2026-03-06 "^| \`$X\` | status | playable | limited | limited | limited | 앞 회차부터 |")" "suspects 0 · candidates 1 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 since-prev=$X 1 1"
+  round 2026-03-07 "$S/base4.json"
+  check '… 3주: 같은 고장 · 프로브가 그대로라 장주행 대상이 아니다 — 후보 0 · 조용하다' "$(counts) $(last) $(words | cut -d' ' -f1) $(grep -c "^$X" "$S/root/2026-03-07/long.titles")" "suspects 0 · candidates 0 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 0"
+  # The pair's probes read and its long runs cut (second review of #781, F1): X's input is dead by this round's binary
+  # only, both pair probes said so, and the long run the previous binary owes its `status` is not made.
+  echo 'x-down pair-long-cut' >"$S/mode"
+  round 2026-03-08 "$S/base4.json"
+  check '짝 프로브는 끝나고 짝 장주행만 상한에 걸린 주: 이번 판에서만 죽은 입력은 그 주의 의심이다 — 장주행이 잘린 것이 이미 읽은 프로브를 지우지 않는다(후보 하나)' "$(counts) $(last) $(words | grep -c -e 'unpaired=' -e 'pair=cut') $(md 2026-03-08 "^| \`$X\` | input | ok | no | no | 내려가지 않음 | \*\*재현\*\* — 이번 판에서만 |") $(md 2026-03-08 "^| \`$X\` | status | playable | limited | limited | 미측 | 못 잼 |")" 'suspects 1 · candidates 1 WIE_REGRESSION_SUSPECT n=1 0 1 1'
+  check '… 짝은 두 단계를 다 불렀고 장주행 쪽만 잘렸다 — 못 잰 축은 그 회차의 판정 파일에 남는다' "$(grep -c "^probe $S/root/2026-03-08/pair-corpus clock=emulated beside=" "$S/calls") $(grep -c "^long $S/root/2026-03-08/pair-corpus clock=emulated beside=" "$S/calls") $(tr '\n' ',' <"$S/root/2026-03-08/pair.verdicts")" "1 1 $X input suspect,$X status unpaired,"
+  echo 'x-down prev-down' >"$S/mode"
+  round 2026-03-09 "$S/base4.json"
+  check '… 그 다음 주: 그 행은 프로브가 그대로여도 장주행 대상이고, 두 판이 다 내려간 축은 못 쟀던 status 까지 «앞 회차부터»다 — 앞 주에 올린 행이다' "$(grep -c "^$X" "$S/root/2026-03-09/long.titles") $(node "$S/build/scripts/regression-diff.mjs" changed --base "$S/root/2026-03-08/compat.json" --new "$S/root/2026-03-09/out/compat.json" | grep -c "^$X$") $(counts) $(last) $(words | cut -d' ' -f1-2) $(md 2026-03-09 "^| \`$X\` | status | playable | limited | limited | limited | 앞 회차부터 |")" "1 0 suspects 0 · candidates 1 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 since-prev=$X 1"
+  # A play fault the pair left unread, and its verdicts emptied before the next round (second review, F2).
+  echo 'x-short pair-long-cut' >"$S/mode"
+  round 2026-03-10 "$S/base4.json"
+  check '플레이 고장이 든 주에 짝 장주행이 두 판 다 잘리면 그 행은 못 잰 행이다 — 후보가 그것뿐이면 못 끝낸 회차' "$(counts) $(last) $(tail -1 "$S/ledger" | grep -o 'unmeasured=.* pair=cut') $(tr '\n' ',' <"$S/root/2026-03-10/pair.verdicts")" "suspects 0 · candidates 1 WIE_REGRESSION_INCOMPLETE stage=pair unmeasured=1 unpaired=$X pair=cut $X longplay unpaired,$X status unpaired,"
+  : >"$S/root/2026-03-10/pair.verdicts"
+  echo x-short >"$S/mode"
+  round 2026-03-11 "$S/base4.json"
+  check '… 그 판정 파일이 비면 그 행을 다시 묻지 못한다 — 말없는 CLEAR 가 아니라 원장 줄에 recheck=failed, 회차 md 에 사유' "$(grep -c "^$X" "$S/root/2026-03-11/long.titles") $(counts) $(last) $(words) $(grep -c '^- ★지난 회차 재확인 \*\*못 함\*\*: .* — 앞 회차(2026-03-10)에는 내림 후보가 1행(2건) 있었는데 그 회차의 짝 판정(pair.verdicts)이 비었다 — ' "$S/evid/2026-03-11.md")" "0 suspects 0 · candidates 0 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=0 progress=2/2 recheck=failed 1"
+  # The same week as 03-08 with one more candidate, Z, whose probes the host shook: before, a CLEAR that closed Z and
+  # left X unread.
+  echo 'x-down z-shook pair-long-cut' >"$S/mode"
+  round 2026-03-12 "$S/base4.json"
+  check '짝 장주행만 잘린 주에 부하로 흔들린 후보가 하나 더 있어도 같다 — 의심 1 · 닫은 행 1(종전: CLEAR … unpaired= load=1)' "$(counts) $(last) $(words | cut -d' ' -f1-3) $(md 2026-03-12 "^| \`$Z\` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |") $(md 2026-03-12 '의심으로 올린 행 가운데 짝 장주행이 상한에 걸려 장주행 축')" "suspects 1 · candidates 2 WIE_REGRESSION_SUSPECT n=1 pin=$PIN8 unmeasured=0 load=1 1 1"
+  # 12-27's shape: the host shook X's probes, both binaries read them fine on the emulated clock, and no long run of the
+  # pair was made. Its probe axis is closed; its play nobody ran — no row was judged.
+  echo 'x-down pair-fine pair-long-cut' >"$S/mode"
+  round 2026-03-13 "$S/base4.json"
+  check '프로브는 두 판 다 멀쩡하고 짝 장주행이 하나도 못 돈 주(12-27 의 꼴): 프로브 축은 닫지만 그 행은 판정한 행이 아니다 — CLEAR 가 아니라 못 끝낸 회차 · 표는 축마다 누가 못 읽었는지 적는다' "$(counts) $(last) $(tail -1 "$S/ledger" | grep -o 'unmeasured=.* pair=cut') $(md 2026-03-13 "^| \`$X\` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |") $(md 2026-03-13 "^| \`$X\` | status | playable | limited | 미측 | 미측 | 못 잼 |")" "suspects 0 · candidates 1 WIE_REGRESSION_INCOMPLETE stage=pair unmeasured=1 unpaired=$X pair=cut 1 1"
   : >"$S/mode"
   # The lease wait (census-drive.sh and the census themselves, a stand-in build-slot that lets go only after the deadline):
   # nothing is run past CENSUS_DEADLINE, and the call says more remain.
@@ -276,7 +322,7 @@ JS
   HOME=$S/slot WIE_CENSUS_LOCK=$S/late/lock CENSUS_DEADLINE=$(($(date +%s) + 3)) bash scripts/census-drive.sh --bin /nonexistent --out "$S/late/out" --only probe "$S/late/corpus" 2>"$S/late/err"
   check '임대를 기다리다 기한이 지나면 census 는 새 실행을 내주지 않는다 — exit 3 · 돈 실행 0' "$? $(cat "$S/late/slot") $(grep -c 'CENSUS_DEADLINE passed — more titles remain' "$S/late/err") $(find "$S/late/out" -name '*.stderr' | wc -l | tr -d ' ')" '3 waited 1 0'
   echo >>"$S/build/docs/keys/clock.tsv"
-  round 2026-03-08
+  round 2026-03-15
   check '측정 트리의 시계 목록을 고치면 도구 핀이 어긋난다 — INCOMPLETE stage=tool-pin' "$(last)" 'WIE_REGRESSION_INCOMPLETE stage=tool-pin'
   rm -rf "$S"
   echo "regression-census driver selftest $pass/$((pass + fail))"
@@ -384,11 +430,12 @@ rm -f "$R/recheck.failed"
   node "$T/regression-diff.mjs" changed --base "${PREV:-$R/base-compat.json}" --new "$R/out/compat.json"
   # What the previous round left unjudged. A round whose files do not read is not a round with nothing left: say so.
   if [[ -n $PREV ]]; then
+    # --verdicts: the candidates that round's pair did not get to read, too — and when that round had candidates and the
+    # file does not say what became of each (gone, empty, a cut line; a round from before the file), the reason is
+    # written to recheck.failed by the tool itself, which still prints what reads.
     node "$T/regression-diff.mjs" noted --base "$P/base-compat.json" --new "$PREV" --long "$P/long.titles" --clock-switched "$P/clock.switched" \
-      --asked "$P/reask" --reask "$R/reask" --guards "$GUARDS" || echo "지난 회차(${P##*/})의 기준 · 결과 · 장주행 목록 가운데 읽히지 않는 파일이 있다" >"$R/recheck.failed"
-    # The candidates that round's pair did not get to read: a long-run downgrade among them would not be asked again
-    # (its probes did not move), and what is not a candidate here is never judged. No cap: it was never judged at all.
-    [[ ! -s $P/pair.verdicts ]] || awk '$3 == "unpaired" { print $1 }' "$P/pair.verdicts"
+      --asked "$P/reask" --reask "$R/reask" --guards "$GUARDS" --verdicts "$P/pair.verdicts" --recheck-failed "$R/recheck.failed" ||
+      echo "지난 회차(${P##*/})의 기준 · 결과 · 장주행 목록 가운데 읽히지 않는 파일이 있다" >"$R/recheck.failed"
   fi
 } | sort -u | with_recipes >"$R/long.titles"
 drive --out "$R/out" --only long --titles "$R/long.titles" "${CORPUS[@]}" || incomplete long
