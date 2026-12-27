@@ -83,3 +83,9 @@
 - 다시 돌리기는 지금까지 본 두 파일에서 게임 안에 들어가지 못했다(§3). 반복 키가 메뉴의 같은 자리를 다시 고르는 한 그럴 것이다.
 - L2 가 «빠져나왔다»는 것은 새 화면이 계속 나왔다는 뜻이지, 그 화면이 게임 안이라는 뜻이 아니다. 거꾸로 게임 안에 들어가 멈춘 화면에 머문 L2 는 «갇힘»으로 적힌다(등급은 같다). L2 의 캡처는 묶음에 남는다(`verify/L2/`).
 - 이미 판정된 묶음은 다시 돌리지 않았다. `902466ac7e9e` 의 `verify.json` 에는 `long` 칸이 없다.
+
+### 7. 게임 파일명 유입
+
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 3파일의 본문 전체): BOUNDED 1회 / 1쌍 · PREFIX-EMBEDDED 0 · SUFFIX-ATTACHED 1회 / 1쌍.
+- 둘 다 원래 있던 줄이다. BOUNDED 는 `scripts/intake-verify.mjs` 자체 시험이 읽는 시험 고정물의 파일 이름(`test_data/` 의 추적되는 고정물 · 게임이 아니다)이고, SUFFIX-ATTACHED 는 `scripts/playability-census.mjs` 의 종전 안내 문장 속 낱말이다. 이 회차가 더한 줄에 걸린 것은 0이다(`git diff origin/main -U0` 의 더한 줄에서 두 낱말 0회).
+- 이 문서 · 커밋 메시지 · PR 에 게임 이름과 전체 해시는 적지 않았다(앞 12자만).
