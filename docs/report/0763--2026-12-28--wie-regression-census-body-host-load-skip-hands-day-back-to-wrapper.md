@@ -90,3 +90,5 @@
 ### 게임 파일명 유입
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 3파일의 본문 전체): 유입 10쌍(BOUNDED 20회) + 판단 필요 0쌍(SUFFIX-ATTACHED 0회) · PREFIX-EMBEDDED 0. BOUNDED 는 전부 `AGENTS.md` 에 이미 있던 커밋된 시험 픽스처 이름과 시험 파일 이름 한 곳이다 — 이 회차가 더한 줄에 걸린 것은 0 이다.
+
+<!-- corpus-name-inflow v1 subjects=3 tree=cf97e492bf4881c0 B=20/10 P=0/0 S=0/0 -->
