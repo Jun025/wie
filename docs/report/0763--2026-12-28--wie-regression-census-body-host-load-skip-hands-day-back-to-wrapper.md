@@ -86,3 +86,7 @@
 - 드라이버는 래퍼가 레인 트리(`~/work/otterpebble/wie`)의 것을 실행한다(`0759` 의 F3). 착지 뒤 그 트리가 새 main 이어야 다음 일요일 회차에 이 변경이 돈다.
 - `CLAUDE.md` «측정 스윕» ⒞의 괄호(«hold-mode 는 observe 라 그 폴링은 아무것도 기다리지 않는다»)는 지금의 가드와 맞지 않는다. `host-load-guard` 머리주석대로 `--status --recovered` 는 observe 에서도 포화면 rc 1 이다. 그 줄은 고치지 않았다.
 - 후속 제안 0.
+
+### 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 3파일의 본문 전체): 유입 10쌍(BOUNDED 20회) + 판단 필요 0쌍(SUFFIX-ATTACHED 0회) · PREFIX-EMBEDDED 0. BOUNDED 는 전부 `AGENTS.md` 에 이미 있던 커밋된 시험 픽스처 이름과 시험 파일 이름 한 곳이다 — 이 회차가 더한 줄에 걸린 것은 0 이다.
