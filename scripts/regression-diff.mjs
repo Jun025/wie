@@ -204,7 +204,7 @@ export function settle(d, pairDown) {
 // starving can take an axis down is the census's judgeRuns: input is `ok` when A (the keys) shows a screen B (none) did
 // not — a starved B has fewer screens and only ever reads toward `ok`, so A's alone counts; boot · render are `ok` when
 // either probe drew, so both must have starved. Asking either probe of every axis hid a dead input a healthy A read
-// twice whenever B starved (review of #779 — docs/report/0758).
+// twice whenever B starved (review of #779 — docs/report/0759).
 export const starvedIn = (compat) => (sha, axes) => {
   const [A, B] = ['A', 'B'].map((stem) => readOr(join(dirname(compat), sha, `${stem}.json`), readJson, null));
   return axes.every((a) => starvedTicks(A) && (a === 'input' || starvedTicks(B))) ? [A, B].map((r) => r?.ticks ?? '—').join('/') : null;
@@ -551,7 +551,7 @@ if (cmd === 'changed') {
       put('e', 'A', { stop: 'deadline', ms: 30024, ticks: 857, paints: 4 });
       put('e', 'B', { stop: 'deadline', ms: 30000, ticks: 618, paints: 5 });
       const at = starvedIn(join(tmp, 'compat.json'));
-      // The four shapes of the review of #779 (docs/report/0758), through the records `report` reads: one row's axis read
+      // The four shapes of the review of #779 (docs/report/0759), through the records `report` reads: one row's axis read
       // DOWN in the round and in its pair, each off its own A · B. `thin` got 857 ticks of its 30 s, `idle` 4M.
       const thinRun = { stop: 'deadline', ms: 30024, ticks: 857, paints: 4 };
       const idle = { stop: 'deadline', ms: 30000, ticks: 4000000, paints: 120 };
