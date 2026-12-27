@@ -1364,7 +1364,31 @@
    "changes": [],
    "fileTitle": "랩업만이살길",
    "game": "랩업만이살길",
-   "variant": null
+   "variant": "작은화면",
+   "sameTitle": "same-game"
+  },
+  {
+   "sha256": "902466ac7e9e2da0f954531b50481dc6eb70661bceb3ea0b4aa7225f3da3eea8",
+   "contentKey": "zip:49103385a8a4239f64d13e412de0240e",
+   "platform": "KTF",
+   "model": null,
+   "title": "랩업만이살길",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "unknown",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "랩업만이살길",
+   "game": "랩업만이살길",
+   "variant": "큰화면",
+   "sameTitle": "same-game"
   },
   {
    "sha256": "46b2238f87a68eec351881550a8117b924fe5b998d1eac974ff46bd7c54f3cd1",

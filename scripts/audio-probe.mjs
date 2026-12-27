@@ -24,6 +24,22 @@
 //                        the loop's start (there too). A title that never paints gets no key.
 //     --keys <A,B,…>     the key cycle, contract vocabulary names (default: wie_validate's 27-key
 //                        script, the one every audio round used)
+//     --key-script <file|list>  a timed script instead of the cycle, in `wie_validate --keys` grammar
+//                        (`NAME[:GAP[:HOLD]]`, `WAIT:n`, split on spaces or commas; a readable file is the script): each key is pressed
+//                        when its turn comes, counted from this loop's start in wall seconds, and nothing
+//                        after the last one. How a recorded path past the front screens (`docs/keys`,
+//                        `game_lab/recipes*`) is replayed in the browser. ★Wall seconds: a slowed page
+//                        (`--cpu-throttle`) gets every key earlier in game time, and two builds of different
+//                        speed can meet a key on different screens — read the pair's first-paint and paints.
+//     --shot <dir>       write each run's last screen there as <build dir>-<game sha256 first 12>[-t<throttle>].png —
+//                        the canvas as the run left it. How a pair is checked to have been on the same screen.
+//                        ★A game's screen: keep <dir> outside the repo.
+//     --cpu-profile      sample the page's main thread through the run (CDP Profiler, 1 ms; Chromium only) and add
+//                        `cpuProfile` to --json: the sampled ms, the idle part, and the eight functions with the
+//                        most self time. A wasm function has no name in the published artifact — it reads
+//                        `wasm-function[n]`, and n differs between builds. How the share of a tick the ARM
+//                        interpreter's one function takes is read in the browser (docs/report/0755). ★Sampling
+//                        costs paints on both sides: keep it out of a run whose paints are the result.
 //     --stats-every <n>  ask the worklet for `stats` every n seconds (default 10)
 //     --json             print one JSON object per run instead of the table
 //     --soundfont <file> pass it to the engine as the soundfont URL (served from this probe), so the
@@ -102,7 +118,8 @@
 // invocation. Needs `npx playwright install chromium` once.
 
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,6 +129,35 @@ const contract = JSON.parse(await readFile(path.join(root, "docs/contracts/featu
 
 // wie_validate's default --inject script (wie_cli/src/bin/wie_validate.rs), cycled.
 const DEFAULT_KEYS = "OK OK LEFT_SOFT_KEY NUM5 DOWN OK DOWN OK UP OK LEFT OK RIGHT OK NUM5 LEFT_SOFT_KEY RIGHT_SOFT_KEY DOWN DOWN OK UP OK STAR HASH NUM1 OK OK";
+
+// `wie_validate --keys` (parse_keys): NAME[:GAP[:HOLD]] in seconds, `#` to the end of a line. Its short names
+// for three keys are the contract's long ones here.
+function keyScript(v) {
+  let text = v;
+  try {
+    text = readFileSync(v, "utf8");
+  } catch {}
+  const alias = { LSOFT: "LEFT_SOFT_KEY", RSOFT: "RIGHT_SOFT_KEY", CLR: "CLEAR" };
+  const steps = text.split("\n").flatMap((l) => l.split("#")[0].split(/[\s,]+/).filter(Boolean)).map((tok) => {
+    const [name, gap = "0.6", hold = "0.15", extra] = tok.split(":");
+    const key = name === "WAIT" ? null : (alias[name] ?? name);
+    if (extra !== undefined || !(Number(gap) > 0) || !(Number(hold) > 0) || (key !== null && !(key in contract.keyMidpCodes))) usage(`--key-script: bad step ${tok}`);
+    return { key, gap: Number(gap), hold: Number(hold) };
+  });
+  if (steps.length === 0) usage("--key-script: empty script");
+  return steps;
+}
+
+// A CDP CPU profile -> { ms, idleMs, top: [[function, self ms] × 8] }. A sample's time is the delta that follows it.
+function selfTimes({ nodes, samples, timeDeltas }) {
+  const name = new Map(nodes.map((n) => [n.id, n.callFrame.functionName || `(anonymous ${n.callFrame.url.split("/").pop()}:${n.callFrame.lineNumber})`]));
+  const self = new Map();
+  samples.forEach((id, i) => self.set(name.get(id), (self.get(name.get(id)) ?? 0) + (timeDeltas[i + 1] ?? 0) / 1000));
+  const ms = [...self.values()].reduce((a, b) => a + b, 0);
+  const idleMs = self.get("(idle)") ?? 0;
+  const top = [...self].filter(([n]) => n !== "(idle)").sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, v]) => [n, Math.round(v)]);
+  return { ms: Math.round(ms), idleMs: Math.round(idleMs), top };
+}
 
 const args = process.argv.slice(2);
 const opt = { wasm: [], secs: 40, keyMs: 700, keys: DEFAULT_KEYS.split(" "), statsEvery: 10, json: false, soundfont: null, saves: null, jobs: 3, games: [], speeds: [], throttles: [], window: null, margins: [], browser: "chromium", isolated: false };
@@ -126,6 +172,9 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--key-ms") opt.keyMs = Number(next());
   else if (a === "--keys-from-paint") opt.keysFromPaint = true;
   else if (a === "--keys") opt.keys = next().split(",").filter(Boolean);
+  else if (a === "--key-script") opt.script = keyScript(next());
+  else if (a === "--shot") opt.shot = path.resolve(next());
+  else if (a === "--cpu-profile") opt.cpuProfile = true;
   else if (a === "--stats-every") opt.statsEvery = Number(next());
   else if (a === "--json") opt.json = true;
   else if (a === "--soundfont") opt.soundfont = path.resolve(next());
@@ -148,6 +197,7 @@ if (opt.throttles.some((x) => !(x >= 1))) usage("--cpu-throttle must be a number
 if (opt.margins.some((x) => x !== null && !(x >= 0))) usage("--wake-margin must be a number >= 0 or off");
 if (!["chromium", "webkit"].includes(opt.browser)) usage("--browser must be chromium or webkit");
 if (opt.browser !== "chromium" && opt.throttles.length) usage("--cpu-throttle needs --browser chromium");
+if (opt.browser !== "chromium" && opt.cpuProfile) usage("--cpu-profile needs --browser chromium");
 if (opt.window && !(opt.window.length === 2 && opt.window[0] >= 0 && opt.window[1] > opt.window[0])) usage("--paint-window wants <a,b> with 0 <= a < b");
 if (!(opt.secs > 0) || !(opt.keyMs >= 0) || !(opt.statsEvery > 0) || !(opt.jobs >= 1)) usage("--secs / --key-ms / --stats-every / --jobs must be positive numbers");
 if (opt.saves)
@@ -307,7 +357,7 @@ const INIT = () => {
     };
 };
 
-const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, keys, statsEvery, width, height, soundfontUrl, savesUrl, speed, window: win, margin }) => {
+const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, keys, script, statsEvery, width, height, soundfontUrl, savesUrl, speed, window: win, margin }) => {
   const probe = window.__probe;
   const mod = await import(`/wasm/${wasmIdx}/wie_web.js`);
   const wasm = await mod.default(`/wasm/${wasmIdx}/wie_web_bg.wasm`);
@@ -379,6 +429,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
   let error = null;
   let keyIdx = 0;
   let nextKey = keysFromPaint ? Infinity : start + 2000; // let it boot before the first key
+  let nextStep = start; // --key-script: its own WAIT is the boot allowance
   let nextStats = start + statsEvery * 1000;
   let lastSample = 0;
   const tickMs = [];
@@ -425,7 +476,16 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
       error = "guest exited";
       break;
     }
-    if (keyMs > 0 && now >= nextKey) {
+    if (script) {
+      while (keyIdx < script.length && now >= nextStep) {
+        const { key, gap, hold } = script[keyIdx++];
+        nextStep += gap * 1000;
+        if (key === null) continue;
+        emu.key_down(key);
+        keyWait = { tick: tickMs.length, t: performance.now(), paints: probe.paints };
+        setTimeout(() => emu.key_up(key), hold * 1000);
+      }
+    } else if (keyMs > 0 && now >= nextKey) {
       const k = keys[keyIdx++ % keys.length];
       emu.key_down(k);
       keyWait = { tick: tickMs.length, t: performance.now(), paints: probe.paints };
@@ -554,7 +614,7 @@ const RUN = async ({ wasmIdx, gameIdx, gameName, secs, keyMs, keysFromPaint, key
     frameMaxMs: Math.round(Math.max(0, ...frameMs)),
     // --json only. Frames that came a vsync or more late (interval > 1.5 × the median) of the `frames` counted,
     // and the tick's p95: how often a tick that ran past its budget cost the host a frame (docs/report/0654).
-    framesLate: frameMs.filter((v) => v > 1.5 * (pct(frameMs, 0.5) ?? 0)).length,
+    framesLate: ((median) => frameMs.filter((v) => v > 1.5 * median).length)(pct(frameMs, 0.5) ?? 0), // the median once: per frame it was 10-15 % of a profiled run's busy time
     frames: frameMs.length,
     tickP95Ms: pct(tickMs, 0.95),
     playLog: probe.playLog,
@@ -580,11 +640,16 @@ const runOne = ([w, g, x, c, , m]) =>
           const page = await browser.newPage();
           const pageErrors = [];
           page.on("pageerror", (e) => pageErrors.push(e.message));
+          const cdp = c !== undefined || opt.cpuProfile ? await page.context().newCDPSession(page) : null;
           if (c !== undefined) {
-            const cdp = await page.context().newCDPSession(page);
             page.on("console", (m) => {
               if (m.text() === "audio-probe:built") cdp.send("Emulation.setCPUThrottlingRate", { rate: c }).catch(() => {});
             });
+          }
+          if (opt.cpuProfile) {
+            await cdp.send("Profiler.enable");
+            await cdp.send("Profiler.setSamplingInterval", { interval: 1000 });
+            await cdp.send("Profiler.start");
           }
           await page.addInitScript(INIT);
           await page.goto(base + "/");
@@ -601,6 +666,7 @@ const runOne = ([w, g, x, c, , m]) =>
             keyMs: opt.keyMs,
             keysFromPaint: opt.keysFromPaint,
             keys: opt.keys,
+            script: opt.script,
             statsEvery: opt.statsEvery,
             width: contract.screen.width,
             height: contract.screen.height,
@@ -610,6 +676,12 @@ const runOne = ([w, g, x, c, , m]) =>
             window: opt.window,
             margin: m,
           })]).finally(() => clearTimeout(stuck));
+          if (opt.cpuProfile) r.cpuProfile = selfTimes((await cdp.send("Profiler.stop")).profile);
+          if (opt.shot) {
+            const sha12 = createHash("sha256").update(readFileSync(opt.games[g])).digest("hex").slice(0, 12);
+            mkdirSync(opt.shot, { recursive: true });
+            await page.locator("canvas").screenshot({ path: path.join(opt.shot, `${path.basename(path.dirname(opt.wasm[w]))}-${sha12}${c === undefined ? "" : `-t${c}`}.png`) });
+          }
           return { wasm: opt.wasm[w], game: opt.games[g], throttle: c ?? null, ...r, pageErrors };
         } catch (e) {
           return { wasm: opt.wasm[w], game: opt.games[g], throttle: c ?? null, error: String(e) };

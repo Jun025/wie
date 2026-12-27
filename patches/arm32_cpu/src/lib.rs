@@ -55,12 +55,14 @@ mod alignment;
 mod arm;
 mod example_mem;
 mod exception;
+mod fast;
 mod mode;
 mod thumb;
 mod util;
 
 pub use crate::exception::Exception;
 pub use example_mem::ExampleMem;
+pub use fast::ThumbMemory;
 pub use mode::Mode;
 
 use crate::alignment::AlignmentWrapper;
