@@ -103,8 +103,8 @@ const PROGRESS_SHOT = 10; // seconds between timed shots
 // presses (back, the right soft key) and «the next menu item» that its OK-spam cannot reach. v1's ⒜
 // cluster (35 of 82 stuck) was mostly «no way back» out of help, info and empty-save screens.
 // A key that quits the title is answered by a relaunch, database kept.
-const PROGRESS_STALL = 60;
-const PROGRESS_ESCAPES = ['CLR:2', 'RSOFT:2', 'DOWN:0.5 OK:2', 'CLR:1 CLR:2', 'DOWN:0.5 DOWN:0.5 OK:2', 'UP:0.5 OK:2', 'NUM0:1 HASH:1 STAR:2'];
+export const PROGRESS_STALL = 60;
+export const PROGRESS_ESCAPES = ['CLR:2', 'RSOFT:2', 'DOWN:0.5 OK:2', 'CLR:1 CLR:2', 'DOWN:0.5 DOWN:0.5 OK:2', 'UP:0.5 OK:2', 'NUM0:1 HASH:1 STAR:2'];
 // After the progress window the guest is booted again, database kept (`--restart-at`), and the
 // policy runs RESUME s more: «does a save made in play come back?» (`db.resumed_reads`). The
 // progress curve is judged on the window before the restart only, so v1 and v2 compare.
@@ -328,26 +328,27 @@ const longKeys = (recipe, reps) => [recipe, ...Array(reps).fill(LONG_KEYS)].join
 // `--kill-after <secs>` (keyed runs of this call) lowers that budget for a caller with a wall budget of its own: a run cut
 // there is the census's kill — unmeasured, never an `error`.
 export const killAfter = (secs, args = [], cap = opt['kill-after']) => Math.min(args.includes('--emulated-clock') ? secs * 10 + 300 : secs + 300, Number(cap ?? Infinity));
-// `d`, `bin` and `secs` are for a caller that is not a census run, as on probe().
-export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long) {
-  const f = join(d, 'L.json');
+// `d`, `bin`, `secs` and `stem` are for a caller that is not a census run, as on probe() and progress(): a census run
+// makes `L` alone. Such a caller's `spec.args` may carry its own `--relaunch` — wie_validate takes the flag once.
+export async function longplay(t, spec = {}, d = join(out, t.sha), bin = opt.bin, secs = opt.long, stem = 'L') {
+  const f = join(d, `${stem}.json`);
   if (existsSync(f)) return;
-  mkdirSync(join(d, 'L'), { recursive: true });
-  const keys = join(d, 'long.keys');
+  mkdirSync(join(d, stem), { recursive: true });
+  const keys = join(d, stem === 'L' ? 'long.keys' : `${stem}.keys`);
   const reps = Math.ceil(secs / 10);
   // A `--titles` recipe is a prefix here too: the loop alone never leaves some logos and menus, and
   // a title whose music starts in play then reads `silent` (15 such, docs/report/0388 §1).
   writeFileSync(keys, longKeys(spec.keys ? readFileSync(spec.keys, 'utf8') : '', reps));
   // The backstop ended this run's first pass at 3 of 10 minutes (NO_TICK_CAP).
-  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(secs), ...NO_TICK_CAP, '--shotdir', join(d, 'L'), '--shot-every', '20', ...RELAUNCH, ...firstRestart(t), ...(spec.args ?? []), t.path];
-  const r = await validate(args, killAfter(secs, spec.args), join(d, 'L.stderr'), bin);
+  const args = ['--inject', '--keys', keys, '--keep-timeout', '--timeout', String(secs), ...NO_TICK_CAP, '--shotdir', join(d, stem), '--shot-every', '20', ...(spec.args?.includes('--relaunch') ? [] : RELAUNCH), ...firstRestart(t), ...(spec.args ?? []), t.path];
+  const r = await validate(args, killAfter(secs, spec.args), join(d, `${stem}.stderr`), bin);
   // `--keys` also shoots once per key step; only the `tNNN.N` timer shots are evenly spaced.
-  const timed = existsSync(join(d, 'L'))
-    ? readdirSync(join(d, 'L'))
+  const timed = existsSync(join(d, stem))
+    ? readdirSync(join(d, stem))
         .filter((n) => shotTime(n) !== null)
         .sort(byShotTime)
     : [];
-  r.shots = timed.map((n) => sha256(readFileSync(join(d, 'L', n))));
+  r.shots = timed.map((n) => sha256(readFileSync(join(d, stem, n))));
   r.recipe = spec.keys ? basename(spec.keys) : null;
   if (spec.args?.length) r.args = spec.args;
   writeFileSync(f, JSON.stringify(r));

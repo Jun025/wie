@@ -48,9 +48,10 @@
 //
 // Build the two binaries first (`cargo build --release -p wie_cli -p wie_identify --bin wie_validate --bin wie_identify`).
 // ★Do not wrap this in `build-slot`: it is its own driver. A bundle that plays takes about 24 minutes
-// of emulator time, so the work is cut into calls of --budget seconds and each call takes one
-// `build-slot run --long` lease and gives it back (CLAUDE.md «측정 스윕» — a phase, never the whole
-// sweep). Stages already measured are kept in `verify/` and skipped, so a cut changes when a stage is
+// of emulator time (34 when its long run is made twice — `long2` below), so the work is cut into
+// calls of --budget seconds and each call takes one `build-slot run --long` lease and gives it back
+// (CLAUDE.md «측정 스윕» — a phase, never the whole sweep). Stages already measured are kept in
+// `verify/` and skipped, so a cut changes when a stage is
 // run, never what it measures. Inside a call it holds the census's host lock and runs at most --jobs
 // emulators (default half the cores, at most 3). --no-lease runs the calls bare.
 //
@@ -79,6 +80,16 @@
 //            quit before the time was served -> `needs-play`. ok under a recipe, for a title the
 //            probe's keys never moved -> `limited` [`input-none`]: the probes hold no recipe, and the
 //            list's `input` is what they measured.
+//   long2    only when the long run lasted and every one of its timed frames is one screen (`ONE_SCREEN`
+//            below — the census's own novelty rule): the long loop has no way back (no CLR), so 600 s
+//            of it can be 600 s of a settings screen. That run is made once more as `L2`, the same loop
+//            with the census's progress escapes (CLR · the right soft key · «the next item», spliced in
+//            only after 60 s without a new screen; a title an escape quits is relaunched). L2 lasted and
+//            kept bringing new screens (the census's `progressRun` rule) -> it is the long run the
+//            verdict is read from. L2 failed -> `limited` [`longplay-error`], as any long keyed run that
+//            fails. Else (one screen still · the escapes quit the title for good) the first long run
+//            stands and `long.stuck` says so: the verdict is what it was, because the play run above
+//            is what was in the game — a file whose play run was not never gets here (`needs-play`).
 // Each stage leaves its frames: `captures` names one per stage reached (boot · first-screen · menu ·
 // play) and the last frame of the last run.
 //
@@ -107,8 +118,11 @@
 //   on a `limited` whose cause is an engine error · play {reached, by, window_secs, last_new_secs,
 //   stall_secs, distinct_screens, recipe — `by` and `recipe` read off the play run's own record, and
 //   so, when it ran on the emulated clock, clock: emulated · clock_step_us · clock_paint_us for
-//   each value it was given} or null · identity {container, platform, model, contentKey,
-//   title} · file_review · lock · netwall · net_connects · runs {A,B,P,P2,L: what each counted} ·
+//   each value it was given} or null · long {stuck — no long run showed the title moving: «오래 하기 =
+//   갇힘» · record: L | L2, the run `axes.longplay` was read from · distinct_screens (of L) · retry:
+//   null, or what L2 was {longplay: ok | short | error, distinct_screens, last_new_secs, stall_secs,
+//   escapes, relaunches}} or null when no long run lasted · identity {container, platform, model, contentKey,
+//   title} · file_review · lock · netwall · net_connects · runs {A,B,P,P2,L,L2: what each counted} ·
 //   row_check (what the list's own checker says of the draft row; [] = it passes) · notes ([]: its
 //   one code, a key that differed from meta.json's, is `key-mismatch` above now) · generatedAt.
 // compat-row.json (playable · limited only): one row with the key set of a list row. `title` is what
@@ -124,6 +138,7 @@ import { crc32, deflateSync } from 'node:zlib';
 
 import { linkByKey } from './content-key.mjs';
 import {
+  fingerprint,
   HAND_WALL,
   hostLock,
   jobsFor,
@@ -138,6 +153,8 @@ import {
   PHONE_CHECK,
   probe,
   progress,
+  PROGRESS_ESCAPES,
+  PROGRESS_STALL,
   progressCurve,
   progressRun,
   status,
@@ -236,7 +253,7 @@ function captures(dir, d, runs, playRun) {
     const at = progressCurve(r).lastNew;
     play = (r.shot_names ?? []).find((n) => shotTime(n) === at) ?? null;
   }
-  const lastRun = ['L', 'P2', 'P', 'A', 'B'].find((n) => runs[n] && pngs(join(d, n)).length);
+  const lastRun = ['L2', 'L', 'P2', 'P', 'A', 'B'].find((n) => runs[n] && pngs(join(d, n)).length);
   const last = lastRun && (timedShots(join(d, lastRun)).at(-1) ?? pngs(join(d, lastRun)).at(-1));
   return {
     boot: rel('B', b[0]) ?? rel('A', a[0]),
@@ -262,6 +279,30 @@ const counted = (r) =>
     uncaught_threads: r.uncaught_threads ?? null,
     load1: typeof r.load1 === 'number' ? Math.round(r.load1 * 10) / 10 : null,
   };
+
+// ── a long run that showed one screen ────────────────────────────────────────
+// The first listing this tool made (902466ac7e9e) had its 600 s long run on a settings screen: 29 frames
+// of it, t20 to t580. The long loop presses no CLR (the census: «those quit many titles»), so a menu it
+// walks into is where it stays, and `longplay: ok` then says «600 s of keys, no failure» about no play.
+// ONE_SCREEN: every timed frame is the same screen by the census's novelty rule (`progressCurve`: a
+// frame is new when it differs from every screen seen in >= 8 of 16×16 cells by > 32 levels), over at
+// least a minute of frames. Measured on the 18 long runs that still had their frames (docs/report/0756):
+// 3 read one screen — that settings screen, a formation menu whose play run played a whole match, and
+// a blank white screen — and none of the three was play. The next value up, «one screen from t60 on»,
+// already calls a chess title standing on its board with the cursor walking: a still screen that IS play.
+//   ponytail: screen novelty cannot tell a still menu from a still game, so the rule is the narrow one.
+//   A run that showed a logo at t20 and one menu from t40 on is not called (of the 18: a status sheet
+//   from t60, a save-slot dialog looping through 4 screens). If those turn up in listings, the way up
+//   is comparing against the play run's frames, not loosening this.
+export const ONE_SCREEN = (curve) => curve.distinct === 1 && curve.uniq.length >= 3;
+// What L2 is run with on top of the long loop: the census's progress-policy escapes, as that policy
+// passes them (playability-census.mjs `progress`). Kept in L2's record as `args`, after the clock's.
+export const ESCAPE = ['--stall-secs', String(PROGRESS_STALL), ...PROGRESS_ESCAPES.flatMap((e) => ['--stall-keys', e]), '--relaunch', '8'];
+// A long run's timed frames as the census's progress rules read a run: `progressCurve` · `progressRun`.
+export const framesOf = (d, n, secs) => {
+  const shot_names = timedShots(join(d, n));
+  return { shot_names, secs, fp: shot_names.map((f) => fingerprint(readFileSync(join(d, n, f))).map(Math.round)) };
+};
 
 // ── a run the host starved ───────────────────────────────────────────────────
 // Not a measurement, whatever it counted, and the same rule for all five runs (A · B · P · P2 · L):
@@ -333,7 +374,7 @@ export async function verifyBundle(dir, o) {
   writeFileSync(join(d, 'pin'), `${pin}\n`);
   rmSync(join(d, 'unmeasured.json'), { force: true });
 
-  const out = { v: 1, sha256: null, verdict: null, reasons: [], axes: null, measured: null, wiePin: pin, captures: { boot: null, 'first-screen': null, menu: null, play: null, last: null }, seconds: 0, timing: {}, stages: [], failure: null, play: null, identity: null, file_review: null, lock: 'none', netwall: false, net_connects: null, runs: {}, row_check: null, notes: [], generatedAt: null };
+  const out = { v: 1, sha256: null, verdict: null, reasons: [], axes: null, measured: null, wiePin: pin, captures: { boot: null, 'first-screen': null, menu: null, play: null, last: null }, seconds: 0, timing: {}, stages: [], failure: null, play: null, long: null, identity: null, file_review: null, lock: 'none', netwall: false, net_connects: null, runs: {}, row_check: null, notes: [], generatedAt: null };
   const timing = () => read(join(d, 'timing.json')) ?? {};
   const finish = (verdict, reasons, row = null) => {
     Object.assign(out, { verdict, reasons, timing: timing(), generatedAt: new Date().toISOString() });
@@ -429,8 +470,8 @@ export async function verifyBundle(dir, o) {
     for (let i = 0; i < 2 && !probed(); i++) await stage('probes', probed, () => probe(t, d, o.bin));
     if (!probed()) throw new Unmeasured('starved-probe');
     const runs = { A: run('A'), B: run('B') };
-    const describe = (playRun = null) => {
-      const j = judgeRuns(runs, d, sha);
+    const describe = (playRun = null, long = 'L') => {
+      const j = judgeRuns({ ...runs, L: runs[long] ?? null }, d, sha);
       Object.assign(out, { measured: j.ax, axes: contractAxes(j.ax), runs: Object.fromEntries(Object.entries(runs).map(([k, r]) => [k, counted(r)])), captures: captures(dir, d, runs, playRun) });
       out.stages = [
         ['boot', j.ax.boot === 'ok', 'boot'],
@@ -516,9 +557,9 @@ export async function verifyBundle(dir, o) {
     // another engine above, it is not mixed into this verdict — it is erased and measured again. A
     // recipe call that stopped at its long run was read by the next call, made without the recipe,
     // as what the generic keys reach (review of PR 760, F1).
-    for (const n of ['P', 'P2', 'L']) {
+    for (const n of ['P', 'P2', 'L', 'L2']) {
       const r = run(n);
-      if (r && madeUnder(r) !== madeUnder({ recipe: recipe && basename(recipe), args: clock })) dropRun(d, n);
+      if (r && madeUnder(r) !== madeUnder({ recipe: recipe && basename(recipe), args: n === 'L2' ? [...clock, ...ESCAPE] : clock })) dropRun(d, n);
     }
     const spec = { secs: o.playSecs, keys: recipe, args: clock };
     await stage('play', () => !!run('P'), () => progress(t, spec, d, o.bin, 'P'));
@@ -546,15 +587,35 @@ export async function verifyBundle(dir, o) {
       return settle('needs-play', ['play-not-reached'], recipe);
     }
 
-    await stage('long', () => !!run('L'), async () => {
-      await longplay(t, { keys: recipe, args: clock }, d, o.bin, o.long);
-      for (const f of pngs(join(d, 'L'))) if (shotTime(f) === null) rmSync(join(d, 'L', f)); // one per key: the timed ones are the record
-    });
+    const longRun = (n, args) => async () => {
+      await longplay(t, { keys: recipe, args }, d, o.bin, o.long, n);
+      for (const f of pngs(join(d, n))) if (shotTime(f) === null) rmSync(join(d, n, f)); // one per key: the timed ones are the record
+    };
+    await stage('long', () => !!run('L'), longRun('L', clock));
     runs.L = measured('L', 'long');
     j = describe(playRun);
+    let long = 'L'; // the run `longplay` is read from
+    if (j.ax.longplay === 'ok') {
+      const first = progressCurve(framesOf(d, 'L', o.long));
+      out.long = { stuck: ONE_SCREEN(first), record: 'L', distinct_screens: first.distinct, retry: null };
+      if (!out.long.stuck) dropRun(d, 'L2'); // an L2 beside a long run that moved is some other call's
+      else {
+        await stage('long2', () => !!run('L2'), longRun('L2', [...clock, ...ESCAPE]));
+        runs.L2 = measured('L2', 'long');
+        const frames = framesOf(d, 'L2', o.long);
+        const [again, served] = [progressCurve(frames), describe(playRun, 'L2').ax.longplay];
+        // Out of the one screen = the census's rule for a run that has escapes: its last third still brought a new one.
+        const moved = served === 'ok' && progressRun({ ...runs.L2, ...frames }) === 'ok';
+        // A failure is the long run's verdict whichever keys reached it. A run the escapes ended early
+        // (`short`) or that never left measured the escapes, not the title: the first run stands.
+        if (moved || served === 'error') long = 'L2';
+        Object.assign(out.long, { stuck: !moved, record: long, retry: { longplay: served, distinct_screens: again.distinct, last_new_secs: again.lastNew, stall_secs: again.stall, escapes: runs.L2.stall_escapes ?? null, relaunches: runs.L2.relaunches ?? null } });
+        j = describe(playRun, long);
+      }
+    }
     if (j.ax.longplay === 'error') {
-      const died = runs.L.result !== 'FAIL' && existsSync(join(d, 'L.stderr')) ? uncaughtOf(readFileSync(join(d, 'L.stderr'), 'latin1')) : null;
-      out.failure = failure('play', 'L', runs.L.result === 'FAIL' ? runs.L.reason : `guest thread died: ${died ?? ''}`.trim());
+      const died = runs[long].result !== 'FAIL' && existsSync(join(d, `${long}.stderr`)) ? uncaughtOf(readFileSync(join(d, `${long}.stderr`), 'latin1')) : null;
+      out.failure = failure('play', long, runs[long].result === 'FAIL' ? runs[long].reason : `guest thread died: ${died ?? ''}`.trim());
       return settle('limited', ['longplay-error'], recipe);
     }
     if (j.ax.longplay !== 'ok') return settle('needs-play', ['longplay-short'], recipe);
@@ -628,7 +689,7 @@ function drive(o) {
     for (const dir of todo) {
       for (const f of ['verify.json', 'compat-row.json']) rmSync(join(dir, f), { force: true });
       if (o.force) rmSync(join(dir, 'verify'), { recursive: true, force: true });
-      else for (const n of ['P', 'P2', 'L']) dropRun(join(dir, 'verify'), n);
+      else for (const n of ['P', 'P2', 'L', 'L2']) dropRun(join(dir, 'verify'), n);
     }
   }
   console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${picked.length} to judge again` : `${done.length} already judged · ${picked.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
@@ -710,9 +771,10 @@ async function selftest(o) {
       bin,
       `#!/bin/sh
 for a; do f=$a; done
-while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; --emulated-clock) clock=emulated;; --clock-paint-us) clock="$clock $2";; esac; shift; done
+while [ $# -gt 1 ]; do case "$1" in --shotdir) shots=$2;; --keys) keys=$2;; --emulated-clock) clock=emulated;; --clock-paint-us) clock="$clock $2";; --relaunch) relaunch="$relaunch$2";; --stall-secs) stall=$2;; --stall-keys) escapes=$((escapes+1));; esac; shift; done
 name=$(basename "$f"); key=\${name%.*}; run=$(basename "$shots"); p="${plan}/$key/$run"
 [ -d "${plan}/$key" ] && echo "\${clock:-wall}" > "${plan}/$key/$run.clock"
+[ -d "${plan}/$key" ] && echo "$relaunch|\${escapes:-0}|$stall" > "${plan}/$key/$run.flags"
 { printf '%s %s ' "$name" "$run"; shasum -a 256 < "$f" | cut -c1-64; } >> "${plan}/calls"
 [ -n "$keys" ] && [ -f "$keys" ] && head -1 "$keys" > "${plan}/$key/$run.keys-head"
 nth=$(grep -c "^$name $run " "${plan}/calls"); [ -d "$p.$nth" ] && p="$p.$nth"
@@ -737,6 +799,11 @@ cat "$p/line"
       long: (line = { ...ok, result: 'UNMEASURED' }) => ({ line, shots: { '01_OK.png': screen(0), ...Object.fromEntries([20, 40, 60].map((s) => [timedName(s), screen(s / 20)])) } }),
       none: (line) => ({ line, shots: {} }),
     };
+    // A 600 s long run: its 29 timed frames (t20 … t580), frame i being `at(i)`.
+    const long600 = (at, line = { ...ok, result: 'UNMEASURED' }) => ({ line, shots: { '01_OK.png': screen(0), ...Object.fromEntries(Array.from({ length: 29 }, (_, i) => [timedName((i + 1) * 20), at(i)])) } });
+    const settings = (i) => png(new Set([...Array.from({ length: 16 }, (_, x) => x), 64 + (i % 5), 96 + (i % 3)])); // one screen, a value and a cursor changing on it: 2 cells
+    const oneScreen = () => long600(settings);
+    const escaped = (line = { ...ok, result: 'UNMEASURED', stall_escapes: 2, relaunches: 1 }) => long600(pairScreen, line); // new screens to the end
     const fixture = readFileSync(join(ROOT, 'test_data/keydraw_ktf.zip'));
     const own = Object.fromEntries(zipEntries(fixture).map((e) => [e.name, e.data()]));
     let n = 0;
@@ -1014,6 +1081,53 @@ cat "$p/line"
       })()],
     );
 
+    // ── a long run that showed one screen ──
+    // A long loop that walked into a menu and stayed (the first listing: 29 frames of a settings screen).
+    const at600 = { long: 600 };
+    const planned = (b, f) => (existsSync(join(plan, b.sha.slice(0, 12), f)) ? readFileSync(join(plan, b.sha.slice(0, 12), f), 'utf8').trim() : null); // null: that run was never made
+    const flagsOf = (b, r) => planned(b, `${r}.flags`);
+    const gotOut = bundle({ ...good, L: oneScreen(), L2: escaped() });
+    const vGotOut = await judge(gotOut, at600);
+    cases.push(
+      ['a long run whose every frame is one screen is made once more with the escapes; that run kept bringing new screens, so the verdict’s long run is that one', vGotOut.verdict === 'playable' && calls(gotOut).join() === 'A,B,P,L,L2' && vGotOut.long?.stuck === false && vGotOut.long?.record === 'L2' && vGotOut.long?.distinct_screens === 1 && vGotOut.long?.retry?.longplay === 'ok' && vGotOut.long?.retry?.escapes === 2 && vGotOut.long?.retry?.stall_secs === 20 && /verify\/L2\//.test(vGotOut.captures.last) && vGotOut.runs.L?.result === 'UNMEASURED' && vGotOut.runs.L2?.relaunches === 1 && vGotOut.timing.long2 >= 0 && rowOf(gotOut)?.axes.longplay === 'ok'],
+      ['the second run is the same loop with the census’s escapes and relaunches after the clock’s flags, and keeps its timed frames only — the first run has neither', flagsOf(gotOut, 'L2') === `8|${PROGRESS_ESCAPES.length}|${PROGRESS_STALL}` && flagsOf(gotOut, 'L') === '1|0|' && read(join(gotOut.dir, 'verify/L2.json'))?.args.join(' ') === ESCAPE.join(' ') && pngs(join(gotOut.dir, 'verify/L2')).length === 29 && pngs(join(gotOut.dir, 'verify/L2')).every((f) => /__t\d+\.\d\.png$/.test(f))],
+    );
+    const stays = bundle({ ...good, L: oneScreen(), L2: long600((i) => screen(i % 2)) }); // out to the menu and back in, to the end
+    const vStays = await judge(stays, at600);
+    const staysRuns = calls(stays).join();
+    const vStaysAgain = await judge(stays, at600);
+    cases.push(['a second run that never got anywhere — two screens in turn — leaves «long = stuck» in the record: the first long run stands, and the verdict is the one the play run earned', vStays.verdict === 'playable' && vStays.reasons.length === 0 && vStays.play?.reached === true && vStays.long?.stuck === true && vStays.long?.record === 'L' && vStays.long?.retry?.longplay === 'ok' && vStays.long?.retry?.distinct_screens === 2 && vStays.long?.retry?.last_new_secs === 40 && rowOf(stays)?.status === 'playable' && /verify\/L2\//.test(vStays.captures.last) && staysRuns === 'A,B,P,L,L2' && vStaysAgain.long?.stuck === true && calls(stays).join() === staysRuns]);
+    const quitByEscapes = bundle({ ...good, L: oneScreen(), L2: escaped({ ...ok, result: 'UNMEASURED', stop: 'clean exit', stall_escapes: 9, relaunches: 8 }) });
+    const vQuitByEscapes = await judge(quitByEscapes, at600);
+    cases.push(['a second run the escapes quit for good measured the escapes: stuck, the first long run stands — not needs-play', vQuitByEscapes.verdict === 'playable' && vQuitByEscapes.long?.stuck === true && vQuitByEscapes.long?.record === 'L' && vQuitByEscapes.long?.retry?.longplay === 'short' && vQuitByEscapes.long?.retry?.relaunches === 8 && rowOf(quitByEscapes)?.axes.longplay === 'ok']);
+    const failsOut = bundle({ ...good, L: oneScreen(), L2: escaped({ ...ok, result: 'FAIL', stop: 'error', reason: 'tick error: java.lang.NullPointerException\n at java/lang/Thread.run()V' }) });
+    const vFailsOut = await judge(failsOut, at600);
+    cases.push(['a second run that fails is a long run that failed: limited, with that run’s failure', vFailsOut.verdict === 'limited' && vFailsOut.reasons.join() === 'longplay-error' && vFailsOut.failure?.run === 'L2' && /NullPointerException/.test(vFailsOut.failure?.error ?? '') && vFailsOut.long?.record === 'L2' && vFailsOut.long?.stuck === true && rowOf(failsOut)?.axes.longplay === 'no']);
+    // A still screen that is play (a board with the cursor walking, after two frames of intro), and the runs above.
+    const board = bundle({ ...good, L: long600((i) => (i < 2 ? screen(i + 1) : settings(i))) });
+    const vBoard = await judge(board, at600);
+    cases.push(
+      ['a long run that showed anything before its still screen is not called stuck, and no second run is made', vBoard.verdict === 'playable' && vBoard.long?.stuck === false && vBoard.long?.record === 'L' && vBoard.long?.distinct_screens === 3 && vBoard.long?.retry === null && calls(board).join() === 'A,B,P,L' && !existsSync(join(board.dir, 'verify/L2'))],
+      ['a long run that moved says so, and a file whose play run never reached play has no long run to ask: needs-play as before', vPlay.long?.stuck === false && vPlay.long?.retry === null && vStuck.verdict === 'needs-play' && vStuck.long === null && vLong.long === null],
+    );
+    // The second run is a run like the others: starved, cut by the budget, made under another clock.
+    const hungryRetry = bundle({ ...good, L: oneScreen(), 'L2.1': thinLong, L2: escaped() });
+    const vHungryRetry = await judge(hungryRetry, at600);
+    const hungryKept = noRecord(hungryRetry, 'L2') && existsSync(join(hungryRetry.dir, 'verify/L.json')) && !existsSync(join(hungryRetry.dir, 'verify.json'));
+    const vHungryNext = await judge(hungryRetry, at600);
+    let retryStages = 0;
+    const cutRetry = bundle({ ...good, L: oneScreen(), L2: escaped() });
+    const vCutRetry = await judge(cutRetry, { ...at600, over: () => ++retryStages > 3 }); // room for the probes, the play run and the long run
+    const cutOpen = !existsSync(join(cutRetry.dir, 'verify.json'));
+    const vCutNext = await judge(cutRetry, at600);
+    const vReclocked = await judge(gotOut, { ...at600, emulatedClock: true, clockPaintUs: '8000' });
+    const reclockedArgs = read(join(gotOut.dir, 'verify/L2.json'))?.args ?? [];
+    cases.push(
+      ['a starved second run is «could not measure»: its record erased, the first long run kept, and the next call makes that run alone', vHungryRetry.threw?.message === 'starved-long' && hungryKept && vHungryNext.verdict === 'playable' && vHungryNext.long?.record === 'L2' && calls(hungryRetry).join() === 'A,B,P,L,L2,L2'],
+      ['a call out of budget after the long run leaves the second run to the next call', vCutRetry.threw instanceof More && cutOpen && vCutNext.verdict === 'playable' && vCutNext.long?.record === 'L2' && calls(cutRetry).join() === 'A,B,P,L,L2'],
+      ['a second run made on another clock is another run, as the play and long runs are', vReclocked.verdict === 'playable' && calls(gotOut).join() === 'A,B,P,L,L2,P,L,L2' && reclockedArgs[0] === '--emulated-clock' && reclockedArgs.slice(-ESCAPE.length).join(' ') === ESCAPE.join(' ') && reclockedArgs.length > ESCAPE.length + 1],
+    );
+
     // ── the file, the names, the budget ──
     const handed = readFileSync(join(plan, 'calls'), 'utf8').trim().split('\n').filter((l) => l.startsWith(playable.sha.slice(0, 12)));
     cases.push(
@@ -1120,6 +1234,9 @@ cat "$p/line"
     const deafPlain = cli(deafCli.dir);
     const deafBefore = [read(join(deafCli.dir, 'verify.json'))?.reasons.join(), calls(deafCli).join()].join(' ');
     const deafRecipe = cli(deafCli.dir, '--keys', 'OK:2');
+    // --keys on a bundle whose long run was made twice: the second run is erased and made under the recipe too.
+    const twiceLong = bundle({ ...all, L: { ...runsOf.long(), shots: Object.fromEntries([20, 40, 60].map((s) => [timedName(s), screen(0)])) }, L2: runsOf.long() }, undefined, { parent: join(tmp, 'twice-long') });
+    const twiceLongRuns = [cli(twiceLong.dir), cli(twiceLong.dir, '--keys', 'OK:2')];
     // `verify` is a file, not a directory (N3) — the first of two bundles in name order.
     const blocked = [0, 1].map(() => bundle(all, undefined, { parent: join(tmp, 'blocked') })).sort((a, b) => a.sha.localeCompare(b.sha));
     writeFileSync(join(blocked[0].dir, 'verify'), 'not a directory');
@@ -1165,6 +1282,7 @@ cat "$p/line"
       ['what wie_identify writes to stderr is not printed, and a failure’s words stay in unmeasured.json', !/chatter|boom/.test(poisoned.stdout + poisoned.stderr + poisonedAgain.stdout + poisonedAgain.stderr) && /boom/.test(read(join(four[0].dir, 'verify/unmeasured.json'))?.error ?? '')],
       ['a bundle whose `verify` is not a directory is skipped (verify-not-a-directory, rc 2) and left as it was: the next one is judged, with --keys too', [blockedRun, blockedRecipe].every((r) => r.status === 2 && new RegExp(`${blocked[0].sha.slice(0, 12)} UNMEASURED — verify-not-a-directory`).test(r.stdout)) && judgedOf(blocked) === 1 && readFileSync(join(blocked[0].dir, 'verify'), 'utf8') === 'not a directory' && read(join(blocked[1].dir, 'verify.json'))?.play.by === 'recipe'],
       ['a judged bundle whose `verify` is no directory any more keeps its verify.json and compat-row.json under --force and --keys, and the call is rc 2', !/null/.test(swappedBefore) && swappedRuns.every((r) => r.status === 2 && swapped.every((b) => new RegExp(`${b.sha.slice(0, 12)} UNMEASURED — verify-not-a-directory`).test(r.stdout))) && swappedState() === swappedBefore && swapped.every((b) => calls(b).join() === 'A,B,P,L')],
+      ['--keys runs a long run’s second run again as well, under the recipe', twiceLongRuns.every((r) => r.status === 0) && calls(twiceLong).join() === 'A,B,P,L,L2,P,L,L2' && read(join(twiceLong.dir, 'verify.json'))?.long?.record === 'L2' && planned(twiceLong, 'L2.keys-head') === 'OK:2'],
       ['a clock flag with no number after it is rc 2, and nothing is run — not a run on the default', valuelessRuns.every((r) => r.status === 2 && /--emulated-clock/.test(r.stderr)) && calls(valueless).length === 0 && !existsSync(join(valueless.dir, 'verify'))],
       ['a directory named twice is judged once', twiceRun.status === 0 && calls(twice).join() === 'A,B,P,L' && /1 bundles · 0 already judged · 1 to judge/.test(twiceRun.stdout)],
       ['what is printed names a file by 12 hex and carries no title', !/[0-9a-f]{13,}/.test(printed.replaceAll('c'.repeat(40), '')) && !/Batch Title/.test(printed) && new RegExp(`intake-verify: ${three[0].sha.slice(0, 12)} playable`).test(printed)],
