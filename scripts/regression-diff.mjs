@@ -8,6 +8,11 @@
 //        --population <out/population.json> --pair-corpus <dir> --pair-long <file>  links the downgraded rows for the pair
 //   node scripts/regression-diff.mjs report --base <compat> --new <compat> --long <titles> [--pair <compat> --pair-long <file>]
 //        --pin <sha> --tool-pin <sha> --started <epoch> --date <YYYY-MM-DD> --out <md>                   prints the suspect count
+//   report: [--pair-prev <compat> --pair-prev-pin <sha>] [--pair-alone <file>]   see «The pair» below: what the previous
+//        round's binary read beside --pair, or the census's sentence for why it was not run.
+//   report: [--verdicts <file>] [--prev-verdicts <file>]   written: `<sha12> <axis> <verdict>` a candidate — and read,
+//        the previous round's: a ROW it raised (suspect · since-prev, on any axis) is all that can be «since-prev» here.
+//        `noted --verdicts` reads the same file for the rows that round's pair left `unpaired`.
 //   candidates · report: [--clock-switched <file of sha12>]   rows whose long run is on the emulated clock for the first
 //        time this round (docs/keys/clock.tsv): what only that run can lower — longplay, sound, and a status no probe axis
 //        took down — is a note there, not a candidate. The shipped row was measured on the other clock.
@@ -15,17 +20,20 @@
 //        have had their first round.
 //   report: [--ledger <file>]   written: the words the census puts after its ledger line — `unmeasured=<n>` (the «미측 행»
 //        count: a round whose guards are killed every week is not a plain CLEAR), `starved=<sha12>,…` (the rows of
-//        that count whose DOWN was read off starved probes twice: at most three, then `+<n>`), `progress=<measured>/<picked>`,
-//        `recheck=failed`. [--recheck-failed <file>] [--reask <file>]: what `noted` left, for the round file.
+//        that count whose DOWN was read off starved probes twice: at most three, then `+<n>`), `unpaired=<sha12>,…` (the
+//        candidates the pair did not get to read, named the same way), `load=<rows>` · `since-prev=<sha12>,…` (named the
+//        same way) · `pair=alone` · `pair=cut` («The pair»), `progress=<measured>/<picked>`, `recheck=failed`. [--recheck-failed <file>] [--reask <file>]: what `noted` left, for the round file.
 //   node scripts/regression-diff.mjs noted --base <compat> --new <compat> --long <titles> --clock-switched <file>
-//        [--asked <prev reask> --reask <file> --guards "<sha12> …"]
-//        sha12 per line, asked of the PREVIOUS round's own files: the rows with such a note, and the --long rows that
-//        round left unjudged (its long run killed at the census's limit, or the row missing from the round). The census
-//        puts these in this round's --long, where the same downgrade is a candidate (a title's probes alone would never
-//        ask again). --reask keeps how many rounds in a row each was asked: after REASK_CAP it is not asked again and
-//        that round's file says so. A guard is in every round anyway and is not counted. Anything unreadable: rc 1 —
-//        a missing --clock-switched too, unless that round's --long has no `emulated` line (a round from before the
-//        clock list wrote none and has no note).
+//        [--asked <prev reask> --reask <file> --guards "<sha12> …"] [--verdicts <prev pair.verdicts> --recheck-failed <file>]
+//        sha12 per line, asked of the PREVIOUS round's own files: the rows with such a note, the --long rows that
+//        round left unjudged (its long run killed at the census's limit, or the row missing from the round), and the
+//        candidates its pair left `unpaired` (--verdicts). The census puts these in this round's --long, where the same
+//        downgrade is a candidate (a title's probes alone would never ask again). That round had candidates and its
+//        --verdicts is gone, empty, cut in a line or short of one: rc 0, what reads is printed, and the reason is written
+//        to --recheck-failed — a round from before that file says so too (leftByPair). --reask keeps how many rounds
+//        in a row each was asked: after REASK_CAP it is not asked again and that round's file says so. A guard is in
+//        every round anyway and is not counted. Anything else unreadable: rc 1 — a missing --clock-switched too, unless
+//        that round's --long has no `emulated` line (a round from before the clock list wrote none and has no note).
 //   node scripts/regression-diff.mjs intake --base <compat> --root <fp-intake dir> --corpus <dir> --identify-bin <wie_identify>
 //        prints the link count: the rows whose file lies in <root>/<sha256>/game.bin, linked into --corpus by sha12 under
 //        the name — .zip, else .jar — for which the engine gives the row's contentKey (content-key.mjs `intakeLinks`: the
@@ -55,7 +63,38 @@
 //   status                  playable > limited > not-yet. A row outside --long reads `limited` for want of a
 //                           long run; when that is all it lacks it keeps its base status (lifted()).
 //   progress                never read off compat (there it is the key policy's verdict, with no script). See below.
-// A starved probe: the probes are on the wall clock, so a busy host hands a title fewer of its 30 s and it is read
+// The pair: a DOWN is a candidate, and every candidate is read once more — its probes, and its long run when only that
+// can show the downgrade — on wie_validate's emulated clock, the same frames whatever the host load, by this round's
+// binary (--pair) and at the same moment by the previous round's (--pair-prev). Per candidate, same row and axis:
+//   suspect      DOWN again by this binary and not by the previous one: it went down between the two. And DOWN by both
+//                when the previous round did not raise it (below).
+//   load         not DOWN by this binary on that clock: closed as the host's («부하 탓으로 닫음»). Counted. That clock
+//                does not see a fault only real time shows — an engine grown too slow to reach the input screen in its
+//                30 s reads `ok` there — so the round file says «닫았다», not that the host did it. The speed axis is
+//                perf-watch.sh's, on its fixed samples only.
+//   since-prev   DOWN by both AND the ROW raised by the previous round (--prev-verdicts: a suspect there, or
+//                since-prev, on any axis): it was so, and was said, a round ago — named apart, not a suspect of this
+//                round. The row, not the axis: a fault raised on `status` in the week its probes shook reads DOWN on
+//                `longplay` the week after, and is the same fault (review of #781, second round, F3). DOWN by both is not
+//                enough: the previous binary carries whatever went wrong in a week its own round did not judge the row
+//                (its pair cut at the limit, the row's long run not owed that week), and such a fault was closed as
+//                «전부터» without ever being a suspect (review of #781, F2). No file of that round: nothing was raised.
+//                An axis DOWN by this binary only is a suspect whatever that round raised.
+//   unpaired     a binary did not get to read that axis (the round's limit, or the kill timer): the row is not in its
+//                compat — or its probes were read and the long run it was owed was not made, and then only longplay ·
+//                sound · status are unread: boot · render · input are judged by the rules above. The pair made that long
+//                run cut-able on rows whose input went DOWN by this binary only, and a dead input both probes had
+//                already read was «못 잼» that week (review of #781, second round, F1). A row counts once (pairRows):
+//                unread on an axis and a suspect on another is a suspect; else «못 잰 행», named in the ledger line. Either
+//                way it is in the next round's --long whatever its probes say, where DOWN again on a row not raised is a
+//                suspect. A pair that judged no candidate row did not finish the round: `pair=cut`, and the census's
+//                line is WIE_REGRESSION_INCOMPLETE stage=pair, not CLEAR.
+// No previous binary, or one from before that clock (--pair-alone): this binary alone, against the shipped page as
+// before — DOWN again is a suspect, and the round file says «앞 판과 견주지 못했다». There the long run keeps the
+// title's own clock (the census's `with_recipes`): the shipped row was measured on it. 12-27: three suspects and five
+// more candidates on the wall-clock pair were all `ok`, to the tick, on this clock by four binaries (the ticket
+// wie-weekly-regression-20261227-three-ktf-input-suspects-same-time-pair).
+// A starved probe: the probes of the round itself are on the wall clock, so a busy host hands a title fewer of its 30 s and it is read
 // wherever it got to. `report` asks the census's `starvedTicks` of the round's own records (<out>/<sha256>/A·B.json,
 // beside --new and --pair). A probe axis — and the status it took with it — that went DOWN in the round AND in the pair,
 // both times off such a probe, is no reading: the row is listed under «미측 행» with the ticks of the four runs and is
@@ -63,7 +102,8 @@
 // that got the keys (A) — a starved no-key probe (B) only reads toward `ok` — and for boot · render both (starvedIn).
 // One clean reading of the two keeps the rule above (a DOWN twice is a suspect), and an `ok` off a starved probe
 // stands — load only takes away. Every title is probed again next round, and the ledger line names the rows
-// (`starved=`), so a row that stays there week after week shows.
+// (`starved=`), so a row that stays there week after week shows. A record made on the emulated clock is never a
+// starved one (the census's `starvedTicks`), so with the pair on that clock this holds only for a --pair that was not.
 // Play progress — «does a title that got into play still get there»: only rows that have a script (a docs/keys file
 // the clock list names, else game_lab/recipes-progress, else recipes-long), each against ITS OWN last record, not
 // compat's. The run is the census's `--only progress` with the script as prefix, 600 s on the emulated clock — the same
@@ -95,12 +135,14 @@
 // A policy row — not playable and its only known issue a wall line (the census's locked file or gone server:
 // such rows carry that one line and nothing else, featurephone-public-data.md §knownIssues_ko) — is not run
 // by policy, so its axes measure a refusal screen: an axis going down there is a note, only `status` counts.
-// The compat is NEVER written: an UP is a note, a DOWN is a candidate, and a candidate the pair (same
-// binary, re-measured once) shows again is a «suspect».
+// The compat is NEVER written: an UP is a note, a DOWN is a candidate, and a candidate the pair shows again by this
+// round's binary is a «suspect» unless the previous round's shows it too and that round had raised it («The pair»).
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { intakeLinks, native } from './content-key.mjs';
 import { parseTitles, population, progressRun, shotTime, starvedTicks } from './playability-census.mjs';
 
@@ -160,6 +202,7 @@ export function drift(base, cur, long = new Set(), switched = new Set(), starved
   const clock = [];
   const clockRan = [];
   const unmeasured = [];
+  const noLong = []; // of `unmeasured`: the probes were read, only the long run was not made
   for (const [sha, b] of B) {
     const n = rows(cur).get(sha);
     if (!n) {
@@ -169,7 +212,7 @@ export function drift(base, cur, long = new Set(), switched = new Set(), starved
     // In --long and the run happened (a title whose input is not ok never gets one).
     const ran = long.has(sha.slice(0, 12)) && norm(n.axes.longplay) !== 'unknown';
     // Owed and not made: nothing is judged on it, and it must not pass for a quiet week.
-    if (long.has(sha.slice(0, 12)) && !ran && norm(n.axes.input) === 'ok') unmeasured.push(sha.slice(0, 12));
+    if (long.has(sha.slice(0, 12)) && !ran && norm(n.axes.input) === 'ok') (unmeasured.push(sha.slice(0, 12)), noLong.push(sha.slice(0, 12)));
     if (ran && switched.has(sha.slice(0, 12))) clockRan.push(sha.slice(0, 12));
     const rowStatus = `${b.status} → ${n.status}`;
     const ds = rowDrift(b, n, ran);
@@ -182,7 +225,7 @@ export function drift(base, cur, long = new Set(), switched = new Set(), starved
     }
   }
   const added = [...rows(cur).keys()].filter((s) => !B.has(s)).map((s) => s.slice(0, 12));
-  return { down, up, policy, clock, clockRan, unmeasured, added };
+  return { down, up, policy, clock, clockRan, unmeasured, noLong, added };
 }
 
 // Rows whose probe axes differ from the previous round: they get this round's long run.
@@ -191,15 +234,59 @@ export const changed = (prev, cur) => {
   return [...rows(cur)].filter(([s, n]) => P.has(s) && PROBE_AXES.some((a) => norm(P.get(s).axes[a]) !== norm(n.axes[a]))).map(([s]) => s.slice(0, 12));
 };
 
-// A candidate stands as a suspect when the pair shows the same row going down on the same axis.
-export const confirm = (cands, pairDown) => cands.map((c) => ({ ...c, pair: pairDown.find((p) => p.sha12 === c.sha12 && p.axis === c.axis) ?? null }));
-// A DOWN that the round and its pair both read off a starved probe is no reading (header «A starved probe»): out of the
-// candidates, its row among the unmeasured.
-export function settle(d, pairDown) {
-  const all = confirm(d.down, pairDown);
-  const hungry = all.filter((c) => c.starved && c.pair?.starved);
-  return { cands: all.filter((c) => !hungry.includes(c)), hungry, unmeasured: [...new Set([...d.unmeasured, ...hungry.map((c) => c.sha12)])] };
+// The pair's verdict on each candidate (header «The pair»), same row and axis. `pairDown` · `prevDown`: what this
+// round's binary and the previous round's read DOWN against the shipped page; prevDown null = that binary was not run.
+// `unread` · `prevUnread`: the sha12 each did not get to read, and `noLong` · `prevNoLong` those of them whose probes
+// it did read (drift's `noLong`): there a probe axis is judged, and only what the long run shows is cut. `cut` lists
+// the binaries that did not read the axis ('pair' · 'prev'). `raised`: the rows the previous round raised (raisedBy) —
+// DOWN by both on a row not among them is a suspect, marked `unraised`.
+export const confirm = (cands, pairDown, { prevDown = null, unread = [], prevUnread = [], noLong = [], prevNoLong = [], raised = new Set() } = {}) =>
+  cands.map((c) => {
+    const same = (p) => p.sha12 === c.sha12 && p.axis === c.axis;
+    const off = (rows, probed) => rows.includes(c.sha12) && !(PROBE_AXES.includes(c.axis) && probed.includes(c.sha12));
+    const cut = [off(unread, noLong) && 'pair', prevDown && off(prevUnread, prevNoLong) && 'prev'].filter(Boolean);
+    const [pair, prev] = [pairDown.find(same) ?? null, prevDown?.find(same) ?? null];
+    const said = prev && raised.has(c.sha12);
+    return { ...c, pair, prev, cut, verdict: cut.length ? 'unpaired' : !pair ? 'load' : said ? 'since-prev' : 'suspect', ...(!cut.length && pair && prev && !said ? { unraised: true } : {}) };
+  });
+// A round's verdicts as it leaves them for the next (`report --verdicts`): a line a candidate — one both readings took
+// off starved probes too (`starved`: no reading, and so not raised). What the next reads off them: the ROWS it raised.
+// A row, not an axis: a fault said a round ago is not a new suspect because another of its axes is read DOWN now.
+export const verdictLines = (cands, hungry = []) => [...cands, ...hungry.map((c) => ({ ...c, verdict: 'starved' }))].map((c) => `${c.sha12} ${c.axis} ${c.verdict}\n`).join('');
+export const raisedBy = (text) => new Set(text.split('\n').map((l) => l.split(' ')).filter((c) => ['suspect', 'since-prev'].includes(c[2])).map((c) => c[0]));
+// The same file asked for what that round's pair left unread — this round's --long has those rows — and whether it
+// reads at all: `text` null is no file. A round that had candidates (`cands`: its own, worked out again from its files)
+// left a line for each; when it did not, `why` is the sentence for this round's file and ledger line (`recheck=failed`).
+// Without it an emptied file dropped a play fault the pair had not read from every later round, without a word
+// (review of #781, second round, F2).
+export function leftByPair(cands, text, round = '?') {
+  const read = (text ?? '').split('\n').filter(Boolean).map((l) => l.split(' '));
+  const bad = read.findIndex((c) => c.length !== 3 || !/^[0-9a-f]{12}$/.test(c[0]) || ![...AXES, 'status'].includes(c[1]) || ![...VERDICTS, 'starved'].includes(c[2]));
+  const has = new Set(read.map((c) => `${c[0]} ${c[1]}`));
+  const lost = cands.filter((c) => !has.has(`${c.sha12} ${c.axis}`)).length;
+  const what = !cands.length ? null : text == null ? '없다' : !read.length ? '비었다' : bad >= 0 ? `${bad + 1}번째 줄이 깨졌다` : lost ? `후보 ${lost}건의 줄이 없다` : null;
+  const why = what && `앞 회차(${round})에는 내림 후보가 ${new Set(cands.map((c) => c.sha12)).size}행(${cands.length}건) 있었는데 그 회차의 짝 판정(pair.verdicts)이 ${what} — 그 회차의 짝이 못 잰 후보가 이번 장주행에서 빠졌을 수 있다(읽힌 줄만 넘겼다 · 그 회차가 올린 행도 읽힌 줄로만 안다: 줄이 없는 행이 두 판 다 내려가면 «앞 회차부터»가 아니라 의심이다)`;
+  return { unpaired: [...new Set(read.filter((c) => c[2] === 'unpaired').map((c) => c[0]))], why };
 }
+// No candidate row judged: every one of them has an axis a binary did not read and no suspect (header «unpaired») — a
+// row whose probes were closed as the host's and whose play nobody ran is not a judged row.
+export const pairCut = (cands) => VERDICTS.every((v) => (pairRows(cands)[v].length > 0) === (v === 'unpaired'));
+// A DOWN that the round and its pair both read off a starved probe is no reading (header «A starved probe»): out of the
+// candidates, its row among the unmeasured — and so is a row the pair left unread (pairRows: not one it raised on
+// another axis — that row is a suspect, and its unread axis is in the table).
+export function settle(d, pairDown, pair = {}) {
+  const all = confirm(d.down, pairDown, pair);
+  const hungry = all.filter((c) => c.starved && c.pair?.starved);
+  const cands = all.filter((c) => !hungry.includes(c));
+  return { cands, hungry, unmeasured: [...new Set([...d.unmeasured, ...hungry.map((c) => c.sha12), ...pairRows(cands).unpaired])] };
+}
+// A row counts once, by the heaviest verdict among its axes.
+const VERDICTS = ['suspect', 'unpaired', 'since-prev', 'load'];
+export const pairRows = (cands) => {
+  const of = new Map();
+  for (const c of cands) if (!of.has(c.sha12) || VERDICTS.indexOf(c.verdict) < VERDICTS.indexOf(of.get(c.sha12))) of.set(c.sha12, c.verdict);
+  return Object.fromEntries(VERDICTS.map((v) => [v, [...of].filter(([, x]) => x === v).map(([s]) => s)]));
+};
 // The probe records beside a round's compat (<out>/compat.json → <out>/<sha256>/A.json · B.json), for drift(). Whose
 // starving can take an axis down is the census's judgeRuns: input is `ok` when A (the keys) shows a screen B (none) did
 // not — a starved B has fewer screens and only ever reads toward `ok`, so A's alone counts; boot · render are `ok` when
@@ -209,8 +296,12 @@ export const starvedIn = (compat) => (sha, axes) => {
   const [A, B] = ['A', 'B'].map((stem) => readOr(join(dirname(compat), sha, `${stem}.json`), readJson, null));
   return axes.every((a) => starvedTicks(A) && (a === 'input' || starvedTicks(B))) ? [A, B].map((r) => r?.ticks ?? '—').join('/') : null;
 };
-// The pair needs the long run when the downgrade is one only a long run can show.
-const suspectRows = (cands) => new Set(cands.filter((c) => c.pair).map((c) => c.sha12)).size;
+// The pair needs the long run for a --long row's longplay, sound and status — a status that fell with a probe axis too.
+// The round made no long run on such a row (its input was not `ok`), and on the emulated clock the pair's probes read
+// `ok` again whenever the fall was the host's: leaving the long run out there closed the row as the host's with its
+// play never run by anyone that week, and a week later both binaries carried whatever had gone wrong (review of #781,
+// F1 · F2). 12-27's eight candidates were all such rows: 16 runs of 600 s, measured in docs/report/0760 §3.
+const suspectRows = (cands) => pairRows(cands).suspect.length;
 const needsLong = (c, long) => long.has(c.sha12) && ['longplay', 'sound', 'status'].includes(c.axis);
 
 const sha12s = (file, keep = () => true) => new Set(readFileSync(file, 'utf8').split('\n').map((l) => l.split('#')[0].trim().split(/\s+/)).filter((c) => c[0] && keep(c)).map((c) => c[0].slice(0, 12)));
@@ -362,7 +453,18 @@ function progressMarkdown(pr) {
 // `started` is the round's first start: a resumed round's last invocation alone took seconds (2026-10-20 read «3s»).
 function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, started, now = Math.floor(Date.now() / 1000), date, progress = null, recheckFailed = null, asked = null }) {
   const elapsed = now - started;
-  const sus = suspectRows(res.cands) + (progress?.suspects ?? []).filter((s) => !res.cands.some((c) => c.pair && c.sha12 === s)).length;
+  const by = pairRows(res.cands);
+  const sus = by.suspect.length + (progress?.suspects ?? []).filter((s) => !by.suspect.includes(s)).length;
+  const names = (xs) => xs.map((s) => `\`${s}\``).join(' ');
+  const read = (p, cut) => (p ? p.after + (p.starved ? ' (굶은 프로브)' : '') : cut ? '미측' : '내려가지 않음');
+  const KO = { suspect: res.alone ? '**재현** — 앞 판과 견주지 못했다' : '**재현** — 이번 판에서만', load: '부하 탓으로 닫음', 'since-prev': '앞 회차부터', unpaired: '못 잼' };
+  const ko = (c) => (c.unraised ? '**재현** — 두 판 다 내려갔고 앞 회차가 올린 적 없다' : KO[c.verdict]);
+  // Rows raised though the previous binary reads them DOWN too: that round never said so (header «since-prev»).
+  const unraised = by.suspect.filter((s) => res.cands.some((c) => c.sha12 === s && c.unraised));
+  // Suspects with an axis the pair's long run did not get to (header «unpaired»).
+  const half = by.suspect.filter((s) => res.cands.some((c) => c.sha12 === s && c.verdict === 'unpaired'));
+  // The emulated clock's blind side, said wherever a row was closed on it (header «load»).
+  const BLIND = '새 시계는 실제 시간에서만 나는 고장(느려짐)을 보지 못한다 — 닫은 행은 호스트 부하일 수도, 그런 고장일 수도 있다';
   const pm = progressMarkdown(progress);
   const t = (xs, head, f) => (xs.length ? [head, `|${'---|'.repeat(head.split('|').length - 2)}`, ...xs.map(f)] : ['(없음)']);
   return [
@@ -372,18 +474,30 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
     `- 도구 핀: \`${toolPin}\` · 대조 기준: \`docs/player-data/compat.json\` (enginePin \`${base.enginePin}\` · ${base.entries.length}행)`,
     `- 걸린 시간: ${elapsed}s (${(elapsed / 3600).toFixed(2)}h) · 이번 회차 측정 행 ${cur.entries.length} · 미측 ${res.unmeasured.length} · 장주행(L 600s) 대상 ${long.size}행 · 그 가운데 새 시계(\`--emulated-clock\`) ${emulated.size}행`,
     `- ★퇴행 의심(짝 재현) **${sus}행** · 내림 후보 ${new Set(res.cands.map((c) => c.sha12)).size}행(${res.cands.length}건) · 올림(참고) ${res.up.length} · 정책 행 축 변화(참고) ${res.policy.length} · 시계 전환 차이(참고) ${res.clock.length} — compat 는 고치지 않았다`,
+    ...(res.paired && res.cands.length
+      ? [
+          res.alone
+            ? `- 짝 재측(새 시계 · 이번 판만 — **앞 판과 견주지 못했다**: ${res.alone} · compat 의 값과 견줬다): 다시 내려간 행 ${by.suspect.length} · 새 시계에서는 내려가지 않아 부하 탓으로 보고 닫은 행 ${by.load.length} · 못 잰 행 ${by.unpaired.length}. ${BLIND}.`
+            : `- 짝 재측(새 시계 · 앞 회차의 판 \`${(res.prevPin ?? '?').slice(0, 8)}\` 과 같은 순간에 나란히): 이번 판에서만 내려간 행 ${by.suspect.length - unraised.length} · 두 판 다 내려갔는데 앞 회차가 올린 적 없어 의심으로 올린 행 ${unraised.length} · 이번 판이 새 시계에서는 내려가지 않아 부하 탓으로 보고 닫은 행 ${by.load.length} · 앞 회차부터 그랬던 행(두 판 다 내려감 · 앞 회차가 올렸다) ${by['since-prev'].length} · 못 잰 행 ${by.unpaired.length}. ${BLIND}.`,
+          ...(pairCut(res.cands) ? ['- ★**못 끝낸 회차다** — 짝이 후보를 하나도 판정하지 못했다. 의심이 0 이어도 원장 줄은 CLEAR 가 아니라 `WIE_REGRESSION_INCOMPLETE stage=pair` 다 · 같은 날 다시 돌리면 이어서 잰다.'] : []),
+          ...(unraised.length ? [`- ★두 판 다 내려갔지만 앞 회차가 의심으로도 «앞 회차부터»로도 올린 적 없는 행(앞 회차의 짝이 못 쟀거나 그 회차가 재지 않은 내림이다 · 장주행 축이면 compat 의 값과 시계가 달라서일 수도 있다 — 의심으로 올렸다): ${names(unraised)}`] : []),
+          ...(by['since-prev'].length ? [`- 앞 회차부터 그랬던 행(이번 회차의 의심이 아니다 · 앞 회차가 올렸다 · compat 가 그 전의 값이다): ${names(by['since-prev'])}`] : []),
+          ...(by.unpaired.length ? [`- ★짝이 상한(회차 상한 · 실행당 강제 종료)에 걸려 못 잰 후보 행(의심으로 올리지 않았다 · 다음 회차의 장주행 대상이고, 거기서 다시 내려가면 의심이다): ${names(by.unpaired)}`] : []),
+          ...(half.length ? [`- 의심으로 올린 행 가운데 짝 장주행이 상한에 걸려 장주행 축(longplay · sound · status)은 못 잰 행(프로브 축은 두 판이 다 읽어 판정했다 · 다음 회차의 장주행 대상이다): ${names(half)}`] : []),
+        ]
+      : []),
     ...pm.bullet,
-    ...(recheckFailed ? [`- ★지난 회차 재확인 **못 함**: 지난 회차가 판정 없이 남긴 행(시계 전환 참고 · 못 잰 장주행)을 이번 장주행에 넣지 못했다 — ${recheckFailed}`] : []),
+    ...(recheckFailed ? [`- ★지난 회차 재확인 **못 함**: 지난 회차가 판정 없이 남긴 행(시계 전환 참고 · 못 잰 장주행 · 짝이 못 잰 후보)을 이번 장주행에 다 넣지 못했다 — ${recheckFailed}`] : []),
     ...(asked?.again.length ? [`- 지난 회차가 판정 없이 남겨 다시 물은 장주행 ${asked.again.length}행(연속 회차 수 · 상한 ${REASK_CAP}): ${asked.again.map(([s, n]) => `\`${s}\` ${n}`).join(' · ')}`] : []),
     ...(asked?.capped.length ? [`- ★되묻기 상한(${REASK_CAP}회차)에 닿아 더 묻지 않는 장주행 ${asked.capped.length}행: ${asked.capped.map((s) => `\`${s}\``).join(' ')} — 프로브 축이 움직일 때에만 다시 잰다`] : []),
     '',
-    '## 퇴행 의심 · 내림 후보 (sha12 · 축 · 전 → 후 · 짝 재측 · 재현)',
+    '## 퇴행 의심 · 내림 후보 (sha12 · 축 · 전 → 후 · 짝 재측: 이번 판 · 앞 회차의 판 · 가름)',
     '',
-    ...t(res.cands, '| sha12 | 축 | 전 | 후 | 짝 | 재현 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after}${c.starved ? ' (굶은 프로브)' : ''} | ${c.pair ? c.pair.after + (c.pair.starved ? ' (굶은 프로브)' : '') : res.paired ? '같지 않음' : '미측'} | ${c.pair ? '**재현**' : '아니오'} | ${c.rowStatus} |`),
+    ...t(res.cands, '| sha12 | 축 | 전 | 후 | 짝(이번 판) | 짝(앞 판) | 가름 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after}${c.starved ? ' (굶은 프로브)' : ''} | ${res.paired ? read(c.pair, c.cut.includes('pair')) : '미측'} | ${res.paired && !res.alone ? read(c.prev, c.cut.includes('prev')) : '—'} | ${res.paired ? ko(c) : '못 잼'} | ${c.rowStatus} |`),
     '',
     ...pm.section,
     ...(sus
-      ? ['다음 행동: 의심 행마다 compat 핀과 이번 핀 사이를 같은 시각 짝으로 좁혀(`wie_validate` 전/후 바이너리) 원인 PR 을 찾고 티켓을 연다 — compat 행은 그 티켓이 고친다.', '']
+      ? ['다음 행동: 의심 행마다 앞 회차의 핀(견주지 못했으면 compat 핀)과 이번 핀 사이를 같은 시각 짝으로 좁혀(`wie_validate` 전/후 바이너리 · `--emulated-clock`) 원인 PR 을 찾고 티켓을 연다 — compat 행은 그 티켓이 고친다.', '']
       : []),
     '## 정책 행 축 변화 (참고 — 잠김·서버 벽 행은 축 내림을 퇴행으로 세지 않는다 · status 만 센다)',
     '',
@@ -410,9 +524,16 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
 // What follows the census's ledger line. `unmeasured` is the «미측 행» count: before it, a week whose guards were all
 // killed read as a bare CLEAR. `starved` names the rows of it whose DOWN both readings took off starved probes — the
 // first three and `+<the rest>` — so the same name two weeks running is seen in the ledger, not only in the round file.
+// The pair's words («The pair»): `unpaired` and `since-prev` name their rows like `starved` — a fault that stays while
+// compat is not yet fixed is one name week after week; `load` is a row count — a CLEAR that closed eight candidates as
+// the host's says so; `pair=alone` when there was no previous binary to read beside; `pair=cut` when the pair judged no
+// candidate (the census then writes INCOMPLETE, not CLEAR).
 const ledgerWords = (res, progress, recheckFailed) => {
   const thin = [...new Set((res.hungry ?? []).map((c) => c.sha12))];
-  return [`unmeasured=${res.unmeasured.length}`, ...(thin.length ? [`starved=${thin.slice(0, 3).join(',')}${thin.length > 3 ? `+${thin.length - 3}` : ''}`] : []), ...(progress ? [progress.failed ? 'progress=unmeasured' : `progress=${progress.measured}/${progress.rows.length}`] : []), ...(recheckFailed ? ['recheck=failed'] : [])].join(' ');
+  const by = pairRows(res.cands ?? []);
+  const named = (k, xs) => (xs.length ? [`${k}=${xs.slice(0, 3).join(',')}${xs.length > 3 ? `+${xs.length - 3}` : ''}`] : []);
+  const pair = res.paired ? [...named('unpaired', by.unpaired), ...(by.load.length ? [`load=${by.load.length}`] : []), ...named('since-prev', by['since-prev']), ...(res.alone && res.cands.length ? ['pair=alone'] : []), ...(pairCut(res.cands) ? ['pair=cut'] : [])] : [];
+  return [`unmeasured=${res.unmeasured.length}`, ...named('starved', thin), ...pair, ...(progress ? [progress.failed ? 'progress=unmeasured' : `progress=${progress.measured}/${progress.rows.length}`] : []), ...(recheckFailed ? ['recheck=failed'] : [])].join(' ');
 };
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -428,7 +549,11 @@ if (cmd === 'changed') {
   const d = drift(readJson(opt.base), readJson(opt.new), long, sha12s(opt.long, onEmulated).size ? sha12s(opt['clock-switched']) : readOr(opt['clock-switched'], sha12s, new Set()));
   const r = reask(d, long, readAsked(opt.asked), new Set((opt.guards ?? '').split(/\s+/).filter(Boolean)));
   if (opt.reask) writeFileSync(opt.reask, [...r.again.map(([s, n]) => `${s} ${n}`), ...r.capped.map((s) => `${s} capped`)].map((l) => l + '\n').join(''));
-  process.stdout.write(lines(r.again.map(([s]) => s)));
+  // The candidates that round's pair did not get to read: a long-run downgrade among them would not be asked again (its
+  // probes did not move), and what is not a candidate here is never judged. No cap: it was never judged at all.
+  const left = opt.verdicts ? leftByPair(d.down, readOr(opt.verdicts, (f) => readFileSync(f, 'utf8'), null), basename(dirname(resolve(opt.verdicts)))) : { unpaired: [] };
+  if (left.why && opt['recheck-failed']) writeFileSync(opt['recheck-failed'], left.why + '\n');
+  process.stdout.write(lines([...r.again.map(([s]) => s), ...left.unpaired]));
 } else if (cmd === 'intake') {
   // Listed titles whose file came through the intake queue and is not in the corpus, one link a row, named by sha12
   // like the pair corpus. The engine is asked only when the queue holds one of them.
@@ -471,8 +596,17 @@ if (cmd === 'changed') {
   const cur = readJson(opt.new);
   const long = sha12s(opt.long);
   const d = drift(base, cur, long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined, starvedIn(opt.new));
-  const pairDown = opt.pair ? drift(base, readJson(opt.pair), sha12s(opt['pair-long']), undefined, starvedIn(opt.pair)).down : [];
-  const res = { ...d, ...settle(d, pairDown), paired: Boolean(opt.pair) };
+  // The pair's two readings. A compat that is not there is a pair the round's limit did not let start: every row unread.
+  const none = { entries: [] };
+  const pairLong = opt.pair ? sha12s(opt['pair-long']) : new Set();
+  const pair = opt.pair ? drift(base, readOr(opt.pair, readJson, none), pairLong, undefined, starvedIn(opt.pair)) : { down: [], unmeasured: [], noLong: [] };
+  // Neither a reason nor a previous reading: a census.sh from before the pair moved clocks ran this (the launchd job runs
+  // the lane tree's copy, the tools are the measured tree's) — its pair is on the wall clock, and the round file says so.
+  const alone = readOr(opt['pair-alone'], (f) => readFileSync(f, 'utf8').trim(), '') || (opt['pair-prev'] ? null : '이 짝을 돌린 드라이버가 앞 판을 넘기지 않았다 — 옛 `regression-census.sh` 면 짝도 벽시계로 잰 것이다');
+  const prev = alone ? null : drift(base, readOr(opt['pair-prev'], readJson, none), pairLong);
+  const raised = raisedBy(readOr(opt['prev-verdicts'], (f) => readFileSync(f, 'utf8'), ''));
+  const res = { ...d, ...settle(d, pair.down, { unread: pair.unmeasured, noLong: pair.noLong, prevDown: prev?.down ?? null, prevUnread: prev?.unmeasured ?? [], prevNoLong: prev?.noLong ?? [], raised }), paired: Boolean(opt.pair), alone, prevPin: opt['pair-prev-pin'] };
+  if (opt.verdicts) writeFileSync(opt.verdicts, opt.pair ? verdictLines(res.cands, res.hungry) : '');
   if (opt['clock-ran']) writeFileSync(opt['clock-ran'], lines(d.clockRan));
   // Play progress never stops the round file: a phase that left nothing readable is written as «못 잼», not as no rows.
   let progress = null;
@@ -496,7 +630,7 @@ if (cmd === 'changed') {
   const md = markdown({ base, cur, long, emulated: sha12s(opt.long, onEmulated), res, pin: opt.pin, toolPin: opt['tool-pin'], started: Number(opt.started), date: opt.date, progress, recheckFailed, asked });
   writeFileSync(opt.out, md);
   if (opt.ledger) writeFileSync(opt.ledger, ledgerWords(res, progress, recheckFailed) + '\n');
-  console.log(new Set([...res.cands.filter((c) => c.pair).map((c) => c.sha12), ...(progress?.suspects ?? [])]).size);
+  console.log(new Set([...pairRows(res.cands).suspect, ...(progress?.suspects ?? [])]).size);
 } else if (cmd === 'selftest') {
   const ax = (o = {}) => ({ boot: 'ok', render: 'ok', input: 'ok', longplay: 'ok', sound: 'ok', speed: 'ok', ...o });
   const row = (n, status, axes, extra = {}) => ({ sha256: String(n).repeat(64).slice(0, 64), status, axes, knownIssues_ko: [], ...extra });
@@ -586,10 +720,118 @@ if (cmd === 'changed') {
         ['render gone twice: unmeasured only when both probes starved both times — one that ran and drew nothing is a reading', twice(noRender, thinRun, thinRun, thinRun, thinRun) === 'suspects 0 unmeasured 1' && twice(noRender, thinRun, idle, thinRun, idle) === 'suspects 1 unmeasured 0' && twice(noRender, idle, thinRun, idle, thinRun) === 'suspects 1 unmeasured 0'],
         ['the round file lists the row as unmeasured, with the ticks of the four runs, once', md.includes('미측 1 ·') && md.includes('★퇴행 의심(짝 재현) **0행** · 내림 후보 0행(0건)') && md.includes('- 굶은 프로브가 읽은 내림(본 · 짝 두 번 다 — 판정 없음 · 후보에서 뺐다 · 30초에 돈 tick A/B): `111111111111` input ok → no (본 857/618 · 짝 857/618)\n') && ledgerWords({ ...thin, ...both }, null, null) === 'unmeasured=1 starved=111111111111'],
         ['the ledger line names the starved rows, a row once — past three, the first three and how many more', ledgerWords({ unmeasured: Array(6), hungry: ['a', 'a', 'b', 'c', 'd', 'e'].map((sha12) => ({ sha12 })) }, { measured: 2, rows: Array(20) }, null) === 'unmeasured=6 starved=a,b,c+2 progress=2/20' && ledgerWords({ unmeasured: Array(3), hungry: ['a', 'b', 'c'].map((sha12) => ({ sha12 })) }, null, null) === 'unmeasured=3 starved=a,b,c' && ledgerWords({ unmeasured: ['x'], hungry: [] }, null, null) === 'unmeasured=1'],
-        ['… and marks a starved reading that stayed a candidate', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...settle(thin, full.down), paired: true }, started: 0, now: 1, date: 'd' }).includes('| `111111111111` | input | ok | no (굶은 프로브) | no | **재현** |')],
+        ['… and marks a starved reading that stayed a candidate', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...settle(thin, full.down), paired: true }, started: 0, now: 1, date: 'd' }).includes('| `111111111111` | input | ok | no (굶은 프로브) | no | 내려가지 않음 | **재현** — 이번 판에서만 |')],
       ];
       rmSync(tmp, { recursive: true, force: true });
       return out;
+    })(),
+    ...(() => {
+      // «The pair». Row 1's input went DOWN in the round, and its status with it (`d`). On the emulated clock a binary
+      // reads it DOWN `again`, or `fine`; S1 is the row. `said`: the previous round raised both — what a round that
+      // read it DOWN by this binary only leaves for the next (verdictLines → raisedBy).
+      const [again, fine, S1] = [d.down, [], '111111111111'];
+      const said = raisedBy(verdictLines(settle(d, again, { prevDown: fine }).cands));
+      const v = (pairDown, o) => {
+        const s = settle(d, pairDown, o);
+        return `${[...new Set(s.cands.map((c) => c.verdict))].join()} · suspects ${suspectRows(s.cands)} · unmeasured ${s.unmeasured.length}`;
+      };
+      const page = (pairDown, o, extra = {}) => {
+        const res = { ...d, ...settle(d, pairDown, o), paired: true, ...extra };
+        return [markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res, started: 0, now: 1, date: 'd' }), ledgerWords(res, null, null)];
+      };
+      const BLIND = '새 시계는 실제 시간에서만 나는 고장(느려짐)을 보지 못한다 — 닫은 행은 호스트 부하일 수도, 그런 고장일 수도 있다.\n';
+      const line = (now, unraised, load, since, cut) => `- 짝 재측(새 시계 · 앞 회차의 판 \`aaaaaaaa\` 과 같은 순간에 나란히): 이번 판에서만 내려간 행 ${now} · 두 판 다 내려갔는데 앞 회차가 올린 적 없어 의심으로 올린 행 ${unraised} · 이번 판이 새 시계에서는 내려가지 않아 부하 탓으로 보고 닫은 행 ${load} · 앞 회차부터 그랬던 행(두 판 다 내려감 · 앞 회차가 올렸다) ${since} · 못 잰 행 ${cut}. ${BLIND}`;
+      const [loadMd, loadWords] = page(fine, { prevDown: fine }, { prevPin: 'aaaaaaaabbbb' });
+      const [sinceMd, sinceWords] = page(again, { prevDown: again, raised: said }, { prevPin: 'aaaaaaaabbbb' });
+      const [newMd, newWords] = page(again, { prevDown: again }, { prevPin: 'aaaaaaaabbbb' });
+      const [cutMd, cutWords] = page(again, { prevDown: fine, prevUnread: [S1] }, { prevPin: 'aaaaaaaabbbb' });
+      const [aloneMd, aloneWords] = page(again, {}, { alone: '앞 회차의 바이너리가 없다' });
+      const rowsOf = (...vs) => ({ unmeasured: [], paired: true, cands: vs.map((verdict, i) => ({ sha12: 'abcdefgh'[i], axis: 'input', verdict })) });
+      return [
+        ['pair: DOWN again by this round\'s binary and not by the previous one — a suspect', v(again, { prevDown: fine }) === 'suspect · suspects 1 · unmeasured 0'],
+        ['pair: not DOWN by this binary on the emulated clock — closed as the host\'s, whatever the previous binary read', v(fine, { prevDown: fine }) === 'load · suspects 0 · unmeasured 0' && v(fine, { prevDown: again, raised: said }) === 'load · suspects 0 · unmeasured 0'],
+        ['pair: DOWN by both binaries and raised by the previous round — so, and said, a round ago: named apart, not a suspect', v(again, { prevDown: again, raised: said }) === 'since-prev · suspects 0 · unmeasured 0'],
+        ['pair: DOWN by both and never raised by the previous round — a suspect: that binary carries what its own round did not judge (review of #781, F2)', v(again, { prevDown: again }) === 'suspect · suspects 1 · unmeasured 0' && settle(d, again, { prevDown: again }).cands.every((c) => c.unraised) && settle(d, again, { prevDown: fine }).cands.every((c) => !c.unraised)],
+        ['… raised is said of the row: an axis the previous round did not raise itself is «since-prev» with the rest — and one DOWN by this binary only is a suspect on a raised row too', (() => {
+          const onStatus = raisedBy(`${S1} input load\n${S1} status suspect\n`);
+          const both = settle(d, again, { prevDown: again, raised: onStatus }).cands;
+          const newAxis = settle(d, again, { prevDown: again.filter((c) => c.axis === 'status'), raised: onStatus }).cands;
+          return [...onStatus].join() === S1 && both.every((c) => c.verdict === 'since-prev' && !c.unraised) && newAxis.map((c) => `${c.axis}:${c.verdict}`).join() === 'input:suspect,status:since-prev' && suspectRows(newAxis) === 1;
+        })()],
+        ['what a round leaves for the next: only the rows it raised — a suspect and a since-prev are, a row closed as the host\'s or left unread is not', [...said].join() === S1 && [...raisedBy(verdictLines(settle(d, again, { prevDown: again, raised: said }).cands))].join() === S1 && [settle(d, fine, { prevDown: fine }), settle(d, again, { prevDown: fine, unread: [S1] }), settle(d, again, { prevDown: again, prevUnread: [S1] })].every((s) => raisedBy(verdictLines(s.cands)).size === 0) && raisedBy('').size === 0],
+        ['… so a fault that came in the week the pair was cut is a suspect the week after, though both binaries now read it DOWN', (() => {
+          const week1 = settle(d, again, { prevDown: fine, unread: [S1] });
+          const week2 = settle(d, again, { prevDown: again, raised: raisedBy(verdictLines(week1.cands)) });
+          const week3 = settle(d, again, { prevDown: again, raised: raisedBy(verdictLines(week2.cands)) });
+          return suspectRows(week1.cands) === 0 && pairRows(week1.cands).unpaired.join() === S1 && suspectRows(week2.cands) === 1 && pairRows(week3.cands)['since-prev'].join() === S1;
+        })()],
+        ['pair: no previous binary — this one alone against the shipped page: DOWN again is a suspect, not DOWN is closed as the host\'s', v(again, {}) === 'suspect · suspects 1 · unmeasured 0' && v(fine, {}) === 'load · suspects 0 · unmeasured 0' && v(again, { prevUnread: [S1] }) === 'suspect · suspects 1 · unmeasured 0' && settle(d, again, {}).cands.every((c) => !c.unraised)],
+        ['pair: a row either binary did not get to read is unmeasured — never a suspect, whatever the other one read', v(again, { prevDown: fine, unread: [S1] }) === 'unpaired · suspects 0 · unmeasured 1' && v(again, { prevDown: fine, prevUnread: [S1] }) === 'unpaired · suspects 0 · unmeasured 1' && v(again, { unread: [S1] }) === 'unpaired · suspects 0 · unmeasured 1'],
+        ['pair: a row counts once, by its heaviest axis — an axis only this binary lowered makes it a suspect', (() => {
+          const by = pairRows(confirm(d.down, again, { prevDown: again.filter((c) => c.axis === 'status'), raised: said }));
+          return by.suspect.join() === S1 && by['since-prev'].length === 0 && by.load.length === 0;
+        })()],
+        ['the round file closes a candidate the emulated clock did not show — with the count, and without saying the host did it: that clock does not see a fault only real time shows', loadMd.includes('★퇴행 의심(짝 재현) **0행** · 내림 후보 1행(2건)') && loadMd.includes(line(0, 0, 1, 0, 0)) && loadMd.includes('| `111111111111` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |') && !/부하 탓[ (|]/.test(loadMd) && loadWords === 'unmeasured=0 load=1'],
+        ['… names a row both binaries lowered and the previous round raised apart — in the ledger line too', sinceMd.includes('**0행**') && sinceMd.includes(line(0, 0, 0, 1, 0)) && sinceMd.includes('- 앞 회차부터 그랬던 행(이번 회차의 의심이 아니다 · 앞 회차가 올렸다 · compat 가 그 전의 값이다): `111111111111`\n') && sinceMd.includes('| `111111111111` | input | ok | no | no | no | 앞 회차부터 |') && sinceWords === 'unmeasured=0 since-prev=111111111111'],
+        ['… past three such rows the ledger line names three and counts the rest', ledgerWords(rowsOf('since-prev', 'since-prev', 'since-prev', 'since-prev', 'load'), null, null) === 'unmeasured=0 load=1 since-prev=a,b,c+1'],
+        ['… raises a row both binaries lowered that the previous round never raised, and says why', newMd.includes('**1행**') && newMd.includes(line(0, 1, 0, 0, 0)) && newMd.includes('- ★두 판 다 내려갔지만 앞 회차가 의심으로도 «앞 회차부터»로도 올린 적 없는 행(앞 회차의 짝이 못 쟀거나 그 회차가 재지 않은 내림이다 · 장주행 축이면 compat 의 값과 시계가 달라서일 수도 있다 — 의심으로 올렸다): `111111111111`\n') && newMd.includes('| `111111111111` | input | ok | no | no | no | **재현** — 두 판 다 내려갔고 앞 회차가 올린 적 없다 |') && newWords === 'unmeasured=0'],
+        ['… names a candidate the pair did not get to read among the unmeasured — in the round file and in the ledger line', cutMd.includes('**0행**') && cutMd.includes('미측 1 ·') && cutMd.includes('- ★짝이 상한(회차 상한 · 실행당 강제 종료)에 걸려 못 잰 후보 행(의심으로 올리지 않았다 · 다음 회차의 장주행 대상이고, 거기서 다시 내려가면 의심이다): `111111111111`\n') && cutMd.includes('| `111111111111` | input | ok | no | no | 미측 | 못 잼 |') && cutWords.startsWith('unmeasured=1 unpaired=111111111111')],
+        ['a pair that judged no candidate did not finish the round: `pair=cut` and the round file says so — one row judged, and it is a round', cutMd.includes('- ★**못 끝낸 회차다** — 짝이 후보를 하나도 판정하지 못했다.') && cutWords === 'unmeasured=1 unpaired=111111111111 pair=cut' && ledgerWords(rowsOf('unpaired', 'unpaired'), null, null) === 'unmeasured=0 unpaired=a,b pair=cut' && ledgerWords(rowsOf('unpaired', 'load'), null, null) === 'unmeasured=0 unpaired=a load=1' && !loadMd.includes('못 끝낸 회차') && !pairCut([])],
+        ...(() => {
+          // The pair's long run cut, its probes read (review of #781, second round, F1): `probed` — the row is in that
+          // binary's compat with input `ok` and the long run it was owed is not there (drift's `noLong`).
+          const probed = { prevUnread: [S1], prevNoLong: [S1] };
+          const axes = (s) => s.cands.map((c) => `${c.axis}:${c.verdict}`).join();
+          const one = { entries: [base.entries[0]] };
+          const L = (axes) => drift(one, { entries: [row(1, 'limited', ax({ ...axes, longplay: 'n/a' }))] }, L1);
+          const [dead, alive] = [L({ input: 'none' }), L({})];
+          const week1 = settle(dead, dead.down, { unread: dead.unmeasured, noLong: dead.noLong, prevDown: alive.down, prevUnread: alive.unmeasured, prevNoLong: alive.noLong });
+          const week2 = settle(d, again, { prevDown: again, raised: raisedBy(verdictLines(week1.cands)) });
+          const [halfMd, halfWords] = page(again, { prevDown: fine, ...probed }, { prevPin: 'aaaaaaaabbbb' });
+          const [shookMd, shookWords] = page(fine, { prevDown: fine, unread: [S1], noLong: [S1], ...probed }, { prevPin: 'aaaaaaaabbbb' });
+          return [
+            ['drift names apart the rows whose probes were read and whose long run was not made — a row missing from the round, or one that takes no input, is not one', alive.noLong.join() === S1 && alive.unmeasured.join() === S1 && dead.noLong.length === 0 && dead.unmeasured.length === 0 && drift(one, { entries: [] }, L1).noLong.length === 0 && drift(one, { entries: [] }, L1).unmeasured.join() === S1],
+            ['pair: the long run cut and both probes read — a probe axis is judged: input dead by this binary only is a suspect that week, and only the status the long run would show is unread', axes(week1) === 'input:suspect,status:unpaired' && suspectRows(week1.cands) === 1 && week1.unmeasured.length === 0 && !pairCut(week1.cands) && v(again, { prevDown: fine, ...probed }) === 'suspect,unpaired · suspects 1 · unmeasured 0'],
+            ['… the round file reads the same: this binary `no`, the previous one not DOWN, «이번 판에서만» — and the status row says which binary did not read it', halfMd.includes('**1행**') && halfMd.includes('| `111111111111` | input | ok | no | no | 내려가지 않음 | **재현** — 이번 판에서만 |') && halfMd.includes('| `111111111111` | status | playable | limited | limited | 미측 | 못 잼 |') && halfMd.includes('- 의심으로 올린 행 가운데 짝 장주행이 상한에 걸려 장주행 축(longplay · sound · status)은 못 잰 행(프로브 축은 두 판이 다 읽어 판정했다 · 다음 회차의 장주행 대상이다): `111111111111`\n') && !halfMd.includes('못 끝낸 회차') && halfWords === 'unmeasured=0'],
+            ['… a row not read at all by either binary stays unread on every axis — the table says which binary: the other one\'s reading stands — and alone the probe axis is judged against the shipped page', axes(settle(d, again, { prevDown: fine, prevUnread: [S1] })) === 'input:unpaired,status:unpaired' && axes(settle(d, again, { prevDown: fine, unread: [S1] })) === 'input:unpaired,status:unpaired' && page([], { prevDown: fine, unread: [S1] })[0].includes('| `111111111111` | input | ok | no | 미측 | 내려가지 않음 | 못 잼 |') && axes(settle(d, again, { unread: [S1], noLong: [S1] })) === 'input:suspect,status:unpaired'],
+            ['… the row is next round\'s long run, and there the rest of it is «since-prev»: the row was raised, not a second suspect for the same fault (F1 ⒝)', leftByPair(dead.down, verdictLines(week1.cands)).unpaired.join() === S1 && axes(week2) === 'input:since-prev,status:since-prev' && suspectRows(week2.cands) === 0],
+            ['pair: probes closed as the host\'s and the long run cut by both — the row was not judged: «못 잰 행», and alone in its round `pair=cut`', shookMd.includes('| `111111111111` | input | ok | no | 내려가지 않음 | 내려가지 않음 | 부하 탓으로 닫음 |') && shookMd.includes('| `111111111111` | status | playable | limited | 미측 | 미측 | 못 잼 |') && shookMd.includes('못 끝낸 회차') && shookWords === 'unmeasured=1 unpaired=111111111111 pair=cut'],
+            ['… beside a suspect row it is a round, and named', (() => {
+              const two = [{ sha12: 'a', axis: 'input', verdict: 'suspect' }, { sha12: 'a', axis: 'status', verdict: 'unpaired' }, { sha12: 'b', axis: 'input', verdict: 'load' }, { sha12: 'b', axis: 'status', verdict: 'unpaired' }];
+              return !pairCut(two) && ledgerWords({ unmeasured: ['b'], paired: true, cands: two }, null, null) === 'unmeasured=1 unpaired=b' && pairCut(two.slice(2));
+            })()],
+          ];
+        })(),
+        ...(() => {
+          // What the previous round's pair left, read back (leftByPair): `c2` — that round's two candidates, worked out again.
+          const c2 = d.down;
+          const whole = verdictLines(settle(d, again, { prevDown: fine, unread: [S1] }).cands);
+          const why = (text) => leftByPair(c2, text, '2026-12-27').why ?? '';
+          const tmp = mkdtempSync(join(tmpdir(), 'wie-regression-left-'));
+          writeFileSync(join(tmp, 'base.json'), JSON.stringify(base));
+          writeFileSync(join(tmp, 'new.json'), JSON.stringify(cur));
+          writeFileSync(join(tmp, 'long'), '');
+          writeFileSync(join(tmp, 'pair.verdicts'), whole);
+          const noted = (verdicts) => {
+            rmSync(join(tmp, 'why'), { force: true });
+            const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'noted', '--base', join(tmp, 'base.json'), '--new', join(tmp, 'new.json'), '--long', join(tmp, 'long'), '--clock-switched', join(tmp, 'none'), ...(verdicts ? ['--verdicts', join(tmp, verdicts), '--recheck-failed', join(tmp, 'why')] : [])], { encoding: 'utf8' });
+            return `${r.status} ${r.stdout.trim()} ${readOr(join(tmp, 'why'), (f) => readFileSync(f, 'utf8'), '').replace(/^.*pair\.verdicts\)이 (\S+) —.*\n$/, '$1')}`;
+          };
+          const out = [
+            ['the previous round\'s verdicts: its unread rows are this round\'s long run, a row once — and a file that reads says nothing', leftByPair(c2, whole).unpaired.join() === S1 && why(whole) === '' && leftByPair(c2, verdictLines(settle(d, again, { prevDown: fine }).cands)).unpaired.length === 0],
+            ['… that round had candidates and the file is gone, empty, cut in a line or short of one: the reason, with the round and the count — a round from before the file says so too (review of #781, second round, F2)', /^앞 회차\(2026-12-27\)에는 내림 후보가 1행\(2건\) 있었는데 그 회차의 짝 판정\(pair\.verdicts\)이 없다 — /.test(why(null)) && why('').includes(')이 비었다 — ') && why(whole.slice(0, -3)).includes(')이 2번째 줄이 깨졌다 — ') && why(whole.replace('unpaired', 'cut')).includes(')이 1번째 줄이 깨졌다 — ') && why(whole.split('\n')[0] + '\n').includes(')이 후보 1건의 줄이 없다 — ')],
+            ['… what still reads is handed on', leftByPair(c2, whole.slice(0, -3)).unpaired.join() === S1],
+            ['… a round with no candidate owes no file, and a candidate both readings starved has its line — not a raised row', leftByPair([], null).why === null && leftByPair([], '').why === null && (() => {
+              const lines = verdictLines([], c2);
+              return lines === `${S1} input starved\n${S1} status starved\n` && leftByPair(c2, lines).why === null && raisedBy(lines).size === 0 && leftByPair(c2, lines).unpaired.length === 0;
+            })()],
+            ['`noted --verdicts`: prints the rows that pair left unread, and writes the reason beside — rc 0 either way; without the flag (an older driver) it asks nothing', noted('pair.verdicts') === `0 ${S1} ` && noted('no-such-file') === '0  없다' && noted(null) === '0  '],
+          ];
+          rmSync(tmp, { recursive: true, force: true });
+          return out;
+        })(),
+        ['… and says so when there was no previous binary to read beside', aloneMd.includes('**1행**') && aloneMd.includes(`- 짝 재측(새 시계 · 이번 판만 — **앞 판과 견주지 못했다**: 앞 회차의 바이너리가 없다 · compat 의 값과 견줬다): 다시 내려간 행 1 · 새 시계에서는 내려가지 않아 부하 탓으로 보고 닫은 행 0 · 못 잰 행 0. ${BLIND}`) && aloneMd.includes('| `111111111111` | input | ok | no | no | — | **재현** — 앞 판과 견주지 못했다 |') && aloneWords === 'unmeasured=0 pair=alone'],
+      ];
     })(),
     ...(() => {
       const lock = { knownIssues_ko: ['구매한 휴대폰에서만 켜지도록 잠긴 파일이라 여기서는 실행할 수 없어요.'] };
@@ -632,6 +874,18 @@ if (cmd === 'changed') {
       ];
     })(),
     ['a status-only downgrade needs the long run in the pair only for a long row', needsLong({ sha12: '111111111111', axis: 'status' }, L1) && !needsLong({ sha12: '111111111111', axis: 'input' }, L1)],
+    ['… and a status that fell with a probe axis needs it too: the round made no long run on that row, and the pair\'s probes alone would close it as the host\'s with its play unread (12-27: all eight candidates)', d.down.filter((c) => needsLong(c, L1, d.down)).map((c) => c.axis).join() === 'status' && !needsLong({ sha12: '222222222222', axis: 'status' }, L1)],
+    ['… with it, a play fault under a probe the host shook is a suspect: the pair\'s long run ends early by this binary only', (() => {
+      const shook = settle(d, drift(base, { entries: [row(1, 'limited', ax({ longplay: 'short' }))] }, L1).down, { prevDown: drift(base, { entries: [row(1, 'playable', ax())] }, L1).down });
+      return shook.cands.map((c) => `${c.axis}:${c.verdict}`).join() === 'input:load,status:suspect' && suspectRows(shook.cands) === 1;
+    })()],
+    ['… the week after, its long run ends early by both binaries: «since-prev» — the row was raised on `status`, `longplay` is not a second suspect (F3) — and the third week it is no candidate', (() => {
+      const shook = settle(d, drift(base, { entries: [row(1, 'limited', ax({ longplay: 'short' }))] }, L1).down, { prevDown: drift(base, { entries: [row(1, 'playable', ax())] }, L1).down });
+      const early = drift(base, { entries: [row(1, 'limited', ax({ longplay: 'short' }))] }, L1);
+      const week2 = settle(early, early.down, { prevDown: early.down, raised: raisedBy(verdictLines(shook.cands)) });
+      const unsaid = settle(early, early.down, { prevDown: early.down });
+      return week2.cands.map((c) => `${c.axis}:${c.verdict}`).join() === 'longplay:since-prev,status:since-prev' && suspectRows(week2.cands) === 0 && suspectRows(unsaid.cands) === 1 && drift(base, { entries: [row(1, 'limited', ax({ longplay: 'n/a' }))] }).down.length === 0;
+    })()],
     // A guard that takes no input never gets a long run: owed nothing, so not «unmeasured» — or every week would list it.
     ['a --long row whose input is not ok is owed no long run: not unmeasured', drift({ entries: [base.entries[0]] }, { entries: [row(1, 'limited', ax({ input: 'none', longplay: 'n/a' }))] }, L1).unmeasured.length === 0],
     ...(() => {

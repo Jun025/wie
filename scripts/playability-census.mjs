@@ -13,6 +13,12 @@
 // ── Usage ────────────────────────────────────────────────────────────────────
 //   node scripts/playability-census.mjs run --bin <wie_validate> --out <dir> [--jobs <= ncpu, default min(3, ncpu/2)]
 //        [--secs 30] [--long 600] [--only probe|long|speed] <corpus dir>...
+//        [--probe-clock emulated]   probes A·B on wie_validate's emulated clock (the weekly watch's pair: the same
+//        frames whatever the host load). Such a probe has no wall budget but the kill timer (killAfter: 600 s for 30),
+//        and one cut there leaves no record — unmeasured, never `boot: fail`. No speed reading comes off that clock.
+//        [--beside <wie_validate> --beside-out <dir>]   every probe and long run of this call is made by that binary
+//        too, at the same moment as --bin's, into its own out dir (`report --out` reads it like any other). Two
+//        processes a job, so half the jobs.
 //   node scripts/playability-census.mjs run … --only progress [--progress 1800] [--titles <file>] [--as P|P2] [--policy v1]
 //        titles are run longest first and, among equals, in the order of --titles (the weekly watch lists its rows by turn)
 //        [--gate probes]   a title needs only boot and render `ok`, not a clean long run as well — the weekly watch, whose
@@ -188,6 +194,7 @@ for (let i = 0; i < rest.length; i++) {
   // lane's host-load gate for an hour).
   opt.jobs = want === undefined && opt.only === 'progress' ? Math.max(1, Math.floor(ncpu / 4)) : jobsFor(want, ncpu);
   if (want !== undefined && Number(want) > ncpu) console.error(`--jobs ${want} > ${ncpu} cores — capped to ${opt.jobs}`);
+  if (opt.beside) opt.jobs = Math.max(1, Math.floor(opt.jobs / 2)); // each job runs both binaries at once
 }
 opt.secs = Number(opt.secs);
 opt.long = Number(opt.long);
@@ -293,13 +300,16 @@ export async function probe(t, d = join(out, t.sha), bin = opt.bin) {
     const f = join(d, `${name}.json`);
     if (existsSync(f)) continue;
     mkdirSync(join(d, name), { recursive: true });
-    const args = ['--inject', '--keep-timeout', '--timeout', String(opt.secs), ...NO_TICK_CAP, '--shotdir', join(d, name), ...RELAUNCH, ...firstRestart(t), ...extra, t.path];
-    const r = await validate(args, opt.secs + 120, join(d, `${name}.stderr`), bin);
+    const clock = opt['probe-clock'] === 'emulated' ? ['--emulated-clock'] : [];
+    const args = ['--inject', '--keep-timeout', '--timeout', String(opt.secs), ...NO_TICK_CAP, '--shotdir', join(d, name), ...RELAUNCH, ...firstRestart(t), ...extra, ...clock, t.path];
+    const r = await validate(args, clock.length ? killAfter(opt.secs, clock) : opt.secs + 120, join(d, `${name}.stderr`), bin);
     // A probe the host starved is not a measurement: it is left unrecorded, so the next `run` retries
     // it, instead of reading as `boot: fail`. Measured 2026-09-28: next to two Interactive-priority
     // browsers, 296 of 429 probes ended at the deadline having ticked < 100 times with 0 paints; the
     // previous run's real boot failures that ended at the deadline had all ticked >= 100.
-    if (starvedProbe(r)) {
+    // On the emulated clock no host can starve a run — few ticks there are the title's own — but the census can cut it
+    // (the kill timer): that is the host's doing too, and is left unrecorded the same way.
+    if (clock.length ? censusKilled(r) : starvedProbe(r)) {
       starved++;
       return;
     }
@@ -324,7 +334,8 @@ const starvedProbe = (r) => r.stop === 'deadline' && !r.paints && (r.ticks ?? 0)
 //   ponytail: no quiet-host reference in that round — a title whose single steps outlast the budget would read the
 //   same on any host. A wall-clock-free probe (`--emulated-clock`) is the upgrade (0757 §4).
 export const TICK_BUDGET_MS = 14;
-export const starvedTicks = (r) => r?.stop === 'deadline' && (r.ticks ?? 0) < (r.ms ?? 30000) / TICK_BUDGET_MS / 2 && (r.paints ?? 0) < 20;
+// A run on the emulated clock (its result line carries `emulated_ms`) is never one: its ticks are the same on any host.
+export const starvedTicks = (r) => r?.stop === 'deadline' && r.emulated_ms == null && (r.ticks ?? 0) < (r.ms ?? 30000) / TICK_BUDGET_MS / 2 && (r.paints ?? 0) < 20;
 
 // Speed is wall-clock, so a starved host reads as a slow game. `--only speed` re-measures the
 // titles that read below 0.9, alone (--jobs 1-2 is the point), into S.json; the judge takes the
@@ -597,8 +608,8 @@ const HAND_BROWSER = { '9acb5e0387eb': [0.765, 0.772] };
 //   실패했습니다» boxes; the other 22 of 23 last-third frames are that box, all four runs (docs/report/0687 §3).
 const EYE_STUCK = new Set(['93d5b6b8ceb5', '94a34abdea21']);
 
-function judge(sha) {
-  const d = join(out, sha);
+function judge(sha, o = out) {
+  const d = join(o, sha);
   const runs = { A: read(join(d, 'A.json')), B: read(join(d, 'B.json')), L: read(join(d, 'L.json')), S: read(join(d, 'S.json')), P: readProgress(d, 'P'), P2: readProgress(d, 'P2') };
   return runs.A && runs.B ? judgeRuns(runs, d, sha) : null;
 }
@@ -1075,6 +1086,7 @@ if (cmd === 'selftest') {
     ['… one that painted its time away was not (328 ticks · 143 paints)', !starvedTicks({ stop: 'deadline', ms: 30459, ticks: 328, paints: 143 })],
     ['… one that got its ticks and still drew nothing is really stuck', !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1900, paints: 0 }) && starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1071, paints: 0 }) && !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1072, paints: 0 })],
     ['… one that idled is read as it is, and so is one that ended by itself', !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 4949423, paints: 5 }) && !starvedTicks({ stop: 'error', ticks: 3, paints: 0 }) && !starvedTicks(null)],
+    ['… and a run on the emulated clock is never a starved one: its few ticks are the title\'s own, the same on any host', !starvedTicks({ stop: 'deadline', ms: 30024, ticks: 857, paints: 4, emulated_ms: 30005 }) && starvedTicks({ stop: 'deadline', ms: 30024, ticks: 857, paints: 4, emulated_ms: null })],
     ['the tick budget is the engine\'s', readFileSync(new URL('../wie-backend/src/executor.rs', import.meta.url), 'utf8').includes(`pub const TICK_BUDGET_MS: u64 = ${TICK_BUDGET_MS};`)],
     ['--jobs defaults to half the cores, at most 3', jobsFor(undefined, 10) === 3 && jobsFor(undefined, 4) === 2],
     ['--jobs default is at least 1', jobsFor(undefined, 1) === 1],
@@ -1301,6 +1313,42 @@ if (cmd === 'selftest') {
     );
     rmSync(tmp, { recursive: true, force: true });
   }
+  // `--probe-clock emulated` and `--beside` through the real `run` path: one file that is not a game, and two stand-in
+  // binaries that write down their name and whether they were given the clock.
+  {
+    const tmp = join('/tmp', `wie-census-beside-${process.pid}`);
+    rmSync(tmp, { recursive: true, force: true });
+    mkdirSync(join(tmp, 'corpus'), { recursive: true });
+    writeFileSync(join(tmp, 'corpus', '0.zip'), 'not a game');
+    const sha = sha256(Buffer.from('not a game'));
+    const fake = (name, body = `echo '{"result":"UNMEASURED","stop":"deadline","paints":5,"content":true}'`) => (writeFileSync(join(tmp, name), `#!/bin/sh\ncase " $* " in *" --emulated-clock "*) c=emulated ;; *) c=wall ;; esac\necho "${name} $c" >>${join(tmp, 'ran')}\n${body}\n`, { mode: 0o755 }), join(tmp, name));
+    const [now, prev, slow] = [fake('now'), fake('prev'), fake('slow', 'exec sleep 20')];
+    const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8').trim().split('\n').sort().join() : '');
+    const run = (bin, o, extra, only = 'probe') =>
+      new Promise((res) => {
+        rmSync(join(tmp, 'ran'), { force: true });
+        const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'run', '--bin', bin, '--out', join(tmp, o), '--only', only, ...extra, join(tmp, 'corpus')], { env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
+        c.stderr.resume();
+        c.on('exit', (code) => res(code));
+      });
+    const both = (o) => ['A', 'B'].every((stem) => existsSync(join(tmp, o, sha, `${stem}.json`)));
+    const wall = (await run(now, 'wall', [])) === 0 && ran() === 'now wall,now wall' && both('wall');
+    const pair = (await run(now, 'pair', ['--probe-clock', 'emulated', '--beside', prev, '--beside-out', join(tmp, 'pair-prev')])) === 0;
+    cases.push(
+      ['probes are on the wall clock unless asked', wall],
+      ['--probe-clock emulated --beside: both probes by both binaries on that clock, each into its own out dir, which `report` can read', pair && ran() === 'now emulated,now emulated,prev emulated,prev emulated' && both('pair') && both('pair-prev') && read(join(tmp, 'pair-prev', 'population.json'))?.titles[0].sha === sha],
+    );
+    // The long run beside: each binary's is owed by its own probes. Here only the previous one's took input (its keyed
+    // probe shows a screen the unkeyed one did not), so only it makes the run — asked of this one's, neither would.
+    const keyed = join(tmp, 'pair-prev', sha, 'A.json');
+    writeFileSync(keyed, JSON.stringify({ ...read(keyed), shots: ['a screen only the keys reach'] }));
+    const long = (await run(now, 'pair', ['--beside', prev, '--beside-out', join(tmp, 'pair-prev')], 'long')) === 0;
+    cases.push(['--beside: a long run is owed by the binary whose own probes took input — not by the one beside it', long && ran() === 'prev wall' && existsSync(join(tmp, 'pair-prev', sha, 'L.json')) && !existsSync(join(tmp, 'pair', sha, 'L.json'))]);
+    const t0 = Date.now();
+    const cut = await run(slow, 'cut', ['--probe-clock', 'emulated', '--kill-after', '1']);
+    cases.push(['a probe on the emulated clock that the census cut at its kill timer leaves no record — unmeasured, never a boot failure', cut === 0 && Date.now() - t0 < 15000 && !existsSync(join(tmp, 'cut', sha, 'A.json'))]);
+    rmSync(tmp, { recursive: true, force: true });
+  }
   const bad = cases.filter(([, ok]) => !ok);
   for (const [name] of bad) console.error(`selftest FAIL: ${name}`);
   console.log(`selftest: ${cases.length - bad.length}/${cases.length}`);
@@ -1320,9 +1368,13 @@ if (cmd === 'run') {
   const all = [...pop.titles, ...(prev?.titles ?? []).filter((t) => !known.has(t.sha))].sort((a, b) => a.sha.localeCompare(b.sha));
   writeFileSync(join(out, 'population.json'), JSON.stringify({ ...pop, titles: all, dirs: [...new Set([...(prev?.dirs ?? []), ...opt.dirs.map((d) => resolve(d))])] }));
   console.error(`population: ${pop.files} files -> ${pop.titles.length} unique · excluded dirs ${JSON.stringify(pop.excluded)} · jobs ${opt.jobs}`);
-  if (!opt.only || opt.only === 'probe') await pool(pop.titles, opt.jobs, probe);
+  // `--beside`: [out dir, binary] twice — the same run by both, started together.
+  const sides = [[out, opt.bin], ...(opt.beside ? [[resolve(opt['beside-out']), opt.beside]] : [])];
+  for (const [o] of sides.slice(1)) (mkdirSync(o, { recursive: true }), writeFileSync(join(o, 'population.json'), JSON.stringify({ ...pop, titles: all })));
+  const each = (f) => (t) => Promise.all(sides.map(([o, bin]) => f(t, o, bin)));
+  if (!opt.only || opt.only === 'probe') await pool(pop.titles, opt.jobs, each((t, o, bin) => probe(t, join(o, t.sha), bin)));
   if (more) moreRemain();
-  if (starved) console.error(`★${starved} probes starved (deadline, < 100 ticks, 0 paints) — not recorded; run again when the host is quieter`);
+  if (starved) console.error(`★${starved} probes starved (deadline, < 100 ticks, 0 paints) or cut at the kill timer on the emulated clock — not recorded; run again when the host is quieter`);
   if (opt.only === 'progress') {
     // Targets: playable, or limited with a clean longplay — the titles a player can get into.
     const list = titleList();
@@ -1347,13 +1399,14 @@ if (cmd === 'run') {
     await pool(slow, opt.jobs, speed);
   } else if (opt.only !== 'probe' && opt.only !== 'progress') {
     const list = titleList();
-    const cand = pop.titles.filter((t) => {
-      if (list && !list.has(t.sha.slice(0, 12))) return false;
-      const j = judge(t.sha);
+    // Owed by a side whose own probes took input: with --beside the two binaries may differ on exactly that.
+    const owed = (t, o) => {
+      const j = judge(t.sha, o);
       return j && j.ax.input === 'ok' && j.ax.longplay === 'n/a';
-    });
+    };
+    const cand = pop.titles.filter((t) => (!list || list.has(t.sha.slice(0, 12))) && sides.some(([o]) => owed(t, o)));
     console.error(`longplay: ${cand.length} candidates × ${opt.long}s`);
-    await pool(cand, opt.jobs, (t) => longplay(t, list?.get(t.sha.slice(0, 12)) ?? {}));
+    await pool(cand, opt.jobs, each((t, o, bin) => owed(t, o) && longplay(t, list?.get(t.sha.slice(0, 12)) ?? {}, join(o, t.sha), bin)));
   }
   if (more) moreRemain();
 } else if (MAIN) {
