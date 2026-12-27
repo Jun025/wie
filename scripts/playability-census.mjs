@@ -1324,10 +1324,10 @@ if (cmd === 'selftest') {
     const fake = (name, body = `echo '{"result":"UNMEASURED","stop":"deadline","paints":5,"content":true}'`) => (writeFileSync(join(tmp, name), `#!/bin/sh\ncase " $* " in *" --emulated-clock "*) c=emulated ;; *) c=wall ;; esac\necho "${name} $c" >>${join(tmp, 'ran')}\n${body}\n`, { mode: 0o755 }), join(tmp, name));
     const [now, prev, slow] = [fake('now'), fake('prev'), fake('slow', 'exec sleep 20')];
     const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8').trim().split('\n').sort().join() : '');
-    const run = (bin, o, extra) =>
+    const run = (bin, o, extra, only = 'probe') =>
       new Promise((res) => {
         rmSync(join(tmp, 'ran'), { force: true });
-        const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'run', '--bin', bin, '--out', join(tmp, o), '--only', 'probe', ...extra, join(tmp, 'corpus')], { env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
+        const c = spawn(process.execPath, [fileURLToPath(import.meta.url), 'run', '--bin', bin, '--out', join(tmp, o), '--only', only, ...extra, join(tmp, 'corpus')], { env: { ...process.env, WIE_CENSUS_LOCK: join(tmp, 'lock') } });
         c.stderr.resume();
         c.on('exit', (code) => res(code));
       });
@@ -1338,6 +1338,12 @@ if (cmd === 'selftest') {
       ['probes are on the wall clock unless asked', wall],
       ['--probe-clock emulated --beside: both probes by both binaries on that clock, each into its own out dir, which `report` can read', pair && ran() === 'now emulated,now emulated,prev emulated,prev emulated' && both('pair') && both('pair-prev') && read(join(tmp, 'pair-prev', 'population.json'))?.titles[0].sha === sha],
     );
+    // The long run beside: each binary's is owed by its own probes. Here only the previous one's took input (its keyed
+    // probe shows a screen the unkeyed one did not), so only it makes the run — asked of this one's, neither would.
+    const keyed = join(tmp, 'pair-prev', sha, 'A.json');
+    writeFileSync(keyed, JSON.stringify({ ...read(keyed), shots: ['a screen only the keys reach'] }));
+    const long = (await run(now, 'pair', ['--beside', prev, '--beside-out', join(tmp, 'pair-prev')], 'long')) === 0;
+    cases.push(['--beside: a long run is owed by the binary whose own probes took input — not by the one beside it', long && ran() === 'prev wall' && existsSync(join(tmp, 'pair-prev', sha, 'L.json')) && !existsSync(join(tmp, 'pair', sha, 'L.json'))]);
     const t0 = Date.now();
     const cut = await run(slow, 'cut', ['--probe-clock', 'emulated', '--kill-after', '1']);
     cases.push(['a probe on the emulated clock that the census cut at its kill timer leaves no record — unmeasured, never a boot failure', cut === 0 && Date.now() - t0 < 15000 && !existsSync(join(tmp, 'cut', sha, 'A.json'))]);
