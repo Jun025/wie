@@ -77,3 +77,5 @@ rc=0
 - 이용자 소식 한 건: `docs/player-updates/2026-12-27-ktf-large-screen-build-joins-the-list.json`(`new-support` · 새 행 하나 · 문장에 게임 이름 없음 · PR #776). `node scripts/player-data.mjs` 는 그 뒤에도 rc 0 이다(228 updates).
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 4파일의 본문 전체): BOUNDED 1093회 / 351쌍 · PREFIX-EMBEDDED 4회 / 4쌍 · SUFFIX-ATTACHED 60회 / 18쌍. 이 수는 거의 전부 원래 있던 것이다 — `compat.json` 은 목록 430행의 이름을 싣는 파일이고 `scripts/player-data.mjs` 의 손 표는 목록의 `title` 을 정하는 표다.
 - 이 회차가 더한 줄에 걸린 이름은 하나, 네 번이다: 새 행의 `title` · `fileTitle` · `game`(`compat.json` 3회)과 `SAME_GAME` 의 한 줄(`scripts/player-data.mjs` 1회). 종전 행이 이미 싣고 있던 이름이다. 이 문서와 이용자 소식에는 그 이름을 적지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=4 tree=7d32f1fa7d4572df B=1093/351 P=4/4 S=60/18 -->
