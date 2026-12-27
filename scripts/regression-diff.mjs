@@ -34,6 +34,7 @@
 //        relative to the caller's directory names nothing (rc 1).
 //   node scripts/regression-diff.mjs progress-pick --base <compat> --new <compat> --record <tsv> --clock <clock.tsv>
 //        --keys <docs/keys> --recipes "<dir> …" --rows <n> [--changed <file of paths>] --out <titles>
+//        [--owed <the previous round's progress.titles> --owed-date <that round's date>]
 //   node scripts/regression-diff.mjs progress-pair --round <dir> --new <compat> --out <titles>
 //   report: [--progress <round dir> --progress-record <tsv>]   see «Play progress» below. <round dir>/progress.failed
 //        (the census's: why this round has no pick) or a record that does not read → «못 잼» with the reason, and the
@@ -53,12 +54,21 @@
 //   status                  playable > limited > not-yet. A row outside --long reads `limited` for want of a
 //                           long run; when that is all it lacks it keeps its base status (lifted()).
 //   progress                never read off compat (there it is the key policy's verdict, with no script). See below.
+// A starved probe: the probes are on the wall clock, so a busy host hands a title fewer of its 30 s and it is read
+// wherever it got to. `report` asks the census's `starvedTicks` of the round's own records (<out>/<sha256>/A·B.json,
+// beside --new and --pair). A probe axis — and the status it took with it — that went DOWN in the round AND in the pair,
+// both times off such a probe, is no reading: the row is listed under «미측 행» with the ticks of the four runs and is
+// neither a candidate nor a suspect. One clean reading of the two keeps the rule above (a DOWN twice is a suspect), and
+// an `ok` off a starved probe stands — load only takes away. Every title is probed again next round.
 // Play progress — «does a title that got into play still get there»: only rows that have a script (a docs/keys file
 // the clock list names, else game_lab/recipes-progress, else recipes-long), each against ITS OWN last record, not
 // compat's. The run is the census's `--only progress` with the script as prefix, 600 s on the emulated clock — the same
-// run whatever the host load. `progress-pick` takes --rows of them a round, the carriers this week's engine changes
-// touched first (wie-ktf/ · wie-lgt/ · wie-skt/ · wie-j2me/ in --changed), then the longest unmeasured: the rest wait
-// their turn. The titles file lists them in that order and the census runs them in it. A row that reads lower than its
+// run whatever the host load. `progress-pick` takes --rows of them a round: first the rows the previous round picked and
+// did not get to (--owed: its pick, less the rows whose record line it dated), in the order it had them — on a day the
+// probes use up the round, two rows are run and the other eighteen are next week's first eighteen, whatever changed that
+// week (before, a week with other carriers put never-measured rows ahead of them: docs/report/0757 §3). Then the carriers
+// this week's engine changes touched (wie-ktf/ · wie-lgt/ · wie-skt/ · wie-j2me/ in --changed), then the longest
+// unmeasured: the rest wait their turn. The titles file lists them in that order and the census runs them in it. A row that reads lower than its
 // record (ok > stuck > error) is run once more (`progress-pair` → P2), and only when the pair is lower too is it raised
 // — as one of two:
 //   퇴행 의심        both runs are blocked: a FAIL, a dead guest thread, or every timed frame of the last third one picture.
@@ -86,9 +96,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { intakeLinks, native } from './content-key.mjs';
-import { parseTitles, population, progressRun, shotTime } from './playability-census.mjs';
+import { parseTitles, population, progressRun, shotTime, starvedTicks } from './playability-census.mjs';
 
 // `short` (the guest ended the long run early) is a measured value here, ranked with `no`: a row the shipped
 // page calls longplay `ok` that now quits by itself went down. It read `unknown` until the 14 rows that already
@@ -136,7 +146,8 @@ function rowDrift(b, n, long) {
   return out;
 }
 
-export function drift(base, cur, long = new Set(), switched = new Set()) {
+// `starved(sha256)`: the ticks of that row's probes when the host starved one of them, else null (starvedIn below).
+export function drift(base, cur, long = new Set(), switched = new Set(), starved = () => null) {
   const B = rows(base);
   const down = [];
   const up = [];
@@ -159,9 +170,10 @@ export function drift(base, cur, long = new Set(), switched = new Set()) {
     const ds = rowDrift(b, n, ran);
     const probeDown = ds.some((d) => d.dir === 'down' && PROBE_AXES.includes(d.axis));
     const byClock = (d) => ran && switched.has(sha.slice(0, 12)) && (['longplay', 'sound'].includes(d.axis) || (d.axis === 'status' && !probeDown));
+    const hungry = probeDown ? starved(sha) : null;
     for (const d of ds) {
       const to = d.dir === 'up' ? up : byClock(d) ? clock : d.axis !== 'status' && policyRow(b) ? policy : down;
-      to.push({ sha12: sha.slice(0, 12), rowStatus, ...d });
+      to.push({ sha12: sha.slice(0, 12), rowStatus, ...d, ...(hungry && to === down && [...PROBE_AXES, 'status'].includes(d.axis) ? { starved: hungry } : {}) });
     }
   }
   const added = [...rows(cur).keys()].filter((s) => !B.has(s)).map((s) => s.slice(0, 12));
@@ -176,6 +188,18 @@ export const changed = (prev, cur) => {
 
 // A candidate stands as a suspect when the pair shows the same row going down on the same axis.
 export const confirm = (cands, pairDown) => cands.map((c) => ({ ...c, pair: pairDown.find((p) => p.sha12 === c.sha12 && p.axis === c.axis) ?? null }));
+// A DOWN that the round and its pair both read off a starved probe is no reading (header «A starved probe»): out of the
+// candidates, its row among the unmeasured.
+export function settle(d, pairDown) {
+  const all = confirm(d.down, pairDown);
+  const hungry = all.filter((c) => c.starved && c.pair?.starved);
+  return { cands: all.filter((c) => !hungry.includes(c)), hungry, unmeasured: [...new Set([...d.unmeasured, ...hungry.map((c) => c.sha12)])] };
+}
+// The probe records beside a round's compat (<out>/compat.json → <out>/<sha256>/A.json · B.json), for drift().
+export const starvedIn = (compat) => (sha) => {
+  const runs = ['A', 'B'].map((stem) => readOr(join(dirname(compat), sha, `${stem}.json`), readJson, null));
+  return runs.some(starvedTicks) ? runs.map((r) => r?.ticks ?? '—').join('/') : null;
+};
 // The pair needs the long run when the downgrade is one only a long run can show.
 const suspectRows = (cands) => new Set(cands.filter((c) => c.pair).map((c) => c.sha12)).size;
 const needsLong = (c, long) => long.has(c.sha12) && ['longplay', 'sound', 'status'].includes(c.axis);
@@ -245,7 +269,7 @@ const titleLines = (text) => text.split('\n').map((l) => l.split('#')[0].trim().
 const CARRIER = /^wie-(ktf|lgt|skt|j2me)\//;
 
 // This round's scripted rows: [sha12, script path] in the order they are owed, and the counts for the round file.
-export function progressPick({ base, cur, record, clock, keysDir, recipeDirs, changed = [], count }) {
+export function progressPick({ base, cur, record, clock, keysDir, recipeDirs, changed = [], owed = [], count }) {
   const named = new Map(clock.split('\n').map((l) => l.split('\t')).filter((c) => c[1] === 'emulated').map((c) => [c[0], /(\S+\.keys)/.exec(c[2] ?? '')?.[1]]));
   const scriptOf = (s) => [named.get(s) && join(keysDir, named.get(s)), ...recipeDirs.map((d) => join(d, `${s}.keys`))].find((p) => p && existsSync(p));
   const first = new Set(changed.map((p) => CARRIER.exec(p)?.[1].toUpperCase()).filter(Boolean));
@@ -253,23 +277,26 @@ export function progressPick({ base, cur, record, clock, keysDir, recipeDirs, ch
   const scripted = base.entries.map((e) => ({ sha12: e.sha256.slice(0, 12), platform: e.platform, script: scriptOf(e.sha256.slice(0, 12)), n: C.get(e.sha256) })).filter((r) => r.script);
   // A row whose probes did not boot and draw this round has no play to reach; the probe axes speak for it.
   const eligible = scripted.filter((r) => r.n && norm(r.n.axes.boot) === 'ok' && norm(r.n.axes.render) === 'ok');
-  const key = (r) => `${first.has(r.platform) ? 0 : 1} ${record.get(r.sha12)?.measured || '0000-00-00'} ${r.sha12}`;
+  const turn = (r) => String(owed.includes(r.sha12) ? owed.indexOf(r.sha12) : 9999).padStart(4, '0');
+  const key = (r) => `${turn(r)} ${first.has(r.platform) ? 0 : 1} ${record.get(r.sha12)?.measured || '0000-00-00'} ${r.sha12}`;
   eligible.sort((a, b) => key(a).localeCompare(key(b)));
   // On record and with no script any more: the row left the watch, and only its name can say so.
   const gone = [...record.keys()].filter((s) => !scriptOf(s)).sort();
-  return { picked: eligible.slice(0, count), scripted: scripted.length, eligible: eligible.length, first: [...first].sort(), gone };
+  return { picked: eligible.slice(0, count), scripted: scripted.length, eligible: eligible.length, first: [...first].sort(), gone, owed: eligible.filter((r) => owed.includes(r.sha12)).length };
 }
+// What a round still owes the rows it picked: those whose record line it did not date (progressRound: `spent`).
+export const owedRows = (titles, record, date) => titleLines(titles).map((c) => c[0]).filter((s) => record.get(s)?.measured !== date);
 // The round's progress.titles: the counts for the round file, then a census --titles line a row, in turn order. Every
 // line is on the emulated clock — on the wall clock the same script lands on other screens under load (docs/report/0738).
 export const pickTitles = (pick) =>
-  [`# scripted=${pick.scripted} eligible=${pick.eligible} first=${pick.first.join(',')} gone=${pick.gone.join(',')}`, ...pick.picked.map((r) => `${r.sha12} 600 ${resolve(r.script)} emulated`)].map((l) => l + '\n').join('');
+  [`# scripted=${pick.scripted} eligible=${pick.eligible} first=${pick.first.join(',')} gone=${pick.gone.join(',')} owed=${pick.owed}`, ...pick.picked.map((r) => `${r.sha12} 600 ${resolve(r.script)} emulated`)].map((l) => l + '\n').join('');
 
 // The round's progress rows judged, and the record as this round leaves it. Reads <round>/progress.titles ·
 // progress.base.tsv (the record as it was when the round picked — a resumed round reads the same) · out/<sha256>/P·P2.json.
 export function progressRound(dir, cur, date, pin) {
   const record = readRecord(join(dir, 'progress.base.tsv')); // first: a record that does not read is the reason there is no pick
   const text = readFileSync(join(dir, 'progress.titles'), 'utf8');
-  const head = /^# scripted=(\d+) eligible=(\d+) first=(\S*)(?: gone=(\S*))?/m.exec(text) ?? [];
+  const head = /^# scripted=(\d+) eligible=(\d+) first=(\S*)(?: gone=(\S*))?(?: owed=(\d+))?/m.exec(text) ?? [];
   const full = new Map(cur.entries.map((e) => [e.sha256.slice(0, 12), e.sha256]));
   const out = [];
   for (const [s, , script] of titleLines(text)) {
@@ -290,7 +317,7 @@ export function progressRound(dir, cur, date, pin) {
     else if (spent) record.set(s, rec ? { ...rec, measured: date } : { measured: date, verdict: '-', pin: '-', script: script8 ?? '-' });
   }
   const n = (...kinds) => out.filter((r) => kinds.includes(r.kind)).length;
-  return { rows: out, record, scripted: Number(head[1] ?? 0), eligible: Number(head[2] ?? 0), first: head[3] ?? '', gone: (head[4] ?? '').split(',').filter(Boolean), measured: out.length - n('unmeasured'), suspects: out.filter((r) => r.kind === 'suspect').map((r) => r.sha12) };
+  return { rows: out, record, scripted: Number(head[1] ?? 0), eligible: Number(head[2] ?? 0), first: head[3] ?? '', gone: (head[4] ?? '').split(',').filter(Boolean), owed: Number(head[5] ?? 0), measured: out.length - n('unmeasured'), suspects: out.filter((r) => r.kind === 'suspect').map((r) => r.sha12) };
 }
 const recordText = (record) => [...RECORD_HEAD, ...[...record].sort(([a], [b]) => a.localeCompare(b)).map(([s, r]) => [s, r.measured, r.verdict, r.pin, r.script].join('\t'))].join('\n') + '\n';
 const KIND_KO = { suspect: '**퇴행 의심**', stale: '대본 갱신 필요(전에는 닿던 대본)', 'no-reach': '못 잼 — 대본이 닿지 않음(닿은 기록 없음)', flap: '짝이 달라 접음', unmeasured: '못 잼', up: '올림', first: '첫 기록', same: '같음' };
@@ -306,7 +333,7 @@ function progressMarkdown(pr) {
   const kind = (r) => (r.kind === 'no-reach' && r.old ? `못 잼 — 바뀐 대본이 닿지 않음(옛 대본의 기록 ${r.old.verdict})` : KIND_KO[r.kind]);
   return {
     bullet: [
-      `- 플레이 진행(대본이 있는 행 · 대본 + 600s · 새 시계): 잰 행 ${pr.measured} · 내려간 행 ${n('suspect', 'stale')}(퇴행 의심 ${n('suspect')} · 대본 갱신 필요 ${n('stale')}) · 대본이 낡아 못 잰 행 ${n('no-reach')} · 못 잼 ${n('unmeasured')} · 짝이 달라 접음 ${n('flap')} — 이번 차례 ${pr.rows.length}행 / 대본 있는 행 ${pr.scripted}(프로브가 켜지고 그린 행 ${pr.eligible})${pr.first ? ` · 먼저 잰 통신사 ${pr.first}` : ''}`,
+      `- 플레이 진행(대본이 있는 행 · 대본 + 600s · 새 시계): 잰 행 ${pr.measured} · 내려간 행 ${n('suspect', 'stale')}(퇴행 의심 ${n('suspect')} · 대본 갱신 필요 ${n('stale')}) · 대본이 낡아 못 잰 행 ${n('no-reach')} · 못 잼 ${n('unmeasured')} · 짝이 달라 접음 ${n('flap')} — 이번 차례 ${pr.rows.length}행 / 대본 있는 행 ${pr.scripted}(프로브가 켜지고 그린 행 ${pr.eligible})${pr.owed ? ` · 지난 회차가 고르고 못 돌려 맨 앞에 둔 행 ${pr.owed}` : ''}${pr.first ? ` · 먼저 잰 통신사 ${pr.first}` : ''}`,
       ...(rescripted.length ? [`- 플레이 진행 — 대본이 바뀐 행 ${rescripted.length}(이번 판정이 새 대본의 첫 기록이다 · 옛 대본의 기록과 견주지 않았다): ${names(rescripted)}`] : []),
       ...(pr.gone?.length ? [`- ★플레이 진행 — 기록은 있는데 대본 파일이 없어진 행 ${pr.gone.length}(더는 재지 않는다 · 기록 줄은 그대로 뒀다): ${names(pr.gone)}`] : []),
     ],
@@ -343,7 +370,7 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
     '',
     '## 퇴행 의심 · 내림 후보 (sha12 · 축 · 전 → 후 · 짝 재측 · 재현)',
     '',
-    ...t(res.cands, '| sha12 | 축 | 전 | 후 | 짝 | 재현 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after} | ${c.pair?.after ?? (res.paired ? '같지 않음' : '미측')} | ${c.pair ? '**재현**' : '아니오'} | ${c.rowStatus} |`),
+    ...t(res.cands, '| sha12 | 축 | 전 | 후 | 짝 | 재현 | 행 상태(compat → 이번) |', (c) => `| \`${c.sha12}\` | ${c.axis} | ${c.before} | ${c.after}${c.starved ? ' (굶은 프로브)' : ''} | ${c.pair ? c.pair.after + (c.pair.starved ? ' (굶은 프로브)' : '') : res.paired ? '같지 않음' : '미측'} | ${c.pair ? '**재현**' : '아니오'} | ${c.rowStatus} |`),
     '',
     ...pm.section,
     ...(sus
@@ -363,6 +390,9 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
     `## 미측 행 (${res.unmeasured.length} — 굶은 프로브 · 시한에 끊긴 장주행 등, 판정 없음)`,
     '',
     res.unmeasured.length ? res.unmeasured.map((s) => `\`${s}\``).join(' ') : '(없음)',
+    ...(res.hungry?.length
+      ? ['', `- 굶은 프로브가 읽은 내림(본 · 짝 두 번 다 — 판정 없음 · 후보에서 뺐다 · 30초에 돈 tick A/B): ${res.hungry.filter((c) => c.axis !== 'status' || !res.hungry.some((o) => o.sha12 === c.sha12 && o.axis !== 'status')).map((c) => `\`${c.sha12}\` ${c.axis} ${c.before} → ${c.after} (본 ${c.starved} · 짝 ${c.pair.starved})`).join(' · ')}`]
+      : []),
     ...(res.added.length ? ['', `## compat 에 없는 행 (${res.added.length})`, '', res.added.map((s) => `\`${s}\``).join(' ')] : []),
     '',
   ].join('\n');
@@ -396,7 +426,9 @@ if (cmd === 'changed') {
   };
   console.log([...intakeLinks(readJson(opt.base).entries, opt.root, opt.corpus, keysOf).values()].filter(Boolean).length);
 } else if (cmd === 'progress-pick') {
-  const pick = progressPick({ base: readJson(opt.base), cur: readJson(opt.new), record: readRecord(opt.record), clock: readOr(opt.clock, (f) => readFileSync(f, 'utf8'), ''), keysDir: opt.keys, recipeDirs: opt.recipes.split(/\s+/).filter(Boolean), changed: readOr(opt.changed, (f) => readFileSync(f, 'utf8'), '').split('\n'), count: Number(opt.rows) });
+  const record = readRecord(opt.record);
+  const owed = owedRows(readOr(opt.owed, (f) => readFileSync(f, 'utf8'), ''), record, opt['owed-date']);
+  const pick = progressPick({ base: readJson(opt.base), cur: readJson(opt.new), record, owed, clock: readOr(opt.clock, (f) => readFileSync(f, 'utf8'), ''), keysDir: opt.keys, recipeDirs: opt.recipes.split(/\s+/).filter(Boolean), changed: readOr(opt.changed, (f) => readFileSync(f, 'utf8'), '').split('\n'), count: Number(opt.rows) });
   writeFileSync(opt.out, pickTitles(pick));
   console.log(pick.picked.length);
 } else if (cmd === 'progress-pair') {
@@ -426,9 +458,9 @@ if (cmd === 'changed') {
   const base = readJson(opt.base);
   const cur = readJson(opt.new);
   const long = sha12s(opt.long);
-  const d = drift(base, cur, long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined);
-  const pairDown = opt.pair ? drift(base, readJson(opt.pair), sha12s(opt['pair-long'])).down : [];
-  const res = { ...d, cands: confirm(d.down, pairDown), paired: Boolean(opt.pair) };
+  const d = drift(base, cur, long, opt['clock-switched'] ? sha12s(opt['clock-switched']) : undefined, starvedIn(opt.new));
+  const pairDown = opt.pair ? drift(base, readJson(opt.pair), sha12s(opt['pair-long']), undefined, starvedIn(opt.pair)).down : [];
+  const res = { ...d, ...settle(d, pairDown), paired: Boolean(opt.pair) };
   if (opt['clock-ran']) writeFileSync(opt['clock-ran'], lines(d.clockRan));
   // Play progress never stops the round file: a phase that left nothing readable is written as «못 잼», not as no rows.
   let progress = null;
@@ -490,6 +522,33 @@ if (cmd === 'changed') {
     ['a row missing from the round is unmeasured, not down', drift(base, { entries: [] }).unmeasured.length === 3 && drift(base, { entries: [] }).down.length === 0],
     ['changed: probe axes only', changed(base, cur).join() === '111111111111,222222222222'],
     ['the pair confirms the same axis only', confirm(d.down, [{ sha12: '111111111111', axis: 'input', after: 'no' }]).filter((c) => c.pair).length === 1],
+    ...(() => {
+      // Row 1's input went down, and its status with it. `thin`: read off a probe the host starved; `full`: off one it did not.
+      const thin = drift(base, cur, new Set(), new Set(), (sha) => (sha.startsWith('1') ? '857/618' : null));
+      const full = d;
+      const both = settle(thin, thin.down);
+      const longToo = drift(base, { entries: [row(1, 'limited', ax({ input: 'none', longplay: 'short' }))] }, L1, new Set(), () => '857/618');
+      const tmp = mkdtempSync(join(tmpdir(), 'wie-regression-starved-'));
+      const put = (sha, stem, r) => (mkdirSync(join(tmp, sha), { recursive: true }), writeFileSync(join(tmp, sha, `${stem}.json`), JSON.stringify(r)));
+      put('a', 'A', { stop: 'deadline', ms: 30024, ticks: 857, paints: 4 });
+      put('a', 'B', { stop: 'deadline', ms: 30000, ticks: 4949423, paints: 130 });
+      put('b', 'A', { stop: 'deadline', ms: 30000, ticks: 3426188, paints: 105 });
+      put('b', 'B', { stop: 'deadline', ms: 30000, ticks: 328, paints: 143 });
+      const at = starvedIn(join(tmp, 'compat.json'));
+      const md = markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...both, paired: true }, started: 0, now: 1, date: 'd' });
+      const out = [
+        ['a down read off a starved probe carries the ticks — the probe axis and the status it took, not an up or a quiet row', k(thin.down.filter((c) => c.starved === '857/618')) === '1:input 1:status' && thin.up.every((c) => !c.starved) && full.down.every((c) => !c.starved)],
+        ['… what only the long run lowered is not the probe\'s', k(longToo.down.filter((c) => c.starved)) === '1:input 1:status' && k(longToo.down.filter((c) => !c.starved)) === '1:longplay'],
+        ['starved in the round and in the pair: no reading — unmeasured, not a candidate, not a suspect', both.cands.length === 0 && suspectRows(both.cands) === 0 && both.unmeasured.join() === '111111111111' && k(both.hungry) === '1:input 1:status'],
+        ['… one clean reading of the two keeps it a suspect', suspectRows(settle(thin, full.down).cands) === 1 && suspectRows(settle(full, thin.down).cands) === 1 && settle(full, thin.down).unmeasured.length === 0],
+        ['… and a starved down the pair does not show again is a candidate that did not reproduce', settle(thin, []).cands.length === 2 && suspectRows(settle(thin, []).cands) === 0 && settle(thin, []).hungry.length === 0],
+        ['the probe records are read beside the compat: starved when either probe is, null when neither is or none is there', at('a') === '857/4949423' && at('b') === null && at('c') === null],
+        ['the round file lists the row as unmeasured, with the ticks of the four runs, once', md.includes('미측 1 ·') && md.includes('★퇴행 의심(짝 재현) **0행** · 내림 후보 0행(0건)') && md.includes('- 굶은 프로브가 읽은 내림(본 · 짝 두 번 다 — 판정 없음 · 후보에서 뺐다 · 30초에 돈 tick A/B): `111111111111` input ok → no (본 857/618 · 짝 857/618)\n') && ledgerWords({ ...thin, ...both }, null, null) === 'unmeasured=1'],
+        ['… and marks a starved reading that stayed a candidate', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...settle(thin, full.down), paired: true }, started: 0, now: 1, date: 'd' }).includes('| `111111111111` | input | ok | no (굶은 프로브) | no | **재현** |')],
+      ];
+      rmSync(tmp, { recursive: true, force: true });
+      return out;
+    })(),
     ...(() => {
       const lock = { knownIssues_ko: ['구매한 휴대폰에서만 켜지도록 잠긴 파일이라 여기서는 실행할 수 없어요.'] };
       const lb = { entries: [row(4, 'not-yet', ax(), lock), row(5, 'limited', ax({ longplay: 'unknown' }), { knownIssues_ko: ['그 서버가 지금은 없어'] })] };
@@ -687,6 +746,13 @@ if (cmd === 'changed') {
         })()],
         ['round: a run killed at the census\'s limit spends the turn — on record or not', cut.rows.filter((r) => r.kind === 'unmeasured' && r.now === 'killed').length === 2 && cut.record.get(A12)?.measured === '2026-01-18' && cut.record.get(A12)?.verdict === 'ok' && recordText(cut.record).includes(`${B12}\t2026-01-18\t-\t-\t${s8(join(tmp, 'recipes', `${B12}.keys`))}\n`) && !cut.record.has(C12)],
         ['… so the next round starts with the row that was never run, not with the killed ones', afterCut.picked.map((r) => r.sha12[0]).join('') === 'cab'],
+        ['… and the rows a round picked and did not get to are the next round\'s first, in the order it had them — before this week\'s carriers and before a row never measured', (() => {
+          // Last round picked b, c, a and ran b only (its line carries that round's date); this week's changes are LGT's (b).
+          const left = owedRows(`# scripted=3\n${B12} 600 x emulated\n${C12} 600 x emulated\n${A12} 600 x emulated\n`, rec({ b: '2026-01-18', a: '2026-01-11' }), '2026-01-18');
+          const next = progressPick({ ...pickArgs, record: rec({ b: '2026-01-18', a: '2026-01-11' }), owed: left, changed: ['wie-lgt/src/x.rs'], count: 2 });
+          const without = progressPick({ ...pickArgs, record: rec({ b: '2026-01-18', a: '2026-01-11' }), changed: ['wie-lgt/src/x.rs'], count: 2 });
+          return left.join() === [C12, A12].join() && next.picked.map((r) => r.sha12[0]).join('') === 'ca' && next.owed === 2 && without.picked.map((r) => r.sha12[0]).join('') === 'bc' && without.owed === 0 && pickTitles(next).startsWith('# scripted=4 eligible=3 first=LGT gone= owed=2\n');
+        })()],
         ['… and a turn with no verdict is no record: the row\'s next verdict is its first', firstAfterCut.kind === 'first' && firstAfterCut.base === null && !firstAfterCut.old],
         [`round: a lower row whose pair was killed spends its turn after ${PAIR_KILL_ROUNDS} round — one whose pair was not run does not`, PAIR_KILL_ROUNDS === 1 && pairCut.rows.find((r) => r.sha12 === A12).pair === 'killed' && pairCut.record.get(A12)?.measured === '2026-01-18' && pairCut.record.get(A12)?.verdict === 'ok' && lowNoPair.record.get(A12).measured === '2026-01-11'],
         ['record: a line cut in its verdict, cut in its script, or with a verdict that is none — the round stops with the reason, it is not «no record»', [lineA.replace(/k\t.*$/, ''), lineA.slice(0, -3), lineA.replace('\tok\t', '\tokay\t'), lineA.replace('\tok\t', '\t')].every((l, i) => /4번째 줄이 깨졌다/.test(brokenLine(l, i) ?? ''))],

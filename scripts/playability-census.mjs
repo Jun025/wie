@@ -309,6 +309,22 @@ export async function probe(t, d = join(out, t.sha), bin = opt.bin) {
 }
 let starved = 0;
 const starvedProbe = (r) => r.stop === 'deadline' && !r.paints && (r.ticks ?? 0) < 100;
+// The wider reading, for a caller that asks it of a verdict that went DOWN (regression-diff.mjs) — never a reason to
+// leave a probe unrecorded. A tick ends when its budget does (TICK_BUDGET_MS, wie-backend/src/executor.rs) or, sooner,
+// when every task sleeps past it — so a run whose every tick used its budget gets ms / TICK_BUDGET_MS of them and one
+// that idles spins through millions. A probe that ran to the deadline on under half of that, with next to no paints
+// to have spent the time on, had its ticks take over twice their budget: the host was not giving it its 30 s, and what
+// it read is where the title got to on that host. At the ceiling with nothing drawn it is a title that is really stuck.
+// Measured 2026-12-27 at load1 35–377 on 10 cores (docs/report/0757): of 850 probes 69 stayed under the ceiling
+// (328–1817 ticks; the other 781 start at 2272). The 61 of them that painted >= 50 times read as the shipped page
+// does; none painted 20–49 times; 8 painted < 20: 3 of the two rows whose input went DOWN (857 · 618 · 752 ticks — the
+// same titles idled through 1.6–4.9M in the runs that got their time), 1 above the half line (1346), and 4 of three
+// rows whose no-key probe shows one still picture and whose input read `ok`. Those three are why no tick count can
+// leave a probe unrecorded: a healthy row runs on as few. Only a DOWN is in doubt.
+//   ponytail: no quiet-host reference in that round — a title whose single steps outlast the budget would read the
+//   same on any host. A wall-clock-free probe (`--emulated-clock`) is the upgrade (0757 §4).
+export const TICK_BUDGET_MS = 14;
+export const starvedTicks = (r) => r?.stop === 'deadline' && (r.ticks ?? 0) < (r.ms ?? 30000) / TICK_BUDGET_MS / 2 && (r.paints ?? 0) < 20;
 
 // Speed is wall-clock, so a starved host reads as a slow game. `--only speed` re-measures the
 // titles that read below 0.9, alone (--jobs 1-2 is the point), into S.json; the judge takes the
@@ -1054,6 +1070,11 @@ if (cmd === 'selftest') {
     ['a probe that painted is', !starvedProbe({ stop: 'deadline', paints: 1, ticks: 3 })],
     ['a deadline after 100 ticks is a real hang', !starvedProbe({ stop: 'deadline', paints: 0, ticks: 100 })],
     ['an error is a real failure', !starvedProbe({ stop: 'error', paints: 0, ticks: 3 })],
+    ['a probe whose ticks took over twice their budget, painting next to nothing, was starved (857 ticks · 4 paints, 2026-12-27)', starvedTicks({ stop: 'deadline', ms: 30024, ticks: 857, paints: 4 }) && !starvedProbe({ stop: 'deadline', ticks: 857, paints: 4 })],
+    ['… one that painted its time away was not (328 ticks · 143 paints)', !starvedTicks({ stop: 'deadline', ms: 30459, ticks: 328, paints: 143 })],
+    ['… one that got its ticks and still drew nothing is really stuck', !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1900, paints: 0 }) && starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1071, paints: 0 }) && !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 1072, paints: 0 })],
+    ['… one that idled is read as it is, and so is one that ended by itself', !starvedTicks({ stop: 'deadline', ms: 30000, ticks: 4949423, paints: 5 }) && !starvedTicks({ stop: 'error', ticks: 3, paints: 0 }) && !starvedTicks(null)],
+    ['the tick budget is the engine\'s', readFileSync(new URL('../wie-backend/src/executor.rs', import.meta.url), 'utf8').includes(`pub const TICK_BUDGET_MS: u64 = ${TICK_BUDGET_MS};`)],
     ['--jobs defaults to half the cores, at most 3', jobsFor(undefined, 10) === 3 && jobsFor(undefined, 4) === 2],
     ['--jobs default is at least 1', jobsFor(undefined, 1) === 1],
     ['--jobs above ncpu is capped', jobsFor('32', 10) === 10],
