@@ -14,7 +14,7 @@ use super::{
 
 /// What the bundled font (Neo둥근모) is drawn on: 16 units an em, every outline edge on that grid. At a whole
 /// number of pixels a unit — an em of a multiple of 16 pixels — every edge is a pixel edge, so a glyph has no
-/// partly covered pixel. `FONT_SIZE` (an em of 13⅓ pixels) is not such a size, which is why text is soft there.
+/// partly covered pixel. `FONT_SIZE` (an em of 12 pixels — `FONT_EM`) is not such a size, which is why text is soft there.
 pub const FONT_GRID: u32 = 16;
 
 /// The line height every title is told (`javax.microedition.lcdui.Font.getHeight`), in its own units.
