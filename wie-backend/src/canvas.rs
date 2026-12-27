@@ -47,7 +47,7 @@ const FONT_EM: f32 = 12.0;
 /// - The stroke: a pixel holds 12/16 of one at most, so it is not the colour itself on its own — the pixels
 ///   that are lie where strokes meet. That is enough for the titles that read them back.
 ///
-/// So: more than 13/16, no more than 14/16 (measured over every Hangul syllable — docs/report/0756 §3).
+/// So: more than 13/16, no more than 14/16 (measured over every Hangul syllable — docs/report/0758 §3).
 const INK: f32 = 0.875;
 
 // The second field keeps every character `draw_text` has drawn, rasterized (clones share it). Outlining
@@ -1737,7 +1737,7 @@ mod tests {
     // test above is green with `뽄` and `쁜` one pixel apart where mixed all the way has them 1.76, and from 9/16
     // `0` and `8` are 2.44 apart for 3.57. So the pairs a player mixes up first, and the digits with a bowl among
     // themselves, stay as far apart as text mixed all the way has them at this em — the difference in coverage
-    // summed, in whole pixels; each floor is that text's own value (docs/report/0756 §3). `3` and `9` alone are
+    // summed, in whole pixels; each floor is that text's own value (docs/report/0758 §3). `3` and `9` alone are
     // 0.13 under theirs (4.70) and are held where they are. Measure the font again when `INK` or `FONT_EM` moves.
     #[test]
     fn test_look_alike_characters_are_no_closer_than_mixed_all_the_way() {

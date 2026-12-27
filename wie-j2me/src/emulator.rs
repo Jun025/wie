@@ -392,7 +392,7 @@ mod tests {
     // taken on `origin/main` cb8863de7, before the render scale existed; a change that moves them has changed
     // what an unscaled title draws (the fixtures: one filled rect / one drawString). The drawString one was taken
     // again each time text changed on purpose: a pixel a character covers well is the colour itself (`canvas::INK`,
-    // docs/report/0751), and a character is drawn on the handset's 12-pixel em (docs/report/0756) — the same
+    // docs/report/0751), and a character is drawn on the handset's 12-pixel em (docs/report/0758) — the same
     // string from the same pen position, each character 12 or 6 pixels on from the last.
     #[test]
     fn a_jar_without_the_line_is_drawn_as_it_always_was() {

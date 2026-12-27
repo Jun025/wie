@@ -46,7 +46,7 @@ fn injected_font_preserves_metrics_and_rasterization() {
     for font in [&static_font, &owned_font] {
         assert_eq!(string_width(font, "Hello, WIE!", 10.0), 66.0);
         assert_eq!(string_width(font, "가나다", 10.0), 36.0);
-        // the hash is of text on the handset's 12-pixel em, as `canvas::INK` draws it (docs/report/0756)
+        // the hash is of text on the handset's 12-pixel em, as `canvas::INK` draws it (docs/report/0758)
         assert_eq!(raster_hash(font), 0x366a1a660b03fccd);
         // again: this time from the glyphs the font kept
         assert_eq!(raster_hash(font), 0x366a1a660b03fccd);
