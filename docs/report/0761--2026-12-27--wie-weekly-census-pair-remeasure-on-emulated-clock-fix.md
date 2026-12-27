@@ -111,4 +111,6 @@ bash scripts/census-drive.sh --bin <323fda2d 의 release wie_validate> --out <sc
 
 ### 게임 파일명 유입
 
-INFLOW_PLACEHOLDER
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 6파일의 본문 전체): 유입 10쌍(BOUNDED 20회) + 판단 필요 1쌍(SUFFIX-ATTACHED 1회) · PREFIX-EMBEDDED 0. `0760` 이 센 값과 같다(그 파일의 같은 절) — 이 회차가 더한 줄에 걸린 것은 0 이다. BOUNDED 는 `AGENTS.md` 의 커밋된 시험 픽스처 이름과 시험 파일 이름 한 곳, SUFFIX-ATTACHED 는 `playability-census.mjs` 의 기존 주석 한 줄이다. 행은 sha256 앞 12자로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=6 tree=1913b2c35f636991 B=20/10 P=0/0 S=1/1 -->
