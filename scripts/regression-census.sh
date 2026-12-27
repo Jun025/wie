@@ -23,8 +23,9 @@
 #    that does not read, or is gone after a round that had one, is «못 잼» with the reason and is not written over; the
 #    phase never stops the round.
 # 6. evidence md (sha12 only) + one ledger line: WIE_REGRESSION_SUSPECT n=<n> pin=<sha8> | WIE_REGRESSION_CLEAR pin=<sha8>,
-#    then `unmeasured=<n>` (the round file's «미측 행»), `progress=<measured>/<picked>` and, when the previous round's
-#    leftovers could not be read, `recheck=failed`.
+#    then `unmeasured=<n>` (the round file's «미측 행»), `starved=<sha12>,…` (the rows of it whose DOWN both readings
+#    took off starved probes), `progress=<measured>/<picked>` and, when the previous round's leftovers could not be
+#    read, `recheck=failed`.
 # The corpus is game_lab/working · broken and then, for a listed title they do not hold, the intake queue
 # (WIE_INTAKE_ROOT, default ~/.local/share/fp-intake/<sha256>/game.bin): linked into the round by sha12, read where it
 # lies, never copied. No such directory: nothing changes. A bundle keeps no file name and the engine reads the container
@@ -114,12 +115,13 @@ if (a.includes('--seed')) {
     const clock = new Map(titles.map((c) => [c[0], c[3] ?? 'wall']));
     const long = (t) => (mode.includes('z-long-killed') && t === Z ? 'n/a' : ({ emulated: 'short', wall: 'ok' }[clock.get(t.slice(0, 12))] ?? 'n/a'));
     // `x-down`: X's probes read no input, in the round and in its pair — off probes that idled (5M ticks), or with
-    // `x-hungry` off probes that got 800 ticks of their 30 s and painted 4 times (playability-census.mjs `starvedTicks`).
+    // `x-hungry` off probes that got 800 ticks of their 30 s and painted 4 times (playability-census.mjs `starvedTicks`);
+    // `x-hungry-b`: only the probe that gets no keys (B) did — the one whose starving cannot take input down.
     const down = mode.includes('x-down');
     const played = (t) => row(t, long(t) === 'ok' && !(down && t === X) ? 'playable' : 'limited', { longplay: long(t), ...(down && t === X ? { input: 'none' } : {}) });
     const intake = dirs.find((d) => existsSync(join(d, `${W.slice(0, 12)}.zip`)));
     mkdirSync(`${arg('--out')}/${X}`, { recursive: true });
-    if (down) for (const stem of ['A', 'B']) writeFileSync(`${arg('--out')}/${X}/${stem}.json`, JSON.stringify({ stop: 'deadline', ms: 30000, paints: 4, ticks: mode.includes('x-hungry') ? 800 : 5e6 }));
+    if (down) for (const stem of ['A', 'B']) writeFileSync(`${arg('--out')}/${X}/${stem}.json`, JSON.stringify({ stop: 'deadline', ms: 30000, paints: 4, ticks: mode.includes('x-hungry-b') ? (stem === 'B' ? 800 : 5e6) : mode.includes('x-hungry') ? 800 : 5e6 }));
     put(`${arg('--out')}/compat.json`, [played(X), row(Y, 'limited', { input: 'none', longplay: 'n/a' }), played(Z), ...(intake ? [row(W, 'limited', { input: 'none', longplay: 'n/a' })] : [])]);
     writeFileSync(`${arg('--out')}/population.json`, JSON.stringify({ titles: [X, Y, Z].map((sha) => ({ sha, path: `/nonexistent/${sha.slice(0, 12)}.zip` })) }));
   }
@@ -200,7 +202,11 @@ JS
   echo 'x-down x-hungry' >"$S/mode"
   round 2026-02-24 "$S/base3.json"
   check '굶은 프로브가 본 · 짝 두 번 읽은 내림은 의심이 아니라 미측이다 — 회차 md 의 미측 행에 tick 과 함께 적힌다' "$(counts | cut -d' ' -f1-2) $(last) $(words | grep -o 'unmeasured=[0-9]*') $(grep -c "^- 굶은 프로브가 읽은 내림.*\`$X\` input ok → no (본 800/800 · 짝 800/800)" "$S/evid/2026-02-24.md")" "suspects 0 WIE_REGRESSION_CLEAR pin=$PIN8 unmeasured=1 1"
+  check '… 원장 줄이 그 행의 sha12 를 적는다' "$(words | cut -d' ' -f1-2)" "unmeasured=1 starved=$X"
   check '… 그 회차가 둘을 다 돌렸으면 다음 회차에 앞자리로 넘길 행이 없다' "$(grep -o 'owed=[0-9]*' "$S/root/2026-02-24/progress.titles")" 'owed=0'
+  echo 'x-down x-hungry-b' >"$S/mode"
+  round 2026-02-25 "$S/base3.json"
+  check '키를 넣은 프로브는 돌았고 키 없는 프로브만 굶은 채 본 · 짝 두 번 읽은 입력 내림은 의심이다 — 미측으로 숨지 않는다' "$(counts) $(last) $(words | grep -o 'unmeasured=[0-9]*') $(words | grep -c 'starved=')" 'suspects 1 · candidates 1 WIE_REGRESSION_SUSPECT n=1 unmeasured=0 0'
   : >"$S/mode"
   # The lease wait (census-drive.sh and the census themselves, a stand-in build-slot that lets go only after the deadline):
   # nothing is run past CENSUS_DEADLINE, and the call says more remain.

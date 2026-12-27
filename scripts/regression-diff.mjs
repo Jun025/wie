@@ -14,7 +14,8 @@
 //   report: [--clock-ran <file>]   written, a sha12 a line: the --clock-switched rows whose long run happened — they
 //        have had their first round.
 //   report: [--ledger <file>]   written: the words the census puts after its ledger line — `unmeasured=<n>` (the «미측 행»
-//        count: a round whose guards are killed every week is not a plain CLEAR), `progress=<measured>/<picked>`,
+//        count: a round whose guards are killed every week is not a plain CLEAR), `starved=<sha12>,…` (the rows of
+//        that count whose DOWN was read off starved probes twice: at most three, then `+<n>`), `progress=<measured>/<picked>`,
 //        `recheck=failed`. [--recheck-failed <file>] [--reask <file>]: what `noted` left, for the round file.
 //   node scripts/regression-diff.mjs noted --base <compat> --new <compat> --long <titles> --clock-switched <file>
 //        [--asked <prev reask> --reask <file> --guards "<sha12> …"]
@@ -58,8 +59,11 @@
 // wherever it got to. `report` asks the census's `starvedTicks` of the round's own records (<out>/<sha256>/A·B.json,
 // beside --new and --pair). A probe axis — and the status it took with it — that went DOWN in the round AND in the pair,
 // both times off such a probe, is no reading: the row is listed under «미측 행» with the ticks of the four runs and is
-// neither a candidate nor a suspect. One clean reading of the two keeps the rule above (a DOWN twice is a suspect), and
-// an `ok` off a starved probe stands — load only takes away. Every title is probed again next round.
+// neither a candidate nor a suspect. «Such a probe» is the one whose starving can lower that axis: for input the probe
+// that got the keys (A) — a starved no-key probe (B) only reads toward `ok` — and for boot · render both (starvedIn).
+// One clean reading of the two keeps the rule above (a DOWN twice is a suspect), and an `ok` off a starved probe
+// stands — load only takes away. Every title is probed again next round, and the ledger line names the rows
+// (`starved=`), so a row that stays there week after week shows.
 // Play progress — «does a title that got into play still get there»: only rows that have a script (a docs/keys file
 // the clock list names, else game_lab/recipes-progress, else recipes-long), each against ITS OWN last record, not
 // compat's. The run is the census's `--only progress` with the script as prefix, 600 s on the emulated clock — the same
@@ -146,7 +150,8 @@ function rowDrift(b, n, long) {
   return out;
 }
 
-// `starved(sha256)`: the ticks of that row's probes when the host starved one of them, else null (starvedIn below).
+// `starved(sha256, axes)`: the ticks of that row's probes when the probe axes that went down (`axes`) were all read off
+// starved probes, else null (starvedIn below).
 export function drift(base, cur, long = new Set(), switched = new Set(), starved = () => null) {
   const B = rows(base);
   const down = [];
@@ -168,9 +173,9 @@ export function drift(base, cur, long = new Set(), switched = new Set(), starved
     if (ran && switched.has(sha.slice(0, 12))) clockRan.push(sha.slice(0, 12));
     const rowStatus = `${b.status} → ${n.status}`;
     const ds = rowDrift(b, n, ran);
-    const probeDown = ds.some((d) => d.dir === 'down' && PROBE_AXES.includes(d.axis));
-    const byClock = (d) => ran && switched.has(sha.slice(0, 12)) && (['longplay', 'sound'].includes(d.axis) || (d.axis === 'status' && !probeDown));
-    const hungry = probeDown ? starved(sha) : null;
+    const probeDown = ds.filter((d) => d.dir === 'down' && PROBE_AXES.includes(d.axis)).map((d) => d.axis);
+    const byClock = (d) => ran && switched.has(sha.slice(0, 12)) && (['longplay', 'sound'].includes(d.axis) || (d.axis === 'status' && !probeDown.length));
+    const hungry = probeDown.length ? starved(sha, probeDown) : null;
     for (const d of ds) {
       const to = d.dir === 'up' ? up : byClock(d) ? clock : d.axis !== 'status' && policyRow(b) ? policy : down;
       to.push({ sha12: sha.slice(0, 12), rowStatus, ...d, ...(hungry && to === down && [...PROBE_AXES, 'status'].includes(d.axis) ? { starved: hungry } : {}) });
@@ -195,10 +200,14 @@ export function settle(d, pairDown) {
   const hungry = all.filter((c) => c.starved && c.pair?.starved);
   return { cands: all.filter((c) => !hungry.includes(c)), hungry, unmeasured: [...new Set([...d.unmeasured, ...hungry.map((c) => c.sha12)])] };
 }
-// The probe records beside a round's compat (<out>/compat.json → <out>/<sha256>/A.json · B.json), for drift().
-export const starvedIn = (compat) => (sha) => {
-  const runs = ['A', 'B'].map((stem) => readOr(join(dirname(compat), sha, `${stem}.json`), readJson, null));
-  return runs.some(starvedTicks) ? runs.map((r) => r?.ticks ?? '—').join('/') : null;
+// The probe records beside a round's compat (<out>/compat.json → <out>/<sha256>/A.json · B.json), for drift(). Whose
+// starving can take an axis down is the census's judgeRuns: input is `ok` when A (the keys) shows a screen B (none) did
+// not — a starved B has fewer screens and only ever reads toward `ok`, so A's alone counts; boot · render are `ok` when
+// either probe drew, so both must have starved. Asking either probe of every axis hid a dead input a healthy A read
+// twice whenever B starved (review of #779 — docs/report/0758).
+export const starvedIn = (compat) => (sha, axes) => {
+  const [A, B] = ['A', 'B'].map((stem) => readOr(join(dirname(compat), sha, `${stem}.json`), readJson, null));
+  return axes.every((a) => starvedTicks(A) && (a === 'input' || starvedTicks(B))) ? [A, B].map((r) => r?.ticks ?? '—').join('/') : null;
 };
 // The pair needs the long run when the downgrade is one only a long run can show.
 const suspectRows = (cands) => new Set(cands.filter((c) => c.pair).map((c) => c.sha12)).size;
@@ -399,9 +408,12 @@ function markdown({ base, cur, long, emulated = new Set(), res, pin, toolPin, st
 }
 
 // What follows the census's ledger line. `unmeasured` is the «미측 행» count: before it, a week whose guards were all
-// killed read as a bare CLEAR.
-const ledgerWords = (res, progress, recheckFailed) =>
-  [`unmeasured=${res.unmeasured.length}`, ...(progress ? [progress.failed ? 'progress=unmeasured' : `progress=${progress.measured}/${progress.rows.length}`] : []), ...(recheckFailed ? ['recheck=failed'] : [])].join(' ');
+// killed read as a bare CLEAR. `starved` names the rows of it whose DOWN both readings took off starved probes — the
+// first three and `+<the rest>` — so the same name two weeks running is seen in the ledger, not only in the round file.
+const ledgerWords = (res, progress, recheckFailed) => {
+  const thin = [...new Set((res.hungry ?? []).map((c) => c.sha12))];
+  return [`unmeasured=${res.unmeasured.length}`, ...(thin.length ? [`starved=${thin.slice(0, 3).join(',')}${thin.length > 3 ? `+${thin.length - 3}` : ''}`] : []), ...(progress ? [progress.failed ? 'progress=unmeasured' : `progress=${progress.measured}/${progress.rows.length}`] : []), ...(recheckFailed ? ['recheck=failed'] : [])].join(' ');
+};
 
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = {};
@@ -534,7 +546,30 @@ if (cmd === 'changed') {
       put('a', 'B', { stop: 'deadline', ms: 30000, ticks: 4949423, paints: 130 });
       put('b', 'A', { stop: 'deadline', ms: 30000, ticks: 3426188, paints: 105 });
       put('b', 'B', { stop: 'deadline', ms: 30000, ticks: 328, paints: 143 });
+      put('d', 'A', { stop: 'deadline', ms: 30000, ticks: 2341907, paints: 23 });
+      put('d', 'B', { stop: 'deadline', ms: 30000, ticks: 490, paints: 1 });
+      put('e', 'A', { stop: 'deadline', ms: 30024, ticks: 857, paints: 4 });
+      put('e', 'B', { stop: 'deadline', ms: 30000, ticks: 618, paints: 5 });
       const at = starvedIn(join(tmp, 'compat.json'));
+      // The four shapes of the review of #779 (docs/report/0758), through the records `report` reads: one row's axis read
+      // DOWN in the round and in its pair, each off its own A · B. `thin` got 857 ticks of its 30 s, `idle` 4M.
+      const thinRun = { stop: 'deadline', ms: 30024, ticks: 857, paints: 4 };
+      const idle = { stop: 'deadline', ms: 30000, ticks: 4000000, paints: 120 };
+      const one = { entries: [base.entries[0]] };
+      const S1 = base.entries[0].sha256;
+      let n = 0;
+      const read = (axes, a, b) => {
+        const dir = `r${n++}`;
+        put(join(dir, S1), 'A', a);
+        put(join(dir, S1), 'B', b);
+        return drift(one, { entries: [row(1, 'limited', ax({ ...axes, longplay: 'n/a' }))] }, new Set(), new Set(), starvedIn(join(tmp, dir, 'compat.json')));
+      };
+      const twice = (axes, a, b, a2, b2) => {
+        const s = settle(read(axes, a, b), read(axes, a2, b2).down);
+        return `suspects ${suspectRows(s.cands)} unmeasured ${s.unmeasured.length}`;
+      };
+      const noInput = { input: 'none' };
+      const noRender = { render: 'none', input: 'n/a' };
       const md = markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...both, paired: true }, started: 0, now: 1, date: 'd' });
       const out = [
         ['a down read off a starved probe carries the ticks — the probe axis and the status it took, not an up or a quiet row', k(thin.down.filter((c) => c.starved === '857/618')) === '1:input 1:status' && thin.up.every((c) => !c.starved) && full.down.every((c) => !c.starved)],
@@ -542,8 +577,15 @@ if (cmd === 'changed') {
         ['starved in the round and in the pair: no reading — unmeasured, not a candidate, not a suspect', both.cands.length === 0 && suspectRows(both.cands) === 0 && both.unmeasured.join() === '111111111111' && k(both.hungry) === '1:input 1:status'],
         ['… one clean reading of the two keeps it a suspect', suspectRows(settle(thin, full.down).cands) === 1 && suspectRows(settle(full, thin.down).cands) === 1 && settle(full, thin.down).unmeasured.length === 0],
         ['… and a starved down the pair does not show again is a candidate that did not reproduce', settle(thin, []).cands.length === 2 && suspectRows(settle(thin, []).cands) === 0 && settle(thin, []).hungry.length === 0],
-        ['the probe records are read beside the compat: starved when either probe is, null when neither is or none is there', at('a') === '857/4949423' && at('b') === null && at('c') === null],
-        ['the round file lists the row as unmeasured, with the ticks of the four runs, once', md.includes('미측 1 ·') && md.includes('★퇴행 의심(짝 재현) **0행** · 내림 후보 0행(0건)') && md.includes('- 굶은 프로브가 읽은 내림(본 · 짝 두 번 다 — 판정 없음 · 후보에서 뺐다 · 30초에 돈 tick A/B): `111111111111` input ok → no (본 857/618 · 짝 857/618)\n') && ledgerWords({ ...thin, ...both }, null, null) === 'unmeasured=1'],
+        ['the probe records are read beside the compat: an input DOWN is a starved reading when the probe that got the keys (A) was starved, whatever B got — null when A was not, or no record is there', at('a', ['input']) === '857/4949423' && at('e', ['input']) === '857/618' && at('b', ['input']) === null && at('d', ['input']) === null && at('c', ['input']) === null],
+        ['… a boot · render DOWN only when both were: either probe drawing is an `ok`', at('e', ['render']) === '857/618' && at('e', ['boot', 'render']) === '857/618' && at('a', ['render']) === null && at('d', ['render']) === null && at('d', ['boot']) === null],
+        ['input dead twice off a key probe that ran, the no-key probe starved both times: a suspect — a starved B only ever reads toward `ok` (990ae27f67e6 · 0ed66634d3dc had that shape on 2026-12-27)', twice(noInput, idle, thinRun, idle, thinRun) === 'suspects 1 unmeasured 0'],
+        ['… the round starved on both, the pair only on B: one clean reading of the two — a suspect', twice(noInput, thinRun, thinRun, idle, thinRun) === 'suspects 1 unmeasured 0'],
+        ['… the key probe starved both times, B not: no reading — unmeasured', twice(noInput, thinRun, idle, thinRun, idle) === 'suspects 0 unmeasured 1'],
+        ['… all four ran: a suspect', twice(noInput, idle, idle, idle, idle) === 'suspects 1 unmeasured 0'],
+        ['render gone twice: unmeasured only when both probes starved both times — one that ran and drew nothing is a reading', twice(noRender, thinRun, thinRun, thinRun, thinRun) === 'suspects 0 unmeasured 1' && twice(noRender, thinRun, idle, thinRun, idle) === 'suspects 1 unmeasured 0' && twice(noRender, idle, thinRun, idle, thinRun) === 'suspects 1 unmeasured 0'],
+        ['the round file lists the row as unmeasured, with the ticks of the four runs, once', md.includes('미측 1 ·') && md.includes('★퇴행 의심(짝 재현) **0행** · 내림 후보 0행(0건)') && md.includes('- 굶은 프로브가 읽은 내림(본 · 짝 두 번 다 — 판정 없음 · 후보에서 뺐다 · 30초에 돈 tick A/B): `111111111111` input ok → no (본 857/618 · 짝 857/618)\n') && ledgerWords({ ...thin, ...both }, null, null) === 'unmeasured=1 starved=111111111111'],
+        ['the ledger line names the starved rows, a row once — past three, the first three and how many more', ledgerWords({ unmeasured: Array(6), hungry: ['a', 'a', 'b', 'c', 'd', 'e'].map((sha12) => ({ sha12 })) }, { measured: 2, rows: Array(20) }, null) === 'unmeasured=6 starved=a,b,c+2 progress=2/20' && ledgerWords({ unmeasured: Array(3), hungry: ['a', 'b', 'c'].map((sha12) => ({ sha12 })) }, null, null) === 'unmeasured=3 starved=a,b,c' && ledgerWords({ unmeasured: ['x'], hungry: [] }, null, null) === 'unmeasured=1'],
         ['… and marks a starved reading that stayed a candidate', markdown({ base: { enginePin: 'x', entries: [] }, cur: { entries: [] }, long: new Set(), res: { ...thin, ...settle(thin, full.down), paired: true }, started: 0, now: 1, date: 'd' }).includes('| `111111111111` | input | ok | no (굶은 프로브) | no | **재현** |')],
       ];
       rmSync(tmp, { recursive: true, force: true });
