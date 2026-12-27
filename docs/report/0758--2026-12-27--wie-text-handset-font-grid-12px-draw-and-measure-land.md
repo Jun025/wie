@@ -431,6 +431,7 @@ main 과 브랜치의 같은 키 · 같은 장면을 2배(숫자는 5배)로 나
 - 신고 글은 읽지 않았다 · 신고 상태 쓰기 0 · 묶음의 `repro.json` 무변경. 신고 판의 파일은 코퍼스의 같은 sha256 을 썼다.
 - **임대.** 에뮬레이터 스윕은 전부 `build-slot run --long` 임대 안에서 동시 3 이하였다 — 임대 하나가 한 phase 다: 문턱별 두 판 1건 · main / 브랜치 306회 4건(780초 예산) · 키 대본 4건 · frame-parity 2건. **어긴 것 둘.** ⑴ 긴 대본 셋을 세 번씩 돌린 임대 하나가 46분을 쥐었다(`key-replay-stability` 는 예산 인자가 없고, 한 대본이 한 번에 22분이었다 · 목표는 30분). ⑵ 그 long 임대들이 도는 동안 short 임대의 단발 실행이 세 번 겹쳐 에뮬레이터가 잠깐 넷이었다 — 엔진 러너의 픽스처 여섯(약 2분) · 위 «release 빌드» 대조 세 판(약 1분) · 신고 판 `recipe` 값 두 번(각 2초).
 - 끝날 때 이 회차가 띄운 프로세스 0(`pgrep -f <스크래치 경로>` 로 pid 만 확인). `nohup` 0.
+- **main 을 합친 뒤.** PR 을 연 뒤 #777(`docs/report/0755` · ARM 해석기)이 착지해 `STATE.md` 가 겹쳤다. `origin/main` `3c908d215` 를 합치고(rebase 0) `STATE.md` 는 두 쪽을 다 남겼다 — 후보 ⑴ 은 이 브랜치의 것, ⑵ 의 머리줄은 main 의 것. 합친 트리에서 네 게이트 + beta 를 다시 돌렸다: 전부 rc 0 · 시험 바이너리 89개 · 통과 1218 · 실패 0 · 건너뜀 1(main 이 시험 일곱을 더했다). §5 · §6 의 표는 합치기 전의 밑동 `a45542568` 에 견준 값이다 — 그 착지는 글자를 건드리지 않는다.
 - 게임 파일명 유입(`node scripts/corpus-name-inflow.mjs` · 이 브랜치가 `origin/main` 에 견주어 더하거나 고친 7파일): 유입 9건(BOUNDED 9회 / 9쌍) · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 아홉 쌍은 전부 `test_data/` 에 커밋된 픽스처 이름이다(게임이 아니다) — 이 기록의 엔진 러너 줄에 여섯, 손댄 파일 둘(`STATE.md` · `wie-j2me/src/emulator.rs`)에 전부터 있던 셋. 판은 전부 sha12 로만 적었고 게임 안의 글은 옮기지 않았다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=36d48d776894ce01 B=9/9 P=1/1 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=7 tree=3243a8a25b16a1e1 B=9/9 P=1/1 S=0/0 -->
