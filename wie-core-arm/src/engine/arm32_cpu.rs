@@ -1,7 +1,7 @@
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use arm32_cpu::{Cpu, Memory, Mode, reg};
+use arm32_cpu::{Cpu, Memory, Mode, ThumbMemory, reg};
 use hashbrown::HashMap;
 
 // fork: `NULL_READ_LIMIT` is ours (the interpreter and the native executor share the one constant).
@@ -147,16 +147,23 @@ impl Arm32CpuEngine {
                 break EngineStopReason::Yield;
             }
 
+            // fork: as many Thumb instructions as run before a stop above is due — each as `step`
+            // runs it (`patches/arm32_cpu/src/fast.rs`). None ran: this one is `step`'s (ARM state, an
+            // svc, an undefined word, pc as an operand), as every instruction was before.
             let mut arm32cpu_memory = self.mem.as_arm32cpu_memory();
-            if !(self.cpu.step(&mut arm32cpu_memory)) {
-                let cpsr = self.cpu.reg_get(Mode::Undefined, reg::SPSR);
-                let lr = self.cpu.reg_get(Mode::User, reg::LR);
-                return Err(WieError::FatalError(self.undefined_instruction_message(pc, cpsr, lr)));
+            let mut ran = self.cpu.run_thumb(&mut arm32cpu_memory, end, count - budget_consumed);
+            if ran == 0 {
+                if !(self.cpu.step(&mut arm32cpu_memory)) {
+                    let cpsr = self.cpu.reg_get(Mode::Undefined, reg::SPSR);
+                    let lr = self.cpu.reg_get(Mode::User, reg::LR);
+                    return Err(WieError::FatalError(self.undefined_instruction_message(pc, cpsr, lr)));
+                }
+                ran = 1;
             }
             if let Some(x) = arm32cpu_memory.memory_error {
                 return Err(WieError::InvalidMemoryAccess(x));
             }
-            budget_consumed += 1;
+            budget_consumed += ran;
         };
 
         Ok(EngineRunResult {
@@ -508,6 +515,9 @@ impl EmulatedMemory {
     }
 
     /// The bytes of the page at `index` for a write: a reserved page gets them here.
+    // fork: inlined with `read_page` and `get_page` — a guest load or store was a call to each
+    // (3.12 → 3.06 ns per instruction on the ruler below, docs/report/0755 §2).
+    #[inline(always)]
     fn page_mut(&mut self, index: usize) -> Option<&mut [u8; PAGE_SIZE]> {
         let page = &mut self.pages[index];
         if page.bytes.is_none() && self.reserved.contains(&index) {
@@ -620,6 +630,7 @@ impl<'a> Arm32CpuMemory<'a> {
     /// and survived; faulting here stopped the title at its first serve (`docs/report/0391`).
     ///
     /// A reserved page nobody wrote reads 0 as well, and a read does not back it.
+    #[inline(always)]
     fn read_page(&mut self, addr: u32) -> Option<&[u8; PAGE_SIZE]> {
         let index = addr as usize / PAGE_SIZE;
         // `addr < NULL_READ_LIMIT` is in page 0, so one test of the page covers both cases below.
@@ -637,12 +648,28 @@ impl<'a> Arm32CpuMemory<'a> {
         self.get_page(addr).map(|x| &*x)
     }
 
+    #[inline(always)]
     fn get_page(&mut self, addr: u32) -> Option<&mut [u8; PAGE_SIZE]> {
         let page_data = self.emulated_memory.page_mut(addr as usize / PAGE_SIZE);
         if page_data.is_none() {
             self.memory_error = Some(addr);
         }
         page_data
+    }
+}
+
+impl ThumbMemory for Arm32CpuMemory<'_> {
+    /// From a backed page only: an unbacked one (null, reserved, unmapped) is `r16`'s to answer.
+    #[inline(always)]
+    fn fetch(&mut self, pc: u32) -> Option<u16> {
+        let page = self.emulated_memory.pages[pc as usize / PAGE_SIZE].bytes.as_deref()?;
+        let offset = (pc & PAGE_MASK) as usize;
+        Some(u16::from_le_bytes(page.get(offset..offset + 2)?.try_into().unwrap()))
+    }
+
+    #[inline(always)]
+    fn faulted(&self) -> bool {
+        self.memory_error.is_some()
     }
 }
 
@@ -1453,7 +1480,7 @@ mod tests {
             [R0, R1, R2, R3, R4, R5, R6, R7, R8, SB, SL, FP, IP, SP, LR, PC, Cpsr]
         };
         // (thumb code at 0x1000, r0, end, budgets of the successive runs) -> the way the last run stops
-        let cases: [(&[u8], u32, u32, &[u32], &str); 8] = [
+        let cases: [(&[u8], u32, u32, &[u32], &str); 13] = [
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[0, 2], "yield after 2"), // nop; nop; bx lr
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[2, 10], "end after 1"),
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[3], "end after 3"), // at the end with the budget spent: the end wins
@@ -1474,6 +1501,30 @@ mod tests {
                 &[10],
                 "Invalid memory access; address: 1342177280",
             ), // nop; ldr r0, [r0]
+            // The first loop runs Thumb in runs (`Cpu::run_thumb`); these stop inside one, or leave it.
+            (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[1, 1, 1], "end after 1"), // a run of one, three times
+            (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x1004, &[10], "end after 2"),      // the end in the middle of a run
+            (
+                &[0xc0, 0x46, 0x00, 0x60, 0xc0, 0x46],
+                0x5000_0000,
+                0x2000,
+                &[10],
+                "Invalid memory access; address: 1342177280",
+            ), // nop; str r0, [r0]; nop — the store fails and the nop behind it does not run
+            (
+                &[0xc0, 0x46, 0x00, 0x47],
+                0x5000_0001,
+                0x2000,
+                &[10],
+                "Invalid memory access; address: 1342177280",
+            ), // nop; bx r0 → Thumb code on a page that is not there
+            (
+                &[0xc0, 0x46, 0x00, 0x47, 0xc0, 0x46, 0xc0, 0x46, 0x1e, 0xff, 0x2f, 0xe1],
+                0x1008,
+                0x2000,
+                &[10],
+                "end after 3",
+            ), // nop; bx r0 → ARM state at 0x1008: bx lr
         ];
         for (code, r0, end, budgets, expected) in cases {
             let outcomes = [None, Some(Box::new(DeferredExecutor(Default::default())) as Box<dyn CompiledExecutor>)].map(|backend| {

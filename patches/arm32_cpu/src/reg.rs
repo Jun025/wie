@@ -158,6 +158,18 @@ impl RegFile {
         }
     }
 
+    /// wie patch: every slot at once, while the bank is the user/system one — there a register's
+    /// slot is its own number (`REG_MAP` row 0), which is what `Cpu::run_thumb` indexes by.
+    /// `the_user_bank_is_indexed_by_register_number` holds that row to it.
+    #[inline]
+    pub fn user_bank(&mut self) -> Option<&mut [u32; NUM_RGSR]> {
+        if self.bank == 0 {
+            Some(&mut self.reg)
+        } else {
+            None
+        }
+    }
+
     #[inline]
     pub fn get(&self, bank: usize, reg: Reg) -> u32 {
         self.reg[slot(bank, reg)]
@@ -182,6 +194,20 @@ impl IndexMut<Reg> for RegFile {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    // wie patch: `Cpu::run_thumb` indexes the user/system bank by register number.
+    #[test]
+    fn the_user_bank_is_indexed_by_register_number() {
+        for reg in 0..=CPSR {
+            assert_eq!(REG_MAP[0][reg as usize], reg as usize);
+        }
+        let mut file = RegFile::new_empty();
+        assert!(file.user_bank().is_some());
+        file.set(0, CPSR, 0x13); // supervisor
+        assert!(file.user_bank().is_none());
+        file.set(0, CPSR, 0x1f); // system shares the user bank
+        assert!(file.user_bank().is_some());
+    }
 
     // wie patch: `slot` answers for r0–r7, PC and CPSR without the table; this holds it to the table.
     #[test]

@@ -6,7 +6,7 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
 `[patch.crates-io]` and listed in its `members`, so `cargo test --all` / clippy / fmt cover it.
 `LICENSE` is the crate's MIT notice.
 
-**The changes** — three, all about what one guest instruction costs; none moves a register or a byte.
+**The changes** — four, all about what one guest instruction costs; none moves a register or a byte.
 
 1. `src/thumb.rs` `Instruction::decode` is one lookup in a 256-entry table on the top byte, instead
    of matching `INST_MATCH_ORDER`'s 21 rows in order (7.25 rows per instruction on average; that
@@ -23,9 +23,26 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
    `tests/banked_registers.rs` holds the two `Index` impls that call it — what an instruction's
    `self.reg[r]` goes through — in the five modes with a bank of their own; wie's guests run in
    System mode, where a `slot(0, idx)` there passes every other test.
+4. `src/fast.rs` (new) `Cpu::run_thumb`: a run of Thumb instructions in one loop, for a caller that
+   would otherwise call `step` once for each. pc and cpsr stay in locals for the run, the
+   instruction is dispatched once — on its top ten bits, which name its sub-operation — and the
+   caller's stops (a budget, an end address, pc under 0x1000) are tested here. Every arm is
+   `execute_thumb`'s arm for that sub-operation, calling the same helpers — except the flags of an
+   addition or a subtraction, computed without the helpers' branches
+   (`the_flags_of_add_and_sub_are_upstreams`). What has no arm (svc, undefined words, pc as a
+   hi-register operand, ARM state, a bank other than user/system) is left to `step`, untouched.
+   `run_thumb_is_step_for_every_word` holds one instruction through it to `step` on all 65,536
+   words in six register states — registers and memory. It asks two things of memory beyond
+   `Memory` (`ThumbMemory`: a fetch with no side effect, and whether an access failed), and
+   `src/reg.rs` hands it the user/system bank whole (`user_bank`).
+   Nothing is cached: the word is fetched and dispatched every time, so rewritten code needs no
+   invalidation and the change costs no memory.
 
-Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine
-(`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0634` §3).
+Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine with 1–3
+(`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0634` §3), and
+5.9 → 3.1 ns with 4. That is this Mac's native code: as the browser's wasm in V8 the same routine
+reads 5.3 → 4.2 ns, and nearly half of that gain is the branch-free flags (4.7 → 4.2), which native
+code does not show at all (`docs/report/0755` §2).
 
 **Carried along, not behaviour**:
 - The optional `serde-serialize` / `advanced_disasm` features and their `cfg` blocks are removed.
@@ -54,7 +71,8 @@ does not even print its `patch ... was not used` warning while this directory is
 test reading the lockfile for that line would have to be written with care, and would only run where tests run. `wie-core-arm/src/engine/arm32_cpu.rs` names
 `arm32_cpu::WIE_PATCH`, which only this copy exports, so that fallback is a compile error instead.
 When it fires: re-vendor the new release here and re-apply the changes (the table and its oracle
-test, the three `#[inline(always)]`, `slot` and its test, the marker), or drop the patch as below.
+test, the three `#[inline(always)]`, `slot` and its test, `src/fast.rs` with `user_bank` and the
+two lines in `src/lib.rs`, the marker), or drop the patch as below.
 
 **Drop the patch** when a released `arm32_cpu` decodes Thumb without the linear walk and costs no
 more per instruction on the ruler above — delete this
