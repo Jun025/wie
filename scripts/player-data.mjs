@@ -126,6 +126,8 @@ const SAME_NAME_HAND = {
   '3ccc6cf147d2': { variant: '작은화면' }, // 176*220
   '0bc9cc28c05a': { variant: '01.00.02' }, // app_info Ver
   '6f170f692586': { variant: '01.00.04' },
+  '7e2247bdf565': { variant: '작은화면' }, // PD006190 · Ver 02.00.03 both · DisplaySize 176*220 (0754)
+  '902466ac7e9e': { variant: '큰화면' }, // 240*320 — a file a player's library brought (intake), the other screen build of ↑
 };
 // (platform, game) groups whose rows were judged the same game; any other group of ≥2 rows ships `undetermined`.
 const SAME_GAME = new Set(
@@ -135,6 +137,7 @@ const SAME_GAME = new Set(
     ...['크로노스 윙', 'KBO프로야구2009', '드래곤나이트EX', '물가에돌튕기기3'], // 0560
     ...['영웅전설3 하얀마녀'], // 0585
     ...['던전앤파이터 격투가편', '던전앤파이터 귀검사'], // 0587
+    ...['랩업만이살길'], // 0754
   ]
     .map((t) => `KTF\t${t}`)
     .concat(['LGT\t영웅서기3', 'SKT\t웰루시아', 'SKT\t프린세스메이커4', 'SKT\t당신은골프왕'])
