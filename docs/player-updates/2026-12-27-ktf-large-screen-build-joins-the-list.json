@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "kind": "new-support",
+  "titles": [
+    "902466ac7e9e2da0f954531b50481dc6eb70661bceb3ea0b4aa7225f3da3eea8"
+  ],
+  "summary_ko": "지원 목록에 없던 게임 파일 한 판을 확인해 목록에 올렸어요. 이미 목록에 있는 게임의 큰 화면 판이고, 메뉴를 지나 게임 안까지 들어가 10분 동안 조작해도 멈추지 않았어요.",
+  "pr": "https://github.com/Jun025/wie/pull/776"
+}
