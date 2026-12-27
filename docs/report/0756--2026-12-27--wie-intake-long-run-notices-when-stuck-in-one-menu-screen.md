@@ -89,3 +89,5 @@
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 3파일의 본문 전체): BOUNDED 1회 / 1쌍 · PREFIX-EMBEDDED 0 · SUFFIX-ATTACHED 1회 / 1쌍.
 - 둘 다 원래 있던 줄이다. BOUNDED 는 `scripts/intake-verify.mjs` 자체 시험이 읽는 시험 고정물의 파일 이름(`test_data/` 의 추적되는 고정물 · 게임이 아니다)이고, SUFFIX-ATTACHED 는 `scripts/playability-census.mjs` 의 종전 안내 문장 속 낱말이다. 이 회차가 더한 줄에 걸린 것은 0이다(`git diff origin/main -U0` 의 더한 줄에서 두 낱말 0회).
 - 이 문서 · 커밋 메시지 · PR 에 게임 이름과 전체 해시는 적지 않았다(앞 12자만).
+
+
