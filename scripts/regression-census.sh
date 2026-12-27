@@ -428,7 +428,7 @@ if [[ -z ${WIE_REGRESSION_HAND:-} ]]; then
   # the week gone. A host that got busy during the speed axis is therefore waited for, not given up on.
   # · One number ends the wait, counted from the round's start (T0), like the round's own limit — which does not move,
   #   so the round still ends inside 6 h of its start and the wrapper's last slot inside its day. What the wait takes
-  #   the census loses: after the speed axis it took 2.78–4.20 h in the seven weekly rounds 10-25 … 12-20, and
+  #   the census loses: after the speed axis it took 2.78–4.20 h in the seven weekly rounds 10-25 … 12-20 that kept the axis's end, and
   #   6 h − 90 min = 4.5 h holds the longest; 3 h would have cut three of the seven at the limit (docs/report/0763).
   # · Nothing is held while it waits: no build-slot lease is asked for, and not the census lock. That lock belongs to
   #   one census call (its holder is that call's pid — playability-census.mjs hostLock); held here it would stop every
