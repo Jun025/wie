@@ -527,6 +527,10 @@ impl Display {
             Some(WIPIKeyCode::LEFT) => 2,
             Some(WIPIKeyCode::RIGHT) => 5,
             Some(WIPIKeyCode::FIRE) => 8,
+            // The rows getKeyCode below already had (upstream 5175dada9): a title that reads every
+            // negative key through here opens its menu on 90 and pauses on 91 (docs/report/0765).
+            Some(WIPIKeyCode::LEFT_SOFT_KEY) => 90,
+            Some(WIPIKeyCode::RIGHT_SOFT_KEY) => 91,
             Some(WIPIKeyCode::CLEAR) => 99,
             _ => key,
         };
@@ -608,6 +612,25 @@ mod test {
             assert_eq!(clear, -16);
             assert_eq!(game_a, 0);
             assert_eq!(invalid, 0);
+
+            Ok(())
+        })
+    }
+
+    // What the guest is handed for a key it asks about: each action getKeyCode names for a key the
+    // host can deliver comes back from that key, and a key with no action comes back as itself.
+    #[test]
+    fn test_get_game_action_is_the_inverse_of_get_key_code() -> Result<()> {
+        run_jvm_test(Box::new([wie_midp::get_protos().into(), get_protos().into()]), |jvm| async move {
+            for action in [1, 2, 5, 6, 8, 90, 91, 99] {
+                let key: i32 = jvm.invoke_static("org/kwis/msp/lcdui/Display", "getKeyCode", "(I)I", (action,)).await?;
+                let back: i32 = jvm.invoke_static("org/kwis/msp/lcdui/Display", "getGameAction", "(I)I", (key,)).await?;
+                assert_eq!(back, action, "key {key}");
+            }
+            for key in [-10, 35, 53] {
+                let same: i32 = jvm.invoke_static("org/kwis/msp/lcdui/Display", "getGameAction", "(I)I", (key,)).await?;
+                assert_eq!(same, key);
+            }
 
             Ok(())
         })

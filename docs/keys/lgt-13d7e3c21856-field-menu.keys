@@ -1,0 +1,20 @@
+# wie_validate --keys: LGT 13d7e3c21856 — 안내 → 로고 → 처음 메뉴(이어하기) → 슬롯 1 → 들판 → 왼쪽 소프트키 = 게임 메뉴.
+# Recorded 2026-12-29 on 6852b0b0d (docs/report/0765). Key names only — no game bytes.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. Every key is the default 0.15 s tap.
+#
+#   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/lgt-13d7e3c21856-field-menu.keys --emulated-clock
+#   node scripts/play-step.mjs <game> --keys docs/keys/lgt-13d7e3c21856-field-menu.keys -- --import-saves <save>
+#
+# ★It needs a save with a character in slot 1: with one the first menu opens on 이어하기, without one on 새로하기
+# and the same keys walk into the opening story instead. A report's bundle brings the save (`files.save`).
+# ★The last key is the one a player reported. The title's own 조작방법 page says 좌상단키 = 게임메뉴 and
+# 우상단키 = PAUSE; it reads every negative key through `Display.getGameAction` and waits for 90 and 91 there.
+# Before docs/report/0765 the engine handed the key back unchanged and the field stayed as it was; after it the
+# STATUS window covers the middle of the screen (`last_frame_center_nonuniform_pct` falls from 62.6 to 54.5 and `last_frame_nondominant_pct` rises from 67.3 to 77.7).
+# Timed on the emulated clock (`--emulated-clock`; docs/keys/clock.tsv). The head WAIT:5 is the boot wait.
+WAIT:5
+OK:3 WAIT:6       # 이용안내 → logos → title picture
+OK:3              # title → the first menu
+OK:3              # 이어하기 → the slot list
+OK:4 WAIT:4       # slot 1 → the field
+LSOFT:3           # 게임메뉴
