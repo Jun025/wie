@@ -128,6 +128,9 @@ const SAME_NAME_HAND = {
   '6f170f692586': { variant: '01.00.04' },
   '7e2247bdf565': { variant: '작은화면' }, // PD006190 · Ver 02.00.03 both · DisplaySize 176*220 (0754)
   '902466ac7e9e': { variant: '큰화면' }, // 240*320 — a file a player's library brought (intake), the other screen build of ↑
+  // 0766 — intake: its descriptor names it «영웅서기 Zero(진홍의 사도)», letter for letter the __adf__ Name of the listed KTF 60704ad61a47 (PD005576 · Ver 01.00.02 · 240*320); another main jar.
+  // Its own PID · Ver · DisplaySize were not read (the bundle stays shut), so the pair is not in SAME_GAME and carries no label.
+  e8f3f8d20aec: { title: '영웅서기 제로' },
 };
 // (platform, game) groups whose rows were judged the same game; any other group of ≥2 rows ships `undetermined`.
 const SAME_GAME = new Set(

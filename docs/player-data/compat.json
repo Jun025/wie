@@ -3768,7 +3768,31 @@
    "changes": [],
    "fileTitle": "영웅서기 제로",
    "game": "영웅서기 제로",
-   "variant": null
+   "variant": null,
+   "sameTitle": "undetermined"
+  },
+  {
+   "sha256": "e8f3f8d20aec8c66ec0d81eb4e4172dca509274318e2db56decab9a4d452d2ac",
+   "contentKey": "zip:2f34639c4407f8441e0f7e3935e09bdb",
+   "platform": "KTF",
+   "model": null,
+   "title": "영웅서기 제로",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "영웅서기 Zero(진홍의 사도)",
+   "game": "영웅서기 제로",
+   "variant": null,
+   "sameTitle": "undetermined"
   },
   {
    "sha256": "0f9e1026724df5521f87bbbacb2fb5f87a5c226ee86c847b0016cceac7079be1",
@@ -7743,6 +7767,30 @@
    "runtimeAdjustments": [
     "local-server"
    ]
+  },
+  {
+   "sha256": "f1307f4c29097c52fde6ce8837cc983b293e1ef164f0efaf7180a51c2408b491",
+   "contentKey": "zip:7380e409a799cf6c8da99ac7b20406f5",
+   "platform": "LGT",
+   "model": "clet",
+   "title": "테일즈위버 루시안칼츠편",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "no",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [
+    "소리가 나지 않을 수 있어요."
+   ],
+   "changes": [],
+   "fileTitle": "테일즈위버 루시안칼츠편",
+   "game": "테일즈위버 루시안칼츠편",
+   "variant": null
   },
   {
    "sha256": "f5e21001612d95d72f20277f9c42d19f6c2ee07c0dc93151ecccc257f95217b6",
