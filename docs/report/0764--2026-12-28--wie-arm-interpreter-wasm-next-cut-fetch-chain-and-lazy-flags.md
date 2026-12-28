@@ -243,3 +243,5 @@ main = `49d9dee979c8`(`origin/main`) · 이 PR = `c50f5d320278`(엔진을 실은
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 6파일의 본문 전체): 유입 7건(BOUNDED · 7회 / 7쌍) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 1.
 7쌍은 전부 이 repo 의 `test_data/` 에 커밋된 자작 픽스처 이름이다(코퍼스의 파일 이름과 겹친다): `STATE.md` 의 1쌍은 **이미 있던 줄**이고(이 회차가 고친 줄에는 0건), 이 문서의 6쌍은 §6 러너 블록 표에 적은 픽스처 여섯이다.
 판은 sha12 로만 적었고, 신고 글과 게임 이름 · 화면의 글귀는 옮기지 않았다(§4 의 끝 화면은 «검은 화면 · 그림이 가득한 장면» 으로만 적었다).
+
+<!-- corpus-name-inflow v1 subjects=6 tree=d67a14f8ef301734 B=7/7 P=1/1 S=0/0 -->
