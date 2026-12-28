@@ -32,17 +32,30 @@ published tarball, the one `Cargo.lock` pinned before this patch). Applied by th
    (`the_flags_of_add_and_sub_are_upstreams`). What has no arm (svc, undefined words, pc as a
    hi-register operand, ARM state, a bank other than user/system) is left to `step`, untouched.
    `run_thumb_is_step_for_every_word` holds one instruction through it to `step` on all 65,536
-   words in six register states — registers and memory. It asks two things of memory beyond
-   `Memory` (`ThumbMemory`: a fetch with no side effect, and whether an access failed), and
-   `src/reg.rs` hands it the user/system bank whole (`user_bank`).
-   Nothing is cached: the word is fetched and dispatched every time, so rewritten code needs no
-   invalidation and the change costs no memory.
+   words in six register states — registers and memory. It asks three things of memory beyond
+   `Memory` (`ThumbMemory`: the stretch of code an instruction lies in, loads through a shared
+   borrow, and whether an access failed), and `src/reg.rs` hands it the user/system bank whole
+   (`user_bank`).
+   Two things more are shared across a run (`docs/report/0764`). The code is read from a stretch
+   of memory borrowed once (`ThumbMemory::code`) instead of looked up for every instruction: a
+   load goes through a shared borrow and leaves it standing, a store ends it — the borrow checker
+   holds that, a fetch from the old stretch after a store does not compile — and the next
+   instruction starts from a stretch borrowed anew. And N, Z, C and V stay in locals of their own,
+   folded into cpsr at the one way out of the loop. `a_run_of_many_is_as_many_steps` holds runs of
+   several instructions to `step` (random code in registers that point into it, so stores rewrite
+   the code ahead), and `the_flags_are_in_cpsr_at_every_way_out` every stop behind an instruction
+   that set the flags.
+   Nothing is cached: the word is read where it lies and dispatched every time, so rewritten code
+   needs no invalidation and the change costs no memory.
 
 Together: 8.3 → 5.7 ns per guest instruction on wie-core-arm's ruler routine with 1–3
 (`interpreter_cost_per_instruction`; 2 alone 6.4, 3 alone 7.4 — `docs/report/0634` §3), and
 5.9 → 3.1 ns with 4. That is this Mac's native code: as the browser's wasm in V8 the same routine
 reads 5.3 → 4.2 ns, and nearly half of that gain is the branch-free flags (4.7 → 4.2), which native
-code does not show at all (`docs/report/0755` §2).
+code does not show at all (`docs/report/0755` §2). The borrowed stretch and the flags in locals
+read 3.8 → 2.7 ns on that routine in V8 and 0.72 of what an instruction cost before over stretches
+of six reported titles' own code — natively 3.94 → 3.77 (`docs/report/0764` §2–§3; each pair is
+of one day, and the days differ).
 
 **Carried along, not behaviour**:
 - The optional `serde-serialize` / `advanced_disasm` features and their `cfg` blocks are removed.
