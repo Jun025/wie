@@ -101,3 +101,9 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 93 filtered out
 - `docs/player-updates/` 항목에는 화면에서 효과를 본 15판(신고된 판 + §4 의 14판)을 올렸다.
 - upstream 의 같은 커밋이 다음 동기화에서 들어오면 두 줄이 같아 충돌하지 않는다. 주석 두 줄은 우리 쪽에만 있다.
 - proposals 0.
+
+### 8. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 6파일의 본문 전체): 유입 6건(BOUNDED · 6회 / 6쌍) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 1쌍.
+6쌍은 전부 이 repo 의 `test_data/` 에 커밋된 자작 픽스처 이름이다(§6 의 러너 줄에 적은 여섯 · 코퍼스의 파일 이름과 겹친다).
+판은 sha12 로만 적었고, 신고 글과 게임 이름은 옮기지 않았다.
