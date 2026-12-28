@@ -110,4 +110,4 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 93 filtered out
 6쌍은 전부 이 repo 의 `test_data/` 에 커밋된 자작 픽스처 이름이다(§6 의 러너 줄에 적은 여섯 · 코퍼스의 파일 이름과 겹친다).
 판은 sha12 로만 적었고, 신고 글과 게임 이름은 옮기지 않았다.
 
-<!-- corpus-name-inflow v1 subjects=6 tree=389361042a751383 B=6/6 P=5/1 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=6 tree=bc5ff60628a3baa5 B=6/6 P=5/1 S=0/0 -->
