@@ -1,5 +1,8 @@
 use alloc::{boxed::Box, format, string::String, vec::Vec};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::{
+    cell::Cell,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use arm32_cpu::{Cpu, Memory, Mode, ThumbMemory, reg};
 use hashbrown::HashMap;
@@ -160,7 +163,7 @@ impl Arm32CpuEngine {
                 }
                 ran = 1;
             }
-            if let Some(x) = arm32cpu_memory.memory_error {
+            if let Some(x) = arm32cpu_memory.memory_error.get() {
                 return Err(WieError::InvalidMemoryAccess(x));
             }
             budget_consumed += ran;
@@ -304,7 +307,7 @@ impl ArmEngine for Arm32CpuEngine {
                 let lr = self.cpu.reg_get(Mode::User, reg::LR);
                 return Err(WieError::FatalError(self.undefined_instruction_message(pc, cpsr, lr)));
             }
-            if let Some(x) = arm32cpu_memory.memory_error {
+            if let Some(x) = arm32cpu_memory.memory_error.get() {
                 return Err(WieError::InvalidMemoryAccess(x));
             }
             budget_consumed += 1;
@@ -610,14 +613,15 @@ impl EmulatedMemory {
 
 struct Arm32CpuMemory<'a> {
     emulated_memory: &'a mut EmulatedMemory,
-    memory_error: Option<u32>,
+    /// The address of the last access that failed. A `Cell`: a load takes this object shared (`ThumbMemory`).
+    memory_error: Cell<Option<u32>>,
 }
 
 impl<'a> Arm32CpuMemory<'a> {
     fn new(emulated_memory: &'a mut EmulatedMemory) -> Self {
         Self {
             emulated_memory,
-            memory_error: None,
+            memory_error: Cell::new(None),
         }
     }
 
@@ -631,10 +635,11 @@ impl<'a> Arm32CpuMemory<'a> {
     ///
     /// A reserved page nobody wrote reads 0 as well, and a read does not back it.
     #[inline(always)]
-    fn read_page(&mut self, addr: u32) -> Option<&[u8; PAGE_SIZE]> {
+    fn read_page(&self, addr: u32) -> Option<&[u8; PAGE_SIZE]> {
         let index = addr as usize / PAGE_SIZE;
+        let page = self.emulated_memory.pages[index].bytes.as_deref();
         // `addr < NULL_READ_LIMIT` is in page 0, so one test of the page covers both cases below.
-        if self.emulated_memory.pages[index].bytes.is_none() {
+        if page.is_none() {
             if addr < NULL_READ_LIMIT {
                 if !NULL_READ_SEEN.swap(true, Ordering::Relaxed) {
                     tracing::warn!("guest read through a null pointer ({addr:#x}) — reads as 0; logged once per process");
@@ -644,72 +649,65 @@ impl<'a> Arm32CpuMemory<'a> {
             if self.emulated_memory.reserved.contains(&index) {
                 return Some(&ZERO_PAGE);
             }
+            self.memory_error.set(Some(addr));
         }
-        self.get_page(addr).map(|x| &*x)
+        page
     }
 
     #[inline(always)]
     fn get_page(&mut self, addr: u32) -> Option<&mut [u8; PAGE_SIZE]> {
         let page_data = self.emulated_memory.page_mut(addr as usize / PAGE_SIZE);
         if page_data.is_none() {
-            self.memory_error = Some(addr);
+            self.memory_error.set(Some(addr));
         }
         page_data
     }
 }
 
 impl ThumbMemory for Arm32CpuMemory<'_> {
-    /// From a backed page only: an unbacked one (null, reserved, unmapped) is `r16`'s to answer.
+    /// The page `pc` is in, when it is backed: an unbacked one (null, reserved, unmapped) is `r16`'s to answer.
     #[inline(always)]
-    fn fetch(&mut self, pc: u32) -> Option<u16> {
+    fn code(&self, pc: u32) -> Option<(u32, &[u8])> {
         let page = self.emulated_memory.pages[pc as usize / PAGE_SIZE].bytes.as_deref()?;
-        let offset = (pc & PAGE_MASK) as usize;
-        Some(u16::from_le_bytes(page.get(offset..offset + 2)?.try_into().unwrap()))
+        Some((pc & !PAGE_MASK, page))
+    }
+
+    // fork: the three loads carry no `#[inline(always)]` — the compiler places them. Forced into the
+    // run loop they read 8 % slower per instruction as the browser's wasm, and forced out of it 3 %
+    // (0.78 · 0.74 against 0.72 of main — docs/report/0764 §3).
+    fn load8(&self, addr: u32) -> u8 {
+        self.read_page(addr).map_or(0, |page| page[(addr & PAGE_MASK) as usize])
+    }
+
+    fn load16(&self, addr: u32) -> u16 {
+        let offset = (addr & PAGE_MASK) as usize;
+        self.read_page(addr)
+            .map_or(0, |page| u16::from_le_bytes(page[offset..offset + 2].try_into().unwrap()))
+    }
+
+    fn load32(&self, addr: u32) -> u32 {
+        let offset = (addr & PAGE_MASK) as usize;
+        self.read_page(addr)
+            .map_or(0, |page| u32::from_le_bytes(page[offset..offset + 4].try_into().unwrap()))
     }
 
     #[inline(always)]
     fn faulted(&self) -> bool {
-        self.memory_error.is_some()
+        self.memory_error.get().is_some()
     }
 }
 
 impl Memory for Arm32CpuMemory<'_> {
     fn r8(&mut self, addr: u32) -> u8 {
-        let offset = addr & PAGE_MASK;
-
-        let page = self.read_page(addr);
-        if page.is_none() {
-            return 0;
-        }
-
-        let data = page.unwrap();
-
-        data[offset as usize]
+        self.load8(addr)
     }
 
     fn r16(&mut self, addr: u32) -> u16 {
-        let offset = addr & PAGE_MASK;
-
-        let page = self.read_page(addr);
-        if page.is_none() {
-            return 0;
-        }
-
-        let data = page.unwrap();
-
-        u16::from_le_bytes(data[offset as usize..offset as usize + 2].try_into().unwrap())
+        self.load16(addr)
     }
 
     fn r32(&mut self, addr: u32) -> u32 {
-        let offset = addr & PAGE_MASK;
-
-        let page = self.read_page(addr);
-        if page.is_none() {
-            return 0;
-        }
-
-        let data = page.unwrap();
-        u32::from_le_bytes(data[offset as usize..offset as usize + 4].try_into().unwrap())
+        self.load32(addr)
     }
 
     fn w8(&mut self, addr: u32, val: u8) {
@@ -802,7 +800,7 @@ mod tests {
         assert!(!engine.is_mapped(0x4fff_fffc, 8));
 
         let mut memory = engine.mem.as_arm32cpu_memory();
-        assert_eq!((memory.r8(0x4123_4567), memory.r32(0x4fff_fffc), memory.memory_error), (0, 0, None));
+        assert_eq!((memory.r8(0x4123_4567), memory.r32(0x4fff_fffc), memory.memory_error.get()), (0, 0, None));
         let mut bytes = [1; 8];
         engine.mem_read(0x4000_fffc, 8, &mut bytes).unwrap();
         assert_eq!(bytes, [0; 8]);
@@ -810,7 +808,7 @@ mod tests {
 
         let mut memory = engine.mem.as_arm32cpu_memory();
         memory.w32(0x4123_4564, 0x1234_5678);
-        assert_eq!((memory.r32(0x4123_4564), memory.memory_error), (0x1234_5678, None));
+        assert_eq!((memory.r32(0x4123_4564), memory.memory_error.get()), (0x1234_5678, None));
         engine.mem_write(0x4000_fffe, b"wxyz").unwrap();
         engine.mem_read(0x4000_fffe, 4, &mut bytes[..4]).unwrap();
         assert_eq!(&bytes[..4], b"wxyz");
@@ -819,7 +817,7 @@ mod tests {
         // Outside the range an unmapped page is still a fault.
         let mut memory = engine.mem.as_arm32cpu_memory();
         memory.w8(0x5000_0000, 1);
-        assert_eq!(memory.memory_error, Some(0x5000_0000));
+        assert_eq!(memory.memory_error.get(), Some(0x5000_0000));
         assert!(engine.mem_write(0x3fff_ffff, b"ab").is_err());
         assert!(engine.mem_read(0x4fff_ffff, 2, &mut bytes).is_err());
     }
@@ -1480,7 +1478,7 @@ mod tests {
             [R0, R1, R2, R3, R4, R5, R6, R7, R8, SB, SL, FP, IP, SP, LR, PC, Cpsr]
         };
         // (thumb code at 0x1000, r0, end, budgets of the successive runs) -> the way the last run stops
-        let cases: [(&[u8], u32, u32, &[u32], &str); 14] = [
+        let cases: [(&[u8], u32, u32, &[u32], &str); 18] = [
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[0, 2], "yield after 2"), // nop; nop; bx lr
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[2, 10], "end after 1"),
             (&[0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[3], "end after 3"), // at the end with the budget spent: the end wins
@@ -1526,6 +1524,24 @@ mod tests {
                 "end after 3",
             ), // nop; bx r0 → ARM state at 0x1008: bx lr
             (&[0xf8, 0x46, 0xc0, 0x46, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[2], "yield after 2"), // mov r8, pc (step); nop; nop; bx lr
+            // A run keeps the flags out of cpsr until it ends (`Cpu::run_thumb`): `cmp r0, r0` sets Z and C,
+            // and each way out behind it leaves them where the other loop does — cpsr below, or the svc's spsr.
+            (&[0x80, 0x42, 0x2a, 0xdf], 0, 0x2000, &[10], "svc 42 lr=0x1004 spsr=0x6000003f after 2"),
+            (&[0x80, 0x42, 0xc0, 0x46, 0x70, 0x47], 0, 0x2000, &[1], "yield after 1"),
+            (
+                &[0x80, 0x42, 0x00, 0x60],
+                0x5000_0000,
+                0x2000,
+                &[10],
+                "Invalid memory access; address: 1342177280",
+            ), // cmp r0, r0; str r0, [r0]
+            (
+                &[0x80, 0x42, 0x00, 0x47, 0xc0, 0x46, 0xc0, 0x46, 0x1e, 0xff, 0x2f, 0xe1],
+                0x1008,
+                0x2000,
+                &[10],
+                "end after 3",
+            ), // cmp r0, r0; bx r0 → ARM state at 0x1008: bx lr
         ];
         for (code, r0, end, budgets, expected) in cases {
             let outcomes = [None, Some(Box::new(DeferredExecutor(Default::default())) as Box<dyn CompiledExecutor>)].map(|backend| {
@@ -1582,6 +1598,25 @@ mod tests {
             "a loop gained or lost a stop. Upstream's has one the other cannot reach (a fault in compiled code); \
              any other goes into both loops and into the cases above, and then into these two numbers"
         );
+    }
+
+    // The run loop reads its code from the page it borrowed (`ThumbMemory::code`) and keeps no copy
+    // of it: an instruction that a store rewrote — the next one, in the page being run — runs as
+    // stored. The borrow ends at every store, which the compiler holds; this holds what follows.
+    #[test]
+    fn a_store_into_the_page_being_run_is_the_code_that_runs() {
+        let mut engine = Arm32CpuEngine::new();
+        engine.mem_map(0x1000, 0x1000, MemoryPermission::ReadWriteExecute);
+        // strh r0, [r1]; mov r2, #3; bx lr — r1 points at the second instruction, r0 is `mov r2, #7`
+        engine.mem_write(0x1000, &[0x08, 0x80, 0x03, 0x22, 0x70, 0x47]).unwrap();
+        engine.reg_write(ArmRegister::Cpsr, 0x3f);
+        engine.reg_write(ArmRegister::PC, 0x1001);
+        engine.reg_write(ArmRegister::LR, 0x2001);
+        engine.reg_write(ArmRegister::R0, 0x2207);
+        engine.reg_write(ArmRegister::R1, 0x1002);
+        let result = engine.run(0x2000, 10).unwrap();
+        assert!(matches!(result.stop_reason, EngineStopReason::End) && result.budget_consumed == 3);
+        assert_eq!(engine.reg_read(ArmRegister::R2), 7);
     }
 
     #[test]
@@ -1661,7 +1696,7 @@ mod tests {
 
         let mut access = memory.as_arm32cpu_memory();
         assert_eq!(access.r32(0x20000), 0);
-        assert_eq!(access.memory_error, Some(0x20000));
+        assert_eq!(access.memory_error.get(), Some(0x20000));
     }
 
     #[test]
@@ -1670,14 +1705,14 @@ mod tests {
         let mut access = memory.as_arm32cpu_memory();
 
         assert_eq!((access.r8(0), access.r16(0x10), access.r32(0xffc)), (0, 0, 0));
-        assert_eq!(access.memory_error, None);
+        assert_eq!(access.memory_error.get(), None);
 
         assert_eq!(access.r32(0x1000), 0);
-        assert_eq!(access.memory_error, Some(0x1000));
+        assert_eq!(access.memory_error.get(), Some(0x1000));
 
-        access.memory_error = None;
+        access.memory_error.set(None);
         access.w32(0x8, 1);
-        assert_eq!(access.memory_error, Some(0x8));
+        assert_eq!(access.memory_error.get(), Some(0x8));
 
         let mut buf = [0; 4];
         assert!(memory.read_range(0, 4, &mut buf).is_err(), "host-side reads keep faulting");
@@ -1693,7 +1728,7 @@ mod tests {
 
         let mut access = memory.as_arm32cpu_memory();
         access.w32(0x20000, 12);
-        assert_eq!(access.memory_error, Some(0x20000));
+        assert_eq!(access.memory_error.get(), Some(0x20000));
     }
 
     struct Engines {

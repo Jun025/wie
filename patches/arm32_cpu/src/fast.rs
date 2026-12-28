@@ -6,11 +6,17 @@
 //! locals for the whole run and dispatches once, on the instruction's top ten bits — they name the
 //! sub-operation of every Thumb instruction (`KINDS`).
 //!
+//! Two more things are shared across a run (docs/report/0764). The code is read from a stretch of
+//! memory borrowed once (`ThumbMemory::code`) instead of looked up for every instruction, and the
+//! four condition flags stay in locals of their own, folded into cpsr where the run ends.
+//!
 //! It executes nothing `step` would execute differently: every arm below is `execute_thumb`'s arm
 //! for that sub-operation, calling the same helpers — but for the flags of an addition or a
 //! subtraction, which are computed here without branches. An instruction it has no arm for is left
 //! to `step`, untouched. `run_thumb_is_step_for_every_word` holds the two together on all 65,536
-//! words, and `the_flags_of_add_and_sub_are_upstreams` the two flag helpers to upstream's.
+//! words, `a_run_of_many_is_as_many_steps` on runs of several (stores into the code ahead among
+//! them), `the_flags_are_in_cpsr_at_every_way_out` at each stop, and
+//! `the_flags_of_add_and_sub_are_upstreams` the two flag helpers to upstream's.
 
 use log::*;
 
@@ -22,9 +28,16 @@ use crate::{Cpu, Memory};
 
 /// What `Cpu::run_thumb` needs from memory beyond `Memory`.
 pub trait ThumbMemory: Memory {
-    /// The instruction word at `pc` when a plain read gives it, with no side effect either way.
-    /// `None` leaves the instruction to `Cpu::step` and whatever its `r16` does there.
-    fn fetch(&mut self, pc: u32) -> Option<u16>;
+    /// A stretch of memory that holds the instruction at `pc`, and the address of its first byte,
+    /// when plain reads give those bytes — with no side effect either way. `None` leaves the
+    /// instruction to `Cpu::step` and whatever its `r16` does there. The borrow is all the run
+    /// keeps: it ends before every store, and an instruction is read from the bytes each time.
+    fn code(&self, pc: u32) -> Option<(u32, &[u8])>;
+    /// `Memory::r8`, `r16` and `r32` through a shared borrow — the stretch of code stays borrowed
+    /// across a load. Each answers exactly as its namesake, and a failed one shows in `faulted`.
+    fn load8(&self, addr: u32) -> u8;
+    fn load16(&self, addr: u32) -> u16;
+    fn load32(&self, addr: u32) -> u32;
     /// Whether an access has failed since this memory object was made. The run stops after the
     /// instruction that failed, as a caller testing after every `step` would.
     fn faulted(&self) -> bool;
@@ -142,411 +155,534 @@ impl Cpu {
         let mut pc = r[reg::PC as usize];
         let mut ran = 0;
 
-        macro_rules! set_flags {
-            ($res:expr, $new_v:expr, $new_c:expr) => {{
+        // The four flags, apart from cpsr for the run: N is bit 31 of `n`, Z is `z == 0`, and `c` and
+        // `v` are 0 or 1. An instruction that sets them writes two to four locals instead of folding
+        // them into cpsr, and a conditional branch reads the ones it tests. Until the fold below — the
+        // one way out of the loop — bits 28–31 of the local `cpsr` are stale.
+        let mut n = cpsr;
+        let mut z = !cpsr & (1 << cpsr::Z);
+        let mut c = cpsr.get_bit(cpsr::C);
+        let mut v = cpsr.get_bit(cpsr::V);
+
+        macro_rules! set_nz {
+            ($res:expr) => {{
                 let res: u32 = $res;
-                let new_flags =
-                    build_flags($new_v, $new_c, (res == 0) as u32, u32::is_neg(res) as u32);
-                cpsr = BitUtilExt::set_bit(cpsr, 28, 4, new_flags);
+                n = res;
+                z = res;
             }};
         }
-        'run: while ran != budget && pc != end && pc >= 0x1000 {
-            let Some(inst) = mem.fetch(pc) else { break };
-            let inst = inst as u32;
-            let c = cpsr.get_bit(cpsr::C);
-            let v = cpsr.get_bit(cpsr::V);
-            let rd = (inst & 7) as usize;
-            let rs = ((inst >> 3) & 7) as usize;
-            let rn = ((inst >> 6) & 7) as usize; // also `ro`
-            let r8 = ((inst >> 8) & 7) as usize; // the register of the 8-bit-immediate forms
-            let imm5 = (inst >> 6) & 31;
-            let imm8 = inst & 0xff;
-            let mut next = pc.wrapping_add(2);
-            let mut touched = false;
-
-            // A memory access. One that fails still completes as `step` completes it; the run stops after it.
-            macro_rules! mmu {
-                () => {{
-                    touched = true;
-                    AlignmentWrapper::new(mem)
-                }};
-            }
-
-            macro_rules! shift_by_reg {
-                ($shift_type:expr) => {{
-                    let shift = r[rs] & 0xff;
-                    let (res, new_c) = if shift == 0 {
-                        (r[rd], c)
-                    } else {
-                        arg_shift(r[rd], shift, $shift_type)
-                    };
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
-                }};
-            }
-            // The two registers of a hi-register form. pc as either is `step`'s.
-            macro_rules! hi_regs {
-                () => {{
-                    let crs = ((inst >> 3) & 15) as usize;
-                    let crd = (inst.get_bit(7) * 8) as usize + rd;
-                    if crs == reg::PC as usize || crd == reg::PC as usize {
-                        break;
+        macro_rules! set_flags {
+            ($res:expr, $new_v:expr, $new_c:expr) => {{
+                set_nz!($res);
+                v = $new_v;
+                c = $new_c;
+            }};
+        }
+        // Instructions are fetched from a stretch of code borrowed from `mem` (`code`), one read
+        // each, for as long as none stores: `mem` is lent out whole for a store, so the instruction
+        // after one starts from `'window` again — as does one outside the stretch. Nothing of the
+        // code is kept but the borrow: every instruction is read where it lies, a rewritten one too.
+        // (The borrow checker holds that: a fetch from `code` after a store does not compile.)
+        'window: while let Some((base, code)) = mem.code(pc) {
+            let mut fetched = false;
+            loop {
+                if ran == budget || pc == end || pc < 0x1000 {
+                    break 'window;
+                }
+                let offset = pc.wrapping_sub(base) as usize;
+                let Some(word) = code.get(offset..).and_then(<[u8]>::first_chunk::<2>) else {
+                    if fetched {
+                        continue 'window;
                     }
-                    (crs, crd)
-                }};
-            }
-            macro_rules! branch_if {
-                ($cond:expr) => {
-                    if cond_met($cond, cpsr) {
-                        next = pc.wrapping_add(4).wrapping_add((imm8 as i8 as u32) << 1);
-                    }
+                    break 'window; // a stretch without the instruction it was asked for
                 };
-            }
+                fetched = true;
+                let inst = u16::from_le_bytes(*word) as u32;
+                let rd = (inst & 7) as usize;
+                let rs = ((inst >> 3) & 7) as usize;
+                let rn = ((inst >> 6) & 7) as usize; // also `ro`
+                let r8 = ((inst >> 8) & 7) as usize; // the register of the 8-bit-immediate forms
+                let imm5 = (inst >> 6) & 31;
+                let imm8 = inst & 0xff;
+                let mut next = pc.wrapping_add(2);
 
-            use Kind::*;
-            let kind = KINDS[(inst >> 6) as usize];
-            // An instruction ran. `execute_thumb`'s two trace lines go with it, for whoever traces this
-            // crate in a debug build — after it rather than before, so one left to `step` is traced once.
-            let at = pc;
-            macro_rules! ran {
-                () => {{
-                    trace!("THM: pc: {:#010x}, inst: {:#06x}", at, inst);
-                    trace!("Instruction: {:?}", kind);
-                    ran += 1;
-                }};
-            }
-            match kind {
-                Step => break,
-                Lsl0 => {
-                    let (res, new_c) = arg_shift0(r[rs], 0, c);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+                macro_rules! mmu {
+                    () => {
+                        AlignmentWrapper::new(mem)
+                    };
                 }
-                LslImm => {
-                    let (res, new_c) = arg_shift(r[rs], imm5, 0);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+                // A word as `AlignmentWrapper::r32` loads one: from its aligned address, rotated.
+                macro_rules! load32 {
+                    ($addr:expr) => {{
+                        let addr: u32 = $addr;
+                        mem.load32(addr & !3).rotate_right((addr & 3) * 8)
+                    }};
                 }
-                Lsr32 => {
-                    let (res, new_c) = arg_shift0(r[rs], 1, c);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+
+                macro_rules! shift_by_reg {
+                    ($shift_type:expr) => {{
+                        let shift = r[rs] & 0xff;
+                        let (res, new_c) = if shift == 0 {
+                            (r[rd], c)
+                        } else {
+                            arg_shift(r[rd], shift, $shift_type)
+                        };
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }};
                 }
-                LsrImm => {
-                    let (res, new_c) = arg_shift(r[rs], imm5, 1);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+                // The two registers of a hi-register form. pc as either is `step`'s.
+                macro_rules! hi_regs {
+                    () => {{
+                        let crs = ((inst >> 3) & 15) as usize;
+                        let crd = (inst.get_bit(7) * 8) as usize + rd;
+                        if crs == reg::PC as usize || crd == reg::PC as usize {
+                            break 'window;
+                        }
+                        (crs, crd)
+                    }};
                 }
-                Asr32 => {
-                    let (res, new_c) = arg_shift0(r[rs], 2, c);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+                // `cond_met`'s row for each condition, on the flags where they are.
+                macro_rules! branch_if {
+                    ($cond:expr) => {
+                        if $cond {
+                            next = pc.wrapping_add(4).wrapping_add((imm8 as i8 as u32) << 1);
+                        }
+                    };
                 }
-                AsrImm => {
-                    let (res, new_c) = arg_shift(r[rs], imm5, 2);
-                    r[rd] = res;
-                    set_flags!(res, v, new_c);
+
+                use Kind::*;
+                let kind = KINDS[(inst >> 6) as usize];
+                // An instruction ran. `execute_thumb`'s two trace lines go with it, for whoever traces this
+                // crate in a debug build — after it rather than before, so one left to `step` is traced once.
+                let at = pc;
+                macro_rules! ran {
+                    () => {{
+                        trace!("THM: pc: {:#010x}, inst: {:#06x}", at, inst);
+                        trace!("Instruction: {:?}", kind);
+                        ran += 1;
+                    }};
                 }
-                AddReg => {
-                    let (res, new_v, new_c) = add_flags(r[rs], r[rn], 0);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                SubReg => {
-                    let (res, new_v, new_c) = sub_flags(r[rs], r[rn], 0);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                AddImm3 => {
-                    let (res, new_v, new_c) = add_flags(r[rs], rn as u32, 0);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                SubImm3 => {
-                    let (res, new_v, new_c) = sub_flags(r[rs], rn as u32, 0);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                MovImm => {
-                    r[r8] = imm8;
-                    set_flags!(imm8, v, c);
-                }
-                CmpImm => {
-                    let (res, new_v, new_c) = sub_flags(r[r8], imm8, 0);
-                    set_flags!(res, new_v, new_c);
-                }
-                AddImm8 => {
-                    let (res, new_v, new_c) = add_flags(r[r8], imm8, 0);
-                    r[r8] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                SubImm8 => {
-                    let (res, new_v, new_c) = sub_flags(r[r8], imm8, 0);
-                    r[r8] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                And => {
-                    let res = r[rd] & r[rs];
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                Tst => set_flags!(r[rd] & r[rs], v, c),
-                Eor => {
-                    let res = r[rd] ^ r[rs];
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                Orr => {
-                    let res = r[rd] | r[rs];
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                Bic => {
-                    let res = r[rd] & !r[rs];
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                Mvn => {
-                    let res = !r[rs];
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                Mul => {
-                    let res = r[rd].wrapping_mul(r[rs]);
-                    r[rd] = res;
-                    set_flags!(res, v, c);
-                }
-                LslReg => shift_by_reg!(0),
-                LsrReg => shift_by_reg!(1),
-                AsrReg => shift_by_reg!(2),
-                RorReg => shift_by_reg!(3),
-                Adc => {
-                    let (res, new_v, new_c) = add_flags(r[rd], r[rs], c);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                Sbc => {
-                    let (res, new_v, new_c) = sub_flags(r[rd], r[rs], 1 - c);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                Neg => {
-                    let (res, new_v, new_c) = sub_flags(0, r[rs], 0);
-                    r[rd] = res;
-                    set_flags!(res, new_v, new_c);
-                }
-                Cmp => {
-                    let (res, new_v, new_c) = sub_flags(r[rd], r[rs], 0);
-                    set_flags!(res, new_v, new_c);
-                }
-                Cmn => {
-                    let (res, new_v, new_c) = add_flags(r[rd], r[rs], 0);
-                    set_flags!(res, new_v, new_c);
-                }
-                AddHi => {
-                    let (crs, crd) = hi_regs!();
-                    r[crd] = r[crd].wrapping_add(r[crs]);
-                }
-                CmpHi => {
-                    let (crs, crd) = hi_regs!();
-                    let (res, new_v, new_c) = sub_flags(r[crd], r[crs], 0);
-                    set_flags!(res, new_v, new_c);
-                }
-                MovHi => {
-                    let (crs, crd) = hi_regs!();
-                    r[crd] = r[crs];
-                }
-                Bx => {
-                    let (crs, _) = hi_regs!();
-                    let vals = r[crs];
-                    let new_t = vals.get_bit(0);
-                    let mask: u32 = if new_t == 0 { !3 } else { !1 };
-                    cpsr = (cpsr & !(1 << cpsr::T)) | (new_t << cpsr::T);
-                    if inst.get_bit(7) == 1 {
-                        r[reg::LR as usize] = pc.wrapping_add(2) | 1;
-                    }
-                    pc = vals & mask;
-                    ran!();
-                    if new_t == 0 {
-                        break;
-                    }
-                    continue;
-                }
-                LdrPc => {
-                    let addr = pc.wrapping_add(4).wrapping_add(imm8 * 4) & !3;
-                    r[r8] = mmu!().r32(addr);
-                }
-                StrR => mmu!().w32(r[rs].wrapping_add(r[rn]), r[rd]),
-                StrbR => mmu!().w8(r[rs].wrapping_add(r[rn]), r[rd] as u8),
-                LdrR => r[rd] = mmu!().r32(r[rs].wrapping_add(r[rn])),
-                LdrbR => r[rd] = mmu!().r8(r[rs].wrapping_add(r[rn])) as u32,
-                StrhR => mmu!().w16(r[rs].wrapping_add(r[rn]) & !1, r[rd] as u16),
-                LdrhR => r[rd] = mmu!().r16(r[rs].wrapping_add(r[rn]) & !1) as u32,
-                LdsbR => r[rd] = mmu!().r8(r[rs].wrapping_add(r[rn])) as i8 as u32,
-                LdshR => r[rd] = mmu!().r16(r[rs].wrapping_add(r[rn]) & !1) as i16 as u32,
-                StrI => mmu!().w32(r[rs].wrapping_add(imm5 * 4), r[rd]),
-                LdrI => r[rd] = mmu!().r32(r[rs].wrapping_add(imm5 * 4)),
-                StrbI => mmu!().w8(r[rs].wrapping_add(imm5), r[rd] as u8),
-                LdrbI => r[rd] = mmu!().r8(r[rs].wrapping_add(imm5)) as u32,
-                StrhI => mmu!().w16(r[rs].wrapping_add(imm5 * 2) & !1, r[rd] as u16),
-                LdrhI => r[rd] = mmu!().r16(r[rs].wrapping_add(imm5 * 2) & !1) as u32,
-                StrSp => mmu!().w32(r[reg::SP as usize].wrapping_add(imm8 * 4), r[r8]),
-                LdrSp => r[r8] = mmu!().r32(r[reg::SP as usize].wrapping_add(imm8 * 4)),
-                Adr => r[r8] = (pc.wrapping_add(4) & !2).wrapping_add(imm8 * 4),
-                AddSpReg => r[r8] = r[reg::SP as usize].wrapping_add(imm8 * 4),
-                AddSp => r[reg::SP as usize] = r[reg::SP as usize].wrapping_add((inst & 0x7f) * 4),
-                SubSp => r[reg::SP as usize] = r[reg::SP as usize].wrapping_sub((inst & 0x7f) * 4),
-                Push => {
-                    let lr = inst.get_bit(8);
-                    let total = imm8.count_ones() + lr;
-                    let addr = r[reg::SP as usize].wrapping_sub(total * 4);
-                    let mut rem = imm8 | (lr << reg::LR);
-                    for i in 0..total {
-                        let reg = rem.trailing_zeros();
-                        mmu!().w32(addr.wrapping_add(i * 4), r[reg as usize]);
-                        rem -= 1 << reg;
-                    }
-                    r[reg::SP as usize] = addr;
-                }
-                Pop => {
-                    let to_pc = inst.get_bit(8);
-                    let total = imm8.count_ones() + to_pc;
-                    let addr = r[reg::SP as usize];
-                    let mut rem = imm8;
-                    for i in 0..imm8.count_ones() {
-                        let reg = rem.trailing_zeros();
-                        r[reg as usize] = mmu!().r32(addr.wrapping_add(i * 4));
-                        rem -= 1 << reg;
-                    }
-                    r[reg::SP as usize] = addr.wrapping_add(total * 4);
-                    if to_pc == 1 {
-                        let val = mmu!().r32(addr.wrapping_add((total - 1) * 4));
-                        let new_t = val.get_bit(0);
-                        cpsr = (cpsr & !(1 << cpsr::T)) | (new_t << cpsr::T);
-                        next = val & !1;
-                        if new_t == 0 {
+                // After the loads of an instruction that stores nothing: the stretch of code is still
+                // borrowed. A load that failed read 0, as `step` reads it; the run stops after it.
+                macro_rules! loaded {
+                    () => {
+                        if mem.faulted() {
                             pc = next;
                             ran!();
-                            break;
+                            break 'window;
                         }
-                    }
-                }
-                kind @ (Stmia | Ldmia) => {
-                    let total = imm8.count_ones();
-                    let base = r[r8];
-                    // FIXME (upstream's): if rlist is empty weird stuff happens
-                    r[r8] = base.wrapping_add(total * 4);
-                    let mut rem = imm8;
-                    for i in 0..total {
-                        let reg = rem.trailing_zeros() as usize;
-                        let idx_addr = base.wrapping_add(i * 4);
-                        if kind == Stmia {
-                            let val = if i == 0 && reg == r8 { base } else { r[reg] };
-                            mmu!().w32(idx_addr, val);
-                        } else {
-                            r[reg] = mmu!().r32(idx_addr);
-                        }
-                        rem -= 1 << reg;
-                    }
-                }
-                Beq => branch_if!(0),
-                Bne => branch_if!(1),
-                Bcs => branch_if!(2),
-                Bcc => branch_if!(3),
-                Bmi => branch_if!(4),
-                Bpl => branch_if!(5),
-                Bvs => branch_if!(6),
-                Bvc => branch_if!(7),
-                Bhi => branch_if!(8),
-                Bls => branch_if!(9),
-                Bge => branch_if!(10),
-                Blt => branch_if!(11),
-                Bgt => branch_if!(12),
-                Ble => branch_if!(13),
-                Bal => branch_if!(14),
-                B => {
-                    next = pc
-                        .wrapping_add(4)
-                        .wrapping_add(((inst & 0x7ff) << 1).sign_extend(12))
-                }
-                Bl => {
-                    // The second half is fetched, not read: where a plain read cannot give it, `step`.
-                    let Some(inst2) = mem.fetch(pc.wrapping_add(2)) else {
-                        break;
                     };
-                    let inst2 = inst2 as u32;
-                    let lr = pc
-                        .wrapping_add(4)
-                        .wrapping_add(((inst & 0x7ff) << 12).sign_extend(23));
-                    let offset_lo = inst2 & 0x7ff;
-                    if inst2.mask_match(0xf800, 0xf800) {
-                        next = lr.wrapping_add(offset_lo << 1);
-                        r[reg::LR as usize] = pc.wrapping_add(4) | 1;
-                    } else if inst2.mask_match(0xf801, 0xe800) {
-                        r[reg::LR as usize] = pc.wrapping_add(4) | 1;
-                        cpsr &= !(1 << cpsr::T);
-                        pc = lr.wrapping_add(offset_lo << 1) & !3;
+                }
+                // The end of an instruction that stored: the next one starts from a stretch borrowed
+                // anew. A store that failed was dropped, as `step` drops it; the run stops after it.
+                macro_rules! stored {
+                    () => {{
+                        pc = next;
                         ran!();
-                        break;
-                    } else {
-                        break; // undefined — `step` raises it
+                        if mem.faulted() {
+                            break 'window;
+                        }
+                        continue 'window;
+                    }};
+                }
+                match kind {
+                    Step => break 'window,
+                    Lsl0 => {
+                        let (res, new_c) = arg_shift0(r[rs], 0, c);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    LslImm => {
+                        let (res, new_c) = arg_shift(r[rs], imm5, 0);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    Lsr32 => {
+                        let (res, new_c) = arg_shift0(r[rs], 1, c);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    LsrImm => {
+                        let (res, new_c) = arg_shift(r[rs], imm5, 1);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    Asr32 => {
+                        let (res, new_c) = arg_shift0(r[rs], 2, c);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    AsrImm => {
+                        let (res, new_c) = arg_shift(r[rs], imm5, 2);
+                        r[rd] = res;
+                        set_nz!(res);
+                        c = new_c;
+                    }
+                    AddReg => {
+                        let (res, new_v, new_c) = add_flags(r[rs], r[rn], 0);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    SubReg => {
+                        let (res, new_v, new_c) = sub_flags(r[rs], r[rn], 0);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    AddImm3 => {
+                        let (res, new_v, new_c) = add_flags(r[rs], rn as u32, 0);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    SubImm3 => {
+                        let (res, new_v, new_c) = sub_flags(r[rs], rn as u32, 0);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    MovImm => {
+                        r[r8] = imm8;
+                        set_nz!(imm8);
+                    }
+                    CmpImm => {
+                        let (res, new_v, new_c) = sub_flags(r[r8], imm8, 0);
+                        set_flags!(res, new_v, new_c);
+                    }
+                    AddImm8 => {
+                        let (res, new_v, new_c) = add_flags(r[r8], imm8, 0);
+                        r[r8] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    SubImm8 => {
+                        let (res, new_v, new_c) = sub_flags(r[r8], imm8, 0);
+                        r[r8] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    And => {
+                        let res = r[rd] & r[rs];
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    Tst => set_nz!(r[rd] & r[rs]),
+                    Eor => {
+                        let res = r[rd] ^ r[rs];
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    Orr => {
+                        let res = r[rd] | r[rs];
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    Bic => {
+                        let res = r[rd] & !r[rs];
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    Mvn => {
+                        let res = !r[rs];
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    Mul => {
+                        let res = r[rd].wrapping_mul(r[rs]);
+                        r[rd] = res;
+                        set_nz!(res);
+                    }
+                    LslReg => shift_by_reg!(0),
+                    LsrReg => shift_by_reg!(1),
+                    AsrReg => shift_by_reg!(2),
+                    RorReg => shift_by_reg!(3),
+                    Adc => {
+                        let (res, new_v, new_c) = add_flags(r[rd], r[rs], c);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    Sbc => {
+                        let (res, new_v, new_c) = sub_flags(r[rd], r[rs], 1 - c);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    Neg => {
+                        let (res, new_v, new_c) = sub_flags(0, r[rs], 0);
+                        r[rd] = res;
+                        set_flags!(res, new_v, new_c);
+                    }
+                    Cmp => {
+                        let (res, new_v, new_c) = sub_flags(r[rd], r[rs], 0);
+                        set_flags!(res, new_v, new_c);
+                    }
+                    Cmn => {
+                        let (res, new_v, new_c) = add_flags(r[rd], r[rs], 0);
+                        set_flags!(res, new_v, new_c);
+                    }
+                    AddHi => {
+                        let (crs, crd) = hi_regs!();
+                        r[crd] = r[crd].wrapping_add(r[crs]);
+                    }
+                    CmpHi => {
+                        let (crs, crd) = hi_regs!();
+                        let (res, new_v, new_c) = sub_flags(r[crd], r[crs], 0);
+                        set_flags!(res, new_v, new_c);
+                    }
+                    MovHi => {
+                        let (crs, crd) = hi_regs!();
+                        r[crd] = r[crs];
+                    }
+                    Bx => {
+                        let (crs, _) = hi_regs!();
+                        let vals = r[crs];
+                        let new_t = vals.get_bit(0);
+                        let mask: u32 = if new_t == 0 { !3 } else { !1 };
+                        cpsr = (cpsr & !(1 << cpsr::T)) | (new_t << cpsr::T);
+                        if inst.get_bit(7) == 1 {
+                            r[reg::LR as usize] = pc.wrapping_add(2) | 1;
+                        }
+                        pc = vals & mask;
+                        ran!();
+                        if new_t == 0 {
+                            break 'window;
+                        }
+                        continue;
+                    }
+                    LdrPc => {
+                        let addr = pc.wrapping_add(4).wrapping_add(imm8 * 4) & !3;
+                        r[r8] = load32!(addr);
+                        loaded!()
+                    }
+                    StrR => {
+                        mmu!().w32(r[rs].wrapping_add(r[rn]), r[rd]);
+                        stored!()
+                    }
+                    StrbR => {
+                        mmu!().w8(r[rs].wrapping_add(r[rn]), r[rd] as u8);
+                        stored!()
+                    }
+                    LdrR => {
+                        r[rd] = load32!(r[rs].wrapping_add(r[rn]));
+                        loaded!()
+                    }
+                    LdrbR => {
+                        r[rd] = mem.load8(r[rs].wrapping_add(r[rn])) as u32;
+                        loaded!()
+                    }
+                    StrhR => {
+                        mmu!().w16(r[rs].wrapping_add(r[rn]) & !1, r[rd] as u16);
+                        stored!()
+                    }
+                    LdrhR => {
+                        r[rd] = mem.load16(r[rs].wrapping_add(r[rn]) & !1) as u32;
+                        loaded!()
+                    }
+                    LdsbR => {
+                        r[rd] = mem.load8(r[rs].wrapping_add(r[rn])) as i8 as u32;
+                        loaded!()
+                    }
+                    LdshR => {
+                        r[rd] = mem.load16(r[rs].wrapping_add(r[rn]) & !1) as i16 as u32;
+                        loaded!()
+                    }
+                    StrI => {
+                        mmu!().w32(r[rs].wrapping_add(imm5 * 4), r[rd]);
+                        stored!()
+                    }
+                    LdrI => {
+                        r[rd] = load32!(r[rs].wrapping_add(imm5 * 4));
+                        loaded!()
+                    }
+                    StrbI => {
+                        mmu!().w8(r[rs].wrapping_add(imm5), r[rd] as u8);
+                        stored!()
+                    }
+                    LdrbI => {
+                        r[rd] = mem.load8(r[rs].wrapping_add(imm5)) as u32;
+                        loaded!()
+                    }
+                    StrhI => {
+                        mmu!().w16(r[rs].wrapping_add(imm5 * 2) & !1, r[rd] as u16);
+                        stored!()
+                    }
+                    LdrhI => {
+                        r[rd] = mem.load16(r[rs].wrapping_add(imm5 * 2) & !1) as u32;
+                        loaded!()
+                    }
+                    StrSp => {
+                        mmu!().w32(r[reg::SP as usize].wrapping_add(imm8 * 4), r[r8]);
+                        stored!()
+                    }
+                    LdrSp => {
+                        r[r8] = load32!(r[reg::SP as usize].wrapping_add(imm8 * 4));
+                        loaded!()
+                    }
+                    Adr => r[r8] = (pc.wrapping_add(4) & !2).wrapping_add(imm8 * 4),
+                    AddSpReg => r[r8] = r[reg::SP as usize].wrapping_add(imm8 * 4),
+                    AddSp => {
+                        r[reg::SP as usize] = r[reg::SP as usize].wrapping_add((inst & 0x7f) * 4)
+                    }
+                    SubSp => {
+                        r[reg::SP as usize] = r[reg::SP as usize].wrapping_sub((inst & 0x7f) * 4)
+                    }
+                    Push => {
+                        let lr = inst.get_bit(8);
+                        let total = imm8.count_ones() + lr;
+                        let addr = r[reg::SP as usize].wrapping_sub(total * 4);
+                        let mut rem = imm8 | (lr << reg::LR);
+                        for i in 0..total {
+                            let reg = rem.trailing_zeros();
+                            mmu!().w32(addr.wrapping_add(i * 4), r[reg as usize]);
+                            rem -= 1 << reg;
+                        }
+                        r[reg::SP as usize] = addr;
+                        stored!()
+                    }
+                    Pop => {
+                        let to_pc = inst.get_bit(8);
+                        let total = imm8.count_ones() + to_pc;
+                        let addr = r[reg::SP as usize];
+                        let mut rem = imm8;
+                        for i in 0..imm8.count_ones() {
+                            let reg = rem.trailing_zeros();
+                            r[reg as usize] = load32!(addr.wrapping_add(i * 4));
+                            rem -= 1 << reg;
+                        }
+                        r[reg::SP as usize] = addr.wrapping_add(total * 4);
+                        if to_pc == 1 {
+                            let val = load32!(addr.wrapping_add((total - 1) * 4));
+                            let new_t = val.get_bit(0);
+                            cpsr = (cpsr & !(1 << cpsr::T)) | (new_t << cpsr::T);
+                            next = val & !1;
+                            if new_t == 0 {
+                                pc = next;
+                                ran!();
+                                break 'window;
+                            }
+                        }
+                        loaded!()
+                    }
+                    kind @ (Stmia | Ldmia) => {
+                        let total = imm8.count_ones();
+                        let base = r[r8];
+                        // FIXME (upstream's): if rlist is empty weird stuff happens
+                        r[r8] = base.wrapping_add(total * 4);
+                        let mut rem = imm8;
+                        for i in 0..total {
+                            let reg = rem.trailing_zeros() as usize;
+                            let idx_addr = base.wrapping_add(i * 4);
+                            if kind == Stmia {
+                                let val = if i == 0 && reg == r8 { base } else { r[reg] };
+                                mmu!().w32(idx_addr, val);
+                            } else {
+                                r[reg] = load32!(idx_addr);
+                            }
+                            rem -= 1 << reg;
+                        }
+                        stored!() // `Ldmia` too: the arm is one
+                    }
+                    Beq => branch_if!(z == 0),
+                    Bne => branch_if!(z != 0),
+                    Bcs => branch_if!(c != 0),
+                    Bcc => branch_if!(c == 0),
+                    Bmi => branch_if!(u32::is_neg(n)),
+                    Bpl => branch_if!(u32::is_pos(n)),
+                    Bvs => branch_if!(v != 0),
+                    Bvc => branch_if!(v == 0),
+                    Bhi => branch_if!(c != 0 && z != 0),
+                    Bls => branch_if!(c == 0 || z == 0),
+                    Bge => branch_if!(n >> 31 == v),
+                    Blt => branch_if!(n >> 31 != v),
+                    Bgt => branch_if!(z != 0 && n >> 31 == v),
+                    Ble => branch_if!(z == 0 || n >> 31 != v),
+                    Bal => branch_if!(true),
+                    B => {
+                        next = pc
+                            .wrapping_add(4)
+                            .wrapping_add(((inst & 0x7ff) << 1).sign_extend(12))
+                    }
+                    Bl => {
+                        // The second half is fetched, not read: where this stretch does not hold it, `step`.
+                        let Some(second) =
+                            code.get(offset + 2..).and_then(<[u8]>::first_chunk::<2>)
+                        else {
+                            break 'window;
+                        };
+                        let inst2 = u16::from_le_bytes(*second) as u32;
+                        let lr = pc
+                            .wrapping_add(4)
+                            .wrapping_add(((inst & 0x7ff) << 12).sign_extend(23));
+                        let offset_lo = inst2 & 0x7ff;
+                        if inst2.mask_match(0xf800, 0xf800) {
+                            next = lr.wrapping_add(offset_lo << 1);
+                            r[reg::LR as usize] = pc.wrapping_add(4) | 1;
+                        } else if inst2.mask_match(0xf801, 0xe800) {
+                            r[reg::LR as usize] = pc.wrapping_add(4) | 1;
+                            cpsr &= !(1 << cpsr::T);
+                            pc = lr.wrapping_add(offset_lo << 1) & !3;
+                            ran!();
+                            break 'window;
+                        } else {
+                            break 'window; // undefined — `step` raises it
+                        }
+                    }
+                    Nop => {
+                        if inst != 0xbf00 {
+                            break 'window;
+                        }
                     }
                 }
-                Nop => {
-                    if inst != 0xbf00 {
-                        break;
-                    }
-                }
-            }
-            pc = next;
-            ran!();
-            if touched && mem.faulted() {
-                break 'run;
+                pc = next;
+                ran!();
             }
         }
 
         r[reg::PC as usize] = pc;
-        r[reg::CPSR as usize] = cpsr;
+        r[reg::CPSR as usize] = cpsr & 0x0fff_ffff
+            | n & (1 << cpsr::N)
+            | ((z == 0) as u32) << cpsr::Z
+            | c << cpsr::C
+            | v << cpsr::V;
         ran
     }
 }
 
 #[cfg(test)]
 mod test {
+    use std::cell::Cell;
     use std::collections::BTreeMap;
 
     use super::*;
     use crate::Mode;
 
-    /// Bytes by address, 0 where none was written; an access to `bad` fails the way wie's memory
-    /// fails one — a read gives 0, a write is dropped, and `faulted` says so afterwards.
+    /// Bytes in stretches of 16, 0 where none was written — short, so that a run leaves its stretch
+    /// of code every few instructions. An access to `bad` fails the way wie's memory fails one: a
+    /// read gives 0, a write is dropped, and `faulted` says so afterwards.
     #[derive(Clone, Default, PartialEq)]
     struct Mem {
-        bytes: BTreeMap<u32, u8>,
+        bytes: BTreeMap<u32, [u8; 16]>,
         bad: Option<u32>,
-        failed: bool,
+        failed: Cell<bool>,
     }
 
     impl Memory for Mem {
         fn r8(&mut self, addr: u32) -> u8 {
-            if self.bad == Some(addr) {
-                self.failed = true;
-                return 0;
-            }
-            *self.bytes.get(&addr).unwrap_or(&0)
+            self.load8(addr)
         }
         fn r16(&mut self, addr: u32) -> u16 {
-            self.r8(addr) as u16 | (self.r8(addr.wrapping_add(1)) as u16) << 8
+            self.load16(addr)
         }
         fn r32(&mut self, addr: u32) -> u32 {
-            self.r16(addr) as u32 | (self.r16(addr.wrapping_add(2)) as u32) << 16
+            self.load32(addr)
         }
         fn w8(&mut self, addr: u32, val: u8) {
             if self.bad == Some(addr) {
-                self.failed = true;
+                self.failed.set(true);
                 return;
             }
-            self.bytes.insert(addr, val);
+            self.bytes.entry(addr / 16).or_default()[addr as usize % 16] = val;
         }
         fn w16(&mut self, addr: u32, val: u16) {
             self.w8(addr, val as u8);
@@ -559,12 +695,26 @@ mod test {
     }
 
     impl ThumbMemory for Mem {
-        fn fetch(&mut self, pc: u32) -> Option<u16> {
-            let byte = |addr: u32| *self.bytes.get(&addr).unwrap_or(&0) as u16;
-            Some(byte(pc) | byte(pc.wrapping_add(1)) << 8)
+        fn code(&self, pc: u32) -> Option<(u32, &[u8])> {
+            Some((pc & !15, self.bytes.get(&(pc / 16)).unwrap_or(&[0; 16])))
+        }
+        fn load8(&self, addr: u32) -> u8 {
+            if self.bad == Some(addr) {
+                self.failed.set(true);
+                return 0;
+            }
+            self.bytes
+                .get(&(addr / 16))
+                .map_or(0, |x| x[addr as usize % 16])
+        }
+        fn load16(&self, addr: u32) -> u16 {
+            self.load8(addr) as u16 | (self.load8(addr.wrapping_add(1)) as u16) << 8
+        }
+        fn load32(&self, addr: u32) -> u32 {
+            self.load16(addr) as u32 | (self.load16(addr.wrapping_add(2)) as u32) << 16
         }
         fn faulted(&self) -> bool {
-            self.failed
+            self.failed.get()
         }
     }
 
@@ -769,5 +919,215 @@ mod test {
             "the failing store completed as step completes it"
         );
         assert_eq!(cpu.reg_get(Mode::User, 2), 0, "and nothing ran after it");
+    }
+    // The same with a load that fails: it reads 0, and the stretch of code it left borrowed is not
+    // fetched from again.
+    #[test]
+    fn a_failed_load_ends_the_run_after_its_instruction() {
+        // mov r0,#1; ldr r0,[r1]; mov r2,#3
+        let (mut cpu, mut mem) = (thumb_cpu(0x1000), program(&[0x2001, 0x6808, 0x2203]));
+        cpu.reg_set(Mode::User, 1, 0x5000);
+        mem.bad = Some(0x5000);
+        let (mut by_step, mut step_mem) = (cpu, mem.clone());
+        assert_eq!(cpu.run_thumb(&mut mem, 0, 100), 2);
+        assert!(mem.faulted());
+        assert!(by_step.step(&mut step_mem) && by_step.step(&mut step_mem));
+        assert!(cpu == by_step && mem == step_mem);
+        assert_eq!(
+            (cpu.reg_get(Mode::User, 0), cpu.reg_get(Mode::User, 2)),
+            (0, 0)
+        );
+    }
+
+    // Nothing of the code is kept across a store: the instruction it rewrote — the very next one,
+    // or one further on in the same stretch — runs as stored.
+    #[test]
+    fn a_store_into_the_code_ahead_runs_as_stored() {
+        // strh r0,[r1]; mov r2,#3; mov r3,#3; b . — r0 is `mov r2,#7`
+        for (target, expected) in [(0x1002, (7, 3)), (0x1004, (7, 0))] {
+            let words = [0x8008, 0x2203, 0x2303, 0xe7fe];
+            let (mut cpu, mut mem) = (thumb_cpu(0x1000), program(&words));
+            cpu.reg_set(Mode::User, 0, 0x2207);
+            cpu.reg_set(Mode::User, 1, target);
+            let (mut by_step, mut step_mem) = (cpu, mem.clone());
+            assert_eq!(cpu.run_thumb(&mut mem, 0, 3), 3);
+            assert_eq!(
+                (cpu.reg_get(Mode::User, 2), cpu.reg_get(Mode::User, 3)),
+                expected,
+                "the store to {:#x}",
+                target
+            );
+            assert!((0..3).all(|_| by_step.step(&mut step_mem)));
+            assert!(cpu == by_step && mem == step_mem);
+        }
+    }
+
+    // The flags live in locals for a run and are folded into cpsr where it ends. Every way a run
+    // ends, behind an instruction that set them: cpsr — and the spsr an exception then banks — is
+    // what `step` leaves.
+    #[test]
+    fn the_flags_are_in_cpsr_at_every_way_out() {
+        // (instruction, the flags it sets as NZCV) with r0 = 0x8000_0000, r1 = 1, r2 = 0x7fff_ffff
+        let setters: [(u16, u32); 5] = [
+            (0x4200, 0b1000), // tst r0, r0
+            (0x405b, 0b0100), // eor r3, r3
+            (0x428a, 0b0010), // cmp r2, r1
+            (0x1853, 0b1001), // add r3, r2, r1
+            (0x42c0, 0b0111), // cmn r0, r0
+        ];
+        // (what follows the setter at 0x1002, the budget of the run, its end) — r4 = 0x1008 (ARM
+        // code), r5 = 0x5000 (no memory there), r6 = 0x801 (Thumb code under 0x1000), sp -> 0x1008
+        let ways: [(&[u16], u32, u32, &str); 11] = [
+            (&[0x46c0], 1, 0, "the budget"),
+            (&[0x46c0], 9, 0x1002, "the end address"),
+            (&[0xdf2a], 9, 0, "svc"),
+            (&[0xe800], 9, 0, "an undefined word"),
+            (&[0x46f8], 9, 0x1004, "mov r8, pc — step's"),
+            (&[0x4720], 9, 0, "bx r4 to ARM"),
+            (&[0xf000, 0xe804], 9, 0, "blx to ARM"),
+            (&[0xbd00], 9, 0, "pop {pc} to ARM"),
+            (&[0x6029], 9, 0, "a store that fails"),
+            (&[0x6829], 9, 0, "a load that fails"),
+            (&[0x4730], 9, 0, "bx r6 under 0x1000"),
+        ];
+        for (setter, flags) in setters {
+            for (way, budget, end, name) in ways {
+                let mut words = vec![setter];
+                words.extend_from_slice(way);
+                let (mut cpu, mut mem) = (thumb_cpu(0x1000), program(&words));
+                for (reg, value) in
+                    (0..).zip([0x8000_0000, 1, 0x7fff_ffff, 0, 0x1008, 0x5000, 0x801])
+                {
+                    cpu.reg_set(Mode::User, reg, value);
+                }
+                cpu.reg_set(Mode::User, reg::SP, 0x2000);
+                mem.w32(0x2000, 0x1008);
+                mem.bad = Some(0x5000);
+                let (mut by_step, mut step_mem) = (cpu, mem.clone());
+
+                // The caller's loop: runs, and a `step` for what a run leaves to it.
+                let mut done = 0;
+                while done != budget
+                    && done != 2
+                    && cpu.reg_get(Mode::User, reg::PC) != end
+                    && !mem.faulted()
+                {
+                    match cpu.run_thumb(&mut mem, end, budget - done) {
+                        0 => {
+                            cpu.step(&mut mem);
+                            done += 1;
+                        }
+                        ran => done += ran,
+                    }
+                }
+                (0..done).for_each(|_| {
+                    by_step.step(&mut step_mem);
+                });
+                assert!(
+                    cpu == by_step && mem == step_mem,
+                    "{:#06x}, then {}",
+                    setter,
+                    name
+                );
+                // Where the flags are now: an exception moved cpsr to its mode's spsr.
+                let mode = cpu.mode();
+                let holder = if mode == Mode::System {
+                    reg::CPSR
+                } else {
+                    reg::SPSR
+                };
+                assert_eq!(
+                    cpu.reg_get(mode, holder) >> 28,
+                    flags,
+                    "{:#06x}, then {}",
+                    setter,
+                    name
+                );
+            }
+        }
+    }
+
+    // Runs of several instructions, where the exhaustive test above runs one: random code in random
+    // registers — a third of them pointing into the code, so that stores rewrite it and loads read
+    // it — through one `run_thumb` and through as many `step`s. The same registers and memory, and
+    // a run that stopped where the caller's loop would have stopped it or `step` has to take over.
+    #[test]
+    fn a_run_of_many_is_as_many_steps() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 16) as u32
+        };
+        let (mut ran_in_all, mut rewrote, mut longest) = (0, 0, 0);
+        for _ in 0..20_000 {
+            let mut mem = Mem::default();
+            let mut cpu = Cpu::new();
+            for at in (0x2000..0x2040).step_by(2) {
+                mem.w16(at, next() as u16);
+            }
+            let code = mem.clone();
+            for reg in 0..15 {
+                let value = match next() % 6 {
+                    0 | 1 => 0x2000 + (next() & 0x3f),
+                    2 => next() & 0xff,
+                    3 => 0x8000 + (next() & 0xfff),
+                    _ => next(),
+                };
+                cpu.reg_set(Mode::User, reg, value);
+            }
+            cpu.reg_set(Mode::User, reg::PC, 0x2000 + (next() & 0x1e));
+            cpu.reg_set(
+                Mode::User,
+                reg::CPSR,
+                0x1f | 1 << cpsr::T | next() & 0xf000_0000,
+            );
+            let end = 0x2000 + (next() & 0x7e);
+            let budget = 1 + next() % 48;
+
+            let (mut by_step, mut step_mem) = (cpu, mem.clone());
+            let ran = cpu.run_thumb(&mut mem, end, budget);
+            for _ in 0..ran {
+                let pc = by_step.reg_get(Mode::User, reg::PC);
+                assert!(
+                    pc != end && pc >= 0x1000 && by_step.thumb_mode() && !step_mem.faulted(),
+                    "the run went past a stop"
+                );
+                assert!(by_step.step(&mut step_mem));
+            }
+            assert!(
+                cpu == by_step && mem == step_mem,
+                "after {} instructions",
+                ran
+            );
+
+            // It stopped for one of the caller's reasons, or on an instruction it leaves to `step` —
+            // which `step` then finds as it would have: the flags are in cpsr.
+            let pc = cpu.reg_get(Mode::User, reg::PC);
+            if ran != budget && pc != end && pc >= 0x1000 && cpu.thumb_mode() && !mem.faulted() {
+                assert_eq!(
+                    cpu.run_thumb(&mut mem, end, 1),
+                    0,
+                    "a run that stopped for nothing"
+                );
+                assert_eq!(cpu.step(&mut mem), by_step.step(&mut step_mem));
+                assert!(
+                    cpu == by_step && mem == step_mem,
+                    "the instruction left to step"
+                );
+            }
+            ran_in_all += ran;
+            longest = longest.max(ran);
+            rewrote += (0x2000..0x2040).any(|at| mem.load8(at) != code.load8(at)) as u32;
+        }
+        // The floors keep the test what it says: runs of many, and code rewritten under them.
+        assert!(
+            ran_in_all > 100_000 && longest >= 40 && rewrote > 1_000,
+            "{} instructions in all, the longest run {}, {} programs rewrote their code",
+            ran_in_all,
+            longest,
+            rewrote
+        );
     }
 }
