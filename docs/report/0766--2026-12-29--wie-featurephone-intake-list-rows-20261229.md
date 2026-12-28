@@ -82,4 +82,4 @@ rc=0
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 4파일의 본문 전체): BOUNDED 1093회 / 351쌍 · PREFIX-EMBEDDED 4회 / 4쌍 · SUFFIX-ATTACHED 60회 / 18쌍. 전부 원래 있던 것이다 — `compat.json`(1069회)은 목록의 이름을 싣는 파일이고 `scripts/player-data.mjs`(24회)의 손 표는 목록의 `title` 을 정하는 표다. 이 문서와 이용자 소식 파일은 0회다.
 - 이 회차가 더한 줄에 걸린 것은 세 바구니 모두 0이다(도구의 목록에 새 두 행의 이름이 없다 — 새 파일은 코퍼스에 없고, KTF 쪽이 따르는 목록 표기도 코퍼스의 파일 이름 그대로는 아니다). 다만 새 두 행의 `title` · `game` · `fileTitle` 과 `SAME_NAME_HAND` 의 한 줄 · 그 주석에는 게임 이름이 적혀 있다 — 목록이 싣는 값이라 거기에는 있어야 한다. 이 문서 · 이용자 소식 · 커밋 제목에는 적지 않았다.
 
-<!-- corpus-name-inflow v1 subjects=4 tree=0b5939e9caf3d3f0 B=1093/351 P=4/4 S=60/18 -->
+<!-- corpus-name-inflow v1 subjects=4 tree=48dc6bba73365577 B=1093/351 P=4/4 S=60/18 -->
