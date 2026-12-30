@@ -72,3 +72,5 @@ rc=0
 
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 5파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 1098건(BOUNDED 1098회 / 352쌍) · 판단 필요 60회 / 18쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 4회 / 4쌍. 0768 때와 같은 수다 — 뺀 행의 이름은 도구의 목록에 없었고(그 파일은 코퍼스에 없다), 이 회차가 더한 줄에 걸린 것은 세 바구니 모두 0이다.
 - 같은 도구를 두 회차 기록(0768 · 0769)과 이용자 소식 파일 세 경로에만 돌리면 세 바구니 모두 0회 / 0쌍이다. 1098회는 전부 `compat.json`(목록이 싣는 이름)과 `scripts/player-data.mjs` 의 손 표에 있다. 이 문서 · 소식 · 커밋 제목 · PR 본문에는 게임 이름을 적지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=5 tree=6b7b61f53aa38e82 B=1098/352 P=4/4 S=60/18 -->
