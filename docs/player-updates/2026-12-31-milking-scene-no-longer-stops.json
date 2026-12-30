@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "kind": "fix",
+  "titles": [
+    "c36cbe78011f1a794341e4a250aeb1a2d23466c0b9dfdb68e802aa5ee96a5a7e"
+  ],
+  "summary_ko": "달이 바뀌고 젖을 짜는 장면에서 조금 지나면 오류 화면이 뜨며 게임이 멈추던 문제를 고쳤어요. 이제 그 장면이 끝까지 이어져요.",
+  "pr": "https://github.com/Jun025/wie/pull/786"
+}
