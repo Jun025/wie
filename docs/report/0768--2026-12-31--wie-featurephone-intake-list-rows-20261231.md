@@ -1,10 +1,12 @@
-## [2026-12-31] 이용자 보관함에서 온 목록 밖 파일 세 판(007f618e1cbf · 5cb2f7a4c1b7 · faa4d74f250a)을 지원 목록에 올린다 — 한 판은 이미 있던 KTF 한 판과 PID 가 같은 다른 판 번호, 한 판은 목록의 첫 J2ME 행 (wie-featurephone-intake-list-rows-20261231)
+## [2026-12-31] 이용자 보관함에서 온 목록 밖 파일 두 판(007f618e1cbf · faa4d74f250a)을 지원 목록에 올린다 — 한 판은 이미 있던 KTF 한 판과 PID 가 같은 다른 판 번호, 한 판은 목록의 첫 J2ME 행 · 처음 함께 넣었던 5cb2f7a4c1b7 은 검수 뒤 뺐다 (wie-featurephone-intake-list-rows-20261231)
 
-**무엇을**: `docs/player-data/compat.json` 에 세 행을 `add-rows --regroup` 으로 넣었다 — J2ME `007f618e1cbf` · KTF `5cb2f7a4c1b7` · KTF `faa4d74f250a`, 셋 다 `playable`. 목록은 432행에서 435행이 됐다. `faa4d74f250a` 는 목록의 KTF 한 행(`503d5d2f196b`)과 같은 게임의 다른 판이라, `scripts/player-data.mjs` 의 손 표에 세 줄을 더해 한 게임 줄에 묶고(`same-game`) 두 행에 판 번호 라벨(`01.00.03` · `01.00.04`)을 달았다.
+> ★정정(같은 날 · `docs/report/0769`): 이 회차는 처음에 세 행을 넣었다. 검수(게이트②)가 `5cb2f7a4c1b7` 의 화면이 처음부터 끝까지 깨져 글자를 읽을 수 없음을 찾았고, 그 행과 이용자 소식의 그 판을 같은 PR 에서 뺐다. 바로 아래 **무엇을 · 사용자 영향** 은 뺀 뒤의 값으로 고쳤다. §1 ~ §6 은 처음 넣을 때의 기록(세 행 · 435행)이라 그대로 둔다 — 지금 값 · 유입 수 · 유입 표식은 0769 에 있다.
+
+**무엇을**: `docs/player-data/compat.json` 에 두 행을 `add-rows --regroup` 으로 넣었다 — J2ME `007f618e1cbf` · KTF `faa4d74f250a`, 둘 다 `playable`. 목록은 432행에서 434행이 됐다(처음에는 KTF `5cb2f7a4c1b7` 까지 세 행 · 435행이었고, 검수 뒤 그 행을 뺐다 — 0769). `faa4d74f250a` 는 목록의 KTF 한 행(`503d5d2f196b`)과 같은 게임의 다른 판이라, `scripts/player-data.mjs` 의 손 표에 세 줄을 더해 한 게임 줄에 묶고(`same-game`) 두 행에 판 번호 라벨(`01.00.03` · `01.00.04`)을 달았다.
 
 **왜**: `bin/fp-report-autopilot --intake-issue` 가 2026-12-31 에 세 파일을 `scripts/intake-verify.mjs` 로 돌려 셋 다 `playable`(`row_check` 0건)을 받았고, 그 결과로 이 티켓이 자동 발권됐다. 목록에 행이 없으면 그 파일을 가진 이용자에게는 «미확인»으로 보인다.
 
-**사용자 영향**: 다음 엔진 릴리스(또는 데이터 배달)부터 이 세 파일을 가진 이용자의 보관함과 지원 목록에 «할 수 있어요»가 뜬다. `503d5d2f196b` 의 게임 줄에는 파일이 둘이 되고 두 파일이 판 번호 라벨로 갈린다. J2ME 쪽은 SKT 에 이미 있는 같은 이름의 게임 줄에 통신사가 다른 파일로 묶인다. 종전 행의 등급과 축은 그대로다. 엔진 · wasm · 게임 파일은 건드리지 않았다(Rust 변경 0).
+**사용자 영향**: 다음 엔진 릴리스(또는 데이터 배달)부터 이 두 파일을 가진 이용자의 보관함과 지원 목록에 «할 수 있어요»가 뜬다. `5cb2f7a4c1b7` 을 가진 이용자에게는 종전대로 «미확인»이다. `503d5d2f196b` 의 게임 줄에는 파일이 둘이 되고 두 파일이 판 번호 라벨로 갈린다. J2ME 쪽은 SKT 에 이미 있는 같은 이름의 게임 줄에 통신사가 다른 파일로 묶인다. 종전 행의 등급과 축은 그대로다. 엔진 · wasm · 게임 파일은 건드리지 않았다(Rust 변경 0).
 
 ### 1. 읽은 것 — 묶음 셋의 `verify.json` · `compat-row.json`
 
@@ -103,8 +105,6 @@ rc=0
 
 ### 6. 이용자 소식 · 게임 파일명 유입
 
-- 이용자 소식 한 건(`new-support` · 문장에 게임 이름 없음 · `titles` 에 세 판): `docs/player-updates/2026-12-31-three-library-files-join-the-list.json`. 세 판 다 축 일곱이 `ok` 이고 알려진 문제가 0건이라 할 말이 같다 — 판마다 나누지 않았다(발권 Contract 4).
+- 이용자 소식 한 건(`new-support` · 문장에 게임 이름 없음 · `titles` 에 세 판 — 0769 에서 두 판으로 줄이고 파일 이름을 `2026-12-31-two-library-files-join-the-list.json` 으로 바꿨다). 세 판 다 축 일곱이 `ok` 이고 알려진 문제가 0건이라 할 말이 같다 — 판마다 나누지 않았다(발권 Contract 4).
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 4파일의 본문 전체): BOUNDED 1098회 / 352쌍 · PREFIX-EMBEDDED 4회 / 4쌍 · SUFFIX-ATTACHED 60회 / 18쌍. `compat.json` 은 목록의 이름을 싣는 파일이고 `scripts/player-data.mjs` 의 손 표는 목록의 `title` 을 정하는 표다. 이 문서와 이용자 소식 파일은 세 바구니 모두 0회다.
 - 이 회차가 더한 줄에 걸린 것은 BOUNDED 5회 / 새 쌍 1 이다 — 전부 `faa4d74f250a` 가 따르는 목록의 표기 하나(코퍼스에 그 이름의 파일이 있다)이고, `compat.json` 의 새 행에 2회(`title` · `game`) · `scripts/player-data.mjs` 의 손 표에 3회(주석 · `SAME_NAME_HAND` · `SAME_GAME`)다. 나머지 두 바구니에 더한 것은 0이다. 다른 두 새 행의 이름은 도구의 목록에 없다(새 파일은 코퍼스에 없다). 목록이 싣는 값이라 거기에는 있어야 하고, 이 문서 · 이용자 소식 · 커밋 제목 · PR 본문에는 게임 이름을 적지 않았다.
-
-<!-- corpus-name-inflow v1 subjects=4 tree=20b157c4b2b3c332 B=1098/352 P=4/4 S=60/18 -->
