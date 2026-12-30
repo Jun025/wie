@@ -143,8 +143,9 @@ impl Default for RunFrame {
     }
 }
 
-/// fork: a guest READ below this address of unmapped memory is 0, not a fault (docs/report/0391). Here
-/// because the interpreter (`wie-core-arm`) and the native executor both decide on it.
+/// fork: a guest READ below this address of unmapped memory is 0, not a fault (docs/report/0391), and a
+/// guest WRITE there is dropped (docs/report/0767). Here because the interpreter (`wie-core-arm`) and
+/// the native executor both decide on it.
 pub const NULL_READ_LIMIT: u32 = 0x1000;
 
 /// The owning guest page directory entry. Generated code reads the nullable page pointer at offset zero.
