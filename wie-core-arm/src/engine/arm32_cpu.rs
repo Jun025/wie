@@ -266,14 +266,15 @@ impl ArmEngine for Arm32CpuEngine {
                     }
                     self.cpu.reg_set(Mode::User, reg::CPSR, frame.cpsr);
                     if exit == CompiledExit::GuestFault {
-                        // fork: the interpreter reads 0 through a null pointer (`Arm32CpuMemory::read_page`).
+                        // fork: the interpreter reads 0 through a null pointer and drops a write through one
+                        // (`Arm32CpuMemory::read_page`, `get_page`).
                         // The native executor hands such an access back as `InterpretOne` and never gets
                         // here with one (`compiled_code_reads_through_null_like_the_interpreter`). What is
                         // left is an executor whose fault is terminal as the trait allows — flags and
                         // partial effects not reconstructed — where the instruction cannot be retried.
                         if frame.fault_address < NULL_READ_LIMIT && self.mem.pages[0].bytes.is_none() {
                             tracing::warn!(
-                                "guest touched the null page ({:#x}) in AOT-compiled code at pc={:#x}; a read here is 0 in the interpreter",
+                                "guest touched the null page ({:#x}) in AOT-compiled code at pc={:#x}; the interpreter reads 0 there and drops a write",
                                 frame.fault_address,
                                 frame.regs[15]
                             );
@@ -487,6 +488,7 @@ const PAGE_MASK: u32 = (PAGE_SIZE - 1) as _;
 static ZERO_PAGE: [u8; PAGE_SIZE] = [0; PAGE_SIZE];
 // ponytail: one flag per process, not per engine — per-engine needs a field on EmulatedMemory.
 static NULL_READ_SEEN: AtomicBool = AtomicBool::new(false);
+static NULL_WRITE_SEEN: AtomicBool = AtomicBool::new(false);
 
 pub(crate) struct EmulatedMemory {
     pages: Box<[MemoryPage; 0x10000]>,
@@ -625,8 +627,9 @@ impl<'a> Arm32CpuMemory<'a> {
         }
     }
 
-    /// A guest READ below [`NULL_READ_LIMIT`] of unmapped memory yields 0 instead of faulting;
-    /// writes there, jumps there (`run`'s `pc < 0x1000`), and host-side reads still fault.
+    /// A guest READ below [`NULL_READ_LIMIT`] of unmapped memory yields 0 instead of faulting, and a
+    /// guest WRITE there is dropped (`get_page`); jumps there (`run`'s `pc < 0x1000`) and host-side
+    /// reads and writes still fault.
     ///
     /// Shipped titles read through null and go on: `2b1ed0c8d061` asks for a sound file whose name
     /// it misspells, keeps the empty sound, and later builds `*(null) + 8` as the data pointer it
@@ -654,10 +657,24 @@ impl<'a> Arm32CpuMemory<'a> {
         page
     }
 
+    /// A guest WRITE below [`NULL_READ_LIMIT`] of unmapped memory is dropped instead of faulting: the
+    /// page stays unmapped and goes on reading 0.
+    ///
+    /// Shipped titles write through null and go on, as they read through it (`read_page`):
+    /// `c36cbe78011f` frees its field's tile arrays for the milking scene and zeroes their handles,
+    /// then marks the tiles under a sprite there — `*(null) + 8 + n` is where the byte goes. The scene
+    /// opens every game month and the store comes 16 to 20 s into it whatever is pressed, so the
+    /// handset did not stop on it; faulting here ended the title there (`docs/report/0767`).
     #[inline(always)]
     fn get_page(&mut self, addr: u32) -> Option<&mut [u8; PAGE_SIZE]> {
         let page_data = self.emulated_memory.page_mut(addr as usize / PAGE_SIZE);
         if page_data.is_none() {
+            if addr < NULL_READ_LIMIT {
+                if !NULL_WRITE_SEEN.swap(true, Ordering::Relaxed) {
+                    tracing::warn!("guest write through a null pointer ({addr:#x}) — dropped; logged once per process");
+                }
+                return None;
+            }
             self.memory_error.set(Some(addr));
         }
         page_data
@@ -1700,7 +1717,7 @@ mod tests {
     }
 
     #[test]
-    fn guest_reads_through_null_are_zero_but_writes_and_higher_reads_still_fault() {
+    fn guest_reads_through_null_are_zero_and_writes_there_are_dropped_but_higher_accesses_still_fault() {
         let mut memory = EmulatedMemory::new();
         let mut access = memory.as_arm32cpu_memory();
 
@@ -1710,12 +1727,21 @@ mod tests {
         assert_eq!(access.r32(0x1000), 0);
         assert_eq!(access.memory_error.get(), Some(0x1000));
 
+        // c36cbe78011f stores a byte at null + 0x3c (docs/report/0767): dropped, and the page reads 0 after it.
         access.memory_error.set(None);
-        access.w32(0x8, 1);
-        assert_eq!(access.memory_error.get(), Some(0x8));
+        access.w8(0x3c, 0x10);
+        access.w16(0x10, 1);
+        access.w32(0xffc, 1);
+        assert_eq!(access.memory_error.get(), None);
+        assert_eq!((access.r8(0x3c), access.r16(0x10), access.r32(0xffc)), (0, 0, 0));
 
+        access.w8(0x1000, 1);
+        assert_eq!(access.memory_error.get(), Some(0x1000));
+
+        assert!(memory.pages[0].bytes.is_none(), "a dropped write backs nothing");
         let mut buf = [0; 4];
         assert!(memory.read_range(0, 4, &mut buf).is_err(), "host-side reads keep faulting");
+        assert!(memory.write_range(0, &buf).is_err(), "and host-side writes");
     }
 
     #[test]
@@ -1870,7 +1896,8 @@ mod tests {
             (0x3000c, 0, "Ok(0)"),
             (0x3000c, 0xffc, "Err(InvalidMemoryAccess(4096))"), // the second word is past the limit
             (0x30000, 0x1000, "Err(InvalidMemoryAccess(4096))"),
-            (0x30018, 0, "Err(InvalidMemoryAccess(0))"), // a write still faults
+            (0x30018, 0, "Ok(0)"), // a write there is dropped (docs/report/0767)
+            (0x30018, 0x1000, "Err(InvalidMemoryAccess(4096))"),
         ] {
             let key = RegionKey {
                 pc,

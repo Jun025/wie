@@ -225,8 +225,8 @@ impl CompiledExecutor for NativeExecutor {
                 // fork: a guest READ through a null pointer is 0 on this engine (`Arm32CpuMemory::read_page`,
                 // docs/report/0391), and generated code faults on any unmapped page. Its page guard runs
                 // before the instruction changes anything and the fault publishes that instruction's pc, so
-                // the access goes back to the interpreter to be done again: a read gets its 0 there, a write
-                // faults there as it did here.
+                // the access goes back to the interpreter to be done again: a read gets its 0 there, and a
+                // write is dropped there (`Arm32CpuMemory::get_page`, docs/report/0767).
                 6 if frame.fault_address < NULL_READ_LIMIT => return Ok(CompiledExit::InterpretOne),
                 6 => return Ok(CompiledExit::GuestFault),
                 _ => return Err(WieError::FatalError(format!("Native ARM AOT returned invalid exit {exit}"))),

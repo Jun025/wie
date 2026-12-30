@@ -1,0 +1,28 @@
+# wie_validate --keys: KTF c36cbe78011f — 안내 → 로고 → 게임시작 → 이어하기 → 슬롯 1 → 목장(9월) → 집 문 → 사료비 «예» → 착유 장면(10월)에서 20초 → 키 둘.
+# Recorded 2026-12-31 on 4a0dc9dcf (docs/report/0767). Key names only — no game bytes.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. NAME:GAP[:HOLD] — a walk is a held key.
+#
+#   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/ktf-c36cbe78011f-milking.keys --emulated-clock
+#   node scripts/play-step.mjs <game> --keys docs/keys/ktf-c36cbe78011f-milking.keys -- --import-saves <save>
+#
+# ★It needs a save that stands beside the house in the title's own ranch with the month's work done: the door then
+# asks to end the month, and «예» opens the next month's milking scene. A report's bundle brings the save (`files.save`).
+# ★The title walks with the number keys (2 · 4 · 6 · 8); the arrows open its maps. In the milking scene a number is a cow.
+# ★The long WAIT is the point. The scene has no field map: the title freed its tile arrays and zeroed their handles, and
+# 16 to 20 s in a sprite's update marks the tiles under it — a byte stored at `*(null) + 8 + n`. Before docs/report/0767
+# that store ended the run there with «Invalid memory access; address: 60», whatever was pressed (`stop: error`, 12 of
+# the 14 keys); after it the store is dropped, the scene plays on and the last two keys land (`stop: deadline`, 14 of 14).
+# Timed on the emulated clock (`--emulated-clock`; docs/keys/clock.tsv). The head WAIT:5 is the boot wait.
+WAIT:5
+OK:3 WAIT:6                        # 안내 → logos → title picture
+OK:3                               # title → 게임시작
+OK:3                               # 게임시작 → 이어하기
+OK:3                               # 이어하기 → the slot list
+OK:4                               # slot 1 → the loading tip
+OK:4                               # tip → the ranch, beside the house
+NUM4:1.5:0.35 NUM2:2:0.5 WAIT:2    # left and up: against the wall beside the door
+NUM4:1.5:0.25 NUM2:2:0.5 WAIT:2    # one more step left, up into the door → «사료비 … 소비됩니다»
+NUM5:2 WAIT:2                      # 예 → the loading tip
+OK:4 WAIT:3                        # tip → the milking scene, the next month
+WAIT:20                            # the store through null falls in here
+NUM2:2 NUM4:2                      # two cows, by their keypad places
