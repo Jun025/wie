@@ -29,7 +29,7 @@ rc=0
 
 - 그 결과를 종전 PR head(`5c472753d`)의 목록과 견주면 줄 수로 +0 −22 이고, 지워진 22줄은 `5cb2f7a4c1b7` 의 행 한 덩어리뿐이다. 이 행은 새 게임 줄로 들어갔던 것이라(0768 §2 — 묶인 행 0) 넣을 때 함께 움직인 다른 행 · 집계가 없었고, 되돌릴 것도 없었다.
 - 남은 두 행과 `503d5d2f196b` 의 두 칸(`variant` · `sameTitle`)은 종전 PR 과 바이트까지 같다. `scripts/player-data.mjs` 의 손 표(0768 의 세 줄)는 `faa4d74f250a` · `503d5d2f196b` 의 것이라 그대로 둔다. `generatedAt` · `enginePin` 그대로.
-- `node scripts/check-compat-revert.mjs`: GATE_REVERT_LINE
+- `node scripts/check-compat-revert.mjs`: `OK — main 에서 받은 행을 받기 전 값으로 되돌린 필드 0 (fork 4a0dc9dc → mb 76de371c) · 착지 기준 바뀐 행 2`(커밋 뒤에 쟀다 · 종전 PR 은 3).
 - 이용자 소식: `docs/player-updates/2026-12-31-two-library-files-join-the-list.json`(`new-support` · `titles` 두 판 · 문장 그대로 — 두 판 다 축 일곱이 `ok` 이고 아래 §2 에서 화면도 읽혀 할 말이 같다).
 
 ### 2. 남은 두 판의 판정 캡처를 눈으로 열어 봤다
@@ -70,4 +70,5 @@ rc=0
 
 ### 6. 게임 파일명 유입
 
-GATE_INFLOW
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 5파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 1098건(BOUNDED 1098회 / 352쌍) · 판단 필요 60회 / 18쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 4회 / 4쌍. 0768 때와 같은 수다 — 뺀 행의 이름은 도구의 목록에 없었고(그 파일은 코퍼스에 없다), 이 회차가 더한 줄에 걸린 것은 세 바구니 모두 0이다.
+- 같은 도구를 두 회차 기록(0768 · 0769)과 이용자 소식 파일 세 경로에만 돌리면 세 바구니 모두 0회 / 0쌍이다. 1098회는 전부 `compat.json`(목록이 싣는 이름)과 `scripts/player-data.mjs` 의 손 표에 있다. 이 문서 · 소식 · 커밋 제목 · PR 본문에는 게임 이름을 적지 않았다.
