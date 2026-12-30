@@ -109,3 +109,9 @@ test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 196 filtered out
 - `cargo fmt --all -- --check` rc 0 · `cargo clippy --all -- -D warnings` rc 0 · wasm 두 줄 rc 0 · `cargo +beta clippy --all -- -D warnings` rc 0 · `RUST_MIN_STACK=4194304 cargo test --all` rc 0(결과 줄 89 · 1224 통과 · 0 실패 · 1 건너뜀 — 시험 수는 그대로다: 둘을 고쳐 적었고 더하지 않았다).
 - 엔진 러너: 픽스처 여섯(`draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` · `keydraw_ktf.zip` · `keydraw_lgt.zip` · `text_j2me.jar`) `PASS` · rc 0.
 - `check-engine-contract.mjs` 148 pass · 0 violation(wasm 공개 표면 무변경) · `player-data.mjs` OK(236 updates) · `check-docs-report-serial.mjs` OK.
+
+### 7. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체): 유입 6건(BOUNDED · 6회 / 6쌍) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0쌍.
+6쌍은 전부 이 repo 의 `test_data/` 에 커밋된 자작 픽스처 이름이다(§6 의 러너 줄에 적은 여섯 · 코퍼스의 파일 이름과 겹친다).
+판은 sha12 로만 적었고, 신고 글과 게임 이름은 옮기지 않았다.
