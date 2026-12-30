@@ -104,4 +104,5 @@ rc=0
 ### 6. 이용자 소식 · 게임 파일명 유입
 
 - 이용자 소식 한 건(`new-support` · 문장에 게임 이름 없음 · `titles` 에 세 판): `docs/player-updates/2026-12-31-three-library-files-join-the-list.json`. 세 판 다 축 일곱이 `ok` 이고 알려진 문제가 0건이라 할 말이 같다 — 판마다 나누지 않았다(발권 Contract 4).
-INFLOW_PLACEHOLDER
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 4파일의 본문 전체): BOUNDED 1098회 / 352쌍 · PREFIX-EMBEDDED 4회 / 4쌍 · SUFFIX-ATTACHED 60회 / 18쌍. `compat.json` 은 목록의 이름을 싣는 파일이고 `scripts/player-data.mjs` 의 손 표는 목록의 `title` 을 정하는 표다. 이 문서와 이용자 소식 파일은 세 바구니 모두 0회다.
+- 이 회차가 더한 줄에 걸린 것은 BOUNDED 5회 / 새 쌍 1 이다 — 전부 `faa4d74f250a` 가 따르는 목록의 표기 하나(코퍼스에 그 이름의 파일이 있다)이고, `compat.json` 의 새 행에 2회(`title` · `game`) · `scripts/player-data.mjs` 의 손 표에 3회(주석 · `SAME_NAME_HAND` · `SAME_GAME`)다. 나머지 두 바구니에 더한 것은 0이다. 다른 두 새 행의 이름은 도구의 목록에 없다(새 파일은 코퍼스에 없다). 목록이 싣는 값이라 거기에는 있어야 하고, 이 문서 · 이용자 소식 · 커밋 제목 · PR 본문에는 게임 이름을 적지 않았다.
