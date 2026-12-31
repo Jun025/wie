@@ -164,7 +164,10 @@ impl Arm32CpuEngine {
                 ran = 1;
             }
             if let Some(x) = arm32cpu_memory.memory_error.get() {
-                return Err(WieError::InvalidMemoryAccess(x));
+                if x >= NULL_READ_LIMIT {
+                    return Err(WieError::InvalidMemoryAccess(x));
+                }
+                self.warn_null_write(x);
             }
             budget_consumed += ran;
         };
@@ -173,6 +176,22 @@ impl Arm32CpuEngine {
             stop_reason,
             budget_consumed,
         })
+    }
+}
+
+impl Arm32CpuEngine {
+    /// The instruction a run stopped after: the one before pc. A store does not branch.
+    fn stopped_after(&self) -> u32 {
+        let thumb = self.cpu.reg_get(Mode::User, reg::CPSR) & 0x20 != 0;
+        self.cpu.reg_get(Mode::User, reg::PC).wrapping_sub(if thumb { 2 } else { 4 })
+    }
+
+    /// The process's first dropped null write, which `get_page` stopped the run after so that it is
+    /// named here — an emulator fault that makes one looks the same as a title's own (docs/report/0767).
+    #[cold]
+    fn warn_null_write(&self, addr: u32) {
+        let pc = self.stopped_after();
+        tracing::warn!("guest write through a null pointer ({addr:#x}) at pc={pc:#x} — dropped; logged once per process");
     }
 }
 
@@ -309,7 +328,10 @@ impl ArmEngine for Arm32CpuEngine {
                 return Err(WieError::FatalError(self.undefined_instruction_message(pc, cpsr, lr)));
             }
             if let Some(x) = arm32cpu_memory.memory_error.get() {
-                return Err(WieError::InvalidMemoryAccess(x));
+                if x >= NULL_READ_LIMIT {
+                    return Err(WieError::InvalidMemoryAccess(x));
+                }
+                self.warn_null_write(x);
             }
             budget_consumed += 1;
             if self.aot.is_none() {
@@ -615,7 +637,8 @@ impl EmulatedMemory {
 
 struct Arm32CpuMemory<'a> {
     emulated_memory: &'a mut EmulatedMemory,
-    /// The address of the last access that failed. A `Cell`: a load takes this object shared (`ThumbMemory`).
+    /// The address of the last access that failed — or, below [`NULL_READ_LIMIT`], of the process's first
+    /// dropped null write (`get_page`). A `Cell`: a load takes this object shared (`ThumbMemory`).
     memory_error: Cell<Option<u32>>,
 }
 
@@ -670,14 +693,23 @@ impl<'a> Arm32CpuMemory<'a> {
         let page_data = self.emulated_memory.page_mut(addr as usize / PAGE_SIZE);
         if page_data.is_none() {
             if addr < NULL_READ_LIMIT {
-                if !NULL_WRITE_SEEN.swap(true, Ordering::Relaxed) {
-                    tracing::warn!("guest write through a null pointer ({addr:#x}) — dropped; logged once per process");
+                // The process's first is left in `memory_error`: that ends the run after this instruction
+                // (`faulted`), where the loop knows pc and logs it (`warn_null_write`). Not a fault — `fault`.
+                if self.memory_error.get().is_none() && !NULL_WRITE_SEEN.swap(true, Ordering::Relaxed) {
+                    self.memory_error.set(Some(addr));
                 }
                 return None;
             }
             self.memory_error.set(Some(addr));
         }
         page_data
+    }
+
+    /// The address of the access that failed. One below [`NULL_READ_LIMIT`] is `get_page`'s note of a
+    /// dropped write, which a failed access after it overwrites.
+    #[cfg(test)]
+    fn fault(&self) -> Option<u32> {
+        self.memory_error.get().filter(|&addr| addr >= NULL_READ_LIMIT)
     }
 }
 
@@ -1652,6 +1684,29 @@ mod tests {
         );
     }
 
+    // The first dropped null write ends the run behind it (`get_page`), and the warning names the store
+    // from there. Which test's write is the process's first is not this test's to choose, so it holds
+    // the two things either way: the store is named, and the run goes on as if nothing was noted.
+    #[test]
+    fn a_run_that_stops_behind_a_null_store_names_it_and_goes_on() {
+        let mut engine = Arm32CpuEngine::new();
+        engine.mem_map(0x30000, 0x1000, MemoryPermission::ReadWriteExecute);
+        // thumb: nop; str r0, [r0]; nop; nop / arm, at 0x30008: str r0, [r0]; mov r3, r3
+        let code = [
+            0xc0, 0x46, 0x00, 0x60, 0xc0, 0x46, 0xc0, 0x46, 0x00, 0x00, 0x80, 0xe5, 0x03, 0x30, 0xa0, 0xe1,
+        ];
+        engine.mem_write(0x30000, &code).unwrap();
+        for (pc, budget, store) in [(0x30001, 2, 0x30002), (0x30008, 1, 0x30008)] {
+            engine.reg_write(ArmRegister::Cpsr, 0x10);
+            engine.reg_write(ArmRegister::PC, pc);
+            engine.reg_write(ArmRegister::R0, 0);
+            assert_eq!(engine.run(0x8000, budget).unwrap().budget_consumed, budget);
+            assert_eq!(engine.stopped_after(), store);
+            assert_eq!(engine.run(0x8000, 1).unwrap().budget_consumed, 1, "the instruction behind the store runs");
+        }
+        assert!(engine.mem.pages[0].bytes.is_none());
+    }
+
     #[test]
     fn page_table_is_heap_allocated() {
         // upstream's page directory is a `Box<[MemoryPage; 0x10000]>`: one pointer, not 512KB inline.
@@ -1732,7 +1787,7 @@ mod tests {
         access.w8(0x3c, 0x10);
         access.w16(0x10, 1);
         access.w32(0xffc, 1);
-        assert_eq!(access.memory_error.get(), None);
+        assert_eq!(access.fault(), None);
         assert_eq!((access.r8(0x3c), access.r16(0x10), access.r32(0xffc)), (0, 0, 0));
 
         access.w8(0x1000, 1);
