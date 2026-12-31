@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "kind": "new-support",
+  "titles": [
+    "5cb2f7a4c1b7de6dc2a04bfb9804f9dfdeb179bbfb26f8d134e6f70892493fbf"
+  ],
+  "summary_ko": "지원 목록에 없던 게임 파일 한 판을 목록에 올렸어요. 그림과 글자가 세로줄 무늬로 깨져 보이던 문제를 고친 뒤 다시 확인했고, 마을을 걸어 다니며 10분 동안 조작해도 멈추지 않았어요.",
+  "pr": "https://github.com/Jun025/wie/pull/788"
+}

@@ -1754,6 +1754,27 @@
    "variant": null
   },
   {
+   "sha256": "5cb2f7a4c1b7de6dc2a04bfb9804f9dfdeb179bbfb26f8d134e6f70892493fbf",
+   "contentKey": "zip:eaa44c2ebdf49f6d56c2f9ac0a1859e7",
+   "platform": "KTF",
+   "model": null,
+   "title": "마스터 오브 소드 5 - 부활의 전주곡",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "마스터 오브 소드 5 - 부활의 전주곡",
+   "game": "마스터 오브 소드 5 - 부활의 전주곡",
+   "variant": null
+  },
+  {
    "sha256": "c95bf2740c699c644d279940eb1b77e99b7bb0d392ab90d25a0e5e9b26c98ee7",
    "contentKey": "zip:e7c173088dae8539cfb7366e002d464b",
    "platform": "KTF",
