@@ -131,6 +131,10 @@ const SAME_NAME_HAND = {
   // 0766 — intake: its descriptor names it «영웅서기 Zero(진홍의 사도)», letter for letter the __adf__ Name of the listed KTF 60704ad61a47 (PD005576 · Ver 01.00.02 · 240*320); another main jar.
   // Its own PID · Ver · DisplaySize were not read (the bundle stays shut), so the pair is not in SAME_GAME and carries no label.
   e8f3f8d20aec: { title: '영웅서기 제로' },
+  // 0768 — intake: the listed KTF 503d5d2f196b and faa4d74f250a are one product — __adf__ PID PD007102 · DisplaySize 240*320 both,
+  // Name «영웅서기3-대지의성흔» ↔ «영웅서기 3 - 대지의 성흔» (equal under gameKey); another main jar, and the Ver is what tells them apart.
+  '503d5d2f196b': { variant: '01.00.03' }, // __adf__ Ver
+  faa4d74f250a: { title: '영웅서기3', variant: '01.00.04' },
 };
 // (platform, game) groups whose rows were judged the same game; any other group of ≥2 rows ships `undetermined`.
 const SAME_GAME = new Set(
@@ -141,6 +145,7 @@ const SAME_GAME = new Set(
     ...['영웅전설3 하얀마녀'], // 0585
     ...['던전앤파이터 격투가편', '던전앤파이터 귀검사'], // 0587
     ...['랩업만이살길'], // 0754
+    ...['영웅서기3'], // 0768
   ]
     .map((t) => `KTF\t${t}`)
     .concat(['LGT\t영웅서기3', 'SKT\t웰루시아', 'SKT\t프린세스메이커4', 'SKT\t당신은골프왕'])
