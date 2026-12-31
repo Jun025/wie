@@ -60,3 +60,5 @@
 
 - 이 문서 · 커밋 · PR 본문에 게임 이름 0 · sha256 전체 0(앞 12자만) · 게임 바이트 0. 화면 문구는 판 이름이 들어 있지 않은 안내문만 옮겼고, 판권사 이름과 연락처는 옮기지 않았다.
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 1파일 = 이 문서): 유입 0건(BOUNDED 0회 / 0쌍) · PREFIX-EMBEDDED 0회 / 0쌍 · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 이 판은 코퍼스에 없는 파일이라 도구의 이름 목록에 그 이름이 없다 — 그래서 이 0 은 «코퍼스의 다른 판 이름이 안 들어왔다»까지만 말하고, 이 판의 이름이 없다는 것은 위 줄대로 손으로 확인한 것이다.
+
+<!-- corpus-name-inflow v1 subjects=1 tree=4be58dee992fce82 B=0/0 P=0/0 S=0/0 -->
