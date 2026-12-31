@@ -90,6 +90,38 @@ impl FrameBuffer {
         })
     }
 
+    /// The image with only `region`'s pixels read from guest memory (the rest reads as zero), for a draw
+    /// that reads nothing else of it — `alpha` is the image's 8bpp mask, and with one the pixels come as
+    /// ARGB. A draw used to convert the whole image: on a sprite sheet that was most of its cost.
+    pub fn region_image(&self, context: &dyn WIPICContext, region: Clip, alpha: Option<&FrameBuffer>) -> Result<Box<dyn Image>> {
+        Ok(match (self.0.bpp, alpha) {
+            (16, Some(alpha)) => {
+                let colors = self.window::<Rgb565Pixel>(context, region)?;
+                let mut mask = vec![0u8; colors.data.len()];
+                let mut offset = 0;
+                for (address, len) in alpha.region_rows(context, region)? {
+                    context.read_bytes(address, &mut mask[offset..offset + len])?;
+                    offset += len;
+                }
+                let argb = |(&pixel, &a)| {
+                    ArgbPixel::from_color(Color {
+                        a,
+                        ..Rgb565Pixel::to_color(pixel)
+                    })
+                };
+                Box::new(WindowImageBuffer::<ArgbPixel> {
+                    width: self.0.width,
+                    height: self.0.height,
+                    region,
+                    data: colors.data.iter().zip(&mask).map(argb).collect(),
+                })
+            }
+            (16, None) => Box::new(self.window::<Rgb565Pixel>(context, region)?),
+            (32, _) => Box::new(self.window::<ArgbPixel>(context, region)?),
+            _ => unimplemented!("Unsupported pixel format: {}", self.0.bpp),
+        })
+    }
+
     /// A canvas over `region` only (already clipped to the framebuffer): just those pixels are read from
     /// guest memory and written back. Drawing must stay inside `region` — pass it as the clip.
     /// Copying the whole buffer per call was 65% of one LGT title's frame (docs/report/0501).

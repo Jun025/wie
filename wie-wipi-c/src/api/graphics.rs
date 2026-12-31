@@ -7,7 +7,7 @@ pub use framebuffer::FrameBuffer;
 pub use grp_context::WIPICGraphicsContextIdx;
 pub use image::decode_image_framebuffer;
 
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::mem::size_of;
 
 use wie_backend::{
@@ -544,15 +544,21 @@ pub async fn draw_image(
     let framebuffer = FrameBuffer(read_generic(context, context.data_ptr(framebuffer)?)?);
     let image: WIPICImage = read_generic(context, context.data_ptr(image)?)?;
 
-    let mut src_image = FrameBuffer(image.img).image(context)?;
-    if let Some(alpha) = image_alpha(context, &image)? {
-        let pixels = src_image
-            .colors()
-            .into_iter()
-            .zip(alpha)
-            .map(|(color, a)| ArgbPixel::from_color(Color { a, ..color }));
-        src_image = Box::new(VecImageBuffer::<ArgbPixel>::from_raw(image.img.width, image.img.height, pixels.collect()));
+    // only the part of the image this draw reads: `Canvas::draw` stays inside [sx, sx + w) x [sy, sy + h)
+    let (x0, y0) = (sx.max(0), sy.max(0));
+    let x1 = (sx as i64 + w as i64).min(image.img.width as i64);
+    let y1 = (sy as i64 + h as i64).min(image.img.height as i64);
+    if x0 as i64 >= x1 || y0 as i64 >= y1 {
+        return Ok(());
     }
+    let region = Clip {
+        x: x0,
+        y: y0,
+        width: (x1 - x0 as i64) as u32,
+        height: (y1 - y0 as i64) as u32,
+    };
+    let mask = image_mask(&image).map(FrameBuffer);
+    let src_image = FrameBuffer(image.img).region_image(context, region, mask.as_ref())?;
     let clip = Clip {
         x: dx as _,
         y: dy as _,
@@ -568,13 +574,17 @@ pub async fn draw_image(
 /// pixels at the handset's 16bpp and the transparency beside them in `mask`, one byte per pixel.
 /// `None` when the image carries no such mask (its pixels are opaque or hold their own alpha).
 pub fn image_alpha(context: &mut dyn WIPICContext, image: &WIPICImage) -> Result<Option<Vec<u8>>> {
-    let mask = image.mask;
-    if mask.bpp != 8 || mask.buf.0 == 0 || (mask.width, mask.height) != (image.img.width, image.img.height) {
+    let Some(mask) = image_mask(image) else {
         return Ok(None);
-    }
+    };
     let mut alpha = vec![0; (mask.bpl * mask.height) as usize];
     context.read_bytes(context.data_ptr(mask.buf)?, &mut alpha)?;
     Ok(Some(alpha))
+}
+
+fn image_mask(image: &WIPICImage) -> Option<WIPICFramebuffer> {
+    let mask = image.mask;
+    (mask.bpp == 8 && mask.buf.0 != 0 && (mask.width, mask.height) == (image.img.width, image.img.height)).then_some(mask)
 }
 
 pub async fn flush_lcd(
@@ -1512,6 +1522,54 @@ mod tests {
         framebuffer.write(&mut context, bytemuck::cast_slice(&[0u16, red, red, 0, 0, 0, 0, red]))?;
         sync.compose_framebuffer(&mut context, handle, &java, &mut spans)?;
         assert_eq!(spans.0, [(0, 1, 1, 0)]);
+        Ok(())
+    }
+    /// The buffer `MC_grpGetImageFrameBuffer` hands back is the display's RGB565, both ways. 5cb2f7a4c1b7
+    /// never calls `MC_grpDrawImage` — it reads every image's pixels itself, and at 32bpp its whole
+    /// screen was garbage columns. 33801c1ba14f keeps its back buffer in an image and fills it with
+    /// 16-bit pixels, which a 32bpp target read as RGB888: its #3399ff sky came out (0, 53, 222).
+    #[futures_test::test]
+    async fn an_image_is_stored_as_the_display_pixels_a_title_reads_and_draws() -> Result<()> {
+        let mut context = TestContext::new();
+        let png = wie_backend::canvas::encode_png(&VecImageBuffer::<ArgbPixel>::from_raw(2, 1, vec![0xff12_3456, 0x00ff_00ff]))?;
+        let data = context.alloc(png.len() as u32)?;
+        let ptr_data = context.data_ptr(data)?;
+        context.write_bytes(ptr_data, &png)?;
+        let out = context.alloc_raw(4)?;
+        create_image(&mut context, out, data, 0, png.len() as u32).await?;
+        let handle = WIPICIndirectPtr(read_generic(&context, out)?);
+        let surface = get_image_framebuffer(&mut context, handle).await?;
+
+        let image: WIPICImage = read_generic(&context, context.data_ptr(surface)?)?;
+        assert_eq!((image.img.bpp, image.img.bpl), (16, 4));
+        let pixels = |context: &TestContext| read_generic::<[u16; 2], _>(context, context.data_ptr(image.img.buf)?);
+        assert_eq!(
+            pixels(&context)?,
+            [0x11aa, 0xf81f],
+            "#123456, and the transparent pixel's own colour: titles key on it"
+        );
+        assert_eq!((image.mask.bpp, image.mask.bpl), (8, 2));
+        assert_eq!(read_generic::<[u8; 2], _>(&context, context.data_ptr(image.mask.buf)?)?, [0xff, 0]);
+
+        let graphics = context.alloc_raw(size_of::<WIPICGraphicsContext>() as u32)?;
+        init_context(&mut context, graphics).await?;
+        set_context(&mut context, graphics, WIPICGraphicsContextIdx::FgPixelIdx, 0x34df).await?;
+        fill_rect(&mut context, surface, 0, 0, 1, 1, graphics).await?;
+        assert_eq!(pixels(&context)?, [0x34df, 0xf81f], "a fill lands as the pixel the title set");
+
+        // `MC_grpDrawImage` reads only the part of the image it draws, mask included
+        let target = create_offscreen_framebuffer(&mut context, 2, 1).await?;
+        let target_pixels = FrameBuffer(read_generic(&context, context.data_ptr(target)?)?);
+        for ((dx, w, sx), expected) in [
+            ((0, 2, 0), [0x34df, 0xaaaa]),
+            ((1, 1, 0), [0xaaaa, 0x34df]),
+            ((0, 1, 1), [0xaaaa, 0xaaaa]),
+        ] {
+            target_pixels.write(&mut context, bytemuck::cast_slice(&[0xaaaau16; 2]))?;
+            draw_image(&mut context, target, dx, 0, w, 1, handle, sx, 0, 0).await?;
+            let drawn: [u16; 2] = read_generic(&context, context.data_ptr(target_pixels.0.buf)?)?;
+            assert_eq!(drawn, expected, "dx {dx}, w {w}, sx {sx}: the masked pixel leaves the target");
+        }
         Ok(())
     }
 }

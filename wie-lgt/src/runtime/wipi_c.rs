@@ -58,13 +58,13 @@ pub(super) mod graphics;
 
 use jvm::{Jvm, Result as JvmResult, runtime::JavaLangString};
 use wipi_types::lgt::CletFunctions;
-use wipi_types::wipic::{WIPICFramebuffer, WIPICImage, WIPICIndirectPtr, WIPICWord};
+use wipi_types::wipic::{WIPICFramebuffer, WIPICIndirectPtr, WIPICWord};
 
 use encoding_rs::EUC_KR;
 use spin::Mutex;
 use wie_backend::{
     System,
-    canvas::{FONT_SIZE, PixelType, Rgb565Pixel, VecImageBuffer},
+    canvas::{FONT_SIZE, Rgb565Pixel, VecImageBuffer},
 };
 use wie_core_arm::{ArmCore, EmulatedFunction, EmulatedFunctionParam, ResultWriter, SvcId};
 use wie_jvm_support::JvmSupport;
@@ -172,7 +172,7 @@ async fn handle_wipic_svc(core: &mut ArmCore, (system, jvm): &mut (System, Jvm),
         WIPICSvcId::GetFontAscent => shared_graphics::get_font_ascent.into_body(),
         WIPICSvcId::GetFontDescent => shared_graphics::get_font_descent.into_body(),
         WIPICSvcId::GetStringWidth => shared_graphics::get_string_width.into_body(),
-        WIPICSvcId::CreateImage => create_image.into_body(),
+        WIPICSvcId::CreateImage => wie_wipi_c::api::graphics::create_image.into_body(), // stored at 16bpp with an alpha mask
         WIPICSvcId::Unk0 => unk0.into_body(),
         // `0xee` takes `(id, type, param1, param2)` — the `MC_grpPostEvent` shape — and the event
         // comes back through the clet's event handler. Measured on an LGT title whose first-run
@@ -430,42 +430,6 @@ async fn draw_string(
     pgc: WIPICWord,
 ) -> Result<()> {
     shared_graphics::draw_string(context, dst, x, y.wrapping_add(FONT_SIZE as i32), ptr_string, length, pgc).await
-}
-
-// `MC_grpCreateImage`, with the image stored at the handset's 16bpp. LGT titles ask
-// `MC_GRP_GET_FRAME_BUFFER_BPP` (16, whatever the argument) and then read the framebuffer that
-// `MC_grpGetImageFrameBuffer` hands back as RGB565 themselves; the shared decoder stores 32bpp
-// ARGB, which read that way comes out as alternating garbage columns. A transparent pixel keeps its
-// colour too: titles key transparency themselves on a colour they read out of an image, so the
-// colour is what they need (docs/report/0462). The alpha goes beside it as an 8bpp `mask`, which the
-// shared draw paths apply (`shared_graphics::image_alpha`).
-async fn create_image(
-    context: &mut dyn WIPICContext,
-    ptr_image: WIPICWord,
-    image_data: WIPICIndirectPtr,
-    offset: u32,
-    len: u32,
-) -> Result<WIPICWord> {
-    let result = shared_graphics::create_image(context, ptr_image, image_data, offset, len).await?;
-    let memory: WIPICIndirectPtr = read_generic(context, ptr_image)?;
-    let address = context.data_ptr(memory)?;
-    let mut image: WIPICImage = read_generic(context, address)?;
-    if image.img.bpp != 32 {
-        return Ok(result);
-    }
-    let colors = shared_graphics::FrameBuffer(image.img).image(context)?.colors();
-    if colors.iter().any(|color| color.a != 0xff) {
-        let mask = shared_graphics::FrameBuffer::new(context, image.img.width, image.img.height, 8)?;
-        mask.write(context, &colors.iter().map(|color| color.a).collect::<alloc::vec::Vec<_>>())?;
-        image.mask = mask.0;
-    }
-    let pixels = colors.into_iter().map(Rgb565Pixel::from_color).collect();
-    let rgb565 = VecImageBuffer::<Rgb565Pixel>::from_raw(image.img.width, image.img.height, pixels);
-    context.free(image.img.buf)?;
-    image.img = shared_graphics::FrameBuffer::from_image(context, &rgb565)?.0;
-    tracing::debug!("MC_grpCreateImage: {:#x} stored as RGB565 (mask {})", memory.0, image.mask.bpp == 8);
-    write_generic(context, address, image)?;
-    Ok(result)
 }
 
 async fn unk0(_context: &mut dyn WIPICContext, a0: u32, a1: u32, a2: u32, a3: u32) -> Result<u32> {
