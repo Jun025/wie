@@ -178,3 +178,9 @@ test emulator::tests::from_archive_folds_the_stacked_saves_of_a_listed_title ...
 - `node scripts/player-data.mjs` OK · `selftest` OK · `check-docs-report-serial.mjs` OK · `check-worklog-json.mjs` OK · `npm run audit` rc 0.
 
 ### 9. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 13파일의 본문 전체): 유입 391건(BOUNDED · 1144회 / 391쌍) · 판단 필요 19건(SUFFIX-ATTACHED · 61회 / 19쌍) · PREFIX-EMBEDDED 7회 / 5쌍.
+전부 원래 이름을 싣는 세 파일의 본문이다 — `docs/player-data/compat.json`(1127줄) · `docs/contracts/runtime-adjustments.tsv`(47줄) · `scripts/player-data.mjs`(31줄 · 자가 시험의 표본). 나머지 10파일(엔진 코드 · 회차 기록 · 키 대본 · 소식 · worklog)은 0 이다.
+이 브랜치가 **더한** 줄에 든 이름은 1회다: 장부 새 행의 `title` 칸(장부 규칙 — 지원 목록 행의 `title` 과 같아야 한다). `compat.json` 에서 바뀐 것은 그 행의 `runtimeAdjustments` 칸뿐이다.
+도구가 세지 않는 것 하나: `STACKED_SAVES` 행의 저장소 이름 넷은 그 판이 스스로 붙인 데이터베이스 이름이고, 셋에는 제목을 로마자로 적은 토막이 들어 있다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
+판은 sha12 로만 적었고, 신고 글과 게임 이름은 옮기지 않았다.
