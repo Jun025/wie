@@ -90,5 +90,5 @@ row_check []
 
 ### 8. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`(이 브랜치가 바꾼 7 파일 전체): BOUNDED 28회 / 17쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. 스물여덟 줄 가운데 스물일곱은 저장소 시험 파일의 이름(`test_data/` 의 `draw_j2me` · `helloworld_*` · `keydraw_*` · `text_j2me` · `pace_j2me` · `resize_*`)이고 하나는 `AGENTS.md` 의 시험 이름 속 낱말 `resource` 다 — 게임 이름이 아니다. 이 회차가 새로 적은 것은 §4 의 `test_data/keydraw_ktf.zip` 한 줄이고, 나머지는 바뀐 파일에 원래 있던 줄이다. 판의 제목 · 제작사 이름은 어디에도 적지 않았다(판은 sha256 앞 12자로만).
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 바꾼 7 파일 전체): BOUNDED 28회 / 17쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. 스물여덟 줄 가운데 스물일곱은 `test_data/` 아래 저장소 시험 파일의 이름이고, 하나는 `AGENTS.md` 가 적은 시험 소스 파일 이름 속의 영어 낱말이다 — 게임 이름은 없다. 이 회차가 새로 적은 것은 §4 의 시험 파일 이름 한 줄이고, 나머지 스물일곱은 바뀐 파일에 원래 있던 줄이다. 판의 제목 · 제작사 이름은 어디에도 적지 않았다(판은 sha256 앞 12자로만).
 
