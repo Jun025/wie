@@ -92,3 +92,4 @@ row_check []
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 바꾼 7 파일 전체): BOUNDED 28회 / 17쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. 스물여덟 줄 가운데 스물일곱은 `test_data/` 아래 저장소 시험 파일의 이름이고, 하나는 `AGENTS.md` 가 적은 시험 소스 파일 이름 속의 영어 낱말이다 — 게임 이름은 없다. 이 회차가 새로 적은 것은 §4 의 시험 파일 이름 한 줄이고, 나머지 스물일곱은 바뀐 파일에 원래 있던 줄이다. 판의 제목 · 제작사 이름은 어디에도 적지 않았다(판은 sha256 앞 12자로만).
 
+<!-- corpus-name-inflow v1 subjects=7 tree=d271ddc4c6a3e5a1 B=28/17 P=0/0 S=0/0 -->
