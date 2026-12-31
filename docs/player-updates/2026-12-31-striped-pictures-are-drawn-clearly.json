@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-31",
+  "kind": "fix",
+  "titles": [
+    "23919eb33365180e40a234caebc4293a97a01f48008cd3ec78c92b9c52056bb9",
+    "3151fdc167b609f10d9cee498283b3471bd88e24b87332a9ca5952a5c5cda48b"
+  ],
+  "summary_ko": "그림 일부가 세로줄 무늬로 깨져 보이던 것을 고쳤어요. 제목 그림과 메뉴의 그림이 이제 또렷하게 나와요.",
+  "pr": "https://github.com/Jun025/wie/pull/788"
+}
