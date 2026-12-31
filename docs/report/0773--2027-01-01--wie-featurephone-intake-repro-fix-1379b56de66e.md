@@ -73,3 +73,7 @@ row_check [] · failure null
 ### 6. 게이트
 
 `cargo fmt --all -- --check` rc 0 · `cargo clippy --all -- -D warnings` rc 0 · wasm32 두 줄 rc 0 · `RUST_MIN_STACK=4194304 cargo test --all` rc 0(1228 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc 0. 엔진 러너 픽스처 6개 전부 `PASS`.
+
+### 7. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`: 유입 3건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 셋 다 `docs/reference/` 에 이미 추적되는 정본 묶음의 파일 이름(`AromaWIPI_classes` 2 · `AromaWIPI_javadoc` 1 — 이 문서와 `kernel.rs` 의 주석)이고 게임 이름이 아니다. 이 회차의 판은 문서 · 커밋 · PR 어디에서도 sha256 앞 12자로만 적었다.
