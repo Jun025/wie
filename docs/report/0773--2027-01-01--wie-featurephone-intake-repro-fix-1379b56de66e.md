@@ -76,6 +76,4 @@ row_check [] · failure null
 
 ### 7. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs`: 유입 3건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED). 셋 다 `docs/reference/` 에 이미 추적되는 정본 묶음의 파일 이름(`AromaWIPI_classes` 2 · `AromaWIPI_javadoc` 1 — 이 문서와 `kernel.rs` 의 주석)이고 게임 이름이 아니다. 이 회차의 판은 문서 · 커밋 · PR 어디에서도 sha256 앞 12자로만 적었다.
-
-
+`node scripts/corpus-name-inflow.mjs`: 유입 3건(BOUNDED · 3회 / 3쌍) · 판단 필요 0건(SUFFIX-ATTACHED). 셋 다 게임 이름이 아니다 — `docs/reference/` 에 이미 추적되는 정본 묶음 두 개의 파일 이름이고, §2 와 `kernel.rs` 의 주석이 그 경로를 적은 자리다. 이 회차의 판은 문서 · 커밋 · PR 어디에서도 sha256 앞 12자로만 적었다.
