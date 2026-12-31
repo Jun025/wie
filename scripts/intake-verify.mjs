@@ -37,6 +37,8 @@
 //       no game file; needs the wie_identify binary.
 //   options: [--bin target/release/wie_validate] [--identify-bin target/release/wie_identify]
 //            [--jobs <= 3] [--play-secs 600] [--long 600] [--budget 900] [--max-calls 60] [--no-lease] [--pin <sha>]
+//            [--keys-dir docs/keys]   where a title's saved scripts and their clock.tsv are read (a directory
+//            that holds neither: every title under the generic keys, as if none had a script).
 //            [--emulated-clock [--clock-step-us N] [--clock-paint-us N]]   the play and long runs — the ones a
 //            recipe goes into — on wie_validate's emulated clock, where host load cannot move a key onto
 //            another screen (docs/keys/README.md). The probes hold no recipe and stay on the wall clock.
@@ -72,6 +74,13 @@
 //            never-seen screen, and only when a second run agrees. Not reached -> `needs-play`: the
 //            generic key order is this tool's ceiling, not the title's, so a lane plays it by hand
 //            (`--keys <recipe>` then runs the recipe ahead of the same policy and rewrites verify.json).
+//            Without --keys a title that has a script in docs/keys (`docs/keys/*<sha12>*.keys`, the first
+//            in name order — report-repro.mjs `savedScripts`, the rule its `run` finds one by) is judged
+//            under that script, the same way: the path a lane wrote down once is not walked by hand
+//            again by the call that judges the title after its fix. It runs on the clock
+//            docs/keys/clock.tsv lists the title under unless the call names one (`titleClock`). A script
+//            that says `# needs: save` starts from progress a queue bundle does not bring and is passed
+//            over. --keys wins, on the clock the call gave. No script: the generic keys, as ever.
 //            Keys that change no screen in probe A are `needs-play` too — when a second pair of
 //            probes says the same — and without a recipe nothing more is run; with one, the play and
 //            long runs are made under it. A policy run that ends on a FAIL line is a long keyed run
@@ -118,7 +127,10 @@
 //   on a `limited` whose cause is an engine error · play {reached, by, window_secs, last_new_secs,
 //   stall_secs, distinct_screens, recipe — `by` and `recipe` read off the play run's own record, and
 //   so, when it ran on the emulated clock, clock: emulated · clock_step_us · clock_paint_us for
-//   each value it was given} or null · long {stuck — no long run showed the title moving: «오래 하기 =
+//   each value it was given; under a recipe, recipe_source: `arg` (--keys) or `docs/keys/<file>` (the
+//   title's saved script, used unasked), and clock_from: docs/keys/clock.tsv when that list, not the
+//   call, put the run on its clock — neither key is written for a run under the generic keys} or null
+//   · long {stuck — no long run showed the title moving: «오래 하기 =
 //   갇힘» · record: L | L2, the run `axes.longplay` was read from · distinct_screens (of L) · retry:
 //   null, or what L2 was {longplay: ok | short | error, distinct_screens, last_new_secs, stall_secs,
 //   escapes, relaunches}} or null when no long run lasted · identity {container, platform, model, contentKey,
@@ -163,7 +175,7 @@ import {
   zipEntries,
 } from './playability-census.mjs';
 import { contractAxes, fromCensus, validateCompat } from './player-data.mjs';
-import { CLOCK_VALUE_ALONE, clockArgs, clockRecord, identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, zipOf } from './report-repro.mjs';
+import { CLOCK_LIST, CLOCK_VALUE_ALONE, clockArgs, clockRecord, identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, savedScripts, titleClock, zipOf } from './report-repro.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -526,6 +538,13 @@ export async function verifyBundle(dir, o) {
       out.failure = failure('menu', 'A');
       return settle('limited', ['probe-error']);
     }
+    // The recipe of this call: --keys (the lane's), else the title's own saved script — found as
+    // report-repro.mjs `run` finds it (`savedScripts`: docs/keys, the sha's first 12 in the name), the
+    // first that needs nothing: a queue bundle is the file alone, so a script that starts from a save
+    // (`# needs: save`) is left alone here. A fixed title judged again without --keys — the autopilot's
+    // call — read `needs-play` under the generic keys while its script lay in docs/keys (docs/report/0775).
+    const saved = o.keys ? null : (savedScripts(sha12, o.keysDir).find((s) => !s.needs.length) ?? null);
+    const given = o.keys ? { source: 'arg', text: existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : `${o.keys}\n` } : saved;
     if (j.ax.input !== 'ok') {
       // One pair of probes on a loaded host reads exactly like deaf keys: of 96 titles one census
       // measured twice, 23 read input-none on the busier run alone, and 10 of those had ticked past
@@ -539,18 +558,20 @@ export async function verifyBundle(dir, o) {
         write(once, out.runs);
         return await verifyBundle(dir, o);
       }
-      // The probe's 27 keys are this tool's ceiling here as well: a lane's recipe is run all the same.
-      if (!o.keys) return settle('needs-play', ['input-none']);
+      // The probe's 27 keys are this tool's ceiling here as well: a recipe is run all the same.
+      if (!given) return settle('needs-play', ['input-none']);
     }
 
-    // --keys: the lane's recipe goes ahead of the policy and of the long loop, as the census's `--titles` does.
+    // The recipe goes ahead of the policy and of the long loop, as the census's `--titles` does.
     let recipe = null;
-    if (o.keys) {
-      const text = existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : `${o.keys}\n`;
-      recipe = join(d, `recipe-${sha256(text).slice(0, 12)}.keys`); // named by its text: a run's record says which recipe it ran under
-      writeFileSync(recipe, text);
+    if (given) {
+      recipe = join(d, `recipe-${sha256(given.text).slice(0, 12)}.keys`); // named by its text: a run's record says which recipe it ran under
+      writeFileSync(recipe, given.text);
     }
-    const clock = clockArgs(o);
+    // A saved script was timed on the clock docs/keys/clock.tsv lists its title under: when the call
+    // named no clock, that one (`titleClock`, report-repro.mjs's rule). --keys and the generic keys run
+    // on the clock the call gave, as they did.
+    const { listed, args: clock } = saved ? titleClock(sha12, o) : { listed: false, args: clockArgs(o) };
     if (!clock) throw new Unmeasured(CLOCK_VALUE_ALONE);
     // A play or long run under another recipe — or under one when this call has none, or the other
     // way round — or on another clock, or another value of it, is another run: like the runs of
@@ -574,7 +595,7 @@ export async function verifyBundle(dir, o) {
     const crashed = verdicts.find(([, v]) => v === 'error')?.[0] ?? null;
     const shown = runs[playRun ?? verdicts.at(-1)[0]];
     const curve = progressCurve(shown);
-    out.play = { reached: !!playRun, by: shown.recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: shown.recipe ? readFileSync(join(d, shown.recipe), 'utf8').trim() : null, ...clockRecord(shown.args) };
+    out.play = { reached: !!playRun, by: shown.recipe ? 'recipe' : 'generic-keys', window_secs: shown.secs, last_new_secs: curve.lastNew, stall_secs: curve.stall, distinct_screens: curve.distinct, recipe: shown.recipe ? readFileSync(join(d, shown.recipe), 'utf8').trim() : null, ...(shown.recipe && given ? { recipe_source: given.source } : {}), ...clockRecord(shown.args), ...(listed ? { clock_from: CLOCK_LIST } : {}) };
     if (!playRun && crashed) {
       runs.L = runs[crashed]; // a long keyed run that ended on a FAIL line: the long run's verdict, without another 10 minutes
       j = describe();
@@ -695,7 +716,7 @@ function drive(o) {
   console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${picked.length} to judge again` : `${done.length} already judged · ${picked.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
   for (const dir of blocked) line(dir, 'UNMEASURED — verify-not-a-directory');
   if (!todo.length) return blocked.length ? 2 : 0;
-  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : []), ...clockArgs(o)];
+  const pass = ['--bin', o.bin, '--identify-bin', o.identifyBin, '--jobs', String(o.jobs), '--play-secs', String(o.playSecs), '--long', String(o.long), '--budget', String(o.budget), ...(o.pin ? ['--pin', o.pin] : []), ...(o.keys ? ['--keys', existsSync(o.keys) ? resolve(o.keys) : o.keys] : []), ...(o.keysDir ? ['--keys-dir', o.keysDir] : []), ...clockArgs(o)];
   const lease = !o.noLease && existsSync(SLOT);
   let rc = 3;
   let calls = 0;
@@ -1287,6 +1308,59 @@ cat "$p/line"
       ['a directory named twice is judged once', twiceRun.status === 0 && calls(twice).join() === 'A,B,P,L' && /1 bundles · 0 already judged · 1 to judge/.test(twiceRun.stdout)],
       ['what is printed names a file by 12 hex and carries no title', !/[0-9a-f]{13,}/.test(printed.replaceAll('c'.repeat(40), '')) && !/Batch Title/.test(printed) && new RegExp(`intake-verify: ${three[0].sha.slice(0, 12)} playable`).test(printed)],
     );
+
+    // ── the title's own saved script (docs/keys), used without being handed it ──
+    const keysDir = join(tmp, 'keys');
+    const noKeys = join(tmp, 'no-keys');
+    for (const dir of [keysDir, noKeys]) mkdirSync(dir);
+    const script = (b, name, text = 'DOWN:1 OK:3\n# the path into play\n') => writeFileSync(join(keysDir, `x-${b.sha.slice(0, 12)}-${name}.keys`), text);
+    const source = (b, name) => `docs/keys/x-${b.sha.slice(0, 12)}-${name}.keys`;
+    const emulatedFor = [];
+    const list = (b) => {
+      emulatedFor.push(b.sha.slice(0, 12));
+      writeFileSync(join(keysDir, 'clock.tsv'), `# sha12\tclock\twhy\n${emulatedFor.map((s) => `${s}\temulated\twhy\n`).join('')}`);
+    };
+    const same = (a, b) => JSON.stringify({ ...a, generatedAt: null }) === JSON.stringify({ ...b, generatedAt: null });
+    const playKeys = (v) => Object.keys(v.play ?? {}).join();
+    const [offList, onList, askedClock, givenKeys, needy, twoScripts, plain, deafOwn] = Array.from({ length: 7 }, () => bundle(all)).concat(bundle({ A: runsOf.Aflat(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() }));
+    for (const b of [offList, onList, askedClock, givenKeys, deafOwn]) script(b, 'far');
+    for (const b of [onList, askedClock, givenKeys, needy]) list(b);
+    script(needy, 'far', '# needs: save\nDOWN:1 OK:3\n');
+    script(twoScripts, 'a', '# the report\'s path.\n#   needs:  save\nOK:7\n');
+    script(twoScripts, 'b', 'OK:8\n');
+    const vOffList = await judge(offList, { keysDir });
+    const vOnList = await judge(onList, { keysDir });
+    const vAskedClock = await judge(askedClock, { keysDir, emulatedClock: true, clockPaintUs: '8000' });
+    const vGivenKeys = await judge(givenKeys, { keysDir, keys: 'OK:9' });
+    const vNeedy = await judge(needy, { keysDir });
+    const needyRuns = calls(needy).join();
+    const vNeedyBare = await judge(needy, { keysDir: noKeys });
+    const vTwo = await judge(twoScripts, { keysDir });
+    const vPlain = await judge(plain, { keysDir });
+    const vPlainBare = await judge(plain, { keysDir: noKeys });
+    const vDeafOwn = await judge(deafOwn, { keysDir });
+    // The autopilot's two calls (bin/fp-report-autopilot): a first judgment, then --force once a verify.json is there — never --keys.
+    const refix = bundle(all, undefined, { parent: join(tmp, 'refix') });
+    const firstCall = cli(refix.dir, '--keys-dir', keysDir);
+    const vFirst = read(join(refix.dir, 'verify.json'));
+    script(refix, 'field');
+    list(refix);
+    const forcedCall = cli(refix.dir, '--force', '--keys-dir', keysDir);
+    const vForced = read(join(refix.dir, 'verify.json'));
+    const committed = savedScripts('');
+    cases.push(
+      ['a title with a script in docs/keys is judged under it without --keys: ahead of the policy and of the long loop, and verify.json names the file', vOffList.verdict === 'playable' && vOffList.play.by === 'recipe' && vOffList.play.recipe_source === source(offList, 'far') && vOffList.play.recipe === 'DOWN:1 OK:3\n# the path into play' && planned(offList, 'P.keys-head') === 'DOWN:1 OK:3' && planned(offList, 'L.keys-head') === 'DOWN:1 OK:3' && calls(offList).join() === 'A,B,P,L' && !('progress' in rowOf(offList).axes)],
+      ['on the wall clock when docs/keys/clock.tsv does not hold the title', clockOf(offList) === 'wall,wall,wall,wall' && !('clock' in vOffList.play) && !('clock_from' in vOffList.play)],
+      ['and on the emulated clock when it lists the title there — the play and long runs, not the probes — the record saying the list chose', vOnList.verdict === 'playable' && vOnList.play.recipe_source === source(onList, 'far') && clockOf(onList) === 'wall,wall,emulated,emulated' && vOnList.play.clock === 'emulated' && vOnList.play.clock_from === CLOCK_LIST],
+      ['a clock the call asks for is the one it gets, with its values, and the list is not what chose', clockOf(askedClock) === 'wall,wall,emulated 8000,emulated 8000' && vAskedClock.play.clock_paint_us === 8000 && !('clock_from' in vAskedClock.play) && vAskedClock.play.recipe_source === source(askedClock, 'far')],
+      ['--keys wins over the saved script, and runs on the clock the call gave — the list moves a saved script alone', vGivenKeys.play.recipe === 'OK:9' && vGivenKeys.play.recipe_source === 'arg' && planned(givenKeys, 'P.keys-head') === 'OK:9' && clockOf(givenKeys) === 'wall,wall,wall,wall' && !('clock_from' in vGivenKeys.play)],
+      ['a script that says `# needs: save` is not used — a queue bundle brings no save: the generic keys on the wall clock, the verdict a title with no script gets', vNeedy.verdict === 'playable' && vNeedy.play.by === 'generic-keys' && vNeedy.play.recipe === null && playKeys(vNeedy) === playKeys(vPlay) && planned(needy, 'P.keys-head') === '' && clockOf(needy) === 'wall,wall,wall,wall' && 'progress' in rowOf(needy).axes && same(vNeedy, vNeedyBare) && needyRuns === 'A,B,P,L' && calls(needy).join() === needyRuns],
+      ['of two scripts the first in name order that needs nothing is the one', vTwo.play.recipe_source === source(twoScripts, 'b') && planned(twoScripts, 'P.keys-head') === 'OK:8'],
+      ['a title with no script is judged as it was: the same verify.json with and without a docs/keys beside it, no run made again, no new field', vPlain.verdict === 'playable' && same(vPlain, vPlainBare) && calls(plain).join() === 'A,B,P,L' && planned(plain, 'P.keys-head') === '' && clockOf(plain) === 'wall,wall,wall,wall' && playKeys(vPlain) === 'reached,by,window_secs,last_new_secs,stall_secs,distinct_screens,recipe' && playKeys(vPlain) === playKeys(vPlay) && 'progress' in rowOf(plain).axes],
+      ['a saved script is run for keys that changed no screen too, as --keys is', vDeafOwn.verdict === 'limited' && vDeafOwn.reasons.join() === 'input-none' && vDeafOwn.play?.recipe_source === source(deafOwn, 'far') && calls(deafOwn).join() === 'A,B,A,B,P,L'],
+      ['on the command line too — the autopilot’s calls: a title judged under the generic keys, given a script since, is judged under it by --force alone, on the list’s clock', firstCall.status === 0 && vFirst?.play.by === 'generic-keys' && forcedCall.status === 0 && vForced?.verdict === 'playable' && vForced.play.recipe_source === source(refix, 'field') && vForced.play.clock_from === CLOCK_LIST && calls(refix).join() === 'A,B,P,L,A,B,P,L' && clockOf(refix) === 'wall,wall,emulated,emulated'],
+      ['the committed scripts that start from a save say so in a line a tool reads (`# needs: save`), and no script names a need this tool does not know', ['13d7e3c21856', 'c36cbe78011f'].every((s) => savedScripts(s).length > 0 && savedScripts(s).every((k) => k.needs.join() === 'save')) && committed.length > 10 && committed.every((k) => k.needs.every((n) => n === 'save')) && committed.filter((k) => /needs a save/i.test(k.text)).every((k) => k.needs.length)],
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -1307,7 +1381,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     else o.dirs.push(a);
   }
   for (const k of ['playSecs', 'long', 'budget', 'max', 'maxCalls']) if (o[k] !== undefined) o[k] = Number(o[k]);
-  Object.assign(o, { bin: resolve(o.bin), identifyBin: resolve(o.identifyBin), jobs: jobsFor(o.jobs, cpus().length) });
+  Object.assign(o, { bin: resolve(o.bin), identifyBin: resolve(o.identifyBin), jobs: jobsFor(o.jobs, cpus().length), ...(o.keysDir ? { keysDir: resolve(o.keysDir) } : {}) });
   const usage = () => {
     console.error('usage: intake-verify.mjs <bundle dir>... | --batch <parent dir> [--max N] [--force] [--keys …] | make-bundle <file> <parent dir> | selftest  (see the header)');
     process.exit(2);

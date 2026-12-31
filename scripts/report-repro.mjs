@@ -269,6 +269,26 @@ export function listedClock(sha12, file = join(ROOT, CLOCK_LIST)) {
   if (!existsSync(file)) return null;
   return readFileSync(file, 'utf8').split('\n').map((l) => l.split('\t')).find((c) => c[0] === sha12)?.[1] ?? null;
 }
+// The clock of a title's run: the one the call asked for, else the list's — `listed` says the list chose. `args` is
+// `clockArgs`'s (null when a value came alone). `o.keysDir` moves the list with the scripts (a selftest's, or none).
+export function titleClock(sha12, o) {
+  const onList = listedClock(sha12, o.keysDir && join(o.keysDir, 'clock.tsv')) === 'emulated';
+  const listed = onList && !o.emulatedClock && !o.wallClock;
+  return { onList, listed, args: clockArgs({ ...o, emulatedClock: o.emulatedClock || listed }) };
+}
+// docs/keys — a title's saved scripts: the files whose name carries its sha256's first 12, in name order, each with
+// its text and what it says it needs before its first key. `# needs: save` (docs/keys/README.md) is a path that starts
+// from progress a first start does not have; a caller that cannot hand that over leaves the script alone. This is
+// the one rule for a tool that plays a title's script without being handed it: `run` here takes the first (a report's
+// bundle brings the player's save), scripts/intake-verify.mjs the first that needs nothing (a queue bundle is the file alone).
+export const KEYS_DIR = 'docs/keys';
+export function savedScripts(sha12, dir = join(ROOT, KEYS_DIR)) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.keys') && f.includes(sha12)).sort().map((file) => {
+    const text = readFileSync(join(dir, file), 'utf8');
+    return { source: `${KEYS_DIR}/${file}`, text, needs: [...text.matchAll(/^#\s*needs:(.*)$/gm)].flatMap((m) => m[1].split(/[\s,]+/).filter(Boolean)) };
+  });
+}
 
 export const MAX_FILE_BYTES = 16 << 20;
 export const MAX_ENTRIES = 16384;
@@ -558,7 +578,9 @@ function chooseKeys(o, sha12, category) {
   if (o.keys) return { source: 'arg', steps: keySteps(existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : o.keys) };
   const lab = ['recipes-progress', 'recipes-long', 'recipes', 'recipes-sound'];
   if (category === 'sound') lab.unshift(lab.pop());
-  for (const [label, dir] of [['docs/keys', o.keysDir ?? join(ROOT, 'docs/keys')], ...lab.map((d) => [d, join(o.corpus, d)])]) {
+  const [saved] = savedScripts(sha12, o.keysDir);
+  if (saved) return { source: saved.source, steps: keySteps(saved.text) };
+  for (const [label, dir] of lab.map((d) => [d, join(o.corpus, d)])) {
     const file = existsSync(dir) && readdirSync(dir).filter((f) => f.endsWith('.keys') && f.includes(sha12)).sort()[0];
     if (file) return { source: `${label}/${file}`, steps: keySteps(readFileSync(join(dir, file), 'utf8')) };
   }
@@ -637,9 +659,7 @@ async function run(dir, o) {
 
   const chosen = chooseKeys(o, sha12, category);
   // The list decides when nobody said: a listed title's script was seen to reach its screen on the emulated clock.
-  const onList = listedClock(sha12, o.keysDir && join(o.keysDir, 'clock.tsv')) === 'emulated';
-  const listed = onList && !o.emulatedClock && !o.wallClock;
-  const clock = clockArgs({ ...o, emulatedClock: o.emulatedClock || listed });
+  const { onList, listed, args: clock } = titleClock(sha12, o);
   const whole = onList && clock.length && chosen.source.startsWith('docs/keys/') ? chosen.steps.length : 0;
   const boot = Number(o.bootSecs ?? 2.5);
   const cycle = keySteps(PROGRESS_KEYS);

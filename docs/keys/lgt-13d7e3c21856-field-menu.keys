@@ -5,6 +5,7 @@
 #   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/lgt-13d7e3c21856-field-menu.keys --emulated-clock
 #   node scripts/play-step.mjs <game> --keys docs/keys/lgt-13d7e3c21856-field-menu.keys -- --import-saves <save>
 #
+# needs: save
 # ★It needs a save with a character in slot 1: with one the first menu opens on 이어하기, without one on 새로하기
 # and the same keys walk into the opening story instead. A report's bundle brings the save (`files.save`).
 # ★The last key is the one a player reported. The title's own 조작방법 page says 좌상단키 = 게임메뉴 and

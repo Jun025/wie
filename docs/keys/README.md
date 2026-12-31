@@ -2,6 +2,11 @@
 
 One file is one path to a screen: key names and gaps, never game bytes. Grammar: `--keys` in `wie_validate --help`.
 A file whose name carries a title's sha256 first 12 is what `scripts/report-repro.mjs run` plays for that title.
+`scripts/intake-verify.mjs` judges that title under the same file when it is called without `--keys` (the first in name order, on the clock `clock.tsv` lists the title under — `verify.json` `play.recipe_source` · `play.clock_from` say so).
+
+## `# needs: save` — a path that does not start from a first start
+
+A script that walks from a save (이어하기 on a slot a first start does not have) says so in a line of its own: `# needs: save`. A report's bundle brings the player's save and `report-repro.mjs run` plays the script with it; a queue bundle is the game file alone, so `intake-verify.mjs` passes such a script over and takes the title's next one, or the generic keys. A save the game file itself carries is no need: write nothing.
 
 ## `clock.tsv` — which clock a title's headless runs use (`docs/report/0738`)
 

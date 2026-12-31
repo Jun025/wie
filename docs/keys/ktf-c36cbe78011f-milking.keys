@@ -5,6 +5,7 @@
 #   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/ktf-c36cbe78011f-milking.keys --emulated-clock
 #   node scripts/play-step.mjs <game> --keys docs/keys/ktf-c36cbe78011f-milking.keys -- --import-saves <save>
 #
+# needs: save
 # ★It needs a save that stands beside the house in the title's own ranch with the month's work done: the door then
 # asks to end the month, and «예» opens the next month's milking scene. A report's bundle brings the save (`files.save`).
 # ★The title walks with the number keys (2 · 4 · 6 · 8); the arrows open its maps. In the milking scene a number is a cow.
