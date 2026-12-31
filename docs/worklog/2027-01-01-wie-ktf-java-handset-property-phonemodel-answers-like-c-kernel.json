@@ -1,0 +1,25 @@
+{
+  "date": "2027-01-01",
+  "task": "wie-ktf-java-handset-property-phonemodel-answers-like-c-kernel",
+  "title": "Java HandsetProperty 가 PHONEMODEL 에 C 쪽과 같은 답을 준다 — KTF 판 1379b56de66e 의 접속 창",
+  "summary": "Java 의 HandsetProperty.getSystemProperty(\"PHONEMODEL\") 이 \"\" 대신 C 쪽 MC_knlGetSystemProperty 와 같은 \"Emulator\" 를 답한다(값은 wie_backend::PHONE_MODEL 하나). 1379b56de66e 의 새로하기 접속 창에서 예외 1 → 0, 판이 서버 오류 화면을 띄운 뒤 메뉴로 돌아온다. 그 값을 Java 로 읽는 문자열을 가진 코퍼스 17판은 전후가 같았다. 상세 docs/report/0776.",
+  "report": "docs/report/0776--2027-01-01--wie-ktf-java-handset-property-phonemodel-answers-like-c-kernel.md",
+  "changes": [
+    "wie-backend — PHONE_MODEL 상수",
+    "wie-wipi-c kernel.rs · wie-wipi-java handset_property.rs — 그 상수를 읽는다 + 단위 시험 1"
+  ],
+  "verification": [
+    "1379b56de66e 새로하기 길(걸음 16 = 키 14 + 기다림 2 · 에뮬레이션 시계): 고치기 전 StringIndexOutOfBoundsException 1 · 접속 창에서 멈춤 → 고친 뒤 예외 0 · 오류 화면 · 메뉴",
+    "코퍼스 17판 × (탐침 A · 탐침 B · 600초 장주행) 전후 짝 51쌍: 결과 줄 · tick · paint · 화면 해시 전부 같음",
+    "게이트 4종 + beta clippy rc 0 · cargo test --all 1229 passed"
+  ],
+  "limits": [
+    "17판의 전후가 같다는 것은 기본 키로 간 길에서의 값이다 — 13판은 그 길에서 모델 이름을 읽고도 같았고 4판은 그 길에서 읽지 않았다(docs/report/0776 §4)",
+    "새 캐릭터 만들기는 그 판의 서버가 없어 여전히 열리지 않는다"
+  ],
+  "proposals": [],
+  "adoptedProposals": [
+    "2027-01-01-wie-featurephone-intake-repro-fix-1379b56de66e#p0"
+  ],
+  "declinedProposals": []
+}
