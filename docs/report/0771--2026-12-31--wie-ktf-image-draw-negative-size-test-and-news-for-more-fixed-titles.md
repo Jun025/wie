@@ -53,8 +53,8 @@ assertion `left == right` failed: w -1, h 2
 | `7e2247bdf565` | `7e2247bdf565/idle80/…__t034.0.png` | 설명 대화 장면의 왼쪽 위에서 아래로 깨진 글자 기둥 | 기둥이 없고 그 자리에 인물이 보인다 |
 | | `7e2247bdf565/idle80/…__t060.0.png` | 오른쪽 가장자리를 따라 깨진 글자 기둥 | 기둥이 없다 |
 | | `7e2247bdf565/keys4x/…__54_OK.png` | 오른쪽 위 인물이 글자 기둥에 가려 있다 | 인물과 이름표가 보인다 |
-| `33801c1ba14f` | `33801c1ba14f/default27/…__18_DOWN.png` | 제목 화면의 하늘이 짙은 파랑 | 밝은 하늘색 |
-| | `33801c1ba14f/field/…__11_OK.png` | 들판의 하늘이 밝은 초록, 아래 상태 칸이 청록 | 하늘이 흰색(회색 구름), 상태 칸이 주황 |
+| `33801c1ba14f` | `33801c1ba14f/default27/…__18_DOWN.png` | 제목 화면의 하늘이 짙은 파랑(`#0035de`) | 밝은 하늘색(`#319aff`) |
+| | `33801c1ba14f/field/…__11_OK.png` | 들판의 하늘이 밝은 초록(`#00ce7b`), 아래 상태 칸이 초록(`#00db21`) | 하늘이 밝은 회색(`#cecece` · 구름의 윗면이 그보다 밝은 `#efefef`), 상태 칸이 주황(`#de6531`) |
 
 대본(키 이름과 간격뿐 · `docs/keys/` 에는 넣지 않았다 — 이름에 sha12 가 든 대본은 주간 진도 감시가 벽시계로 돌린다):
 
@@ -82,7 +82,7 @@ assertion `left == right` failed: w -1, h 2
 |---|---|---|
 | `2026-12-31-striped-play-and-shop-pictures-are-drawn-clearly.json` | 새로 · `4a4d2ac046f7` `f981d228b757` | 게임 중의 주인공과 점수 숫자, 아이템 상점의 간판과 아이콘이 세로줄 무늬로 깨져 보이던 것을 고쳤어요. 이제 제 그림으로 나와요. |
 | `2026-12-31-garbled-text-column-no-longer-covers-the-dialogue.json` | 새로 · `7e2247bdf565` | 설명 대화가 나올 때 화면 한쪽에 깨진 글자가 세로로 길게 겹쳐 보이던 것을 고쳤어요. 그 글자에 가려 있던 인물이 이제 보여요. |
-| `2026-12-31-title-sky-has-its-own-colour.json` | 문장 고침 · `33801c1ba14f` | 제목 화면과 들판의 하늘, 화면 아래 상태 칸이 엉뚱한 색으로 칠해지던 것을 고쳤어요. 이제 제목의 하늘은 밝은 하늘색, 들판의 하늘은 흰색, 상태 칸은 주황색으로 나와요. |
+| `2026-12-31-title-sky-has-its-own-colour.json` | 문장 고침 · `33801c1ba14f` | 제목 화면과 들판의 하늘, 화면 아래 상태 칸이 엉뚱한 색으로 칠해지던 것을 고쳤어요. 이제 제목의 하늘은 밝은 하늘색, 들판의 하늘은 밝은 회색, 상태 칸은 주황색으로 나와요. |
 | `2026-12-31-striped-screen-fixed-and-file-joins-the-list.json` | 문장 고침 · `5cb2f7a4c1b7`(F5) | «마을을 걸어 다니며 10분 동안» → «게임을 처음 켠 때부터 10분 동안» |
 
 - 새 두 건의 `pr` 은 화면을 고친 PR 788 을 가리킨다(이 PR 은 소식만 넣는다). `enginePin` 은 계약대로 비워 두었고, 빌드가 이 파일을 들인 착지로 채운다 — 그 핀에도 고친 엔진이 들어 있다.
@@ -98,7 +98,7 @@ assertion `left == right` failed: w -1, h 2
 - 같은 명령이 한계 이상에서 진짜 오류까지 내면(`0xffc` 의 `stmia`) 오류가 이기고, 그 1회의 경고는 줄 없이 쓰인다. 실행은 종전대로 그 오류로 끝난다.
 - 웹의 AOT 실행기는 건드리지 않았다(제품은 `aot: None`).
 
-시험: `a_run_that_stops_behind_a_null_store_names_it_and_goes_on` — Thumb 과 ARM 의 `str r0, [r0]`(r0 = 0) 뒤에서 `stopped_after` 가 그 명령의 주소를 내고, 다음 명령이 이어 돌며, 페이지 0 은 비어 있다. 어느 시험의 쓰기가 프로세스의 첫째가 될지는 정해지지 않으므로 경고 줄 자체는 단언하지 않는다. 종전의 `guest_reads_through_null_are_zero_and_writes_there_are_dropped_…` 는 쓰기 뒤의 단언을 새 읽기 `fault()`(한계 이상만 오류)로 바꿨다 — 루프가 오류로 올리는 조건과 같은 식이다.
+시험: `a_run_that_stops_behind_a_null_store_names_it_and_goes_on` — Thumb 과 ARM 의 `str r0, [r0]`(r0 = 0) 뒤에서 `stopped_after` 가 그 명령의 주소를 내고, 다음 명령이 이어 돌며, 페이지 0 은 비어 있다. 어느 시험의 쓰기가 프로세스의 첫째가 될지는 정해지지 않으므로 경고 줄 자체는 단언하지 않는다(고침 회차가 이 시험을 두 루프와 «프로세스당 1회»로 넓혔고, 첫째가 되게 하는 법도 바꿨다 — §9). 종전의 `guest_reads_through_null_are_zero_and_writes_there_are_dropped_…` 는 쓰기 뒤의 단언을 새 읽기 `fault()`(한계 이상만 오류)로 바꿨다 — 루프가 오류로 올리는 조건과 같은 식이다.
 
 돌연변이(각각 그 시험만 따로 돌려 그 쓰기가 프로세스의 첫째가 되게 했다):
 
@@ -144,5 +144,57 @@ rc=0 :: env RUST_MIN_STACK=4194304 cargo test --all          # 1227 passed · 0 
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 8회 / 8쌍(BOUNDED) · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍.
 - 여덟 가운데 여섯은 이 문서 §6 의 시험 픽스처 이름이다 — 저장소에 커밋된 픽스처이지 게임이 아니다. 나머지 둘은 `wie-wipi-c/src/api/graphics.rs` 에 이 회차 앞부터 있던 주석 두 줄이고(픽스처 이름 하나 · 게임 이름 하나), 이 회차가 더한 줄이 아니다.
 - 이 문서 · 소식 · 커밋 · PR 본문에는 게임 이름을 적지 않았고 sha256 은 앞 12자까지다(소식의 `titles` 칸은 계약대로 전체 해시다).
+
+### 9. 고침 회차 — 검수(게이트②)의 F1 · F2 · F3 (2026-12-31 · `wie-ktf-image-draw-negative-size-test-and-news-for-more-fixed-titles-fix`)
+
+제품 동작은 바뀌지 않았다. 고친 것은 소식의 낱말 하나, 이 문서의 표, 시험 하나다.
+
+**F1 — 색.** `33801c1ba14f` 소식의 «들판의 하늘은 흰색»이 틀렸다. 그 하늘은 `#cecece` 다. «밝은 회색»으로 고쳤다(소식 · §2 표 · §4 표 · PR 본문). §2 표는 하늘과 구름의 밝기를 뒤바꿔 적었고(«흰색(회색 구름)»), 전 화면의 상태 칸을 «청록»이라 적었는데 바탕은 초록이다 — 둘 다 고치고 값을 옆에 적었다.
+
+재는 법: 증적 디렉터리의 캡처(8-bit RGBA PNG)를 풀어 색별 화소 수를 셌다. 전후 짝은 값이 달라진 화소만 셌다. 스크립트는 스크래치에 두었고 저장소에 넣지 않았다.
+
+| 적은 색 | 어디에 | 캡처 | 화소 값 | 판정 |
+|---|---|---|---|---|
+| 제목의 하늘 «밝은 하늘색» | 소식 · §2 | `default27/after/…__18_DOWN.png` | 위쪽 `#319aff`(y 40 ~ 79 의 73.6%) · 아래쪽 `#7bbeff`(y 160 ~ 199 의 45.6%) | 맞다 |
+| 들판의 하늘 «흰색» | 소식 · §2 · §4 | `field/after/…__11_OK.png` | `#cecece` — 위 80줄의 100% · 들판에 선 캡처 10장이 모두 같다 | 틀렸다 → «밝은 회색» |
+| 상태 칸 «주황색» | 소식 · §2 | 같은 장 | `#de6531`(y 280 ~ 319 의 68.1%) | 맞다 |
+| «회색 구름» | §2 | 같은 장 | 구름의 윗면 `#efefef` · 그늘 `#c5cad6` `#b5bac5` — 하늘(`#cecece`)보다 윗면이 밝다 | 뒤바뀌었다 → 고침 |
+| 전: 제목의 하늘 «짙은 파랑» | §2 | `default27/before/…__18_DOWN.png` | `#0035de` · `#007dff`(달라진 14,595화소의 65.6% · 34.4%) | 맞다 |
+| 전: 들판의 하늘 «밝은 초록» | §2 | `field/before/…__11_OK.png` | `#00ce7b` — 위 80줄의 100% · 10장 모두 | 맞다 |
+| 전: 상태 칸 «청록» | §2 | 같은 장 | 바탕 `#00db21`(달라진 40,001화소의 24.5%) · 그 안의 무늬가 `#00ffef`(6.8%) | 틀렸다 → «초록» |
+| 전: «파란 세로줄 무늬» | §2 | `4a4d2ac046f7/shop/before/…__08_RIGHT.png` | 달라진 7,713화소 가운데 `#ffffff` 40.6% · `#001cff` 26.1% | 맞다 |
+
+다른 세 소식(`4a4d2ac046f7` · `f981d228b757` / `7e2247bdf565` / `5cb2f7a4c1b7`)의 문장에는 색을 가리키는 낱말이 없다.
+
+**F2 · F3 — 시험.** `a_run_that_stops_behind_a_null_store_names_it_and_goes_on` 을 넓혔다(시험 수는 그대로다).
+
+- 같은 두 걸음(Thumb · ARM 의 널 쓰기)을 백엔드가 없는 엔진과 아무것도 컴파일하지 않은 백엔드가 붙은 엔진에 넣는다. 뒤쪽은 `run` 의 둘째 루프가 명령을 하나씩 해석한다 — 검수가 «시험이 없다»고 한 자리다.
+- 쓰기마다 그 앞에서 `NULL_WRITE_SEEN` 을 내린다. 그래서 그 쓰기가 프로세스의 첫째가 되고 실행이 실제로 그 뒤에서 선다. 종전에는 이 시험만 따로 돌려야 그랬다.
+- 끝에서 널 쓰기를 두 번 한다. 첫 번이 프로세스의 첫째였든 아니든 둘째는 그 뒤이므로, 둘째가 오류 칸에 아무것도 남기지 않아야 한다.
+
+순서: 플래그를 내리는 것은 이 시험뿐이다. 다른 시험의 널 쓰기가 «내린 뒤 · 내 쓰기 앞»에 끼어들면 그 걸음은 세우지 않고 지나가지만, 단언은 세웠든 아니든 참이라 거짓 red 는 없다. 끝의 두 번 쓰기는 같은 스레드에서 잇달아 하므로 그 사이에 플래그를 내릴 시험이 없다 — 그래서 그 단언을 다른 시험에 두지 않고 여기에 두었다.
+
+되돌림(각각 `cargo test -p wie-core-arm --lib` 전체를 세 번 — 병렬 그대로):
+
+| 바꾼 것 | 결과 |
+|---|---|
+| `run` 의 둘째 루프만 종전처럼 무조건 오류(F2) | 3/3 red — 이 시험 하나 · `InvalidMemoryAccess(0)` · 200 passed · 1 failed |
+| `get_page` 가 `NULL_WRITE_SEEN` 을 보지 않고 매번 남긴다(F3) | 3/3 red — 이 시험 하나 · `left: Some(60)` · `right: None` · 200 passed · 1 failed |
+| 되돌림을 푼 트리 | 5/5 통과 — 201 passed · 0 failed · 1 ignored |
+
+한계: 위의 «끼어듦»이 일어난 회에는 F2 의 되돌림이 그 걸음에서 잡히지 않는다(네 걸음 가운데 백엔드 쪽 둘이 다 그래야 놓친다). 잰 세 번에서는 일어나지 않았다.
+
+게이트(고침 회차의 최종 트리 · 커밋 앞):
+
+```
+rc=0 :: cargo fmt --all -- --check
+rc=0 :: cargo clippy --all -- -D warnings
+rc=0 :: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+rc=0 :: cargo clippy --target wasm32-unknown-unknown -p wie_featurephone -- -D warnings
+rc=0 :: cargo +beta clippy --all -- -D warnings
+rc=0 :: env RUST_MIN_STACK=4194304 cargo test --all          # 1227 passed · 0 failed · 1 ignored
+```
+
+엔진 러너 여섯 `PASS` · rc 0(`keydraw_*` 27/27 · paints 79 · 55). `node scripts/player-data.mjs` rc 0(435 titles · 242 updates) · `check-compat-revert` «착지 기준 바뀐 행 0» · `check-docs-report-serial` OK. 후속 제안 0.
 
 <!-- corpus-name-inflow v1 subjects=7 tree=eb0df878f9613ef7 B=8/8 P=0/0 S=0/0 -->

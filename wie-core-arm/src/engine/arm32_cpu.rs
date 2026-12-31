@@ -1685,26 +1685,40 @@ mod tests {
     }
 
     // The first dropped null write ends the run behind it (`get_page`), and the warning names the store
-    // from there. Which test's write is the process's first is not this test's to choose, so it holds
-    // the two things either way: the store is named, and the run goes on as if nothing was noted.
+    // from there — in both loops (`the_loop_without_a_backend_stops_where_the_loop_with_one_does`).
+    // This test alone clears the flag, so each store below is the process's first unless another test's
+    // write slips in between; what it holds is true either way: the store is named, and the run goes
+    // on as if nothing was noted.
     #[test]
     fn a_run_that_stops_behind_a_null_store_names_it_and_goes_on() {
-        let mut engine = Arm32CpuEngine::new();
-        engine.mem_map(0x30000, 0x1000, MemoryPermission::ReadWriteExecute);
-        // thumb: nop; str r0, [r0]; nop; nop / arm, at 0x30008: str r0, [r0]; mov r3, r3
-        let code = [
-            0xc0, 0x46, 0x00, 0x60, 0xc0, 0x46, 0xc0, 0x46, 0x00, 0x00, 0x80, 0xe5, 0x03, 0x30, 0xa0, 0xe1,
-        ];
-        engine.mem_write(0x30000, &code).unwrap();
-        for (pc, budget, store) in [(0x30001, 2, 0x30002), (0x30008, 1, 0x30008)] {
-            engine.reg_write(ArmRegister::Cpsr, 0x10);
-            engine.reg_write(ArmRegister::PC, pc);
-            engine.reg_write(ArmRegister::R0, 0);
-            assert_eq!(engine.run(0x8000, budget).unwrap().budget_consumed, budget);
-            assert_eq!(engine.stopped_after(), store);
-            assert_eq!(engine.run(0x8000, 1).unwrap().budget_consumed, 1, "the instruction behind the store runs");
+        for backend in [None, Some(Box::new(DeferredExecutor(Default::default())) as Box<dyn CompiledExecutor>)] {
+            let mut engine = Arm32CpuEngine::with_backend(backend);
+            engine.mem_map(0x30000, 0x1000, MemoryPermission::ReadWriteExecute);
+            // thumb: nop; str r0, [r0]; nop; nop / arm, at 0x30008: str r0, [r0]; mov r3, r3
+            let code = [
+                0xc0, 0x46, 0x00, 0x60, 0xc0, 0x46, 0xc0, 0x46, 0x00, 0x00, 0x80, 0xe5, 0x03, 0x30, 0xa0, 0xe1,
+            ];
+            engine.mem_write(0x30000, &code).unwrap();
+            for (pc, budget, store) in [(0x30001, 2, 0x30002), (0x30008, 1, 0x30008)] {
+                NULL_WRITE_SEEN.store(false, Ordering::Relaxed);
+                engine.reg_write(ArmRegister::Cpsr, 0x10);
+                engine.reg_write(ArmRegister::PC, pc);
+                engine.reg_write(ArmRegister::R0, 0);
+                assert_eq!(engine.run(0x8000, budget).unwrap().budget_consumed, budget);
+                assert_eq!(engine.stopped_after(), store);
+                assert_eq!(engine.run(0x8000, 1).unwrap().budget_consumed, 1, "the instruction behind the store runs");
+            }
+            assert!(engine.mem.pages[0].bytes.is_none());
         }
-        assert!(engine.mem.pages[0].bytes.is_none());
+
+        // Once per process: whichever write was the first, it is behind the first one here, and no
+        // other test clears the flag.
+        let mut memory = EmulatedMemory::new();
+        let mut access = memory.as_arm32cpu_memory();
+        access.w8(0x3c, 1);
+        access.memory_error.set(None);
+        access.w8(0x3c, 1);
+        assert_eq!(access.memory_error.get(), None, "a null write after the process's first ends no run");
     }
 
     #[test]
