@@ -184,3 +184,5 @@ test emulator::tests::from_archive_folds_the_stacked_saves_of_a_listed_title ...
 이 브랜치가 **더한** 줄에 든 이름은 1회다: 장부 새 행의 `title` 칸(장부 규칙 — 지원 목록 행의 `title` 과 같아야 한다). `compat.json` 에서 바뀐 것은 그 행의 `runtimeAdjustments` 칸뿐이다.
 도구가 세지 않는 것 하나: `STACKED_SAVES` 행의 저장소 이름 넷은 그 판이 스스로 붙인 데이터베이스 이름이고, 셋에는 제목을 로마자로 적은 토막이 들어 있다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
 판은 sha12 로만 적었고, 신고 글과 게임 이름은 옮기지 않았다.
+
+<!-- corpus-name-inflow v1 subjects=13 tree=bb42f3006b193e68 B=1144/391 P=7/5 S=61/19 -->
