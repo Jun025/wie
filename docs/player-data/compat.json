@@ -4851,7 +4851,10 @@
    "changes": [],
    "fileTitle": "짜요짜요타이쿤2",
    "game": "짜요짜요타이쿤2",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "362c57e2b2b7c9c6de2b51c91df8094383f1acee512bf07a87ec055a71e4cf2e",

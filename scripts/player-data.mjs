@@ -53,8 +53,8 @@ export const PLATFORMS = ['KTF', 'SKT', 'LGT', 'J2ME'];
 export const LOCKS = ['drm', 'phone'];
 export const KINDS = ['new-support', 'fix', 'improvement', 'sound', 'speed'];
 // `runtimeAdjustments` vocabulary (§1) — what the engine does for this one title after loading its file.
-export const ADJUSTMENTS = ['lock-lift', 'owner-file-skip', 'owner-file-bytes', 'orphan-flag', 'device-bound-save', 'local-server', 'display-size'];
-const LEDGER_CHANGES = ['memory-code', 'file-not-mounted', 'file-bytes', 'response', 'engine-setting'];
+export const ADJUSTMENTS = ['lock-lift', 'owner-file-skip', 'owner-file-bytes', 'orphan-flag', 'device-bound-save', 'local-server', 'display-size', 'stacked-save'];
+const LEDGER_CHANGES = ['memory-code', 'file-not-mounted', 'file-bytes', 'response', 'engine-setting', 'save-records'];
 const LEDGER_SCOPES = ['any', 'zip', 'aid'];
 const LEDGER_CLASSES = ['operator-directed', 'adopted', 'ratified-2026-11-20'];
 const HEX40 = /^[0-9a-f]{40}$/;

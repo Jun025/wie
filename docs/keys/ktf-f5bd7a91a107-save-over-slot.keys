@@ -1,0 +1,26 @@
+# wie_validate --keys: KTF f5bd7a91a107 — 제목 → 게임시작 → 이어하기 → 슬롯 2 → 농장 → 메뉴 → 저장하기 → 슬롯 1 에 덮어씀 → (껐다 켬) → 이어하기 목록 → 슬롯 1.
+# Recorded 2027-01-01 on 198a05a4a (docs/report/0772). Key names only — no game bytes.
+# Grammar: `--keys` help / `parse_keys` in wie_cli/src/bin/wie_validate.rs. NAME:GAP[:HOLD].
+#
+#   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/ktf-f5bd7a91a107-save-over-slot.keys --emulated-clock --restart-at 36
+#   node scripts/play-step.mjs <game> --keys docs/keys/ktf-f5bd7a91a107-save-over-slot.keys -- --import-saves <save> --restart-at 36
+#
+# ★It needs a save with a game in slot 2, and `--restart-at 36`: the restart falls inside the WAIT:14, after the
+# «저장이 완료되었습니다» box is closed. A report's bundle brings the save (`files.save`).
+# ★What it shows: the title saves by deleteDataBase -> openDataBase(create) -> insertRecord and reads record 0.
+# While the delete did nothing the save went in BEHIND the old one: after the restart the list and slot 1 were the
+# first save ever made (`db.resumed_reads` 0, the exported save 4,602 bytes larger). Since docs/report/0772 the
+# list's first line and slot 1 are the game saved 20 seconds earlier (`db.resumed_reads` >= 1).
+# Timed on the emulated clock (`--emulated-clock`; docs/keys/clock.tsv). The head WAIT:5 is the boot wait.
+WAIT:5
+OK:3                               # title → 새로하기 / 이어하기
+NUM2:3                             # 이어하기 → the slot list
+DOWN:2 OK:4                        # slot 2 → its farm
+STAR:3                             # the menu, on 저장하기
+OK:3                               # 저장하기 → the slot list
+OK:4                               # slot 1 → «저장이 완료되었습니다»
+OK:3                               # 확인 → the farm
+WAIT:14                            # --restart-at 36 falls here: off and on again, to the title
+OK:3                               # title → 새로하기 / 이어하기
+NUM2:3                             # 이어하기 → the slot list: its first line is the save just made
+OK:4                               # slot 1 → that game

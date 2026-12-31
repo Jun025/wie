@@ -239,10 +239,93 @@ impl TaskRunner for KtfTaskRunner {
     }
 }
 
+/// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and `index` holds one
+/// record — the first `head` bytes of each slot's save, in `slots` order (zeros for a slot never saved).
+struct StackedSaves {
+    slots: &'static [&'static str],
+    index: &'static str,
+    head: usize,
+}
+
+/// Titles whose every save is `deleteDataBase` -> `openDataBase(create)` -> one `insertRecord`, and
+/// whose every read is record 0. Until docs/report/0772 the delete did nothing, so a player's stores
+/// hold one record per save ever made: the newest is the LAST one, the title shows the first, and with
+/// the delete working the next save would drop the rest unseen. `unstack_saves` folds them at boot.
+/// Deliberately a list, never a rule: a store with several records is how most titles save, and only
+/// the title's own code says which stores it rewrites whole (CLAUDE.md «게임 파일 무수정 원칙» ⑶).
+const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
+    #[cfg(test)]
+    (
+        WIRING_PROBE_MD5,
+        JarLen(wie_backend::owner_files::WIRING_PROBE_JAR.len()),
+        StackedSaves {
+            slots: &["probe0", "probe1", "probe2"],
+            index: "probe",
+            head: 2,
+        },
+    ),
+    // f5bd7a91a107: three slots, and a list of them whose 24 bytes are the year and month each slot's
+    // save begins with. A player's report brought stores of 15 · 9 · 5 · 1 records (docs/report/0772 §4).
+    (
+        [
+            0xdc, 0x32, 0xa8, 0xb7, 0x55, 0x69, 0x2a, 0x5b, 0x46, 0xb9, 0x72, 0x16, 0xf6, 0xa3, 0x95, 0xba,
+        ],
+        JarLen(550624),
+        StackedSaves {
+            slots: &["Zzayo0", "Zzayo1", "Zzayo2"],
+            index: "Slot",
+            head: 8,
+        },
+    ),
+];
+
+/// What a working delete would have left: each slot keeps its newest record, and the index is written
+/// again from the slots — its own last record is not it, since each session began from the first one
+/// and carried only that session's saves. A store with one record is left alone, so this does nothing
+/// once the stores are folded, and nothing for a player who never saved twice.
+async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
+    // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
+    macro_rules! repository {
+        () => {
+            system.platform().database_repository()
+        };
+    }
+    let pid = system.pid().to_owned();
+    let mut index = Vec::new();
+    for name in saves.slots {
+        let mut head = vec![0; saves.head];
+        if repository!().exists(name, &pid).await {
+            let database = repository!().open(name, &pid).await;
+            let ids = database.get_record_ids().await;
+            if let Some(newest) = ids.iter().max()
+                && let Some(data) = database.get(*newest).await
+            {
+                if ids.len() > 1 {
+                    repository!().delete(name, &pid).await;
+                    repository!().open(name, &pid).await.add(&data).await;
+                }
+                if let Some(bytes) = data.get(..saves.head) {
+                    head.copy_from_slice(bytes);
+                }
+            }
+        }
+        index.extend(head);
+    }
+    if repository!().exists(saves.index, &pid).await && repository!().open(saves.index, &pid).await.get_record_ids().await.len() > 1 {
+        tracing::info!(
+            "Folding stacked saves of {pid}: {} keeps one record, written again from its slots",
+            saves.index
+        );
+        repository!().delete(saves.index, &pid).await;
+        repository!().open(saves.index, &pid).await.add(&index).await;
+    }
+}
+
 /// The MD5 the lists above and `wie-backend`'s are keyed by, for a jar one of them could name. Only a
 /// jar as long as a listed one is hashed: the lists have no row for any other.
 fn listed_md5(jar: &[u8]) -> Option<[u8; 16]> {
-    listed_jar_md5(jar, DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1))
+    let saves = DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1);
+    listed_jar_md5(jar, saves.chain(STACKED_SAVES.iter().map(|row| row.1)))
 }
 
 pub struct KtfEmulator {
@@ -265,13 +348,15 @@ impl KtfEmulator {
         }
 
         let (jar_filename, jar) = archive_jar_entry(&adf.aid, &files);
-        if let Some(jar_md5) = jar.and_then(|jar| listed_md5(jar)) {
+        let jar_md5 = jar.and_then(|jar| listed_md5(jar));
+        if let Some(jar_md5) = jar_md5 {
             drop_owner_files(&mut files, jar_md5, DEVICE_BOUND_SAVES);
             drop_owner_files(&mut files, jar_md5, OWNER_PROGRESS_SAVES);
             turn_owner_sound_on(&mut files, jar_md5);
         }
+        let stacked = STACKED_SAVES.iter().find(|row| Some(row.0) == jar_md5).map(|row| &row.2);
 
-        Self::load(platform, &jar_filename, adf, files, options)
+        Self::load(platform, &jar_filename, adf, files, options, stacked)
     }
 
     pub fn from_jar(
@@ -294,7 +379,7 @@ impl KtfEmulator {
             slvl: None,
         };
 
-        Self::load(platform, jar_filename, adf, files, options)
+        Self::load(platform, jar_filename, adf, files, options, None)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -340,7 +425,14 @@ impl KtfEmulator {
         validate_client_bin_entry(&filename, &client_bin)
     }
 
-    fn load(platform: Box<dyn Platform>, jar_filename: &str, adf: KtfAdf, files: BTreeMap<String, Vec<u8>>, options: Options) -> Result<Self> {
+    fn load(
+        platform: Box<dyn Platform>,
+        jar_filename: &str,
+        adf: KtfAdf,
+        files: BTreeMap<String, Vec<u8>>,
+        options: Options,
+        stacked: Option<&'static StackedSaves>,
+    ) -> Result<Self> {
         let mut core = ArmCore::new(options)?;
         let system = System::new(platform, &adf.pid, &adf.aid, KtfTaskRunner { core: core.clone() });
 
@@ -362,7 +454,13 @@ impl KtfEmulator {
         let mut core_clone = core.clone();
         let mut system_clone = system.clone();
         let jar_filename_clone = jar_filename.to_owned();
-        system.spawn(async move || Self::start(&mut core_clone, &mut system_clone, jar_filename_clone, adf).await);
+        system.spawn(async move || {
+            // Before the title reads a store: the host has put the player's saves in by now.
+            if let Some(stacked) = stacked {
+                unstack_saves(&mut system_clone, stacked).await;
+            }
+            Self::start(&mut core_clone, &mut system_clone, jar_filename_clone, adf).await
+        });
 
         Ok(Self { core, system })
     }
@@ -457,7 +555,7 @@ mod tests {
     use wie_core_arm::{Allocator, ArmCore};
     use wie_util::{Result, WieError};
 
-    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, WIRING_PROBE_MD5, private_path};
+    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, STACKED_SAVES, WIRING_PROBE_MD5, private_path};
 
     /// `docs/contracts/runtime-adjustments.tsv` lists exactly these tables: a row added here without a
     /// ledger row — or a ledger row left behind — fails (CLAUDE.md «게임 파일 무수정 원칙»).
@@ -470,13 +568,16 @@ mod tests {
         };
         test_utils::assert_ledger_lists("device-bound-saves", titles(DEVICE_BOUND_SAVES));
         test_utils::assert_ledger_lists("owner-progress-saves", titles(OWNER_PROGRESS_SAVES));
+        let stacked = STACKED_SAVES.iter().map(|x| x.0).filter(|key| *key != WIRING_PROBE_MD5);
+        test_utils::assert_ledger_lists("stacked-saves", stacked.map(test_utils::hex));
     }
 
     /// A jar as long as any row's here is hashed, so the row can name it: leave these two lists out of
     /// `listed_md5` and their titles load with the owner's saves, every other test green.
     #[test]
     fn a_jar_as_long_as_a_row_here_is_hashed() {
-        for (_, len, _) in DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES) {
+        let lens = DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1);
+        for len in lens.chain(STACKED_SAVES.iter().map(|row| row.1)) {
             assert!(super::listed_md5(&alloc::vec![0; len.0]).is_some(), "{len:?}");
         }
         assert_eq!(super::listed_md5(&[0; 7]), None);
@@ -554,6 +655,87 @@ mod tests {
         assert_eq!(emulator.system.filesystem().virtual_file("probe.progress"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("probe.bound"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("probe.kept"), Some(vec![7]));
+    }
+
+    // A player's stores as the delete that did nothing left them (the report behind docs/report/0772, in
+    // small): slot 0 saved three times, slot 1 once, slot 2 never, and the index one record per save —
+    // each written from the FIRST index record plus that session's saves, so its last record names slot 0's
+    // first save and no slot 1. Booting the listed jar folds them before the title runs: every slot is its
+    // newest save, and the index is those saves' heads. A second boot changes nothing; neither does a
+    // jar no row names. Take the `unstack_saves` call out of `load` and the first block fails.
+    #[test]
+    fn from_archive_folds_the_stacked_saves_of_a_listed_title() {
+        use alloc::{collections::BTreeMap, vec, vec::Vec};
+        use futures::FutureExt;
+        use wie_backend::{Options, Platform, owner_files::WIRING_PROBE_JAR};
+
+        let stores = |platform: &dyn Platform, pid: &str| {
+            ["probe", "probe0", "probe1", "probe2"].map(|name| {
+                let repository = platform.database_repository();
+                if !repository.exists(name, pid).now_or_never().unwrap() {
+                    return None;
+                }
+                let database = repository.open(name, pid).now_or_never().unwrap();
+                let mut ids = database.get_record_ids().now_or_never().unwrap();
+                ids.sort();
+                Some(
+                    ids.into_iter()
+                        .map(|id| database.get(id).now_or_never().unwrap().unwrap())
+                        .collect::<Vec<_>>(),
+                )
+            })
+        };
+        let boot = |jar: &[u8], pid: &str| {
+            let platform = TestPlatform::new();
+            let add = |name: &str, data: &[u8]| {
+                let mut database = platform.database_repository().open(name, pid).now_or_never().unwrap();
+                database.add(data).now_or_never().unwrap();
+            };
+            for (slot, save, index) in [
+                ("probe0", b"A1.", b"A1\0\0\0\0"),
+                ("probe0", b"A2.", b"A2\0\0\0\0"),
+                ("probe1", b"B1.", b"A2B1\0\0"),
+                ("probe0", b"A3.", b"A3B1\0\0"),
+                ("probe0", b"A4.", b"A4\0\0\0\0"), // a later session: begun from the first index record
+            ] {
+                add(slot, save);
+                add("probe", index);
+            }
+            let files = BTreeMap::from([
+                ("__adf__".into(), alloc::format!("AID:probe\nPID:{pid}\nMClass:Probe\n").into_bytes()),
+                ("probe.jar".into(), jar.to_vec()),
+            ]);
+            let options = Options {
+                enable_gdbserver: false,
+                aot: None,
+                profile: None,
+            };
+            let mut emulator = super::KtfEmulator::from_archive(Box::new(platform), files, options).unwrap();
+            let _ = emulator.system.tick(); // the start task: fold, then a jar that is no jar fails to load
+            emulator
+        };
+
+        let mut listed = boot(WIRING_PROBE_JAR, "probe");
+        let folded = [
+            Some(vec![b"A4B1\0\0".to_vec()]),
+            Some(vec![b"A4.".to_vec()]),
+            Some(vec![b"B1.".to_vec()]),
+            None,
+        ];
+        assert_eq!(stores(listed.system.platform(), "probe"), folded);
+        let mut system = listed.system.clone();
+        listed.system.spawn(async move || {
+            super::unstack_saves(&mut system, &STACKED_SAVES[0].2).await;
+            Ok(())
+        });
+        let _ = listed.system.tick();
+        assert_eq!(stores(listed.system.platform(), "probe"), folded);
+
+        let unlisted = boot(b"another jar", "other");
+        assert_eq!(
+            stores(unlisted.system.platform(), "other").map(|store| store.map(|records| records.len())),
+            [Some(5), Some(4), Some(1), None]
+        );
     }
 
     // The jar is looked for where `load` mounts it — the private directory is the root — and comes back
