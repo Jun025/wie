@@ -197,4 +197,4 @@ rc=0 :: env RUST_MIN_STACK=4194304 cargo test --all          # 1227 passed · 0 
 
 엔진 러너 여섯 `PASS` · rc 0(`keydraw_*` 27/27 · paints 79 · 55). `node scripts/player-data.mjs` rc 0(435 titles · 242 updates) · `check-compat-revert` «착지 기준 바뀐 행 0» · `check-docs-report-serial` OK. 후속 제안 0.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=eb0df878f9613ef7 B=8/8 P=0/0 S=0/0 -->
+<!-- corpus-name-inflow v1 subjects=7 tree=e1de9377d043675d B=8/8 P=0/0 S=0/0 -->
