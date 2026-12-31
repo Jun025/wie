@@ -138,3 +138,9 @@ rc=0 :: env RUST_MIN_STACK=4194304 cargo test --all          # 1227 passed · 0 
 - 브라우저에서는 돌려 보지 않았다. 본 것은 `wie_validate` 의 캡처와 로그다.
 
 후속 제안 0.
+
+### 8. 게임 파일명 유입
+
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 8회 / 8쌍(BOUNDED) · 판단 필요 0회 / 0쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍.
+- 여덟 가운데 여섯은 이 문서 §6 의 시험 픽스처 이름이다 — 저장소에 커밋된 픽스처이지 게임이 아니다. 나머지 둘은 `wie-wipi-c/src/api/graphics.rs` 에 이 회차 앞부터 있던 주석 두 줄이고(픽스처 이름 하나 · 게임 이름 하나), 이 회차가 더한 줄이 아니다.
+- 이 문서 · 소식 · 커밋 · PR 본문에는 게임 이름을 적지 않았고 sha256 은 앞 12자까지다(소식의 `titles` 칸은 계약대로 전체 해시다).
