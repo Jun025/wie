@@ -4,6 +4,28 @@
  "enginePin": "4ac38566adfe64b3d2255835de44847fdc6b6ab7",
  "entries": [
   {
+   "sha256": "007f618e1cbf864c6204d938705cb0fb1efab41e3e46efa7eb89f65d2eacc15b",
+   "contentKey": "jar:93d09e9e46a48374f9a9f8b710eec5bb",
+   "platform": "J2ME",
+   "model": null,
+   "title": "프리스톤테일",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "프리스톤테일",
+   "game": "프리스톤테일",
+   "variant": null
+  },
+  {
    "sha256": "6e5a1f88f0c0eedc6991293085060c811e487a701073a9c0e7fb1ed559065924",
    "contentKey": "zip:c0989a55ac73cca942dfbde2277f56b9",
    "platform": "KTF",
@@ -3839,7 +3861,31 @@
    "changes": [],
    "fileTitle": "영웅서기3",
    "game": "영웅서기3",
-   "variant": null
+   "variant": "01.00.03",
+   "sameTitle": "same-game"
+  },
+  {
+   "sha256": "faa4d74f250a1cc9bbe3e65e4f0c1db66bbd3fa84321404f9cea2b799cd194be",
+   "contentKey": "zip:a82aef3c45e6e603c0cf3d0b8cf8e452",
+   "platform": "KTF",
+   "model": null,
+   "title": "영웅서기3",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "영웅서기 3 - 대지의 성흔",
+   "game": "영웅서기3",
+   "variant": "01.00.04",
+   "sameTitle": "same-game"
   },
   {
    "sha256": "49ade89578c59befbcc12945fa38070e0e31b625d9eff9975b5b5916d7055c42",

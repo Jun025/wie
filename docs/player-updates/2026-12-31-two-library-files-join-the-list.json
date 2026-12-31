@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-31",
+  "kind": "new-support",
+  "titles": [
+    "007f618e1cbf864c6204d938705cb0fb1efab41e3e46efa7eb89f65d2eacc15b",
+    "faa4d74f250a1cc9bbe3e65e4f0c1db66bbd3fa84321404f9cea2b799cd194be"
+  ],
+  "summary_ko": "지원 목록에 없던 게임 파일을 확인해 목록에 올렸어요. 키를 누르면 화면이 바뀌고 10분 동안 조작해도 멈추지 않았고 소리도 났어요.",
+  "pr": "https://github.com/Jun025/wie/pull/787"
+}
