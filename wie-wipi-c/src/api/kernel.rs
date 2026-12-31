@@ -38,7 +38,7 @@ pub async fn get_system_property(context: &mut dyn WIPICContext, ptr_id: WIPICWo
     let value = match id.as_ref() {
         "RSSILEVEL" => "30",
         "BATTERYLEVEL" => "100",
-        "PHONEMODEL" => "Emulator",
+        "PHONEMODEL" => wie_backend::PHONE_MODEL,
         // Was "" ("putting this cause some game to fail authentication" — no title named). An LGT
         // title copies `strlen(number) - 4` bytes of it: "" became a 4 GB memcpy and a host stack
         // overflow (a23f3c9fc2cb). SKT's MIN value; the titles that read this were re-run with it.
@@ -798,7 +798,7 @@ mod test {
     #[futures_test::test]
     async fn test_system_property_larger_than_buffer_is_rejected() -> Result<()> {
         // "PHONEMODEL" -> "Emulator": 8 bytes plus the NUL, so 9 fits and 8 cannot.
-        const VALUE: &[u8] = b"Emulator";
+        const VALUE: &[u8] = wie_backend::PHONE_MODEL.as_bytes();
 
         let mut context = TestContext::new();
         let id = context.alloc_raw(16).unwrap();

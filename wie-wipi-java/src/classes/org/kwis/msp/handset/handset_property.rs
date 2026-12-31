@@ -47,6 +47,10 @@ impl HandsetProperty {
             // An LGT title takes `hash % PHONENUMBER.length()` at startApp: "" was `/ by zero`
             // (b2da04c55cd4, 2026-09-30). Same number SKT's `MIN` reports (wie-skt SYSTEM_PROPERTIES).
             "PHONENUMBER" => "01000000000",
+            // The answer C's `MC_knlGetSystemProperty` gives. A KTF title takes `substring(0, 4)` of it
+            // in a key handler: "" was StringIndexOutOfBoundsException and a window no key could close
+            // (1379b56de66e, docs/report/0775).
+            "PHONEMODEL" => wie_backend::PHONE_MODEL,
             _ => "",
         };
 
@@ -107,6 +111,26 @@ mod test {
 
             // "3", not upstream's "100" (#1507): the support list was measured on this value (docs/report/0551 §8).
             assert_eq!(JavaLangString::to_rust_string(&jvm, &value).await?, "3");
+            Ok(())
+        })
+    }
+
+    // A KTF title takes the first four characters of this in a key handler; "" threw there.
+    #[test]
+    fn test_phone_model_is_what_the_c_kernel_answers() -> Result<()> {
+        run_jvm_test(Box::new([get_protos().into()]), |jvm| async move {
+            let name: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, "PHONEMODEL").await?.into();
+            let value: ClassInstanceRef<String> = jvm
+                .invoke_static(
+                    "org/kwis/msp/handset/HandsetProperty",
+                    "getSystemProperty",
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    (name,),
+                )
+                .await?;
+
+            // The literal, not the constant: this is the string the 17 corpus titles were re-run on.
+            assert_eq!(JavaLangString::to_rust_string(&jvm, &value).await?, "Emulator");
             Ok(())
         })
     }
