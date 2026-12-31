@@ -131,7 +131,7 @@ WAIT:6 OK:5 OK:5 OK:4 LEFT:3 OK:4 RIGHT:2 OK:4 DOWN:1 DOWN:1 DOWN:1 DOWN:2 OK:4 
 
 - 게이트(`origin/main` `8e1864c41` 위 · 커밋마다 돌렸고 아래는 마지막 코드 변경 — 주석의 연번 — 뒤의 트리에서 나온 값): `cargo fmt --all -- --check` rc=0 · `cargo clippy --all -- -D warnings` rc=0 · `cargo clippy --target wasm32-unknown-unknown -- -D warnings` rc=0 · 같은 줄 `-p wie_featurephone` rc=0 · `RUST_MIN_STACK=4194304 cargo test --all` rc=0(`test result` 줄 합 1229 passed · 0 failed) · `cargo +beta clippy --all -- -D warnings` rc=0.
 - 엔진 러너: `draw_j2me.jar` · `helloworld_ktf.zip` · `helloworld_lgt.zip` · `keydraw_ktf.zip` · `keydraw_lgt.zip`(`--inject --expect-last-frame`) · `text_j2me.jar`(`--timeout 5`) 여섯 `"result":"PASS"` · rc=0.
-- 이 회차 동안 PR 791 과 792 가 `main` 에 들어왔다. 브랜치는 push 전이라 `origin/main` 으로 빨리 감았고(커밋 0 이던 때), 게이트는 그 뒤 다시 돌린 값이다. 회차 기록 연번은 두 번 옮겼다 — 792 가 `0774` 를, 794 가 `0775` 를 먼저 claim 해 `0776` 이다(코드 주석의 번호도 같이 고쳤다).
+- 이 회차 동안 PR 791 과 792 가 `main` 에 들어왔다. 브랜치는 push 전이라 `origin/main` 으로 빨리 감았고(커밋 0 이던 때), 게이트는 그 뒤 다시 돌린 값이다. 회차 기록 연번은 세 번 옮겼다 — 792 가 `0774` 를, 794 가 `0775` 를, 795 가 `0776` 을 먼저 claim 해 `0777` 이다. 코드 주석은 연번 대신 판의 sha12 와 날짜를 적는다(그 파일의 다른 주석과 같은 꼴 — 연번이 다시 밀려도 코드를 고치지 않는다).
 
 ### 6. 한계
 
@@ -143,5 +143,3 @@ WAIT:6 OK:5 OK:5 OK:4 LEFT:3 OK:4 RIGHT:2 OK:4 DOWN:1 DOWN:1 DOWN:1 DOWN:2 OK:4 
 
 - 이 문서 · 커밋 · PR 본문 · 이용자 소식에 게임 이름 0 · sha256 전체 0(앞 12자만) · 게임 바이트 0. 화면 문구는 판 이름이 들어 있지 않은 안내문만 옮겼고, 제목 화면의 글자와 판권사 이름은 옮기지 않았다. `1379b56de66e` 는 코퍼스 밖 파일이라 도구의 이름 목록에 없다 — 그 판의 이름이 없다는 것은 손으로 확인한 것이다(`git diff origin/main...HEAD` 에서 제목 · 제작사 이름을 찾은 줄 0).
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 6파일 · 파일 전체를 읽는다): BOUNDED 38회 / 9쌍 · PREFIX-EMBEDDED 0회 / 0쌍 · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 9쌍 가운데 게임 이름이 새로 들어온 것은 0 이다 — 6쌍은 이 문서 §5 가 적은 저장소 픽스처 이름(`test_data/` 의 여섯 파일 · 게임이 아니다)이고, 1쌍은 바로 이 줄이 두 번 옮겨 적은 낱말 `resource` 이고, 2쌍은 `wie-wipi-c/src/api/kernel.rs` 에 종전부터 있던 글이다: 낱말 `resource` 29회(함수 · 시험 이름)와 종전 주석 한 줄에 든 한 판의 이름 1회. 이 PR 이 그 파일에서 고친 것은 `PHONEMODEL` 두 줄(4 줄의 diff)뿐이고 그 줄들에는 둘 다 없다.
-
-<!-- corpus-name-inflow v1 subjects=6 tree=82c925e99660a645 B=38/9 P=0/0 S=0/0 -->

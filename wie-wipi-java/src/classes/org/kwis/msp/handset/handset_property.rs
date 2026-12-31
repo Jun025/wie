@@ -49,7 +49,7 @@ impl HandsetProperty {
             "PHONENUMBER" => "01000000000",
             // The answer C's `MC_knlGetSystemProperty` gives. A KTF title takes `substring(0, 4)` of it
             // in a key handler: "" was StringIndexOutOfBoundsException and a window no key could close
-            // (1379b56de66e, docs/report/0776).
+            // (1379b56de66e, 2027-01-01).
             "PHONEMODEL" => wie_backend::PHONE_MODEL,
             _ => "",
         };
