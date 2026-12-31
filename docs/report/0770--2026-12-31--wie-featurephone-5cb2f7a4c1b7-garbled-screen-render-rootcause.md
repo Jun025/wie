@@ -151,8 +151,6 @@ rc=0 :: env RUST_MIN_STACK=4194304 cargo test --all          # 1225 passed · 0 
 
 ### 9. 게임 파일명 유입
 
-- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 9파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 1094회 / 344쌍(BOUNDED) · 판단 필요 56회 / 17쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍.
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 9파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 1100회 / 344쌍(BOUNDED · 이 절이 픽스처 이름을 한 번 더 적어 절을 쓰기 전의 1094회에서 여섯이 늘었다) · 판단 필요 56회 / 17쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍.
 - 그 수는 거의 전부 이 회차 앞부터 있던 글이다 — `compat.json`(목록이 싣는 이름)과 `wie-lgt/src/runtime/wipi_c.rs` · `wie-wipi-c/src/api/graphics.rs` 의 종전 주석. 이 회차가 더한 줄에 걸린 것은 이 문서 §7 의 시험 픽스처 이름 여섯(`draw_j2me` · `helloworld_ktf` · `helloworld_lgt` · `keydraw_ktf` · `keydraw_lgt` · `text_j2me`)뿐이고, 저장소에 커밋된 픽스처이지 게임이 아니다. SUFFIX-ATTACHED 17쌍은 모두 `compat.json` 의 종전 행이다.
 - 새 행의 `title` · `fileTitle` · `game` 칸은 계약대로 파일이 적은 이름이다(그 파일은 코퍼스에 없어 도구의 목록에 없다). 이 문서 · 소식 · 커밋 · PR 본문에는 게임 이름을 적지 않았고 sha256 은 앞 12자까지다.
-
-<!-- corpus-name-inflow v1 subjects=9 tree=0453c030e86a79f1 B=1100/344 P=0/0 S=56/17 -->
