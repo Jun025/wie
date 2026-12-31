@@ -1572,4 +1572,34 @@ mod tests {
         }
         Ok(())
     }
+
+    /// A negative width or height draws nothing, as `draw_rect` and `fill_arc` beside it. Read as an
+    /// unsigned size it reached to the image's end: 7e2247bdf565 asks so every frame, and columns of
+    /// its text crossed the screen.
+    #[futures_test::test]
+    async fn an_image_drawn_with_a_negative_size_leaves_the_target() -> Result<()> {
+        let mut context = TestContext::new();
+        let png = wie_backend::canvas::encode_png(&VecImageBuffer::<ArgbPixel>::from_raw(2, 2, vec![0xff12_3456; 4]))?;
+        let data = context.alloc(png.len() as u32)?;
+        let ptr_data = context.data_ptr(data)?;
+        context.write_bytes(ptr_data, &png)?;
+        let out = context.alloc_raw(4)?;
+        create_image(&mut context, out, data, 0, png.len() as u32).await?;
+        let image = WIPICIndirectPtr(read_generic(&context, out)?);
+
+        let target = create_offscreen_framebuffer(&mut context, 2, 2).await?;
+        let target_pixels = FrameBuffer(read_generic(&context, context.data_ptr(target)?)?);
+        for ((w, h), expected) in [
+            ((2, 2), [0x11aa; 4]),
+            ((-1, 2), [0xaaaa; 4]),
+            ((2, -1), [0xaaaa; 4]),
+            ((-1, -1), [0xaaaa; 4]),
+        ] {
+            target_pixels.write(&mut context, bytemuck::cast_slice(&[0xaaaau16; 4]))?;
+            draw_image(&mut context, target, 0, 0, w, h, image, 0, 0, 0).await?;
+            let drawn: [u16; 4] = read_generic(&context, context.data_ptr(target_pixels.0.buf)?)?;
+            assert_eq!(drawn, expected, "w {w}, h {h}");
+        }
+        Ok(())
+    }
 }
