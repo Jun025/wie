@@ -34,7 +34,9 @@
 #   owner-progress-saves      wie-ktf/src/emulator.rs `OWNER_PROGRESS_SAVES` · md5(본체 jar)
 #   stacked-saves             wie-ktf/src/emulator.rs `STACKED_SAVES` · md5(본체 jar) · 시험용 행 제외 · 저장소 삭제가 아무것도 하지 않던 동안(~ docs/report/0772) 저장마다 레코드가 쌓인 저장소를
 #                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소(따로 두는 판만 · 저장소 하나가 저장 전부인 판은 없다)는 그 슬롯들의 머리 바이트로 다시 쓴다.
-#                             레코드가 하나인 저장소는 건드리지 않는다. 행이 없는 판은 접지 않는다 — 그 판의 쌓인 레코드는 첫 삭제 때 엔진이 한 번 따로 남긴다(wie-midp `KEPT_BEFORE_DELETE` · docs/report/0778 §3)
+#                             그 행의 어느 저장소에도 레코드가 둘 이상 없으면 아무것도 건드리지 않는다. 접기 전에 바뀌는 저장소의 레코드를 전부 판이 닿지 못하는 자리에 저장소마다 한 번 남기고
+#                             (wie-backend `keep_records_once`), 그 사본이 되읽히지 않거나 가장 새 레코드가 비었거나 머리 길이보다 짧으면 그 행은 하나도 접지 않는다(docs/report/0780).
+#                             행이 없는 판은 접지 않는다 — 그 판의 쌓인 레코드는 첫 삭제 때 엔진이 같은 자리에 한 번 남긴다(docs/report/0778 §3)
 #   fake-servers              wie-backend/src/fake_server.rs `SERVERS` · AID · 표는 (AID, 호스트, 포트)마다 한 행(8행 · AID 6개 — LGT 5 · KTF 1)이고 그 접속에만 답한다 — 외부 통신 0 ·
 #                             통신사마다 다른 것은 소켓 호출 모양뿐이다(LGT wie-wipi-c/src/api/net.rs · KTF wie-ktf/src/runtime/wipi_c/local_net.rs — 둘 다 이 표만 읽는다)
 #

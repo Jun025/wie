@@ -5,6 +5,7 @@
 #   node scripts/report-repro.mjs run <bundle dir> --keys docs/keys/ktf-f5bd7a91a107-save-over-slot.keys --emulated-clock --restart-at 36
 #   node scripts/play-step.mjs <game> --keys docs/keys/ktf-f5bd7a91a107-save-over-slot.keys -- --import-saves <save> --restart-at 36
 #
+# needs: save
 # ★It needs a save with a game in slot 2, and `--restart-at 36`: the restart falls inside the WAIT:14, after the
 # «저장이 완료되었습니다» box is closed. A report's bundle brings the save (`files.save`).
 # ★What it shows: the title saves by deleteDataBase -> openDataBase(create) -> insertRecord and reads record 0.

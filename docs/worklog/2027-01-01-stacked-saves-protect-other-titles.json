@@ -7,7 +7,8 @@
  "changes": [
   "wie-ktf emulator.rs — STACKED_SAVES 3행 · StackedSaves.index 를 Option 으로 · 접기 시험에 목록 없는 행",
   "wie-midp record_store.rs — 첫 삭제 전의 사본(KEPT_BEFORE_DELETE) · 시험 하나",
-  "docs/contracts/runtime-adjustments.tsv 3행 · compat.json 3행의 runtimeAdjustments · docs/player-updates 1건"
+  "docs/contracts/runtime-adjustments.tsv 3행 · compat.json 3행의 runtimeAdjustments · docs/player-updates 1건",
+  "0780(같은 PR 에 더한 커밋): 접기도 접기 전의 레코드를 같은 자리에 한 번 남긴다 — 사본 만들기를 wie-backend keep_records_once 로 옮겨 삭제와 접기가 함께 쓴다 · 사본이 되읽히지 않거나 가장 새 레코드가 비었거나 짧으면 접지 않는다 · 가장 새 레코드를 1번에 쓰고 나머지를 지우는 순서"
  ],
  "verification": [
   "세 판: 198a05a4a 로 두 세션에 걸쳐 쌓은 저장을 세 빌드에 넣고 켬 — 이 브랜치만 마지막 저장이 열린다(화면을 눈으로 봄)",
@@ -20,7 +21,7 @@
   "같은 방식이 확인된 꾸러미 셋(52f1f32e3f72 · 41466fc7f709 · 96dc32e781d3)과 155586ece7f8 의 자동 저장은 접지 않는다 — 쌓인 레코드는 사본으로 남지만 보이지 않는다",
   "사본을 읽는 코드는 없다 — 나중에 행을 더하는 회차가 사본과 그 뒤의 저장 가운데 무엇을 보일지 판마다 정해야 한다",
   "KTF 7판은 삭제 호출에 닿지 못했다(4판은 닿은 저장이 제자리 고쳐 쓰기) · 접기 표는 wie-ktf 에만 있다",
-  "접기 행은 PR 790 과 같이 가장 새 레코드만 남기고 나머지를 남기지 않는다"
+  "접기 행은 저장소마다 가장 새 레코드 하나만 보이게 한다 — 접기 전의 레코드는 전부 사본으로 남는다(docs/report/0780 · 사본을 읽는 코드는 없다)"
  ],
  "adoptedProposals": [
   "2027-01-01-record-store-delete-actually-deletes#p0"

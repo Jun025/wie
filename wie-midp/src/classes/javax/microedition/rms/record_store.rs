@@ -1,4 +1,4 @@
-use alloc::{borrow::ToOwned, boxed::Box, format, vec, vec::Vec};
+use alloc::{borrow::ToOwned, boxed::Box, vec, vec::Vec};
 
 use bytemuck::cast_vec;
 
@@ -11,9 +11,6 @@ use wie_backend::Database;
 use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
 
 use crate::classes::javax::microedition::rms::{RecordComparator, RecordEnumeration, RecordFilter};
-
-/// What `deleteRecordStore` adds to a title's app id for the records it keeps before a first delete.
-const KEPT_BEFORE_DELETE: &str = "/kept-before-delete";
 
 // class javax.microedition.rms.RecordStore
 pub struct RecordStore;
@@ -304,24 +301,11 @@ impl RecordStore {
         // While this did nothing, a store saved that way grew by a record a save, and the title went on
         // showing the first: the delete below is about to drop every later one unseen. `STACKED_SAVES`
         // (wie-ktf) folds the titles whose saves were measured; for the rest, the first time a store of
-        // more than one record is deleted its records are kept, once, under an app id no title has — no
-        // name a title opens reaches it, `usage` does not count it, and it rides the save blob as one more
-        // store, so a row added later still has the player's saves to fold (docs/report/0778 §3).
-        // ponytail: a title that rewrites a store of several records keeps one copy of its first save for
-        // good; give the copy an expiry if a save blob ever nears the host's size cap because of it.
-        let kept = format!("{pid}{KEPT_BEFORE_DELETE}");
-        if repository!().exists(&db_name, &pid).await && !repository!().exists(&db_name, &kept).await {
-            let database = repository!().open(&db_name, &pid).await;
-            let mut ids = database.get_record_ids().await;
-            if ids.len() > 1 {
-                ids.sort_unstable();
-                let mut copy = repository!().open(&db_name, &kept).await;
-                for id in ids {
-                    if let Some(data) = database.get(id).await {
-                        copy.add(&data).await;
-                    }
-                }
-            }
+        // more than one record is deleted its records are kept, once, so a row added later still has the
+        // player's saves to fold (`keep_records_once` · docs/report/0778 §3). The title asked for the
+        // delete, so a copy that could not be written does not stop it.
+        if repository!().exists(&db_name, &pid).await && repository!().open(&db_name, &pid).await.get_record_ids().await.len() > 1 {
+            wie_backend::keep_records_once(system, &db_name).await;
         }
 
         if !repository!().delete(&db_name, &pid).await {
@@ -431,19 +415,10 @@ mod test {
                     jvm.invoke_static(class, "openRecordStore", open_signature, (name, false)).await;
                 assert!(reopened.is_err(), "the title still opens a store it deleted");
 
-                let repository = || system.platform().database_repository();
-                let kept = alloc::format!("{}{}", system.pid(), super::KEPT_BEFORE_DELETE);
-                if !repository().exists(store_name, &kept).await {
-                    return Ok(None);
-                }
-                let database = repository().open(store_name, &kept).await;
-                let mut ids = database.get_record_ids().await;
-                ids.sort_unstable();
-                let mut records = Vec::new();
-                for id in ids {
-                    records.push(database.get(id).await.unwrap());
-                }
-                Ok(Some(records))
+                // Where `wie_backend::keep_records_once` puts them.
+                let kept = alloc::format!("{}/kept-before-delete", system.pid());
+                let records = wie_backend::store_records(&system, store_name, &kept).await.unwrap();
+                Ok((!records.is_empty()).then_some(records))
             };
 
             let stacked = Some(vec![vec![1], vec![2], vec![3]]);

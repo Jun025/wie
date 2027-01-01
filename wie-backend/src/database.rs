@@ -1,5 +1,7 @@
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{borrow::ToOwned, boxed::Box, format, vec::Vec};
 use core::{future::Future, pin::Pin};
+
+use crate::System;
 
 pub type RecordId = u32;
 
@@ -37,4 +39,55 @@ pub trait DatabaseRepository {
     {
         Box::pin(async { 0 })
     }
+}
+
+/// What a title's app id gets for the records `keep_records_once` keeps: an app id no title has, so no
+/// name a title opens reaches them, `usage` does not count them, and they ride the save blob as one
+/// more store (docs/report/0778 §3).
+const KEPT_BEFORE_DELETE: &str = "/kept-before-delete";
+
+/// The records of a store, oldest first; none for a store that is not there, which is not made.
+/// `None` when the host lists a record it then cannot read: what came back is not the store.
+pub async fn store_records(system: &System, name: &str, app_id: &str) -> Option<Vec<Vec<u8>>> {
+    // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
+    if !system.platform().database_repository().exists(name, app_id).await {
+        return Some(Vec::new());
+    }
+    let database = system.platform().database_repository().open(name, app_id).await;
+    let mut ids = database.get_record_ids().await;
+    ids.sort_unstable();
+    let mut records = Vec::with_capacity(ids.len());
+    for id in ids {
+        records.push(database.get(id).await?);
+    }
+    Some(records)
+}
+
+/// Before the engine itself drops records of the title's store `name` — a delete of a store that grew
+/// while the delete did nothing, a fold of such a store at boot — they are copied, in order, to where
+/// the title does not reach. Once per store: a copy already there is left as it is, so a title that
+/// rewrites a store of several records keeps its first ones and a blob booted twice grows no copy.
+/// True when every record of the store now reads back from its copy; a copy this call could not write
+/// whole is taken away again, for the next call to make.
+/// ponytail: the copy is kept for good; give it an expiry if a save blob ever nears the host's size
+/// cap because of it.
+pub async fn keep_records_once(system: &System, name: &str) -> bool {
+    let pid = system.pid().to_owned();
+    let kept = format!("{pid}{KEPT_BEFORE_DELETE}");
+    let Some(records) = store_records(system, name, &pid).await else {
+        return false;
+    };
+    let made = !system.platform().database_repository().exists(name, &kept).await;
+    if made {
+        let mut copy = system.platform().database_repository().open(name, &kept).await;
+        for record in &records {
+            copy.add(record).await;
+        }
+    }
+    let copy = store_records(system, name, &kept).await;
+    let whole = copy.is_some_and(|copy| records.iter().all(|record| copy.contains(record)));
+    if made && !whole {
+        system.platform().database_repository().delete(name, &kept).await;
+    }
+    whole
 }
