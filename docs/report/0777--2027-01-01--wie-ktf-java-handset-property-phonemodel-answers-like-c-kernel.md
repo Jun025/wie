@@ -143,3 +143,5 @@ WAIT:6 OK:5 OK:5 OK:4 LEFT:3 OK:4 RIGHT:2 OK:4 DOWN:1 DOWN:1 DOWN:1 DOWN:2 OK:4 
 
 - 이 문서 · 커밋 · PR 본문 · 이용자 소식에 게임 이름 0 · sha256 전체 0(앞 12자만) · 게임 바이트 0. 화면 문구는 판 이름이 들어 있지 않은 안내문만 옮겼고, 제목 화면의 글자와 판권사 이름은 옮기지 않았다. `1379b56de66e` 는 코퍼스 밖 파일이라 도구의 이름 목록에 없다 — 그 판의 이름이 없다는 것은 손으로 확인한 것이다(`git diff origin/main...HEAD` 에서 제목 · 제작사 이름을 찾은 줄 0).
 - `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 6파일 · 파일 전체를 읽는다): BOUNDED 38회 / 9쌍 · PREFIX-EMBEDDED 0회 / 0쌍 · 판단 필요 0건(SUFFIX-ATTACHED 0회 / 0쌍). 9쌍 가운데 게임 이름이 새로 들어온 것은 0 이다 — 6쌍은 이 문서 §5 가 적은 저장소 픽스처 이름(`test_data/` 의 여섯 파일 · 게임이 아니다)이고, 1쌍은 바로 이 줄이 두 번 옮겨 적은 낱말 `resource` 이고, 2쌍은 `wie-wipi-c/src/api/kernel.rs` 에 종전부터 있던 글이다: 낱말 `resource` 29회(함수 · 시험 이름)와 종전 주석 한 줄에 든 한 판의 이름 1회. 이 PR 이 그 파일에서 고친 것은 `PHONEMODEL` 두 줄(4 줄의 diff)뿐이고 그 줄들에는 둘 다 없다.
+
+<!-- corpus-name-inflow v1 subjects=6 tree=21f9220e245ed57d B=38/9 P=0/0 S=0/0 -->
