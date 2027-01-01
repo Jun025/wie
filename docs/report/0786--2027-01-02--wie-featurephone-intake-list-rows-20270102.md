@@ -113,3 +113,9 @@ rc=0
 ### 7. 이용자 소식 · 게임 파일명 유입
 
 - 이용자 소식 한 건(`docs/player-updates/2027-01-02-two-lgt-library-files-join-the-list.json` · `new-support` · 문장에 게임 이름 없음 · `titles` 에 두 판). 두 판 다 축 일곱이 `ok` 이고 알려진 문제가 0건이며 화면도 읽혀 할 말이 같다 — 판마다 나누지 않았다(발권 Contract 4).
+- `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 4파일의 본문 전체 · 커밋 뒤에 쟀다): 유입 1105건(BOUNDED 1105회 / 353쌍) · 판단 필요 63회 / 18쌍(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 5회 / 5쌍. `compat.json` 은 목록의 이름을 싣는 파일이고 `scripts/player-data.mjs` 의 손 표는 목록의 `title` 을 정하는 표다.
+- 같은 도구를 고친 두 파일(`compat.json` · `scripts/player-data.mjs`)에만 돌려 `origin/main` 의 같은 두 파일과 견주면 이 회차가 더한 것은 BOUNDED 7회 / 새 쌍 1 · SUFFIX-ATTACHED 3회 / 새 쌍 0 · PREFIX-EMBEDDED 1회 / 새 쌍 1 이다(밑: 1098회 / 352쌍 · 60회 / 18쌍 · 4회 / 4쌍).
+  - BOUNDED 7회: `ade822a18bd1` 이 따르는 목록의 표기 4회(`compat.json` 새 행의 `title` · `game` · `fileTitle` 머리 + 손 표의 `SAME_NAME_HAND` 한 줄 — 새 쌍은 이 손 표 쪽이다) · `43e55d70134f` 의 이름 3회(`compat.json` 새 행의 `title` · `game` · `fileTitle` — 같은 이름의 KTF 행이 이미 있어 새 쌍이 아니다).
+  - SUFFIX-ATTACHED 3회: `43e55d70134f` 의 이름이 같은 시리즈 첫 편의 이름에 편 번호가 붙은 꼴이라 같은 세 자리가 이 바구니에도 잡힌다 — 더 긴 «다른 제목» 쪽이고, 첫 편을 가리킨 것이 아니다.
+  - PREFIX-EMBEDDED 1회: 손 표 `SAME_GAME` 의 새 항목(통신사 접두 뒤에 이름이 붙는 표기 — 그 표의 종전 네 항목과 같은 꼴).
+- 같은 도구를 이 문서와 이용자 소식 파일 두 경로에만 돌리면 세 바구니 모두 0회 / 0쌍이다. 목록이 싣는 값이라 거기에는 있어야 하고, 이 문서 · 이용자 소식 · 커밋 제목 · PR 본문에는 게임 이름을 적지 않았다.
