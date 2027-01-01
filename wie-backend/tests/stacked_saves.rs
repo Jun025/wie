@@ -5,30 +5,12 @@
 
 extern crate alloc;
 
-use core::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-};
-
-use test_utils::TestPlatform;
+use test_utils::{NowOrNever, TestPlatform};
 use wie_backend::{
     System,
     owner_files::{WIRING_PROBE_JAR, jar_md5},
     stacked_saves::{STACKED_SAVES, StackedSaves, both_slots, four_fields, unstack_saves},
 };
-
-/// `futures::FutureExt::now_or_never`, for which this crate's tests have no crate: no store here waits.
-trait NowOrNever: Future + Sized {
-    fn now_or_never(self) -> Option<Self::Output> {
-        match pin!(self).poll(&mut Context::from_waker(Waker::noop())) {
-            Poll::Ready(output) => Some(output),
-            Poll::Pending => None,
-        }
-    }
-}
-
-impl<F: Future> NowOrNever for F {}
 
 /// `docs/contracts/runtime-adjustments.tsv` lists exactly this table: a row added here without a
 /// ledger row — or a ledger row left behind — fails (CLAUDE.md «게임 파일 무수정 원칙»).

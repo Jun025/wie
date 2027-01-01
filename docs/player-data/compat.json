@@ -8433,7 +8433,10 @@
    "changes": [],
    "fileTitle": "댄스배틀오디션",
    "game": "댄스배틀오디션",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "b42e4242866b6908bda35d93a703bdac7e1be6c69e42c58ded1ffbbc478e7b23",
@@ -9844,7 +9847,10 @@
    "changes": [],
    "fileTitle": "파파라치타이쿤",
    "game": "파파라치타이쿤",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "e3276ce8557c1d26198580e7895d1b1af8028a59c532a4e933f18f0ba87645fc",

@@ -1,0 +1,31 @@
+{
+ "date": "2027-01-01",
+ "task": "wie-stacked-saves-skt-14a62a8521a0-fold-and-move-table-to-backend",
+ "title": "SKT 두 판의 쌓인 저장을 켤 때 접는다 — 접는 표와 함수를 wie-backend 로 옮겼다",
+ "summary": "쌓인 저장을 접는 표(STACKED_SAVES)와 unstack_saves 를 wie-ktf 에서 wie-backend 로 옮기고(옮긴 커밋은 동작 그대로), SKT 의 from_archive 가 jar MD5 로 행을 찾아 시작 태스크 맨 앞에서 접게 했다. 장부 stacked-saves 에 SKT 14a62a8521a0(audition · option)과 3eb73c20bbae(pa · pa0 · pashoot) 두 행을 더했다. 0778 의 제안 1건(#p1)을 채택했고, 적정성 검토의 판정대로 LGT 는 뺐다.",
+ "report": "docs/report/0784--2027-01-01--wie-stacked-saves-skt-14a62a8521a0-fold-and-move-table-to-backend.md",
+ "changes": [
+  "wie-backend stacked_saves.rs(새 파일) · tests/stacked_saves.rs(새 파일) — wie-ktf emulator.rs 에서 옮긴 표 · 함수 · 시험 넷 · 장부 대조 시험",
+  "wie-skt emulator.rs — from_archive 가 행을 찾고 load 의 시작 태스크가 접는다 · 시험 하나",
+  "wie-backend stacked_saves.rs — SKT 2행 · test-utils 에 NowOrNever",
+  "docs/contracts/runtime-adjustments.tsv 2행과 표 위치 줄 · compat.json 2행의 runtimeAdjustments · docs/player-updates 1건"
+ ],
+ "verification": [
+  "14a62a8521a0: 옛 엔진으로 두 세션 쌓은 저장(10건 + 3건)을 넣고 켬 — origin/main 은 이어 하기가 «세이브 파일이 없습니다», 이 브랜치는 마지막 저장의 캐릭터로 이어진다(화면을 눈으로 봄)",
+  "접은 뒤 사본에 10건 + 3건이 그대로 있고, 다시 켜면 내보낸 저장이 바이트 동일",
+  "이미 접힌 KTF 행의 꾸러미 일곱 · 저장 11개: origin/main 과 이 브랜치가 내보낸 저장이 바이트 동일",
+  "행이 없는 SKT 세 판: 두 세션 × 두 빌드의 내보낸 저장이 바이트 동일",
+  "고친 엔진에서 한 번 저장한 이용자의 덩어리: 이 브랜치에서 켜기만 하면 바이트 동일 · 이어 하기는 그 새 저장을 연다",
+  "되돌림 셋: SKT 의 행 찾기 · unstack_saves 호출 · 표의 행 키를 각각 바꾸면 해당 시험이 red"
+ ],
+ "limits": [
+  "3eb73c20bbae 는 진행이 달라진 레코드를 플레이로 만들지 못했다 — 행의 근거는 바이트코드와 스크래치에서 만든 쌓임이다",
+  "14a62a8521a0 의 partner · version 과 3eb73c20bbae 의 dummy · opt · pa1 · pacombo 는 행에 넣지 않았다(닿지 않거나 읽히지 않는 저장소)",
+  "LGT a16f08d025eb 는 뺐다 — 쌓이는 것은 설정 9바이트뿐이고 진행은 파일 TurnData.dat 에 저장된다",
+  "브라우저(wasm) 실행과 두 판의 실제 이용자 수는 재지 않았다"
+ ],
+ "adoptedProposals": [
+  "2027-01-01-stacked-saves-protect-other-titles#p1"
+ ],
+ "proposals": []
+}

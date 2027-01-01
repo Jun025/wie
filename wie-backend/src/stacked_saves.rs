@@ -145,7 +145,8 @@ pub fn both_slots(newest: &[u8], older: &[&[u8]]) -> Vec<u8> {
 }
 
 /// Titles whose every save is `deleteDataBase` -> `openDataBase(create)` -> one `insertRecord`, and
-/// whose every read is record 0. Until docs/report/0772 the delete did nothing, so a player's stores
+/// whose every read is record 0 — on SKT `deleteRecordStore` -> `openRecordStore(create)` -> one
+/// `addRecord`, and `getRecord(1)`. Until docs/report/0772 the delete did nothing, so a player's stores
 /// hold one record per save ever made: the newest is the LAST one, the title shows the first, and with
 /// the delete working the next save would drop the rest unseen. `unstack_saves` folds them at boot.
 /// Deliberately a list, never a rule: a store with several records is how most titles save, and only
@@ -255,6 +256,38 @@ pub const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
             slots: &["PNJPUSHSAM"],
             index: None,
             join: Some(both_slots),
+        },
+    ),
+    // SKT
+    // 14a62a8521a0: the save and the settings, one record each, both written whole through one helper of
+    // the title's — delete, create, add — and read back as record 1. The save's first record is the one a
+    // new game writes before the player is named, and «continue» takes it for no save at all. The title's
+    // two other stores are written again only on a server's answer, which never comes: not listed
+    // (docs/report/0784 §1).
+    (
+        [
+            0xb8, 0x12, 0xdd, 0xa0, 0x6a, 0x8a, 0xa6, 0xc3, 0x79, 0xb9, 0x36, 0xa2, 0xa3, 0x22, 0x13, 0x6f,
+        ],
+        JarLen(573567),
+        StackedSaves {
+            slots: &["audition", "option"],
+            index: None,
+            join: None,
+        },
+    ),
+    // 3eb73c20bbae: what the player holds and the stage reached, a flag pair, and the cameras of the stage —
+    // three stores of one record each, written through one helper as above and read back as record 1,
+    // some save points writing one of them alone. A fourth the title makes and deletes at every start is
+    // zeros nothing reads, and three more were not reached: not listed (docs/report/0784 §2).
+    (
+        [
+            0x0a, 0xd5, 0xf0, 0xf9, 0xac, 0x62, 0x7d, 0x11, 0xa1, 0x4d, 0x22, 0xdd, 0x1b, 0x26, 0xa1, 0x0f,
+        ],
+        JarLen(249716),
+        StackedSaves {
+            slots: &["pa", "pa0", "pashoot"],
+            index: None,
+            join: None,
         },
     ),
 ];
