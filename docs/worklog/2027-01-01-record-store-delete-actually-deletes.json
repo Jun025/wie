@@ -1,0 +1,37 @@
+{
+ "date": "2027-01-01",
+ "task": "wie-midp-record-store-delete-actually-deletes",
+ "title": "자바 판의 «저장소 지우기»가 실제로 지운다 — 신고된 판은 쌓인 저장을 켤 때 접는다",
+ "summary": "RecordStore.deleteRecordStore 와 KTF 자바의 DataBase.deleteDataBase(두 형)가 저장소를 실제로 지운다(없으면 RecordStoreNotFoundException · DataBaseException — 업스트림 #2040 과 같은 뜻). 신고된 판 f5bd7a91a107 은 장부 stacked-saves 1행으로, 지우기가 듣지 않던 동안 쌓인 레코드를 켤 때 슬롯마다 가장 새 것으로 접고 목록을 슬롯에서 다시 쓴다. 삭제 호출 이름이 든 32판의 전후 실행에서 퇴행 0.",
+ "report": "docs/report/0772--2027-01-01--wie-midp-record-store-delete-actually-deletes.md",
+ "changes": [
+  "wie-midp record_store.rs · wie-wipi-java data_base.rs — 삭제 구현과 예외 · 회귀 시험 둘",
+  "wie-ktf emulator.rs — STACKED_SAVES 1행 · unstack_saves · 시험 하나 · test-utils ledger.rs 표 11개",
+  "docs/contracts/runtime-adjustments.tsv 1행 · featurephone-public-data.md 와 scripts/player-data.mjs 에 kind stacked-save · changes save-records",
+  "docs/keys/ktf-f5bd7a91a107-save-over-slot.keys · clock.tsv 1행 · docs/player-updates 1건 · compat.json 1행의 runtimeAdjustments"
+ ],
+ "verification": [
+  "되돌림: 삭제 호출을 끄면 시험 둘 red · unstack_saves 호출을 빼면 시험 하나 red",
+  "신고 절차 전후: resumed_reads 0 → 7 · exported_bytes 73858 → 13980 · 키 11/11",
+  "묶음의 진행 상태 전후: 목록 «2월 · 빈 · 빈» → «3월 · 2월 · 2월» · 세 슬롯이 각 저장소의 마지막 레코드",
+  "32판 × 두 빌드(emulated clock 150초 · 110초 재시작): 닿은 판 7 · 같은 화면 31 · 달라진 1판은 고쳐진 쪽",
+  "정적: SKT 11판 32자리 전부 메서드 안에서 잡고, 그 try 구간에 뒤따르는 열기 · 쓰기 0"
+ ],
+ "limits": [
+  "deleteDataBase 이름이 든 KTF 20판 가운데 18판은 실행이 저장 자리에 닿지 않았다 — 없는 데이터베이스의 예외를 넓게 잡는 판이 있으면 첫 저장이 건너뛰어진다",
+  "신고된 판 밖의 쌓인 레코드는 접지 않는다 — 첫 저장에서 지워진다(전에도 볼 수 없던 레코드다)",
+  "열린 저장소의 삭제는 예외 없이 지운다(엔진에 «열림»이 없다)"
+ ],
+ "proposals": [
+  {
+   "kind": "product",
+   "title": "같은 방식으로 저장하는 다른 판의 쌓인 저장 — 저장 모양을 재고 stacked-saves 행을 더할지 정하기",
+   "plainSummary": "저장소를 지우고 다시 쓰는 판은 지우기가 듣지 않던 동안 저장마다 레코드가 뒤에 쌓였다. 신고된 한 판만 켤 때 접고, 다른 판의 쌓인 레코드는 이번 수정 뒤 첫 저장에서 지워진다. 86132b2ed76f 처럼 같은 방식이 확인된 판부터 «어느 저장소를 통째로 다시 쓰는지 · 목록이 따로 있는지»를 재서, 확실히 가를 수 있는 판에만 행을 더한다.",
+   "userBenefit": "그 판을 여러 번 저장해 온 이용자가 다음에 켰을 때 맨 처음 저장이 아니라 마지막으로 저장한 것을 본다. 재지 않으면 그 이용자는 첫 저장 상태에서 한 번 더 저장해야 하고, 뒤에 쌓여 있던 더 새 진행은 그 저장에서 지워진다.",
+   "why": "docs/report/0772 §3 — 32판 가운데 86132b2ed76f 가 신고된 판과 같은 순서(지우기 → 만들기 → 넣기 · 첫 레코드 읽기)로 저장하고, 전 빌드에서 두 번 켜는 동안 저장이 754바이트로 쌓였다(후 282). deleteDataBase 이름이 든 KTF 판은 20개이고 18판은 저장 자리까지 재지 못했다. 행을 더하려면 판마다 저장 모양이 필요하다 — 신고된 판은 목록의 마지막 레코드가 답이 아니었다(§4-⑵).",
+   "tradeoff": "판마다 저장까지 가는 키 대본과 호출 기록이 필요하다(한 판에 수십 분). 이용자의 저장을 엔진이 고치는 행이라 틀리면 진행을 잃는다 — 확실하지 않은 판은 행을 더하지 않고 그대로 둔다. 이번 수정이 나간 뒤 이용자가 한 번 저장하면 그 판의 쌓인 레코드는 이미 없으므로, 늦을수록 구할 수 있는 저장이 줄어든다.",
+   "effort": "M — 86132b2ed76f 한 판은 S(호출 기록 한 번과 행 하나). KTF 18판의 저장 자리까지 재는 것이 나머지다.",
+   "target": "wie-ktf/src/emulator.rs STACKED_SAVES · docs/contracts/runtime-adjustments.tsv · docs/keys(판마다 저장까지의 대본)"
+  }
+ ]
+}

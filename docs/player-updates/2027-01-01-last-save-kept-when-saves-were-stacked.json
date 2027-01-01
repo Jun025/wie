@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "kind": "fix",
+  "titles": [
+    "155586ece7f8e46bd49b402d3b5620d570d7fc9237ef5c7ee1498e33fe27c8e3",
+    "86132b2ed76fa9130a79e90b55ad90e9f710bca530ca50ae89c4edf4fa72d42f",
+    "e4916b4a5688583f07b3c5e85d09bca3dd441b8d52e12c87a02efd8c83ce6687"
+  ],
+  "summary_ko": "저장한 뒤 게임을 껐다 켜면 마지막 저장이 아니라 맨 처음 상태가 열리던 문제를 고쳤어요. 이제 마지막으로 저장한 것이 열려요. 그동안 저장한 것도 사라지지 않아요. 다음에 켜면 가장 최근에 저장한 것이 보여요.",
+  "pr": "https://github.com/Jun025/wie/pull/796"
+}

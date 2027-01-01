@@ -344,20 +344,37 @@ impl DataBase {
 
         let _: () = jvm
             .invoke_static(
-                "javax/microedition/rms/RecordStore",
-                "deleteRecordStore",
-                "(Ljava/lang/String;)V",
-                (data_base_name,),
+                "org/kwis/msp/db/DataBase",
+                "deleteDataBase",
+                "(Ljava/lang/String;I)V",
+                (data_base_name, 0),
             )
             .await?;
 
         Ok(())
     }
 
-    async fn delete_data_base_with_flag(_: &Jvm, _: &mut WieJvmContext, data_base_name: ClassInstanceRef<String>, flag: i32) -> JvmResult<()> {
-        tracing::warn!("stub org.kwis.msp.db.DataBase::deleteDataBase({data_base_name:?}, {flag})");
+    // `flag` is the access mode `openDataBase(name, size, create, flag)` takes (WIPI-C's
+    // `MC_dbDeleteDataBase` has the same argument). `open_data_base_with_flags` keeps every mode in one
+    // namespace, so the store a flag opened is the store the same name deletes (upstream #2040).
+    // A database that is not there is `DataBaseException`, as in `open_data_base_with_flags`.
+    async fn delete_data_base_with_flag(jvm: &Jvm, _: &mut WieJvmContext, data_base_name: ClassInstanceRef<String>, flag: i32) -> JvmResult<()> {
+        tracing::debug!("org.kwis.msp.db.DataBase::deleteDataBase({data_base_name:?}, {flag})");
 
-        Ok(())
+        let result: JvmResult<()> = jvm
+            .invoke_static(
+                "javax/microedition/rms/RecordStore",
+                "deleteRecordStore",
+                "(Ljava/lang/String;)V",
+                (data_base_name,),
+            )
+            .await;
+        match result {
+            Err(jvm::JavaError::JavaException(e)) if jvm.is_instance(&*e, "javax/microedition/rms/RecordStoreException") => {
+                Err(jvm.exception("org/kwis/msp/db/DataBaseException", "Cannot delete database").await)
+            }
+            result => result,
+        }
     }
 
     async fn delete_record(jvm: &Jvm, _: &mut WieJvmContext, this: ClassInstanceRef<Self>, record_id: i32) -> JvmResult<()> {
@@ -692,6 +709,64 @@ mod test {
                     (name, 32, false),
                 )
                 .await?;
+
+            Ok(())
+        })
+    }
+
+    // f5bd7a91a107 saves with deleteDataBase -> openDataBase(create) -> insertRecord and reads record 0.
+    #[test]
+    fn test_delete_database_removes_it_and_rejects_a_missing_one() -> Result<()> {
+        run_jvm_test(Box::new([wie_midp::get_protos().into(), get_protos().into()]), |jvm| async move {
+            let name: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, "delete-database").await?.into();
+            let save = async |value: i8| -> JvmResult<ClassInstanceRef<DataBase>> {
+                let database: ClassInstanceRef<DataBase> = jvm
+                    .invoke_static(
+                        "org/kwis/msp/db/DataBase",
+                        "openDataBase",
+                        "(Ljava/lang/String;IZ)Lorg/kwis/msp/db/DataBase;",
+                        (name.clone(), 32, true),
+                    )
+                    .await?;
+                let mut record = jvm.instantiate_array("B", 1).await?;
+                jvm.store_array(&mut record, 0, [value]).await?;
+                let _: i32 = jvm
+                    .invoke_virtual(&database, "org/kwis/msp/db/DataBase", "insertRecord", "([B)I", (record,))
+                    .await?;
+                Ok(database)
+            };
+
+            save(1).await?;
+            let _: () = jvm
+                .invoke_static("org/kwis/msp/db/DataBase", "deleteDataBase", "(Ljava/lang/String;)V", (name.clone(),))
+                .await?;
+            let database = save(2).await?;
+            let count: i32 = jvm
+                .invoke_virtual(&database, "org/kwis/msp/db/DataBase", "getNumberOfRecords", "()I", ())
+                .await?;
+            assert_eq!(count, 1);
+            let first: ClassInstanceRef<Array<i8>> = jvm
+                .invoke_virtual(&database, "org/kwis/msp/db/DataBase", "selectRecord", "(I)[B", (0,))
+                .await?;
+            assert_eq!(jvm.load_array::<i8>(&first, 0, 1).await?, [2]);
+
+            // The two-argument form deletes the same store; a second delete finds nothing.
+            let _: () = jvm
+                .invoke_static("org/kwis/msp/db/DataBase", "deleteDataBase", "(Ljava/lang/String;I)V", (name.clone(), 1))
+                .await?;
+            for (signature, flagged) in [("(Ljava/lang/String;)V", false), ("(Ljava/lang/String;I)V", true)] {
+                let missing: JvmResult<()> = if flagged {
+                    jvm.invoke_static("org/kwis/msp/db/DataBase", "deleteDataBase", signature, (name.clone(), 1))
+                        .await
+                } else {
+                    jvm.invoke_static("org/kwis/msp/db/DataBase", "deleteDataBase", signature, (name.clone(),))
+                        .await
+                };
+                let Err(JavaError::JavaException(exception)) = missing else {
+                    panic!("deleting a missing database succeeded");
+                };
+                assert!(jvm.is_instance(&*exception, "org/kwis/msp/db/DataBaseException"));
+            }
 
             Ok(())
         })

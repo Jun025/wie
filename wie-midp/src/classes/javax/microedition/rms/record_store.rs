@@ -279,8 +279,38 @@ impl RecordStore {
         Ok(store.into())
     }
 
-    async fn delete_record_store(_jvm: &Jvm, _context: &mut WieJvmContext, name: ClassInstanceRef<String>) -> JvmResult<()> {
-        tracing::warn!("stub javax.microedition.rms.RecordStore::deleteRecordStore({name:?})");
+    async fn delete_record_store(jvm: &Jvm, context: &mut WieJvmContext, name: ClassInstanceRef<String>) -> JvmResult<()> {
+        tracing::debug!("javax.microedition.rms.RecordStore::deleteRecordStore({name:?})");
+
+        // Same name and pid as `open_record_store`. Until 2027-01 this did nothing: a title that saves
+        // by delete -> create -> add kept every save it ever made and read the first one back
+        // (f5bd7a91a107, docs/report/0772). MIDP: a store that is not there is
+        // RecordStoreNotFoundException (upstream #2040 does the same). MIDP also refuses an OPEN store
+        // with RecordStoreException; no store is ever «open» here (`closeRecordStore` is a stub and
+        // every call opens by name), so that one is never thrown and an open store is simply deleted.
+        let db_name = JavaLangString::to_rust_string(jvm, &name).await?;
+        let system = context.system();
+        let pid = system.pid().to_owned();
+        // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
+        macro_rules! repository {
+            () => {
+                system.platform().database_repository()
+            };
+        }
+
+        // While this did nothing, a store saved that way grew by a record a save, and the title went on
+        // showing the first: the delete below is about to drop every later one unseen. `STACKED_SAVES`
+        // (wie-ktf) folds the titles whose saves were measured; for the rest, the first time a store of
+        // more than one record is deleted its records are kept, once, so a row added later still has the
+        // player's saves to fold (`keep_records_once` · docs/report/0778 §3). The title asked for the
+        // delete, so a copy that could not be written does not stop it.
+        if repository!().exists(&db_name, &pid).await && repository!().open(&db_name, &pid).await.get_record_ids().await.len() > 1 {
+            wie_backend::keep_records_once(system, &db_name).await;
+        }
+
+        if !repository!().delete(&db_name, &pid).await {
+            return Err(jvm.exception("javax/microedition/rms/RecordStoreNotFoundException", &db_name).await);
+        }
 
         Ok(())
     }
@@ -314,13 +344,91 @@ mod test {
     use jvm_class_proto::JavaMethodProto;
     use jvm_types::{ClassAccessFlags, MethodAccessFlags};
     use rustjava_runtime::classes::java::lang::String;
-    use test_utils::run_jvm_test;
+    use test_utils::{TestPlatform, run_jvm_test, run_jvm_test_with_system};
     use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
     use wie_util::Result;
 
     use crate::get_protos;
 
     use super::{RecordComparator, RecordEnumeration, RecordFilter, RecordStore};
+
+    // The save f5bd7a91a107 makes: create, add, delete, create again, add. One record, the new one.
+    #[test]
+    fn deleted_store_is_recreated_empty_and_cannot_be_deleted_twice() -> Result<()> {
+        run_jvm_test(Box::new([get_protos().into()]), |jvm| async move {
+            let class = "javax/microedition/rms/RecordStore";
+            let open_signature = "(Ljava/lang/String;Z)Ljavax/microedition/rms/RecordStore;";
+            let name: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, "delete-store").await?.into();
+            let save = async |value: i8| -> JvmResult<ClassInstanceRef<RecordStore>> {
+                let store: ClassInstanceRef<RecordStore> = jvm.invoke_static(class, "openRecordStore", open_signature, (name.clone(), true)).await?;
+                let mut data = jvm.instantiate_array("B", 1).await?;
+                jvm.store_array(&mut data, 0, [value]).await?;
+                let _: i32 = jvm.invoke_virtual(&store, class, "addRecord", "([BII)I", (data, 0, 1)).await?;
+                Ok(store)
+            };
+
+            save(1).await?;
+            let _: () = jvm
+                .invoke_static(class, "deleteRecordStore", "(Ljava/lang/String;)V", (name.clone(),))
+                .await?;
+            let reopened: JvmResult<ClassInstanceRef<RecordStore>> =
+                jvm.invoke_static(class, "openRecordStore", open_signature, (name.clone(), false)).await;
+            assert!(reopened.is_err(), "a deleted store still opens without createIfNecessary");
+
+            let missing: JvmResult<()> = jvm
+                .invoke_static(class, "deleteRecordStore", "(Ljava/lang/String;)V", (name.clone(),))
+                .await;
+            let Err(JavaError::JavaException(exception)) = missing else {
+                panic!("deleting a missing record store succeeded")
+            };
+            assert!(jvm.is_instance(&*exception, "javax/microedition/rms/RecordStoreNotFoundException"));
+
+            let store = save(2).await?;
+            assert_eq!(jvm.invoke_virtual::<_, i32>(&store, class, "getNumRecords", "()I", ()).await?, 1);
+            let first: ClassInstanceRef<Array<i8>> = jvm.invoke_virtual(&store, class, "getRecord", "(I)[B", (1,)).await?;
+            assert_eq!(jvm.load_array::<i8>(&first, 0, 1).await?, [2]);
+
+            Ok(())
+        })
+    }
+
+    // A store that grew while the delete did nothing (three saves, three records): its first delete keeps
+    // them, in order, where the title does not reach. The copy is made once — a later delete of the same
+    // store adds nothing to it — and a store of one record leaves none.
+    #[test]
+    fn the_first_delete_of_a_store_of_several_records_keeps_them_once() -> Result<()> {
+        run_jvm_test_with_system(Box::new([get_protos().into()]), Box::new(TestPlatform::new()), |jvm, system| async move {
+            let class = "javax/microedition/rms/RecordStore";
+            let open_signature = "(Ljava/lang/String;Z)Ljavax/microedition/rms/RecordStore;";
+            let saved_and_deleted = async |store_name: &str, values: &[i8]| -> JvmResult<Option<Vec<Vec<u8>>>> {
+                let name: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, store_name).await?.into();
+                let store: ClassInstanceRef<RecordStore> = jvm.invoke_static(class, "openRecordStore", open_signature, (name.clone(), true)).await?;
+                for value in values {
+                    let mut data = jvm.instantiate_array("B", 1).await?;
+                    jvm.store_array(&mut data, 0, [*value]).await?;
+                    let _: i32 = jvm.invoke_virtual(&store, class, "addRecord", "([BII)I", (data, 0, 1)).await?;
+                }
+                let _: () = jvm
+                    .invoke_static(class, "deleteRecordStore", "(Ljava/lang/String;)V", (name.clone(),))
+                    .await?;
+                let reopened: JvmResult<ClassInstanceRef<RecordStore>> =
+                    jvm.invoke_static(class, "openRecordStore", open_signature, (name, false)).await;
+                assert!(reopened.is_err(), "the title still opens a store it deleted");
+
+                // Where `wie_backend::keep_records_once` puts them.
+                let kept = alloc::format!("{}/kept-before-delete", system.pid());
+                let records = wie_backend::store_records(&system, store_name, &kept).await.unwrap();
+                Ok((!records.is_empty()).then_some(records))
+            };
+
+            let stacked = Some(vec![vec![1], vec![2], vec![3]]);
+            assert_eq!(saved_and_deleted("stacked", &[1, 2, 3]).await?, stacked);
+            assert_eq!(saved_and_deleted("stacked", &[4, 5]).await?, stacked);
+            assert_eq!(saved_and_deleted("one-record", &[9]).await?, None);
+
+            Ok(())
+        })
+    }
 
     #[test]
     fn empty_records_can_be_updated_and_deleted() -> Result<()> {
