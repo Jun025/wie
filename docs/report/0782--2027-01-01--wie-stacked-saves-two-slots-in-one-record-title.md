@@ -139,4 +139,4 @@
 판은 sha12 로만 적었다.
 0783 회차가 이 브랜치에 커밋을 더해 대상이 8파일이 됐다. 수는 같고, 아래 표식은 그때 갈았다.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=9c042409b97ddcef B=51/43 P=3/1 S=1/1 -->
+<!-- corpus-name-inflow v1 subjects=8 tree=4fb44d2a9fb040be B=51/43 P=3/1 S=1/1 -->
