@@ -119,3 +119,7 @@
 
 ### 8. 게임 파일명 유입
 
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 19파일의 본문 전체 — #790 의 13파일과 0778 의 것이 그 안에 있다): 유입 393건(BOUNDED · 1146회 / 393쌍) · 판단 필요 19건(SUFFIX-ATTACHED · 61회 / 19쌍) · PREFIX-EMBEDDED 11회 / 6쌍. 세 수 모두 0778 이 적은 것과 같다 — 이 회차가 더한 줄에 든 이름은 0 이다.
+전부 원래 이름을 싣는 세 파일의 본문이다 — `docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv` · `scripts/player-data.mjs`(자가 시험의 표본). 이 회차는 장부의 머리말 주석만 고쳤고 행은 건드리지 않았다.
+판은 sha12 로만, 저장소는 순번과 역할로만 적었다.
+
