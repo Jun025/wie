@@ -159,3 +159,11 @@
 - `52f1f32e3f72` 의 학생 둘(잠긴 쪽)과 이름을 바꾼 이용자의 저장은 표본이 없다. §5 의 확인이 그 경우를 접지 않는 쪽으로 막는다.
 - 키 대본은 `docs/keys/` 에 올리지 않았다(0778 과 같은 까닭 — 쌓인 저장을 넣어야만 뜻이 있다). 증적 디렉터리 `~/orchestrator/reports/evidence/wie-stacked-saves-remaining-titles-and-kept-copy-append/keys/` 에 있다.
 - proposals 0 · 0778 의 제안 1건(`2027-01-01-stacked-saves-protect-other-titles#p0`)을 채택했다(worklog `2027-01-01-stacked-saves-remaining-titles.json`).
+
+### 12. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 9파일의 본문 전체): 유입 373건(BOUNDED · 1122회 / 373쌍) · 판단 필요 18건(SUFFIX-ATTACHED · 57회 / 18쌍) · PREFIX-EMBEDDED 4회 / 2쌍.
+전부 원래 이름을 싣는 두 파일의 본문이다 — `docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv`. 이 회차가 새로 만든 세 파일(이 기록 · 소식 · worklog)과 엔진 코드 네 파일만 넣고 돌리면 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 1회 / 1쌍이다.
+이 회차가 **더한** 줄에 든 이름은 장부 새 행 셋의 `title` 칸이다(장부 규칙 — 지원 목록 행의 `title` 과 같아야 한다). `compat.json` 에서 바뀐 것은 그 세 행의 `runtimeAdjustments` 칸뿐이다.
+도구가 세지 않는 것: `STACKED_SAVES` 새 행의 저장소 이름 일곱은 그 판이 스스로 붙인 데이터베이스 이름이다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
+판은 sha12 로만 적었다.
