@@ -33,6 +33,9 @@
 //   node scripts/intake-verify.mjs make-bundle <game file> <parent dir>
 //       a rehearsal bundle of the same shape from a file on this Mac (its bytes copied as they are; meta.json
 //       holds the row's columns a file alone gives, under the row's names — keyed, and `ext`, as the file is named).
+//   node scripts/intake-verify.mjs lane-verdict <bundle dir> --verdict locked --evidence <frame.png> --reason "<one line>"
+//       what a lane saw on the screen, written into verify.json by this tool — «A verdict a lane read off the
+//       screen» below. Runs nothing. rc 0 = written · 2 = refused, and the bundle is as it was.
 //   node scripts/intake-verify.mjs selftest [--shell-compat <otterpebble …/lib/compat.json>]
 //       no game file; needs the wie_identify binary.
 //   options: [--bin target/release/wie_validate] [--identify-bin target/release/wie_identify]
@@ -116,6 +119,21 @@
 // of what `wie_identify` wrote to stderr when it was the one that failed, however it failed —
 // neither is printed); the other bundles of the call are judged all the same.
 //
+// ── A verdict a lane read off the screen ─────────────────────────────────────
+// `needs-play` is this tool saying its keys are its ceiling, and a lane then plays the file by hand. A lane that
+// finds the title stopped at its own lock notice — «this handset is not authorised», whatever is pressed — has
+// seen a `locked` title no rule here reads: `lockOf` knows an encrypted container and one carrier's purchase
+// check, and is not widened for this (the same marks sit in titles that play). `lane-verdict` is the one way that
+// reading gets into verify.json, which is never edited by hand:
+//   · the value is `locked` and nothing else — every other verdict is a measurement, and a run gives it;
+//   · only over a verify.json that says `needs-play`, for the file the bundle names (its bytes are hashed again);
+//   · with the frame that shows the notice (a PNG outside this repository — it is copied into the bundle's
+//     `verify/seen/`) and one line of why (200 characters at most; no title, no number off the screen);
+//   · it changes `verdict` -> locked and `reasons` -> [lock-seen], and adds `seen` (below). Every measured field
+//     stays what the runs gave — `lock` too: the bytes and the probes found none.
+// Nothing is unlocked, and the file is not run. --force judges the bundle from the top again and the lane's verdict
+// goes with the verify.json it was written in; --keys does the same for the play and long runs.
+//
 // ── verify.json ──────────────────────────────────────────────────────────────
 //   v 1 · sha256 · verdict (playable · limited · not-yet · needs-play · locked · network-wall ·
 //   not-a-game) · reasons [codes, see REASONS] · axes (the list's names and words: boot · render ·
@@ -137,6 +155,9 @@
 //   title} · file_review · lock · netwall · net_connects · runs {A,B,P,P2,L,L2: what each counted} ·
 //   row_check (what the list's own checker says of the draft row; [] = it passes) · notes ([]: its
 //   one code, a key that differed from meta.json's, is `key-mismatch` above now) · generatedAt.
+//   · seen — only in a verify.json `lane-verdict` wrote: {by: lane — an agent lane looked at the frame: not a
+//   person, and not a rule of this tool · was {verdict, reasons}: what the runs had said · evidence (the frame,
+//   a path inside the bundle) · evidence_sha256 · why (the lane's one line) · at}.
 // compat-row.json (playable · limited only): one row with the key set of a list row. `title` is what
 // the file's own descriptor names it; `knownIssues_ko` holds the census's axis sentences and nothing
 // written by hand; `changes` is empty. A recipe run ships no `progress` (the contract's rule).
@@ -189,7 +210,7 @@ export const VERDICTS = ['playable', 'limited', 'not-yet', 'needs-play', 'locked
 // Every code `reasons` can carry, by the verdict it explains.
 export const REASONS = {
   'not-a-game': ['too-large', 'not-an-archive', 'broken-archive', 'too-many-entries', 'expands-too-large', 'path-escape', 'not-a-game'],
-  locked: ['lock-drm', 'lock-phone'],
+  locked: ['lock-drm', 'lock-phone', 'lock-seen'], // lock-seen: a lane's reading of the screen (`laneVerdict`) — no rule here gives it
   'network-wall': ['net-wall', 'net-wall-listed'],
   'not-yet': ['boot-fail', 'render-none', 'render-uniform'],
   limited: ['probe-error', 'play-error', 'longplay-error', 'input-none'],
@@ -198,7 +219,7 @@ export const REASONS = {
 };
 
 /** rc 2: nothing was judged — the bundle is not one, a binary is missing, the host starved a run. */
-class Unmeasured extends Error {}
+export class Unmeasured extends Error {}
 /** The call's budget is spent: this bundle goes on in the next call. */
 class More extends Error {}
 
@@ -358,6 +379,46 @@ export const insideRepo = (dir) => {
   return (real + sep).startsWith(root.endsWith(sep) ? root : root + sep);
 };
 
+/** What a bundle says of its own file: the key it carries, and every sha256 it is named by (its directory · meta.json). */
+export function bundleClaims(dir) {
+  const meta = (() => {
+    try {
+      return read(join(dir, 'meta.json')) ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  // The queue's row names the key `content_key` (header); `contentKey` is the older spelling of this tool's own bundles.
+  return { claimedKey: meta.contentKey ?? meta.content_key, claimed: [basename(dir), meta.sha256].map((v) => String(v ?? '').toLowerCase()).filter((v) => HEX64.test(v)) };
+}
+
+/**
+ * The name a bundle's file is run under: a link to `real` in `scratch`, `<sha12>.zip` or `<sha12>.jar`. The one place
+ * a bundle's file is named — `verifyBundle` below and scripts/play-step.mjs both come through here, so the file a
+ * lane plays by hand is the file the verdict was read from.
+ * The container is how the player's shell loaded the file, and the bundle keeps no name. The key meta.json carries
+ * is the engine's own under that name, so the file is read under the name that gives it again (`linkByKey` — not
+ * the key's prefix: a zip that only wraps one jar is keyed `jar:`). A key neither name gives is no verdict about
+ * the file: `Unmeasured` key-mismatch. Without a key a carrier package is tried first, then a jar on its own —
+ * `identify` calls every bare jar J2ME, so that one has to hold a class as well (`classes`, of `reviewArchive`).
+ * Returns { link, container, platform, model, contentKey } — null when no loader takes the file under either name.
+ */
+export function bundleLink({ real, sha, claimedKey, classes }, scratch, identifyBin) {
+  let names = ['zip', 'jar'];
+  if (typeof claimedKey === 'string') {
+    const [kept] = linkByKey([{ game: real, sha256: sha, contentKey: claimedKey }], scratch, (paths) => identify(identifyBin, paths).map(([key]) => key));
+    if (!kept) throw new Unmeasured('key-mismatch');
+    names = [extname(kept).slice(1)];
+  }
+  for (const ext of names) {
+    const at = join(scratch, `${sha.slice(0, 12)}.${ext}`);
+    if (typeof claimedKey !== 'string') symlinkSync(real, at);
+    const [contentKey, platform, model] = identify(identifyBin, [at])[0];
+    if (platform && (ext === 'zip' || platform !== 'J2ME' || classes > 0)) return { link: at, container: ext, platform, model, contentKey };
+  }
+  return null;
+}
+
 /**
  * Judge one bundle and write its verify.json (and compat-row.json). Stages found in `verify/` are
  * not run again. Throws `More` when `o.over()` says the call's budget is spent, `Unmeasured` when
@@ -367,16 +428,7 @@ export async function verifyBundle(dir, o) {
   const game = join(dir, 'game.bin');
   if (!lstatSync(game, { throwIfNoEntry: false })?.isFile()) throw new Unmeasured('no-game-file'); // a link is not the file
   if (insideRepo(dir)) throw new Unmeasured('bundle-inside-repo');
-  const meta = (() => {
-    try {
-      return read(join(dir, 'meta.json')) ?? {};
-    } catch {
-      return {};
-    }
-  })();
-  // The queue's row names the key `content_key` (header); `contentKey` is the older spelling of this tool's own bundles.
-  const claimedKey = meta.contentKey ?? meta.content_key;
-  const claimed = [basename(dir), meta.sha256].map((v) => String(v ?? '').toLowerCase()).filter((v) => HEX64.test(v));
+  const { claimedKey, claimed } = bundleClaims(dir);
   const d = join(dir, 'verify');
   if (lstatSync(d, { throwIfNoEntry: false })?.isDirectory() === false) throw new Unmeasured('verify-not-a-directory'); // not this tool's: left as it is
   const pin = o.pin ?? headPin();
@@ -419,31 +471,11 @@ export async function verifyBundle(dir, o) {
   needBin(o.identifyBin, 'wie_identify');
   const scratch = mkdtempSync(join(tmpdir(), 'wie-intake-'));
   try {
-    // The container is how the player's shell loaded the file, and the bundle keeps no name. The key
-    // meta.json carries is the engine's own under that name, so the file is read under the name that
-    // gives it again (`linkByKey` — not the key's prefix: a zip that only wraps one jar is keyed
-    // `jar:`). A key neither name gives is no verdict about the file. Without a key a carrier package
-    // is tried first, then a jar on its own — `identify` calls every bare jar J2ME, so that one has
-    // to hold a class as well.
-    const real = realpathSync(game);
-    let names = ['zip', 'jar'];
-    if (typeof claimedKey === 'string') {
-      const [kept] = linkByKey([{ game: real, sha256: sha, contentKey: claimedKey }], scratch, (paths) => identify(o.identifyBin, paths).map(([key]) => key));
-      if (!kept) throw new Unmeasured('key-mismatch');
-      names = [extname(kept).slice(1)];
-    }
-    let link = null;
-    for (const ext of names) {
-      const at = join(scratch, `${sha12}.${ext}`);
-      if (typeof claimedKey !== 'string') symlinkSync(real, at);
-      const [contentKey, platform, model] = identify(o.identifyBin, [at])[0];
-      if (platform && (ext === 'zip' || platform !== 'J2ME' || classes > 0)) {
-        out.identity = { container: ext, platform, model, contentKey, title: titleOf(buf) };
-        link = at;
-        break;
-      }
-    }
-    if (!link) return finish('not-a-game', ['not-a-game']);
+    // The name the file is run under: `bundleLink` above, the one rule.
+    const named = bundleLink({ real: realpathSync(game), sha, claimedKey, classes }, scratch, o.identifyBin);
+    if (!named) return finish('not-a-game', ['not-a-game']);
+    const { link, ...id } = named;
+    out.identity = { ...id, title: titleOf(buf) };
 
     const found = lockOf(link);
     if (found === 'drm') {
@@ -710,7 +742,10 @@ function drive(o) {
     for (const dir of todo) {
       for (const f of ['verify.json', 'compat-row.json']) rmSync(join(dir, f), { force: true });
       if (o.force) rmSync(join(dir, 'verify'), { recursive: true, force: true });
-      else for (const n of ['P', 'P2', 'L', 'L2']) dropRun(join(dir, 'verify'), n);
+      else {
+        for (const n of ['P', 'P2', 'L', 'L2']) dropRun(join(dir, 'verify'), n);
+        rmSync(join(dir, 'verify', SEEN), { recursive: true, force: true }); // a lane's frame goes with the verdict it stood under
+      }
     }
   }
   console.log(`intake-verify: ${dirs.length} bundles · ${redo ? `${picked.length} to judge again` : `${done.length} already judged · ${picked.length} to judge`}${o.max !== undefined ? ` (--max ${o.max})` : ''}`);
@@ -748,6 +783,48 @@ function makeBundle(file, parent, o) {
   // The row's own names (header): a rehearsal that spelled the key another way hid that a pulled bundle's was never read.
   write(join(dir, 'meta.json'), { sha256: sha, content_key: contentKey, platform, ext: extname(file).slice(1).toLowerCase(), bytes: buf.length, title: titleOf(buf) });
   console.log(`intake-verify make-bundle: ${sha.slice(0, 12)} ${platform ?? '-'} ${buf.length} B`);
+}
+
+// ── lane-verdict: what a lane read off the screen ────────────────────────────
+// The header's section of that name is the rule. Every check is made before anything is written.
+const SEEN = 'seen';
+export const LANE_VERDICTS = { locked: 'lock-seen' };
+const PNG_MAGIC = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
+/** rc 2: the lane's verdict was not written, and the bundle is as it was. */
+export class Refused extends Error {}
+export function laneVerdict(dir, o) {
+  if (!Object.hasOwn(LANE_VERDICTS, String(o.verdict))) throw new Refused(`--verdict takes ${Object.keys(LANE_VERDICTS).join(' · ')} alone: any other verdict is a measurement, and a run gives it`);
+  const why = typeof o.reason === 'string' ? o.reason.trim() : '';
+  if (!why || /[\r\n]/.test(why) || why.length > 200) throw new Refused('--reason is one line of what the frame shows, 200 characters at most');
+  if (typeof o.evidence !== 'string' || !statSync(o.evidence, { throwIfNoEntry: false })?.isFile()) throw new Refused('--evidence is the frame that shows it: no such file');
+  if (insideRepo(o.evidence)) throw new Refused('--evidence is a frame of a game file: it does not lie inside this repository');
+  const frame = readFileSync(o.evidence);
+  if (!frame.subarray(0, 8).equals(PNG_MAGIC)) throw new Refused('--evidence is a frame wie_validate wrote (a PNG)');
+
+  const game = join(dir, 'game.bin');
+  if (!lstatSync(game, { throwIfNoEntry: false })?.isFile()) throw new Refused('no-game-file');
+  if (insideRepo(dir)) throw new Refused('bundle-inside-repo');
+  const at = join(dir, 'verify.json');
+  let v = null;
+  try {
+    v = read(at);
+  } catch {
+    // not JSON: no verdict
+  }
+  if (v?.verdict !== 'needs-play') throw new Refused(`a lane's verdict is written over needs-play alone — this bundle ${VERDICTS.includes(v?.verdict) ? `says ${v.verdict}` : 'has no verdict'}`);
+  const sha = sha256(readFileSync(game));
+  if (v.sha256 !== sha || bundleClaims(dir).claimed.some((c) => c !== sha)) throw new Refused('sha-mismatch'); // the verdict is another file's
+  const d = join(dir, 'verify');
+  if (!lstatSync(d, { throwIfNoEntry: false })?.isDirectory()) throw new Refused('verify-not-a-directory');
+
+  const evidence_sha256 = sha256(frame);
+  const kept = join(d, SEEN, `${evidence_sha256.slice(0, 16)}.png`);
+  mkdirSync(dirname(kept), { recursive: true });
+  writeFileSync(kept, frame);
+  const seen = { by: 'lane', was: { verdict: v.verdict, reasons: v.reasons ?? [] }, evidence: relative(dir, kept), evidence_sha256, why, at: new Date().toISOString() };
+  write(at, { ...v, verdict: o.verdict, reasons: [LANE_VERDICTS[o.verdict]], seen });
+  line(dir, `${o.verdict} [${LANE_VERDICTS[o.verdict]}] — a lane's reading, over ${v.verdict}${seen.was.reasons.length ? ` [${seen.was.reasons.join(' ')}]` : ''}`); // the lane's line is not printed
+  return read(at);
 }
 
 // ── selftest: made-up bundles, and a validator that says what a run would have said ─────────────
@@ -1361,6 +1438,71 @@ cat "$p/line"
       ['on the command line too — the autopilot’s calls: a title judged under the generic keys, given a script since, is judged under it by --force alone, on the list’s clock', firstCall.status === 0 && vFirst?.play.by === 'generic-keys' && forcedCall.status === 0 && vForced?.verdict === 'playable' && vForced.play.recipe_source === source(refix, 'field') && vForced.play.clock_from === CLOCK_LIST && calls(refix).join() === 'A,B,P,L,A,B,P,L' && clockOf(refix) === 'wall,wall,emulated,emulated'],
       ['the committed scripts that start from a save say so in a line a tool reads (`# needs: save`), and no script names a need this tool does not know', ['13d7e3c21856', 'c36cbe78011f'].every((s) => savedScripts(s).length > 0 && savedScripts(s).every((k) => k.needs.join() === 'save')) && committed.length > 10 && committed.every((k) => k.needs.every((n) => n === 'save')) && committed.filter((k) => /needs a save/i.test(k.text)).every((k) => k.needs.length)],
     );
+
+    // ── a verdict a lane read off the screen (lane-verdict) ──
+    {
+      const laneParent = join(tmp, 'lane');
+      const notice = join(tmp, 'notice.png');
+      writeFileSync(notice, screen(5));
+      writeFileSync(join(tmp, 'notice.txt'), 'the screen said so');
+      symlinkSync(join(ROOT, 'Cargo.toml'), join(tmp, 'in-repo.png')); // a path that leads into the repository, whatever it holds
+      const deafPlan = () => bundle({ A: runsOf.Aflat(), B: runsOf.B() }, undefined, { parent: laneParent });
+      const [lvDeaf, lvForced, lvSwapped] = [deafPlan(), deafPlan(), deafPlan()];
+      const lvStuck = bundle({ A: runsOf.A(), B: runsOf.B(), P: runsOf.still(), P2: runsOf.still() }, undefined, { parent: laneParent });
+      const [lvPlayable, lvNone] = [bundle(all, undefined, { parent: laneParent }), bundle(all, undefined, { parent: laneParent })];
+      for (const b of [lvDeaf, lvForced, lvSwapped, lvPlayable]) await judge(b);
+      const stuckFirst = cli(lvStuck.dir); // judged by the command line, under its pin: the --keys call below is the same engine's, and `verify/` stays
+      writeFileSync(join(lvSwapped.dir, 'game.bin'), Buffer.concat([lvSwapped.bytes, Buffer.from('x')])); // other bytes under a verdict that was the first file's
+      const state = (b) => JSON.stringify(['verify.json', 'compat-row.json'].map((f) => (existsSync(join(b.dir, f)) ? readFileSync(join(b.dir, f), 'utf8') : null)).concat(existsSync(join(b.dir, 'verify/seen'))));
+      const WHY = 'the first screen is the title’s own «not authorised» notice, and no key leaves it';
+      // null: that flag is not on the command line at all.
+      const lane = (b, over = {}) => cli('lane-verdict', b.dir, ...Object.entries({ verdict: 'locked', evidence: notice, reason: WHY, ...over }).filter(([, v]) => v !== null).flatMap(([k, v]) => [`--${k}`, v]));
+      const refusedAs = (b, over, said) => {
+        const before = state(b);
+        const r = lane(b, over);
+        return r.status === 2 && /^intake-verify: lane-verdict refused — /.test(r.stderr) && said.test(r.stderr) && r.stdout === '' && state(b) === before;
+      };
+      const byValue = ['playable', 'limited', 'not-yet', 'needs-play', 'network-wall', 'not-a-game', 'LOCKED', null].map((verdict) => refusedAs(lvDeaf, { verdict }, /--verdict takes locked alone/));
+      const byEvidence = [
+        [{ evidence: null }, /no such file/],
+        [{ evidence: join(tmp, 'never-taken.png') }, /no such file/],
+        [{ evidence: tmp }, /no such file/],
+        [{ evidence: join(tmp, 'notice.txt') }, /a PNG/],
+        [{ evidence: join(tmp, 'in-repo.png') }, /inside this repository/],
+        [{ reason: null }, /--reason is one line/],
+        [{ reason: '  ' }, /--reason is one line/],
+        [{ reason: 'the notice\nand a second line' }, /--reason is one line/],
+        [{ reason: 'x'.repeat(201) }, /--reason is one line/],
+      ].map(([over, said]) => refusedAs(lvDeaf, over, said));
+      const byVerdict = [refusedAs(lvPlayable, {}, /over needs-play alone — this bundle says playable/), refusedAs(lvNone, {}, /over needs-play alone — this bundle has no verdict/), refusedAs(lvSwapped, {}, /sha-mismatch/)];
+      const vBefore = read(join(lvDeaf.dir, 'verify.json'));
+      const written = lane(lvDeaf);
+      const vSeen = read(join(lvDeaf.dir, 'verify.json'));
+      const measuredOf = (v) => JSON.stringify({ ...v, verdict: null, reasons: null, seen: null });
+      const again = refusedAs(lvDeaf, {}, /over needs-play alone — this bundle says locked/);
+      const skipped = cli(lvDeaf.dir);
+      const keptAfterSkip = JSON.stringify(read(join(lvDeaf.dir, 'verify.json'))) === JSON.stringify(vSeen);
+      const writtenStuck = lane(lvStuck);
+      const vSeenStuck = read(join(lvStuck.dir, 'verify.json'));
+      const underKeys = cli(lvStuck.dir, '--keys', 'OK:2');
+      const vKeys = read(join(lvStuck.dir, 'verify.json'));
+      const laneForced = lane(lvForced);
+      const forcedAgain = cli(lvForced.dir, '--force');
+      const vForcedAgain = read(join(lvForced.dir, 'verify.json'));
+      cases.push(
+        ['lane-verdict takes `locked` and no other verdict — each of the other six, another spelling, none at all: rc 2, the bundle as it was', byValue.every(Boolean)],
+        ['without the frame (none · no such file · a directory · not a PNG · a path into this repository) or the one line (none · blank · two lines · over 200) it is refused the same way', byEvidence.every(Boolean)],
+        ['and over a verdict that is not needs-play — playable, none yet — or over other bytes than the verdict’s', byVerdict.every(Boolean)],
+        ['over needs-play it writes locked [lock-seen], rc 0, and says a lane saw it — not a person, not a rule: what the runs had said, the frame, the line', written.status === 0 && vSeen.verdict === 'locked' && vSeen.reasons.join() === 'lock-seen' && vSeen.seen?.by === 'lane' && JSON.stringify(vSeen.seen.was) === JSON.stringify({ verdict: 'needs-play', reasons: ['input-none'] }) && vSeen.seen.why === WHY && !Number.isNaN(Date.parse(vSeen.seen.at)) && Object.keys(vSeen).at(-1) === 'seen'],
+        ['the frame is kept inside the bundle, byte for byte, under its own hash', /^verify\/seen\/[0-9a-f]{16}\.png$/.test(vSeen.seen?.evidence ?? '') && readFileSync(join(lvDeaf.dir, vSeen.seen.evidence)).equals(readFileSync(notice)) && vSeen.seen.evidence_sha256 === sha256(readFileSync(notice))],
+        ['every measured field stays what the runs gave — `lock` too', measuredOf(vSeen) === measuredOf(vBefore) && vSeen.lock === 'none' && vSeen.generatedAt === vBefore.generatedAt && !('seen' in vBefore)],
+        ['what it prints names the file by 12 hex and does not repeat the lane’s line', new RegExp(`^intake-verify: ${lvDeaf.sha.slice(0, 12)} locked \\[lock-seen\\] — a lane's reading, over needs-play \\[input-none\\]\n$`).test(written.stdout) && !written.stdout.includes('authorised') && !/[0-9a-f]{13,}/.test(written.stdout)],
+        ['a second one over it is refused: the verdict is locked now', again],
+        ['the file the queue’s status step reads is a verdict of the seven, for the bundle’s own sha256, with the pin of the runs — and a later call without --force leaves it alone', VERDICTS.includes(vSeen.verdict) && REASONS[vSeen.verdict].includes(vSeen.reasons[0]) && vSeen.sha256 === basename(lvDeaf.dir) && vSeen.wiePin === opts.pin && skipped.status === 0 && /1 bundles · 1 already judged · 0 to judge/.test(skipped.stdout) && keptAfterSkip],
+        ['over play-not-reached too; --keys then judges the play and long runs again, and the lane’s verdict and frame go', stuckFirst.status === 0 && writtenStuck.status === 0 && vSeenStuck.verdict === 'locked' && vSeenStuck.seen?.was.reasons.join() === 'play-not-reached' && existsSync(join(lvStuck.dir, 'verify/A.json')) && underKeys.status === 0 && calls(lvStuck).join() === 'A,B,P,P2,P,P2' && vKeys.verdict === 'needs-play' && vKeys.play.by === 'recipe' && !('seen' in vKeys) && !existsSync(join(lvStuck.dir, 'verify/seen'))],
+        ['no rule of this tool gives lock-seen: --force judges the same bundle from the top, and it is needs-play [input-none] again', laneForced.status === 0 && forcedAgain.status === 0 && vForcedAgain.verdict === 'needs-play' && vForcedAgain.reasons.join() === 'input-none' && vForcedAgain.lock === 'none' && !('seen' in vForcedAgain) && !existsSync(join(lvForced.dir, 'verify/seen')) && calls(lvForced).join() === 'A,B,A,B,A,B,A,B'],
+      );
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -1383,21 +1525,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   for (const k of ['playSecs', 'long', 'budget', 'max', 'maxCalls']) if (o[k] !== undefined) o[k] = Number(o[k]);
   Object.assign(o, { bin: resolve(o.bin), identifyBin: resolve(o.identifyBin), jobs: jobsFor(o.jobs, cpus().length), ...(o.keysDir ? { keysDir: resolve(o.keysDir) } : {}) });
   const usage = () => {
-    console.error('usage: intake-verify.mjs <bundle dir>... | --batch <parent dir> [--max N] [--force] [--keys …] | make-bundle <file> <parent dir> | selftest  (see the header)');
+    console.error('usage: intake-verify.mjs <bundle dir>... | --batch <parent dir> [--max N] [--force] [--keys …] | make-bundle <file> <parent dir> | lane-verdict <bundle dir> --verdict locked --evidence <png> --reason "…" | selftest  (see the header)');
     process.exit(2);
   };
   try {
     if (!clockArgs(o)) throw new Unmeasured(CLOCK_VALUE_ALONE);
     if (o.dirs[0] === 'selftest') process.exit(await selftest(o));
     else if (o.dirs[0] === 'make-bundle' && o.dirs.length === 3) makeBundle(o.dirs[1], resolve(o.dirs[2]), o);
+    else if (o.dirs[0] === 'lane-verdict' && o.dirs.length === 2) laneVerdict(resolve(o.dirs[1]), o);
     else if (o.phase) process.exit(await phase(o.dirs.map((p) => resolve(p)), o));
     else if ((o.batch && !o.dirs.length) || (!o.batch && o.dirs.length && o.dirs.every((p) => existsSync(p)))) {
       if (!(o.max === undefined || (Number.isInteger(o.max) && o.max > 0))) usage();
       process.exit(drive(o));
     } else usage();
   } catch (e) {
-    if (!(e instanceof Unmeasured)) throw e;
-    console.error(`intake-verify: UNMEASURED — ${e.message}`);
+    if (!(e instanceof Unmeasured || e instanceof Refused)) throw e;
+    console.error(`intake-verify: ${e instanceof Refused ? 'lane-verdict refused' : 'UNMEASURED'} — ${e.message}`);
     process.exit(2);
   }
 }
