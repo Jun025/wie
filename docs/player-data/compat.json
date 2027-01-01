@@ -1869,7 +1869,10 @@
    "fileTitle": "마이프린세스2",
    "game": "마이프린세스2",
    "variant": null,
-   "sameTitle": "same-game"
+   "sameTitle": "same-game",
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "52f1f32e3f726b87301b47ec3ee863a69c1d1fe8119222244b662fcb462db2df",
@@ -1892,7 +1895,10 @@
    "fileTitle": "마이프린세스2",
    "game": "마이프린세스2",
    "variant": null,
-   "sameTitle": "same-game"
+   "sameTitle": "same-game",
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "1793f87924d42c156d93f5571a4ea34b3266231a6f57b5d5e358fe56d4e44617",
@@ -3342,7 +3348,10 @@
    "changes": [],
    "fileTitle": "시네마타이쿤",
    "game": "시네마타이쿤",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "49f2734f17d8420efa36e518d2d22d68aeb63ba916d74557e1c981dbe61cc7cf",

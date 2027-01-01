@@ -1,0 +1,28 @@
+{
+ "date": "2027-01-01",
+ "task": "wie-stacked-saves-remaining-titles-and-kept-copy-append",
+ "title": "목록 저장소를 따로 두는 두 판(꾸러미 셋)의 쌓인 저장을 접는다 — 접을 때 사본에 없는 레코드를 사본 뒤에 덧붙인다",
+ "summary": "장부 stacked-saves 에 두 판(52f1f32e3f72 · 41466fc7f709 는 같은 jar, 96dc32e781d3)을 더했다. 목록은 짓지 않고 이용자 자신의 목록 레코드에서 각 슬롯의 가장 새 저장과 짝이 맞는 몫을 골라 다시 쓴다(짝이 없으면 접지 않는다). 접을 때 사본이 이미 있으면 없는 레코드를 덧붙이고(0780 검수 F1), 사본 저장소를 먼저 만들고(F2), 시험 둘을 더했다(F3).",
+ "report": "docs/report/0781--2027-01-01--wie-stacked-saves-remaining-titles-and-kept-copy-append.md",
+ "changes": [
+  "wie-backend: keep_records(접기 — 사본에 없는 레코드를 덧붙임) · keep_records_once(삭제 — 종전 그대로) · kept_records · 사본 저장소를 create 로 먼저 만든다",
+  "wie-ktf: StackedSaves 의 목록 칸이 Listed::Head / Listed::Own 둘 · 새 행 둘 · 목록의 사본이 있으면 쌓인 저장소가 없어도 목록을 슬롯에 맞춘다(Own 행)",
+  "docs/contracts/runtime-adjustments.tsv 3행 · compat.json 의 runtimeAdjustments 3행(normalize)"
+ ],
+ "verification": [
+  "F1 의 재현 절차(e4916b4a5688): 라이브 5f2f1ec42 유실 1 · 이 브랜치 0",
+  "새 행: 쌓인 저장의 전후 화면(세 꾸러미) · 사라진 레코드 0 · 다시 켜면 바이트 동일",
+  "이미 접힌 네 판과 대조 세 판의 덩어리가 라이브와 바이트 동일",
+  "개악 아홉 전부 FAILED"
+ ],
+ "limits": [
+  "155586ece7f8 의 자동 저장은 쓰이는 데까지 가지 못해 행에 넣지 않았다 — 쓰는 모양을 모른다",
+  "52f1f32e3f72 의 잠긴 학생 둘과 이름을 바꾼 이용자의 저장은 표본이 없다 — 짝이 맞지 않으면 접지 않는다",
+  "SKT 14a62a8521a0 · LGT a16f08d025eb 는 고치지 않았다 — 옮기는 일의 크기는 회차 기록 §8",
+  "브라우저(wasm) 실행은 돌리지 않았다"
+ ],
+ "adoptedProposals": [
+  "2027-01-01-stacked-saves-protect-other-titles#p0"
+ ],
+ "proposals": []
+}

@@ -424,6 +424,8 @@ mod test {
             let stacked = Some(vec![vec![1], vec![2], vec![3]]);
             assert_eq!(saved_and_deleted("stacked", &[1, 2, 3]).await?, stacked);
             assert_eq!(saved_and_deleted("stacked", &[4, 5]).await?, stacked);
+            // Two is several (docs/report/0780's review, F3 — the store above begins with three).
+            assert_eq!(saved_and_deleted("two-records", &[7, 8]).await?, Some(vec![vec![7], vec![8]]));
             assert_eq!(saved_and_deleted("one-record", &[9]).await?, None);
 
             Ok(())

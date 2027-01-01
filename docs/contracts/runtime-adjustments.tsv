@@ -33,10 +33,12 @@
 #   device-bound-saves        wie-ktf/src/emulator.rs `DEVICE_BOUND_SAVES` · md5(본체 jar)
 #   owner-progress-saves      wie-ktf/src/emulator.rs `OWNER_PROGRESS_SAVES` · md5(본체 jar)
 #   stacked-saves             wie-ktf/src/emulator.rs `STACKED_SAVES` · md5(본체 jar) · 시험용 행 제외 · 저장소 삭제가 아무것도 하지 않던 동안(~ docs/report/0772) 저장마다 레코드가 쌓인 저장소를
-#                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소(따로 두는 판만 · 저장소 하나가 저장 전부인 판은 없다)는 그 슬롯들의 머리 바이트로 다시 쓴다.
-#                             그 행의 어느 저장소에도 레코드가 둘 이상 없으면 아무것도 건드리지 않는다. 접기 전에 바뀌는 저장소의 레코드를 전부 판이 닿지 못하는 자리에 저장소마다 한 번 남기고
-#                             (wie-backend `keep_records_once`), 그 사본이 되읽히지 않거나 가장 새 레코드가 비었거나 머리 길이보다 짧으면 그 행은 하나도 접지 않는다(docs/report/0780).
-#                             행이 없는 판은 접지 않는다 — 그 판의 쌓인 레코드는 첫 삭제 때 엔진이 같은 자리에 한 번 남긴다(docs/report/0778 §3)
+#                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소(따로 두는 판만 · 저장소 하나가 저장 전부인 판은 없다)는 다시 쓴다 — 슬롯들의 머리 바이트로(`Head`),
+#                             또는 이용자 자신의 목록 레코드(저장소와 사본) 가운데 각 슬롯의 가장 새 저장과 짝이 맞는 몫을 골라(`Own` · 짝이 없으면 그 행은 접지 않는다 · docs/report/0781).
+#                             그 행의 어느 저장소에도 레코드가 둘 이상 없으면 아무것도 건드리지 않는다(`Own` 행은 목록의 사본이 있을 때에도 목록을 슬롯에 맞춘다 — 삭제가 들은 뒤 한 번 저장한 이용자).
+#                             접기 전에 바뀌는 저장소의 레코드를 전부 판이 닿지 못하는 자리에 남기고(wie-backend `keep_records` — 사본이 이미 있으면 거기 없는 레코드를 뒤에 덧붙인다),
+#                             그 사본이 되읽히지 않거나 가장 새 레코드가 비었거나 목록에 줄 몫이 없으면 그 행은 하나도 접지 않는다(docs/report/0780 · 0781).
+#                             행이 없는 판은 접지 않는다 — 그 판의 쌓인 레코드는 첫 삭제 때 엔진이 같은 자리에 한 번 남긴다(`keep_records_once` · docs/report/0778 §3)
 #   fake-servers              wie-backend/src/fake_server.rs `SERVERS` · AID · 표는 (AID, 호스트, 포트)마다 한 행(8행 · AID 6개 — LGT 5 · KTF 1)이고 그 접속에만 답한다 — 외부 통신 0 ·
 #                             통신사마다 다른 것은 소켓 호출 모양뿐이다(LGT wie-wipi-c/src/api/net.rs · KTF wie-ktf/src/runtime/wipi_c/local_net.rs — 둘 다 이 표만 읽는다)
 #
@@ -106,6 +108,9 @@ owner-progress-saves	3f5c5e5a4521870595c9bbfca782e806	e09aca27c132	KTF	지상렬
 owner-progress-saves	affca919933fdee365972cb05a8cd9c7	ead25bc6ffa7	KTF	영웅서기 1	owner-file-skip	file-not-mounted	zip	adopted	총괄 발권 2026-12-07(재현 회차 회신 «곁에서 본 것»을 티켓으로 채택 · 운영자 직접 지시 줄 없음) · 티켓 wie-shipped-owner-save-ead25bc6ffa7-mute · PR #717 · docs/report/0689
 owner-progress-saves	6a67a986b4611e5265e3d17d0501a6cd	eb1614abed70	KTF	소울카드마스터2	owner-file-skip	file-not-mounted	zip	ratified-2026-11-20	총괄 결정 2026-10-02(진도 이식 정책 ⒝) · 티켓 wie-shipped-save-progress-transplant-exclude-measured-titles · PR #451 · docs/report/0419
 owner-progress-saves	3dfdc14f9bbcda85edfd0639e72c8b40	edd11ce9b8d7	KTF	이니셜k	owner-file-skip	file-not-mounted	zip	ratified-2026-11-20	총괄 결정 2026-10-02(진도 이식 정책 ⒝) · 티켓 wie-shipped-save-progress-transplant-exclude-measured-titles · PR #451 · docs/report/0419
+stacked-saves	47989e0c4fd0665a5760b4e52d90b2ed	41466fc7f709	KTF	마이프린세스2	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(목록 저장소를 따로 두는 판의 쌓인 저장을 마저 접는 티켓 Contract 3 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-remaining-titles-and-kept-copy-append · PR #798 · docs/report/0781
+stacked-saves	47989e0c4fd0665a5760b4e52d90b2ed	52f1f32e3f72	KTF	마이프린세스2	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(목록 저장소를 따로 두는 판의 쌓인 저장을 마저 접는 티켓 Contract 3 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-remaining-titles-and-kept-copy-append · PR #798 · docs/report/0781
+stacked-saves	65a70b4339cd9072ca75f2565cc040e0	96dc32e781d3	KTF	시네마타이쿤	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(목록 저장소를 따로 두는 판의 쌓인 저장을 마저 접는 티켓 Contract 3 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-remaining-titles-and-kept-copy-append · PR #798 · docs/report/0781
 stacked-saves	67a1efa3e0be54bdfc3f95bcb632cfd6	155586ece7f8	KTF	슈퍼로봇 택틱스 r	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 2 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
 stacked-saves	77645425e8f2925b3f547b2ebd375cf0	86132b2ed76f	KTF	푸시푸시삼국지	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 1 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
 stacked-saves	96b4f98028d7b910dca3495bef945591	e4916b4a5688	KTF	멋지다김밥군	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 2 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
