@@ -157,4 +157,4 @@ bundle: ['game.bin', 'meta.json', 'verify', 'verify.json'] · game.bin 4047651
 
 `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 바꾼 9 파일 전체 — 아래에 깔린 PR 794 의 파일 포함): BOUNDED 30회 / 19쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. 서른 줄 가운데 스물아홉은 저장소 시험 파일의 이름이고, 하나는 `AGENTS.md` 가 적은 시험 소스 파일 이름 속의 영어 낱말이다 — 게임 이름은 없다. 이 회차가 새로 적은 것은 두 줄이다: §1 의 연습 묶음을 만든 시험 파일 이름 하나와, `play-step.mjs` 자가 시험이 읽는 시험 파일 이름 하나. 나머지 스물여덟은 PR 794 가 센 그 줄들이다. 판의 제목 · 판권사 이름 · 연락처는 어디에도 적지 않았다(판은 sha256 앞 12자로만).
 
-<!-- corpus-name-inflow v1 subjects=9 tree=2218a402a0ee24c5 B=30/19 P=0/0 S=0/0 -->
+이 브랜치는 아직 열려 있는 PR 794 의 브랜치 위에 쌓여 있다(같은 `intake-verify.mjs` 와 그 자가 시험 목록을 고친다). 그래서 아래 표식은 두 PR 의 파일을 합친 9 파일을 잰 것이고, `check-inflow-marker` 는 이 브랜치에서 0775 의 표식(PR 794 의 문서 · 7 파일 기준)을 STALE 로 읽는다 — 이 회차가 고칠 문서가 아니다. PR 794 가 먼저 착지하면 이 PR 의 대상은 5 파일로 줄고, 그때는 아래 표식이 STALE 로 읽힌다.
