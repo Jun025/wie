@@ -113,5 +113,7 @@ r4 bec811ab4340 -> 9dec3ee12b5e 9dec3ee12b5e     once ac49cf1ccc22 -> bc49dfd848
 
 ### 8. 게임 파일명 유입
 
-판은 sha12 로만 적었다. 이 회차가 더한 줄에 게임 이름은 없다. 수와 표식은 아래 줄이다(커밋 뒤에 붙인다).
-
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 15파일의 본문 전체): 유입 375건(BOUNDED · 1131회 / 375쌍) · 판단 필요 18건(SUFFIX-ATTACHED · 57회 / 18쌍) · PREFIX-EMBEDDED 3회 / 1쌍 — 0784 와 같은 수다.
+거의 전부 원래 이름을 싣는 두 파일(`docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv`)의 본문이다. 그 둘을 뺀 13파일만 넣으면 유입 1건(BOUNDED · 8회 / 1쌍) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회이고, 그 1건은 `wie-skt/src/emulator.rs` 에 전부터 있던 변수 이름이다.
+이 회차가 **더한** 줄에 게임 이름은 없다. 장부에서 고친 것은 `14a62a8521a0` 행의 근거 칸 끝에 붙인 한 구절이다(그 행의 `title` 칸은 0784 가 더한 그대로다).
+판은 sha12 로만 적었다.
