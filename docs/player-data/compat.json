@@ -7497,6 +7497,29 @@
    "sameTitle": "same-game"
   },
   {
+   "sha256": "ade822a18bd113bfd23b3ddc2fc6825cbfb8ca69b7b605d772b87ba397f96301",
+   "contentKey": "zip:dd01168417d536289d58de4ae9bd03ac",
+   "platform": "LGT",
+   "model": "clet",
+   "title": "영웅서기4",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "영웅서기4-환영의가면",
+   "game": "영웅서기4",
+   "variant": null,
+   "sameTitle": "same-game"
+  },
+  {
    "sha256": "ddd885583b154ea900048106bd5507ee63defc974af41a6b4f93fd67a5558823",
    "contentKey": "zip:fae1f21dad695bb214dc1aafd2e90687",
    "platform": "LGT",
@@ -7516,7 +7539,8 @@
    "changes": [],
    "fileTitle": "영웅서기4",
    "game": "영웅서기4",
-   "variant": null
+   "variant": null,
+   "sameTitle": "same-game"
   },
   {
    "sha256": "393d359d081593e3927d2c7d84a5df26863ecd4d476c869778af9a06f0009787",
@@ -7742,6 +7766,28 @@
    "changes": [],
    "fileTitle": "제노니아2",
    "game": "제노니아2",
+   "variant": null
+  },
+  {
+   "sha256": "43e55d70134fd345e6f66463beb1446f54f1879b9a68bd933a8559ecb503f4a1",
+   "contentKey": "zip:920e6bc6ba8e12105a3ce3f982388f53",
+   "platform": "LGT",
+   "model": "clet",
+   "title": "짜요짜요타이쿤4",
+   "status": "playable",
+   "axes": {
+    "boot": "ok",
+    "render": "ok",
+    "input": "ok",
+    "longplay": "ok",
+    "sound": "ok",
+    "speed": "ok",
+    "progress": "ok"
+   },
+   "knownIssues_ko": [],
+   "changes": [],
+   "fileTitle": "짜요짜요타이쿤4",
+   "game": "짜요짜요타이쿤4",
    "variant": null
   },
   {

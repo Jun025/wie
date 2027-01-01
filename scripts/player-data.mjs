@@ -135,6 +135,9 @@ const SAME_NAME_HAND = {
   // Name «영웅서기3-대지의성흔» ↔ «영웅서기 3 - 대지의 성흔» (equal under gameKey); another main jar, and the Ver is what tells them apart.
   '503d5d2f196b': { variant: '01.00.03' }, // __adf__ Ver
   faa4d74f250a: { title: '영웅서기3', variant: '01.00.04' },
+  // 0786 — intake: the same product as the listed LGT ddd885583b15 — app_info byte for byte (PID PD140249 · Ver 01.00.01 · Name with the subtitle),
+  // 6/6 other entries identical; the main jar differs in one same-size entry of 1799. No descriptor field tells the two apart, so neither carries a label.
+  ade822a18bd1: { title: '영웅서기4' },
 };
 // (platform, game) groups whose rows were judged the same game; any other group of ≥2 rows ships `undetermined`.
 const SAME_GAME = new Set(
@@ -148,7 +151,7 @@ const SAME_GAME = new Set(
     ...['영웅서기3'], // 0768
   ]
     .map((t) => `KTF\t${t}`)
-    .concat(['LGT\t영웅서기3', 'SKT\t웰루시아', 'SKT\t프린세스메이커4', 'SKT\t당신은골프왕'])
+    .concat(['LGT\t영웅서기3', 'LGT\t영웅서기4', 'SKT\t웰루시아', 'SKT\t프린세스메이커4', 'SKT\t당신은골프왕'])
     .map(gameKey), // over the whole «platform\tgame» string — retitle() builds its lookup key the same way
 );
 export const SAME_TITLE = ['same-game', 'undetermined'];
