@@ -79,6 +79,7 @@ pub async fn keep_records_once(system: &System, name: &str) -> bool {
 /// record: a copy already there gets, after its own, the records it does not hold — what an engine
 /// from before the delete worked added to a store this one had folded (docs/report/0780's review, F1).
 /// A folded store is one record and a title's own save leaves it one, so no save adds to the copy.
+/// One record more goes to it from a store that is joined (`joined_once`): the record the join writes over.
 pub async fn keep_records(system: &System, name: &str) -> bool {
     keep(system, name, true).await
 }
@@ -86,6 +87,24 @@ pub async fn keep_records(system: &System, name: &str) -> bool {
 /// The records kept from the title's store `name`, oldest first; none when nothing was kept.
 pub async fn kept_records(system: &System, name: &str) -> Option<Vec<Vec<u8>>> {
     store_records(system, name, &format!("{}{KEPT_BEFORE_DELETE}", system.pid())).await
+}
+
+/// One more app id of that kind, for the one boot that puts the record of the title's store `name`
+/// together from several (`wie-ktf`'s `unstack_saves`, a row that joins — docs/report/0782): the
+/// record it left. There from then on — the mark that this was done, so it is done once, and what
+/// was made of the player's records rather than written by the title.
+const JOINED_ONCE: &str = "/joined-once";
+
+pub async fn joined_once(system: &System, name: &str) -> bool {
+    let joined = format!("{}{JOINED_ONCE}", system.pid());
+    system.platform().database_repository().exists(name, &joined).await
+}
+
+pub async fn keep_joined(system: &System, name: &str, record: &[u8]) {
+    let joined = format!("{}{JOINED_ONCE}", system.pid());
+    // `create` first, as for a copy.
+    system.platform().database_repository().create(name, &joined).await;
+    system.platform().database_repository().open(name, &joined).await.add(record).await;
 }
 
 async fn keep(system: &System, name: &str, add_to_a_copy: bool) -> bool {

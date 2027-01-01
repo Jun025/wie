@@ -7,7 +7,7 @@ use futures::future::poll_fn;
 use jvm::{ClassInstance, Result as JvmResult, runtime::JavaLangString};
 
 use wie_backend::{
-    Emulator, Event, Options, Pacing, Platform, System, TaskRunner, keep_records, kept_records,
+    Emulator, Event, Options, Pacing, Platform, System, TaskRunner, joined_once, keep_joined, keep_records, kept_records,
     owner_files::{JarLen, drop_owner_files, listed_jar_md5, turn_owner_sound_on},
     store_records,
 };
@@ -242,10 +242,15 @@ impl TaskRunner for KtfTaskRunner {
 
 /// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and a title that keeps a
 /// list of its slots has it in `index` — one more store, of one record: a share a slot, in `slots` order.
+/// A title whose one record is several saves, each written on its own day, has in `join` what makes
+/// the record to leave: of the newest record and the ones before it, newest first.
 struct StackedSaves {
     slots: &'static [&'static str],
     index: Option<(&'static str, Listed)>,
+    join: Option<Join>,
 }
+
+type Join = fn(&[u8], &[&[u8]]) -> Vec<u8>;
 
 /// What a slot's share of the list record is.
 enum Listed {
@@ -311,6 +316,37 @@ fn played_as_long(save: &[u8], share: &[u8]) -> bool {
     played.is_some() && played == share.split(|x| *x == b'|').nth(2)
 }
 
+/// 86132b2ed76f: a record is text — five numbers a slot, the first slot's closed by `@` and the second's
+/// by `%`, and then what is no slot's: the best of every stage and the settings (docs/report/0782 §1).
+fn two_slots(record: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
+    let (first, rest) = record.split_at(record.iter().position(|x| *x == b'@')?);
+    let (second, rest) = rest[1..].split_at(rest[1..].iter().position(|x| *x == b'%')?);
+    let five = |slot: &[u8]| {
+        let mut numbers = slot.split(|x| *x == b'/');
+        let five = numbers.by_ref().take(5).all(|x| !x.is_empty() && x.iter().all(u8::is_ascii_digit));
+        five && numbers.next() == Some(&[]) && numbers.next().is_none()
+    };
+    (five(first) && five(second)).then_some((first, second, &rest[1..]))
+}
+
+/// …and a slot never begun is five zeros. Each session began from the first record, where both are,
+/// so the newest record holds the slots its own session saved to and zeros for the other: that one's
+/// save is in an older record, and the newest of those is put in its place. A slot the newest record
+/// does hold a save for is never the older one, and what is no slot's is the newest record's.
+fn both_slots(newest: &[u8], older: &[&[u8]]) -> Vec<u8> {
+    const NEVER_BEGUN: &[u8] = b"0/0/0/0/0/";
+    fn saved<'a>(slot: &'a [u8], mut older: impl Iterator<Item = &'a [u8]>) -> &'a [u8] {
+        let begun = (slot == NEVER_BEGUN).then(|| older.find(|slot| *slot != NEVER_BEGUN)).flatten();
+        begun.unwrap_or(slot)
+    }
+    let Some((first, second, rest)) = two_slots(newest) else {
+        return newest.to_vec();
+    };
+    let older = || older.iter().filter_map(|record| two_slots(record));
+    let (first, second) = (saved(first, older().map(|x| x.0)), saved(second, older().map(|x| x.1)));
+    [first, b"@", second, b"%", rest].concat()
+}
+
 /// Titles whose every save is `deleteDataBase` -> `openDataBase(create)` -> one `insertRecord`, and
 /// whose every read is record 0. Until docs/report/0772 the delete did nothing, so a player's stores
 /// hold one record per save ever made: the newest is the LAST one, the title shows the first, and with
@@ -325,6 +361,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["probe0", "probe1", "probe2"],
             index: Some(("probe", Listed::Head(2))),
+            join: None,
         },
     ),
     // e4916b4a5688: two stores, one record each and each written whole on its own — what the player holds and
@@ -337,6 +374,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["kb_save", "kb_worldmap"],
             index: None,
+            join: None,
         },
     ),
     // f5bd7a91a107: three slots, and a list of them whose 24 bytes are the year and month each slot's
@@ -349,6 +387,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["Zzayo0", "Zzayo1", "Zzayo2"],
             index: Some(("Slot", Listed::Head(8))),
+            join: None,
         },
     ),
     // 155586ece7f8: the user save is three stores written together at each «save» of the in-battle menu, and
@@ -361,6 +400,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["idxuser", "datauser", "mapuser"],
             index: None,
+            join: None,
         },
     ),
     // 52f1f32e3f72 · 41466fc7f709 (one jar): three slots and a list of them, all written at each save. The
@@ -380,6 +420,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
                     of: after_four_names,
                 },
             )),
+            join: None,
         },
     ),
     // 96dc32e781d3: the user save and the automatic one, and a profile that words both for the continue
@@ -398,10 +439,12 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
                     of: played_as_long,
                 },
             )),
+            join: None,
         },
     ),
     // 86132b2ed76f: one store, one record that is the whole save — both slots, the best of every stage and
-    // the settings — written again at each stage cleared and each new game (docs/report/0778 §1).
+    // the settings — written again at each stage cleared and each new game (docs/report/0778 §1). A slot
+    // the last session did not save to is zeros in its newest record: `both_slots` (docs/report/0782).
     (
         [
             0x77, 0x64, 0x54, 0x25, 0xe8, 0xf2, 0x92, 0x5b, 0x3f, 0x54, 0x7b, 0x2e, 0xbd, 0x37, 0x5c, 0xf0,
@@ -410,6 +453,7 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["PNJPUSHSAM"],
             index: None,
+            join: Some(both_slots),
         },
     ),
 ];
@@ -432,9 +476,17 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
 /// title writes both at every save, and a list left as it was names saves its slots no longer hold.
 /// A store is folded by writing the newest over record 1 — the one the title reads — and then dropping
 /// the others oldest first: stop anywhere and the newest is still there and still the last.
+///
+/// A row that joins leaves in each slot, once, what `join` makes of its newest record and the older
+/// ones — the store's, then the copy's. So it runs for a store of one record too when a copy is kept
+/// of it: that player was folded before the row joined, to the newest record alone, and may have
+/// saved since — the record there is the newest, and it is copied before it is written over. From
+/// then on the record left is kept as the mark (`joined_once`) and the row folds as any other: a slot
+/// the title empties afterwards is not filled again.
 async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
     let pid = system.pid().to_owned();
-    // No record is read unless a store is stacked: a boot that folds nothing leaves the host's count of
+    // No record is read unless a store is stacked, or a copy is kept that the row has a use for — of a
+    // list of `Listed::Own`, or of a slot still to join: a boot with neither leaves the host's count of
     // what the title itself read back (`wie_validate`'s `db.resumed_reads`) to the title.
     // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
     let mut stacked = false;
@@ -451,24 +503,45 @@ async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
         };
         kept = records;
     }
-    if !stacked && kept.is_empty() {
+    // The copies a row has still to join from, a slot each: none when it does not join, or has.
+    let mut join = saves.join;
+    let mut copies = Vec::new();
+    for name in saves.slots {
+        if join.is_some() && joined_once(system, name).await {
+            join = None;
+        }
+    }
+    for name in saves.slots.iter().filter(|_| join.is_some()) {
+        let Some(records) = kept_records(system, name).await else {
+            return;
+        };
+        copies.push(records);
+    }
+    if !stacked && kept.is_empty() && copies.iter().all(Vec::is_empty) {
         return;
     }
     // The stores that are not yet what the fold leaves, each with the one record it is to hold.
     let mut folds = Vec::new();
     let mut newest = Vec::new();
-    for name in saves.slots {
+    for (slot, name) in saves.slots.iter().enumerate() {
         let Some(mut records) = store_records(system, name, &pid).await else {
             tracing::warn!("Not folding the stacked saves of {pid}: a record of {name} could not be read");
             return;
         };
-        let save = records.pop(); // none: never saved
+        let mut save = records.pop(); // none: never saved
         if save.as_ref().is_some_and(|save| save.is_empty()) {
             tracing::warn!("Not folding the stacked saves of {pid}: the newest record of {name} is empty");
             return;
         }
+        let mut fold = !records.is_empty();
+        if let (Some(join), Some(save)) = (join, &mut save) {
+            let older = records.iter().rev().chain(copies[slot].iter().rev());
+            let joined = join(save, &older.map(Vec::as_slice).collect::<Vec<_>>());
+            fold |= joined != *save;
+            *save = joined;
+        }
         if let Some(save) = &save
-            && !records.is_empty()
+            && fold
         {
             folds.push((*name, save.clone()));
         }
@@ -502,6 +575,11 @@ async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
         }
         for id in ids.into_iter().filter(|id| *id != 1) {
             database.delete(id).await;
+        }
+    }
+    for (name, save) in saves.slots.iter().zip(&newest).filter(|_| join.is_some()) {
+        if let Some(save) = save {
+            keep_joined(system, name, save).await;
         }
     }
 }
@@ -875,7 +953,7 @@ mod tests {
             })
         };
         let boot = |jar: &[u8], pid: &str| {
-            let platform = TestPlatform::new();
+            let platform = TestPlatform::with_clock(own_clock());
             let add = |name: &str, data: &[u8]| {
                 let mut database = platform.database_repository().open(name, pid).now_or_never().unwrap();
                 database.add(data).now_or_never().unwrap();
@@ -937,6 +1015,7 @@ mod tests {
         static SOLO: StackedSaves = StackedSaves {
             slots: &["probe0"],
             index: None,
+            join: None,
         };
         let mut system = unlisted.system.clone();
         unlisted.system.spawn(async move || {
@@ -966,7 +1045,7 @@ mod tests {
         const KEPT: &str = "probe/kept-before-delete";
         type Stores = [Vec<Vec<u8>>; 3];
         let fold = |before: &[(&str, &[u8])], copy_there: &[(&str, &[u8])], disk: Option<Disk>| -> System {
-            let platform = TestPlatform::new();
+            let platform = TestPlatform::with_clock(own_clock());
             for (app_id, records) in [("probe", before), (KEPT, copy_there)] {
                 for (name, data) in records {
                     let mut database = platform.database_repository().open(name, app_id).now_or_never().unwrap();
@@ -1045,6 +1124,9 @@ mod tests {
         // Nothing stacked: a list that is not its slots' heads is the title's own business.
         let single = [("probe0", &b"A1."[..]), ("probe", b"ZZ\0\0\0\0")];
         assert_eq!(folded(&single, &[]), (of(&single), of(&[])));
+        // With a copy kept of that list too: only a list of `Listed::Own` is written again for its copy.
+        let list = [("probe", &b"A1\0\0\0\0"[..])];
+        assert_eq!(folded(&single, &list), (of(&single), of(&list)));
 
         // A host whose writes fail. To the copies: nothing is folded, and no half copy is left for the
         // next boot to take for a whole one. To the title's stores (F5): the copies are made, the newest
@@ -1052,6 +1134,10 @@ mod tests {
         let full = fold(&before, &[], Some(Disk::NoCopyWritten));
         assert_eq!(stores(&full), (of(&before), of(&[])));
         assert!(!full.platform().database_repository().exists("probe0", KEPT).now_or_never().unwrap());
+        // The same host and a copy that was there before: it cannot get the records it lacks, so nothing
+        // is folded — and the copy stays. Only a copy the call itself made is taken away again (PR 798's
+        // review, F1: drop `made` from that test in `keep` and a player's whole copy went here).
+        assert_eq!(stores(&fold(&older, &copy, Some(Disk::NoCopyWritten))), (of(&older), of(&copy)));
         assert_eq!(stores(&fold(&before, &[], Some(Disk::NoStoreWritten))), (of(&before), of(&kept)));
         // The same with a host that still drops records (the review's F3): the newest was not written
         // over record 1, so not one is dropped.
@@ -1071,14 +1157,20 @@ mod tests {
     /// `unstack_saves` of a row over these stores of the title — a name and a record, in order — and these
     /// copies kept from them; then, by name, what a store holds and what its copy does.
     type Held = (alloc::vec::Vec<alloc::vec::Vec<u8>>, alloc::vec::Vec<alloc::vec::Vec<u8>>);
-    fn unstacked(saves: &'static StackedSaves, stores: &[(&str, &[u8])], copies: &[(&str, &[u8])]) -> impl Fn(&str) -> Held {
+    fn unstacked(saves: &'static StackedSaves, stores: &[(&str, &[u8])], copies: &[(&str, &[u8])]) -> impl Fn(&str) -> Held + use<> {
+        let held = unstacked_in(saves, &[("probe", stores), ("probe/kept-before-delete", copies)]);
+        move |name| (held(name, "probe"), held(name, "probe/kept-before-delete"))
+    }
+
+    /// The same over any app ids of the title `probe`; then what the store of a name holds under an app id.
+    type Stores<'a> = [(&'a str, &'a [(&'a str, &'a [u8])])];
+    fn unstacked_in(saves: &'static StackedSaves, held: &Stores) -> impl Fn(&str, &str) -> alloc::vec::Vec<alloc::vec::Vec<u8>> + use<> {
         use futures::FutureExt;
         use wie_backend::Platform;
 
-        const KEPT: &str = "probe/kept-before-delete";
-        let platform = TestPlatform::new();
-        for (app_id, records) in [("probe", stores), (KEPT, copies)] {
-            for (name, data) in records {
+        let platform = TestPlatform::with_clock(own_clock());
+        for (app_id, records) in held {
+            for (name, data) in *records {
                 let mut database = platform.database_repository().open(name, app_id).now_or_never().unwrap();
                 database.add(data).now_or_never().unwrap();
             }
@@ -1090,10 +1182,13 @@ mod tests {
             Ok(())
         });
         let _ = system.tick();
-        move |name| {
-            let read = |app_id: &str| wie_backend::store_records(&system, name, app_id).now_or_never().unwrap().unwrap();
-            (read("probe"), read(KEPT))
-        }
+        move |name, app_id| wie_backend::store_records(&system, name, app_id).now_or_never().unwrap().unwrap()
+    }
+
+    /// A clock of the test's own. `TestPlatform::new()` reads one all tests share, 8 ms a read, and a
+    /// tick is 14 ms: one read from another test between a tick's first two ends it before the fold ran.
+    fn own_clock() -> test_utils::TestClock {
+        test_utils::TestClock::stepping(1)
     }
 
     fn row(sha12: &str, md5: &str) -> &'static StackedSaves {
@@ -1171,6 +1266,12 @@ mod tests {
         // Nothing stacked and nothing kept: the title's own business, whatever its list says.
         let own = [("mpData1", &t12[..]), ("mpL", &lists[0])];
         assert_eq!(unstacked(saves, &own, &[])("mpL"), (vec![lists[0].clone()], vec![]));
+
+        // A slot with no store is named by a kept list record and not by the list: the list is looked
+        // through first, so that slot stays as the list has it — no save is named that no slot holds.
+        let gone = [("mpData0", &s6[..]), ("mpL", &once)];
+        let held = unstacked(saves, &gone, &[("mpL", &lists[1])]);
+        assert_eq!(held("mpL"), (vec![once.clone()], vec![lists[1].clone()]));
     }
 
     // 96dc32e781d3, the same (docs/report/0781 §4): the profile is text — four fields closed by `|` for
@@ -1219,6 +1320,82 @@ mod tests {
         assert_eq!(super::four_fields(b"a|b|c||d|e|f|g|", 1), Some(&b"d|e|f|g|"[..]));
         assert_eq!(super::four_fields(b"a|b|c||d|e|f|g|", 2), None);
         assert_eq!(super::four_fields(b"a|b|c||d|e|f", 1), None);
+    }
+
+    // 86132b2ed76f, over records as measured (docs/report/0782 §1 — the list of stages is cut short
+    // here): slot 1 was saved to in one session and slot 2 in the next, which began from the first record
+    // again, so the newest record has zeros for slot 1. Both are left in the one record, once. Take
+    // `join` out of the row, or the copy out of what it joins from, or the mark out of `unstack_saves`,
+    // and a case below fails.
+    #[test]
+    fn two_slots_of_one_record_are_joined_once() {
+        use alloc::{format, vec, vec::Vec};
+
+        const STORE: &str = "PNJPUSHSAM";
+        const APPS: [&str; 3] = ["probe", "probe/kept-before-delete", "probe/joined-once"];
+        let saves = row("86132b2ed76f", "77645425e8f2925b3f547b2ebd375cf0");
+        let record = |first: &str, second: &str, sound: u8| format!("{first}@{second}%999/999/999/#{sound}/1/1").into_bytes();
+        let (none, new, stage2, stage2b) = ("0/0/0/0/0/", "1/0/1/0/0/", "2/5/13/0/0/", "2/7/13/0/0/");
+        let stack = [
+            record(none, none, 1),
+            record(new, none, 1),
+            record(stage2, none, 1),
+            record(none, new, 0),
+            record(none, stage2b, 0),
+        ];
+        // The store, its copy and the mark before; then the three after.
+        let joined = |store: &[Vec<u8>], copy: &[Vec<u8>], mark: &[Vec<u8>]| -> [Vec<Vec<u8>>; 3] {
+            fn of(records: &[Vec<u8>]) -> Vec<(&str, &[u8])> {
+                records.iter().map(|record| (STORE, &record[..])).collect()
+            }
+            let (store, copy, mark) = (of(store), of(copy), of(mark));
+            let held = unstacked_in(saves, &[(APPS[0], &store), (APPS[1], &copy), (APPS[2], &mark)]);
+            APPS.map(|app_id| held(STORE, app_id))
+        };
+        // What is no slot's — here the sound setting — is the newest record's.
+        let both = record(stage2, stage2b, 0);
+
+        // Never folded: the five records go to the copy, and the one left is marked.
+        assert_eq!(joined(&stack, &[], &[]), [vec![both.clone()], stack.to_vec(), vec![both.clone()]]);
+        // Folded by an engine from before this row joined — the newest record alone, and the copy.
+        assert_eq!(joined(&stack[4..], &stack, &[]), [vec![both.clone()], stack.to_vec(), vec![both.clone()]]);
+        // Booted again: nothing moves.
+        let again = [vec![both.clone()], stack.to_vec(), vec![both.clone()]];
+        assert_eq!(joined(&again[0], &again[1], &again[2]), again);
+
+        // Folded, and then saved once more before the row joined. A new game over slot 2: that is slot
+        // 2, slot 1 is back, and the record written over goes to the copy.
+        let over = record(none, new, 1);
+        let copy = stack.iter().chain([&over]).cloned().collect::<Vec<_>>();
+        let back = record(stage2, new, 1);
+        assert_eq!(joined(&[over], &stack, &[]), [vec![back.clone()], copy, vec![back]]);
+        // A new game in slot 1, which that player saw empty: it stays, and the older save stays a copy.
+        let begun = record(new, stage2b, 0);
+        assert_eq!(
+            joined(&[begun.clone()], &stack, &[]),
+            [vec![begun.clone()], stack.to_vec(), vec![begun.clone()]]
+        );
+
+        // Joined once: a slot at zeros afterwards is the title's own, and is not filled again — not in
+        // a store of one record, and not in one an engine from before the delete worked stacked anew.
+        let emptied = record(none, "3/9/13/0/0/", 0);
+        assert_eq!(
+            joined(&[emptied.clone()], &stack, &[both.clone()]),
+            [vec![emptied.clone()], stack.to_vec(), vec![both.clone()]]
+        );
+        let anew = [both.clone(), emptied.clone()];
+        let copy = stack.iter().chain(&anew).cloned().collect::<Vec<_>>();
+        assert_eq!(joined(&anew, &stack, &[both.clone()]), [vec![emptied], copy, vec![both.clone()]]);
+
+        // A player who never saved twice has no copy: nothing is read, moved or marked.
+        assert_eq!(joined(&[begun.clone()], &[], &[]), [vec![begun], vec![], vec![]]);
+
+        // The shape: a record that is not two slots of five numbers is joined with nothing, and gives nothing.
+        let older = [&both[..], b"1/2/3/4/@1/2/3/4/5/%", b"1/2/3/4/5/6/@0/0/0/0/0/%", b"1/2/3/4/x/@1/2/3/4/5/%"];
+        assert_eq!(super::both_slots(b"0/0/0/0/0/@0/0/0/0/0/%#", &older[1..]), b"0/0/0/0/0/@0/0/0/0/0/%#");
+        assert_eq!(super::both_slots(b"0/0/0/0/0/@0/0/0/0/0/%#", &older), b"2/5/13/0/0/@2/7/13/0/0/%#");
+        assert_eq!(super::both_slots(b"0/0/0/0/0@0/0/0/0/0/%#", &older), b"0/0/0/0/0@0/0/0/0/0/%#");
+        assert_eq!(super::both_slots(b"0/0/0/0/0/@0/0/0/0/0/#", &older), b"0/0/0/0/0/@0/0/0/0/0/#");
     }
 
     /// A host gone wrong: it takes no write to the copies `keep_records` makes, or none to the title's

@@ -25,7 +25,7 @@ mod zip_index;
 pub use self::{
     audio_sink::{AudioCommand, AudioEventData, AudioHandle, AudioSequence, AudioSink, TimedAudioEvent},
     canvas::Font,
-    database::{Database, DatabaseRepository, RecordId, keep_records, keep_records_once, kept_records, store_records},
+    database::{Database, DatabaseRepository, RecordId, joined_once, keep_joined, keep_records, keep_records_once, kept_records, store_records},
     executor::{AsyncCallable, AsyncCallableResult, TICK_BUDGET_MS},
     frame_pacer::FramePacer,
     pacing::Pacing,
