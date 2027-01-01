@@ -16,6 +16,7 @@ use wie_backend::{
     canvas::{decode_res, encode_png},
     extract_zip,
     owner_files::{ORPHAN_ENTRIES, drop_orphan_entries, turn_owner_sound_on},
+    stacked_saves::{StackedSaves, stacked_saves, unstack_saves},
     zip_names,
 };
 use wie_jvm_support::{JvmSupport, RustJavaJvmImplementation};
@@ -271,12 +272,14 @@ impl SktEmulator {
                 tracing::warn!("Ignoring unsupported display size {width}x{height}: {error}");
             }
         }
-        if let Some(jar_md5) = jar.map(|jar| wie_backend::owner_files::jar_md5(jar)) {
+        let jar_md5 = jar.map(|jar| wie_backend::owner_files::jar_md5(jar));
+        if let Some(jar_md5) = jar_md5 {
             drop_orphan_entries(&mut files, jar_md5, ORPHAN_ENTRIES);
             turn_owner_sound_on(&mut files, jar_md5);
         }
+        let stacked = jar_md5.and_then(stacked_saves);
 
-        Self::load(platform, &jar_filename, &msd.id, Some(msd.main_class), msd.properties, files)
+        Self::load(platform, &jar_filename, &msd.id, Some(msd.main_class), msd.properties, files, stacked)
     }
 
     pub fn from_jar(platform: Box<dyn Platform>, jar_filename: &str, jar: Vec<u8>, id: &str) -> Result<Self> {
@@ -300,7 +303,7 @@ impl SktEmulator {
         };
         let files = [(jar_filename.to_owned(), jar)].into_iter().collect();
 
-        Self::load(platform, jar_filename, id, main_class_name, msd.properties, files)
+        Self::load(platform, jar_filename, id, main_class_name, msd.properties, files, None)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -366,6 +369,7 @@ impl SktEmulator {
         main_class_name: Option<String>,
         properties: BTreeMap<String, String>,
         files: BTreeMap<String, Vec<u8>>,
+        stacked: Option<&'static StackedSaves>,
     ) -> Result<Self> {
         let system = System::new(platform, id, id, DefaultTaskRunner);
 
@@ -377,7 +381,13 @@ impl SktEmulator {
         let mut system_clone = system.clone();
         let jar_filename_clone = jar_filename.to_owned();
 
-        system.spawn(async move || Self::do_start(&mut system_clone, jar_filename_clone, properties, main_class_name).await);
+        system.spawn(async move || {
+            // Before the title reads a store: the host has put the player's saves in by now.
+            if let Some(stacked) = stacked {
+                unstack_saves(&mut system_clone, stacked).await;
+            }
+            Self::do_start(&mut system_clone, jar_filename_clone, properties, main_class_name).await
+        });
 
         Ok(Self { system })
     }
@@ -554,6 +564,63 @@ mod tests {
         assert_eq!(emulator.system.filesystem().virtual_file("probe.xor"), Some(vec![1]));
         assert_eq!(emulator.system.filesystem().virtual_file("probe.flag"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("option.dat"), Some(vec![7]));
+    }
+
+    // The rows and what a fold leaves are pinned in `wie-backend`; this pins that an SKT package reaches
+    // them. A player's stores as the delete that did nothing left them — the probe row's first slot saved
+    // twice, its list once a save: booting the listed jar leaves the newest save and a list of it, and the
+    // records as they were where the title does not reach. A package with another jar is left as it was.
+    // Take the `unstack_saves` call out of `load`, or the row's lookup out of `from_archive`, and the
+    // first block fails; put the call after `do_start` and the last one does.
+    #[test]
+    fn from_archive_folds_the_stacked_saves_of_a_listed_title() {
+        use alloc::boxed::Box;
+        use test_utils::{NowOrNever, TestPlatform};
+        use wie_backend::{Platform, owner_files::WIRING_PROBE_JAR, store_records};
+
+        let stacked = || {
+            // A clock of the test's own: one all tests share can end a tick before the fold ran.
+            let platform = TestPlatform::with_clock(test_utils::TestClock::stepping(1));
+            for (name, data) in [
+                ("probe0", &b"A1."[..]),
+                ("probe", b"A1\0\0\0\0"),
+                ("probe0", b"A2."),
+                ("probe", b"A1\0\0\0\0"),
+            ] {
+                let mut database = platform.database_repository().open(name, "probe").now_or_never().unwrap();
+                database.add(data).now_or_never().unwrap();
+            }
+            platform
+        };
+        let held = |emulator: &SktEmulator, app_id: &str| {
+            ["probe0", "probe"].map(|name| store_records(&emulator.system, name, app_id).now_or_never().unwrap().unwrap())
+        };
+        let (saves, lists) = (vec![b"A1.".to_vec(), b"A2.".to_vec()], vec![b"A1\0\0\0\0".to_vec(); 2]);
+        let titled = |jar: &[u8], class: &str| {
+            let msd = alloc::format!("MIDlet-1: probe,,{class}\nDD-ProgName: probe\n");
+            BTreeMap::from([("probe.msd".into(), msd.into_bytes()), ("probe.jar".into(), jar.to_vec())])
+        };
+        // The entry is the MIDlet class itself, which the JVM has and no launcher can start: the start
+        // task goes on past the fold and ends on an error, not on the panic of a class it cannot find.
+        let package = |jar: &[u8]| titled(jar, "javax.microedition.midlet.MIDlet");
+
+        let mut listed = SktEmulator::from_archive(Box::new(stacked()), package(WIRING_PROBE_JAR)).unwrap();
+        let _ = listed.system.tick(); // the start task: fold, then a class that is no title fails to start
+        assert_eq!(held(&listed, "probe"), [vec![b"A2.".to_vec()], vec![b"A2\0\0\0\0".to_vec()]]);
+        assert_eq!(held(&listed, "probe/kept-before-delete"), [saves.clone(), lists.clone()]);
+
+        let mut unlisted = SktEmulator::from_archive(Box::new(stacked()), package(b"another jar")).unwrap();
+        let _ = unlisted.system.tick();
+        assert_eq!(held(&unlisted, "probe"), [saves, lists]);
+        assert_eq!(held(&unlisted, "probe/kept-before-delete"), [const { Vec::<Vec<u8>>::new() }; 2]);
+
+        // Before the title starts, and so before it reads a store. Here the start does not come back — the
+        // class is not in the jar, and the task dies of it: nothing put after the start would run, and the
+        // saves are folded all the same.
+        let mut lost = SktEmulator::from_archive(Box::new(stacked()), titled(WIRING_PROBE_JAR, "no.such.Title")).unwrap();
+        let died = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| lost.system.tick()));
+        assert!(died.is_err(), "the start came back: this block says nothing of the order any more");
+        assert_eq!(held(&lost, "probe"), [vec![b"A2.".to_vec()], vec![b"A2\0\0\0\0".to_vec()]]);
     }
 
     #[test]

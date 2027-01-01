@@ -300,7 +300,7 @@ impl RecordStore {
 
         // While this did nothing, a store saved that way grew by a record a save, and the title went on
         // showing the first: the delete below is about to drop every later one unseen. `STACKED_SAVES`
-        // (wie-ktf) folds the titles whose saves were measured; for the rest, the first time a store of
+        // (wie-backend) folds the titles whose saves were measured; for the rest, the first time a store of
         // more than one record is deleted its records are kept, once, so a row added later still has the
         // player's saves to fold (`keep_records_once` · docs/report/0778 §3). The title asked for the
         // delete, so a copy that could not be written does not stop it.
