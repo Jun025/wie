@@ -113,7 +113,9 @@
 - `wie-ktf` `from_archive_folds_the_stacked_saves_of_a_listed_title`: 목록이 없는 행(저장소 하나가 가장 새 레코드로 줄고 다른 저장소는 그대로)을 더했다.
 - `wie-midp` `the_first_delete_of_a_store_of_several_records_keeps_them_once`: 세 레코드 저장소를 지우면 사본 셋이 순서대로 · 다시 지워도 그대로 · 한 레코드 저장소는 사본 없음 · 판은 지운 저장소를 열지 못함.
 - 되돌림(돌려서 확인하고 되돌렸다): `load` 의 `unstack_saves` 호출을 빼면 · 슬롯 접기를 끄면 → 첫 시험 `FAILED`. 새 행 셋을 표에서 빼면 → `the_ledger_lists_exactly_these_tables` `FAILED`. 사본 만들기를 끄면 → 둘째 시험 `FAILED`.
-- 게이트의 결과는 회신에 적는다(커밋 전 4종 · beta · 엔진 러너 · 데이터 검사기).
+- `cargo fmt --all -- --check` rc 0 · `cargo clippy --all -- -D warnings` rc 0 · wasm 두 줄 rc 0 · `cargo +beta clippy --all -- -D warnings` rc 0 · `RUST_MIN_STACK=4194304 cargo test --all` rc 0(결과 줄 89 · 1231 통과 · 0 실패 · 1 건너뜀 — 시험 하나를 더했다). PR 의 beta 다리는 빈 통과라 beta 는 이 로컬 실행이 유일한 그물이다.
+- 엔진 러너: 픽스처 여섯 `PASS` · rc 0. `node scripts/player-data.mjs` OK · `--selftest` OK · `check-docs-report-serial.mjs` OK · `check-worklog-json.mjs` OK · `npm run audit` rc 0.
+- `check-compat-revert.mjs` 는 «미대조 — main 과 충돌한다» 다. 충돌하는 파일은 `docs/keys/clock.tsv` 하나이고 #790 의 것이다(#790 과 그 뒤 `main` 에 착지한 회차가 같은 자리에 한 줄씩 더했다). 이 브랜치는 그 파일을 고치지 않는다.
 
 ### 8. 알아 둘 것 · 재지 않은 것
 
@@ -123,3 +125,11 @@
 - 세 판의 지원 목록 행은 `runtimeAdjustments` 칸만 바뀐다(`normalize` · 3행).
 - 키 대본은 `docs/keys/` 에 올리지 않았다 — 쌓인 저장을 넣어야만 뜻이 있는 대본이고, 올리면 주간 전수의 진도 축이 진행 상태 없이 돌린다. 증적 디렉터리의 `rows/` 와 `keys/` 에 있다.
 - proposals 2(worklog `2027-01-01-stacked-saves-protect-other-titles.json`) · 0772 의 제안 1건은 이 회차가 채택했다.
+
+### 9. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 16파일의 본문 전체 — #790 의 13파일이 그 안에 있다): 유입 393건(BOUNDED · 1146회 / 393쌍) · 판단 필요 19건(SUFFIX-ATTACHED · 61회 / 19쌍) · PREFIX-EMBEDDED 11회 / 6쌍.
+전부 원래 이름을 싣는 세 파일의 본문이다 — `docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv` · `scripts/player-data.mjs`(자가 시험의 표본). 이 회차가 새로 만든 세 파일(이 기록 · 소식 · worklog)과 엔진 코드 두 파일은 0 이다.
+이 회차가 **더한** 줄에 든 이름은 장부 새 행 셋의 `title` 칸이다(장부 규칙 — 지원 목록 행의 `title` 과 같아야 한다). `compat.json` 에서 바뀐 것은 그 세 행의 `runtimeAdjustments` 칸뿐이다.
+도구가 세지 않는 것: `STACKED_SAVES` 새 행의 저장소 이름 여섯은 그 판이 스스로 붙인 데이터베이스 이름이다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
+판은 sha12 로만 적었다. 행을 더하지 않은 판의 저장소 이름은 이 기록에도 증적에도 적지 않았다(역할과 크기로만).
