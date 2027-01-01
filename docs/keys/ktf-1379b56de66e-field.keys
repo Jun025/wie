@@ -14,6 +14,11 @@
 # every key after it — so a line added here goes after the last one, or takes its seconds out of the
 # fight before it. The character screen is no such screen (it reads as the wipe that closes the menu).
 # Key names only — no game bytes. A fix that lets the game go further may move this path.
+#
+# reaches: play
+# ★That line is what lets `intake-verify.mjs` judge this title under this script without `--keys`
+# (docs/keys/README.md): the run's frames were opened and its last new screens are the field and its
+# fights — docs/report/0773.
 WAIT:6
 OK:5 OK:5 OK:4
 OK:4 DOWN:2 OK:10

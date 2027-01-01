@@ -74,13 +74,19 @@
 //            never-seen screen, and only when a second run agrees. Not reached -> `needs-play`: the
 //            generic key order is this tool's ceiling, not the title's, so a lane plays it by hand
 //            (`--keys <recipe>` then runs the recipe ahead of the same policy and rewrites verify.json).
-//            Without --keys a title that has a script in docs/keys (`docs/keys/*<sha12>*.keys`, the first
-//            in name order — report-repro.mjs `savedScripts`, the rule its `run` finds one by) is judged
-//            under that script, the same way: the path a lane wrote down once is not walked by hand
-//            again by the call that judges the title after its fix. It runs on the clock
-//            docs/keys/clock.tsv lists the title under unless the call names one (`titleClock`). A script
-//            that says `# needs: save` starts from progress a queue bundle does not bring and is passed
-//            over. --keys wins, on the clock the call gave. No script: the generic keys, as ever.
+//            Without --keys a title that has a script in docs/keys saying `# reaches: play`
+//            (`docs/keys/*<sha12>*.keys`, the first such in name order — report-repro.mjs `savedScripts`,
+//            the list its `run` finds one in; `ownScript` there) is judged under that script, the same
+//            way: the path a lane wrote down once is not walked by hand again by the call that judges
+//            the title after its fix. It runs on the clock docs/keys/clock.tsv lists the title under
+//            unless the call names one (`titleClock`). A script without that line is a path to some
+//            screen — a menu, a help page, the screen a player reported — and is never used unasked:
+//            the generic keys that follow it there find never-seen screens in dialogs, and the policy
+//            would count them as play (review of PR 794, F1: a listed title read `playable` with no
+//            play frame in the run). A script that says `# needs: save` starts from progress a queue
+//            bundle does not bring and is passed over. One with a `needs` · `reaches` line this tool
+//            cannot read is not used either, and stderr names the file and the line. --keys wins, on the
+//            clock the call gave. No such script: the generic keys, as ever.
 //            Keys that change no screen in probe A are `needs-play` too — when a second pair of
 //            probes says the same — and without a recipe nothing more is run; with one, the play and
 //            long runs are made under it. A policy run that ends on a FAIL line is a long keyed run
@@ -175,7 +181,7 @@ import {
   zipEntries,
 } from './playability-census.mjs';
 import { contractAxes, fromCensus, validateCompat } from './player-data.mjs';
-import { CLOCK_LIST, CLOCK_VALUE_ALONE, clockArgs, clockRecord, identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, savedScripts, titleClock, zipOf } from './report-repro.mjs';
+import { CLOCK_LIST, CLOCK_VALUE_ALONE, clockArgs, clockRecord, identify, MAX_EXPANDED, MAX_FILE_BYTES, reviewArchive, ownScript, savedScripts, scriptSays, titleClock, zipOf } from './report-repro.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -538,12 +544,13 @@ export async function verifyBundle(dir, o) {
       out.failure = failure('menu', 'A');
       return settle('limited', ['probe-error']);
     }
-    // The recipe of this call: --keys (the lane's), else the title's own saved script — found as
-    // report-repro.mjs `run` finds it (`savedScripts`: docs/keys, the sha's first 12 in the name), the
-    // first that needs nothing: a queue bundle is the file alone, so a script that starts from a save
-    // (`# needs: save`) is left alone here. A fixed title judged again without --keys — the autopilot's
-    // call — read `needs-play` under the generic keys while its script lay in docs/keys (docs/report/0775).
-    const saved = o.keys ? null : (savedScripts(sha12, o.keysDir).find((s) => !s.needs.length) ?? null);
+    // The recipe of this call: --keys (the lane's), else the title's own saved script (`ownScript`: docs/keys,
+    // the sha's first 12 in the name, the first that says it reaches play and needs nothing — a queue bundle
+    // is the file alone, and a path that ends in a menu would be read as play by the policy that follows it).
+    // A fixed title judged again without --keys — the autopilot's call — read `needs-play` under the generic
+    // keys while its script lay in docs/keys (docs/report/0775).
+    const { saved, refused } = o.keys ? { saved: null, refused: [] } : ownScript(sha12, o.keysDir);
+    for (const s of refused) (o.say ?? console.error)(`intake-verify: ${sha12} ${s.source} not used — its line ${s.unreadable.join(' · ')} is not a \`# needs: save\` or \`# reaches: play\` this tool can read (docs/keys/README.md)`);
     const given = o.keys ? { source: 'arg', text: existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : `${o.keys}\n` } : saved;
     if (j.ax.input !== 'ok') {
       // One pair of probes on a loaded host reads exactly like deaf keys: of 96 titles one census
@@ -1072,6 +1079,8 @@ cat "$p/line"
       ['a play run under another recipe is another run; under the same one it is kept, and only the long run is made', calls(recipeThenOther).join() === 'A,B,P,L,P,L' && vThenOther.play.recipe === 'DOWN:1 OK:9' && keysHead(recipeThenOther, 'L') === 'DOWN:1 OK:9' && vThenSame.verdict === 'playable' && calls(recipeThenSame).join() === 'A,B,P,L,L' && vThenSame.play.recipe === 'OK:2'],
     );
     // `wie_identify` out of time, or printing a line too many (review of PR 760, F2): its stderr is in what is thrown.
+    // The bound is the time late.sh has to start and write its line, not a wait this case wants short: at 500 ms a
+    // busy host cut it before the `echo` and the case read red 3 runs of 5 (review of PR 794, F4).
     const failing = (name, body) => (writeFileSync(join(tmp, name), `#!/bin/sh\necho "words of ${name}" >&2\n${body}\n`, { mode: 0o755 }), join(tmp, name));
     const thrown = (...args) => {
       try {
@@ -1080,7 +1089,7 @@ cat "$p/line"
         return String(e.stack);
       }
     };
-    const [late, wordy] = [thrown(failing('late.sh', 'exec sleep 30'), ['x'], 500), thrown(failing('wordy.sh', 'echo a; echo b'), ['x'])];
+    const [late, wordy] = [thrown(failing('late.sh', 'exec sleep 60'), ['x'], 10_000), thrown(failing('wordy.sh', 'echo a; echo b'), ['x'])];
     cases.push(['wie_identify out of time, or printing a line too many, leaves what it wrote to stderr in what is thrown', /ETIMEDOUT/.test(late) && /words of late\.sh/.test(late) && /printed 2 lines for 1 files/.test(wordy) && /words of wordy\.sh/.test(wordy)]);
     const hang = { result: 'FAIL', stop: 'deadline', paints: 0, ticks: 100 };
     const hung = bundle({ A: runsOf.none(hang), B: runsOf.none(hang) });
@@ -1313,7 +1322,7 @@ cat "$p/line"
     const keysDir = join(tmp, 'keys');
     const noKeys = join(tmp, 'no-keys');
     for (const dir of [keysDir, noKeys]) mkdirSync(dir);
-    const script = (b, name, text = 'DOWN:1 OK:3\n# the path into play\n') => writeFileSync(join(keysDir, `x-${b.sha.slice(0, 12)}-${name}.keys`), text);
+    const script = (b, name, text = 'DOWN:1 OK:3\n# the path into play\n# reaches: play\n') => writeFileSync(join(keysDir, `x-${b.sha.slice(0, 12)}-${name}.keys`), text);
     const source = (b, name) => `docs/keys/x-${b.sha.slice(0, 12)}-${name}.keys`;
     const emulatedFor = [];
     const list = (b) => {
@@ -1322,12 +1331,22 @@ cat "$p/line"
     };
     const same = (a, b) => JSON.stringify({ ...a, generatedAt: null }) === JSON.stringify({ ...b, generatedAt: null });
     const playKeys = (v) => Object.keys(v.play ?? {}).join();
-    const [offList, onList, askedClock, givenKeys, needy, twoScripts, plain, deafOwn] = Array.from({ length: 7 }, () => bundle(all)).concat(bundle({ A: runsOf.Aflat(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() }));
+    const [offList, onList, askedClock, givenKeys, needy, twoScripts, plain, unmarked, markedSecond, loose, garbled, deafOwn] = Array.from({ length: 11 }, () => bundle(all)).concat(bundle({ A: runsOf.Aflat(), B: runsOf.B(), P: runsOf.moving(), L: runsOf.long() }));
     for (const b of [offList, onList, askedClock, givenKeys, deafOwn]) script(b, 'far');
     for (const b of [onList, askedClock, givenKeys, needy]) list(b);
-    script(needy, 'far', '# needs: save\nDOWN:1 OK:3\n');
-    script(twoScripts, 'a', '# the report\'s path.\n#   needs:  save\nOK:7\n');
-    script(twoScripts, 'b', 'OK:8\n');
+    script(needy, 'far', '# needs: save\n# reaches: play\nDOWN:1 OK:3\n');
+    script(twoScripts, 'a', '# the report\'s path.\n# reaches: play\n#   needs:  save\nOK:7\n');
+    script(twoScripts, 'b', 'OK:8\n# reaches: play\n');
+    // A script is a path to a screen, and only one that says the screen is play is used unasked (review of PR 794, F1).
+    script(unmarked, 'menu', '# a path to the slot picker. It reaches a menu, and stays there.\nDOWN:1 OK:3\n');
+    script(markedSecond, 'a-menu', 'OK:7\n');
+    script(markedSecond, 'b-play', 'OK:8\n# into play\n# reaches: play\n');
+    // Read loosely in case and blanks — and a line meant for the tool that it cannot read stops the script (F3).
+    script(loose, 'a', 'OK:7\n   #Reaches:  Play\n \t# NEEDS : Save\n');
+    script(loose, 'b', 'OK:8\r\n\t#  REACHES :play\r\n');
+    const garbledLines = ['# needs save', '# ★needs: save', '# needs:', '# needs: network', '# reaches play', '# Reaches the field: play', '# reaches: menu', '# ★reaches: play\n# reaches: play'];
+    garbledLines.forEach((l, i) => script(garbled, `${i}`, `OK:${i + 1}\n# reaches: play\n${l}\n`));
+    script(garbled, 'z', 'OK:9\n# reaches: play\n# It needs no save, and reaches play: the needs and reaches of its prose are no line of their own.\n');
     const vOffList = await judge(offList, { keysDir });
     const vOnList = await judge(onList, { keysDir });
     const vAskedClock = await judge(askedClock, { keysDir, emulatedClock: true, clockPaintUs: '8000' });
@@ -1337,6 +1356,16 @@ cat "$p/line"
     const vNeedyBare = await judge(needy, { keysDir: noKeys });
     const vTwo = await judge(twoScripts, { keysDir });
     const vPlain = await judge(plain, { keysDir });
+    const vUnmarked = await judge(unmarked, { keysDir });
+    const vUnmarkedBare = await judge(unmarked, { keysDir: noKeys });
+    const vMarkedSecond = await judge(markedSecond, { keysDir });
+    const vLoose = await judge(loose, { keysDir });
+    const said = [];
+    const vGarbled = await judge(garbled, { keysDir, say: (l) => said.push(l) });
+    const shout = bundle(all, undefined, { parent: join(tmp, 'shout') });
+    script(shout, 'a', 'OK:1\n# reaches: play\n\n# needs save\n');
+    const shoutCall = cli(shout.dir, '--keys-dir', keysDir);
+    const vShout = read(join(shout.dir, 'verify.json'));
     const vPlainBare = await judge(plain, { keysDir: noKeys });
     const vDeafOwn = await judge(deafOwn, { keysDir });
     // The autopilot's two calls (bin/fp-report-autopilot): a first judgment, then --force once a verify.json is there — never --keys.
@@ -1349,16 +1378,22 @@ cat "$p/line"
     const vForced = read(join(refix.dir, 'verify.json'));
     const committed = savedScripts('');
     cases.push(
-      ['a title with a script in docs/keys is judged under it without --keys: ahead of the policy and of the long loop, and verify.json names the file', vOffList.verdict === 'playable' && vOffList.play.by === 'recipe' && vOffList.play.recipe_source === source(offList, 'far') && vOffList.play.recipe === 'DOWN:1 OK:3\n# the path into play' && planned(offList, 'P.keys-head') === 'DOWN:1 OK:3' && planned(offList, 'L.keys-head') === 'DOWN:1 OK:3' && calls(offList).join() === 'A,B,P,L' && !('progress' in rowOf(offList).axes)],
+      ['a title with a script in docs/keys is judged under it without --keys: ahead of the policy and of the long loop, and verify.json names the file', vOffList.verdict === 'playable' && vOffList.play.by === 'recipe' && vOffList.play.recipe_source === source(offList, 'far') && vOffList.play.recipe === 'DOWN:1 OK:3\n# the path into play\n# reaches: play' && planned(offList, 'P.keys-head') === 'DOWN:1 OK:3' && planned(offList, 'L.keys-head') === 'DOWN:1 OK:3' && calls(offList).join() === 'A,B,P,L' && !('progress' in rowOf(offList).axes)],
       ['on the wall clock when docs/keys/clock.tsv does not hold the title', clockOf(offList) === 'wall,wall,wall,wall' && !('clock' in vOffList.play) && !('clock_from' in vOffList.play)],
       ['and on the emulated clock when it lists the title there — the play and long runs, not the probes — the record saying the list chose', vOnList.verdict === 'playable' && vOnList.play.recipe_source === source(onList, 'far') && clockOf(onList) === 'wall,wall,emulated,emulated' && vOnList.play.clock === 'emulated' && vOnList.play.clock_from === CLOCK_LIST],
       ['a clock the call asks for is the one it gets, with its values, and the list is not what chose', clockOf(askedClock) === 'wall,wall,emulated 8000,emulated 8000' && vAskedClock.play.clock_paint_us === 8000 && !('clock_from' in vAskedClock.play) && vAskedClock.play.recipe_source === source(askedClock, 'far')],
       ['--keys wins over the saved script, and runs on the clock the call gave — the list moves a saved script alone', vGivenKeys.play.recipe === 'OK:9' && vGivenKeys.play.recipe_source === 'arg' && planned(givenKeys, 'P.keys-head') === 'OK:9' && clockOf(givenKeys) === 'wall,wall,wall,wall' && !('clock_from' in vGivenKeys.play)],
       ['a script that says `# needs: save` is not used — a queue bundle brings no save: the generic keys on the wall clock, the verdict a title with no script gets', vNeedy.verdict === 'playable' && vNeedy.play.by === 'generic-keys' && vNeedy.play.recipe === null && playKeys(vNeedy) === playKeys(vPlay) && planned(needy, 'P.keys-head') === '' && clockOf(needy) === 'wall,wall,wall,wall' && 'progress' in rowOf(needy).axes && same(vNeedy, vNeedyBare) && needyRuns === 'A,B,P,L' && calls(needy).join() === needyRuns],
-      ['of two scripts the first in name order that needs nothing is the one', vTwo.play.recipe_source === source(twoScripts, 'b') && planned(twoScripts, 'P.keys-head') === 'OK:8'],
+      ['of two scripts that reach play the first in name order that needs nothing is the one', vTwo.play.recipe_source === source(twoScripts, 'b') && planned(twoScripts, 'P.keys-head') === 'OK:8'],
+      ['a script that does not say `# reaches: play` is not used — a path to a menu is no path into play: the generic keys on the wall clock, the verdict a title with no script gets, and nothing said', vUnmarked.verdict === 'playable' && vUnmarked.play.by === 'generic-keys' && vUnmarked.play.recipe === null && !('recipe_source' in vUnmarked.play) && planned(unmarked, 'P.keys-head') === '' && planned(unmarked, 'L.keys-head') === '' && 'progress' in rowOf(unmarked).axes && same(vUnmarked, vUnmarkedBare) && calls(unmarked).join() === 'A,B,P,L' && ownScript(unmarked.sha.slice(0, 12), keysDir).refused.length === 0],
+      ['and when the first script in name order does not say it and the second does, the second is the one', vMarkedSecond.verdict === 'playable' && vMarkedSecond.play.recipe_source === source(markedSecond, 'b-play') && planned(markedSecond, 'P.keys-head') === 'OK:8' && planned(markedSecond, 'L.keys-head') === 'OK:8'],
+      ['the two lines are read loosely in case and in blanks: a `NEEDS : Save` is a need, a `REACHES :play` reaches play', vLoose.play.recipe_source === source(loose, 'b') && planned(loose, 'P.keys-head') === 'OK:8' && scriptSays('   #Reaches:  Play\n \t# NEEDS : Save\n').needs.join() === 'save' && ownScript(loose.sha.slice(0, 12), keysDir).refused.length === 0],
+      ['a `needs` · `reaches` line the tool cannot read — no colon, a mark before the word, no value, a value it does not know — stops that script though it says `# reaches: play` too, and the call says which file and line; prose that holds the words does not', vGarbled.play.recipe_source === source(garbled, 'z') && planned(garbled, 'P.keys-head') === 'OK:9' && said.length === garbledLines.length && garbledLines.every((_, i) => said[i].includes(`${source(garbled, `${i}`)} not used — its line 3 `)) && !said.some((l) => l.includes(source(garbled, 'z')))],
+      ['on the command line the refusal is on stderr, and the title is judged under the generic keys', shoutCall.status === 0 && vShout?.play.by === 'generic-keys' && shoutCall.stderr.includes(`${source(shout, 'a')} not used — its line 4 `) && !/[0-9a-f]{13,}/.test(shoutCall.stderr)],
       ['a title with no script is judged as it was: the same verify.json with and without a docs/keys beside it, no run made again, no new field', vPlain.verdict === 'playable' && same(vPlain, vPlainBare) && calls(plain).join() === 'A,B,P,L' && planned(plain, 'P.keys-head') === '' && clockOf(plain) === 'wall,wall,wall,wall' && playKeys(vPlain) === 'reached,by,window_secs,last_new_secs,stall_secs,distinct_screens,recipe' && playKeys(vPlain) === playKeys(vPlay) && 'progress' in rowOf(plain).axes],
       ['a saved script is run for keys that changed no screen too, as --keys is', vDeafOwn.verdict === 'limited' && vDeafOwn.reasons.join() === 'input-none' && vDeafOwn.play?.recipe_source === source(deafOwn, 'far') && calls(deafOwn).join() === 'A,B,A,B,P,L'],
       ['on the command line too — the autopilot’s calls: a title judged under the generic keys, given a script since, is judged under it by --force alone, on the list’s clock', firstCall.status === 0 && vFirst?.play.by === 'generic-keys' && forcedCall.status === 0 && vForced?.verdict === 'playable' && vForced.play.recipe_source === source(refix, 'field') && vForced.play.clock_from === CLOCK_LIST && calls(refix).join() === 'A,B,P,L,A,B,P,L' && clockOf(refix) === 'wall,wall,emulated,emulated'],
+      ['of the committed scripts: the field script of 1379b56de66e says it reaches play and is the one used; the help script of acc4215b7ec0 and the slot picker of 2a8a3dcd07eb are never used unasked (review of PR 794, F1); and no committed script has a `needs` · `reaches` line this tool cannot read', ownScript('1379b56de66e').saved?.source === 'docs/keys/ktf-1379b56de66e-field.keys' && ownScript('acc4215b7ec0').saved === null && savedScripts('acc4215b7ec0').length === 1 && savedScripts('2a8a3dcd07eb').length === 2 && ownScript('2a8a3dcd07eb').saved?.source !== 'docs/keys/lgt-2a8a3dcd07eb-slot-select.keys' && committed.every((k) => !k.unreadable.length)],
       ['the committed scripts that start from a save say so in a line a tool reads (`# needs: save`), and no script names a need this tool does not know', ['13d7e3c21856', 'c36cbe78011f'].every((s) => savedScripts(s).length > 0 && savedScripts(s).every((k) => k.needs.join() === 'save')) && committed.length > 10 && committed.every((k) => k.needs.every((n) => n === 'save')) && committed.filter((k) => /needs a save/i.test(k.text)).every((k) => k.needs.length)],
     );
   } finally {
