@@ -123,3 +123,4 @@
 전부 원래 이름을 싣는 세 파일의 본문이다 — `docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv` · `scripts/player-data.mjs`(자가 시험의 표본). 이 회차는 장부의 머리말 주석만 고쳤고 행은 건드리지 않았다.
 판은 sha12 로만, 저장소는 순번과 역할로만 적었다.
 
+<!-- corpus-name-inflow v1 subjects=19 tree=83cd6a55cf28a49b B=1146/393 P=11/6 S=61/19 -->
