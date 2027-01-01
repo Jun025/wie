@@ -12,6 +12,7 @@ mod pacing;
 mod platform;
 mod screen;
 mod speed_clock;
+pub mod stacked_saves;
 mod storage_request;
 mod system;
 mod task;

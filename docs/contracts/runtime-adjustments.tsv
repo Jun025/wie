@@ -32,7 +32,7 @@
 #   display-overrides         wie-skt/src/emulator.rs `DISPLAY_OVERRIDES` · md5(본체 jar)
 #   device-bound-saves        wie-ktf/src/emulator.rs `DEVICE_BOUND_SAVES` · md5(본체 jar)
 #   owner-progress-saves      wie-ktf/src/emulator.rs `OWNER_PROGRESS_SAVES` · md5(본체 jar)
-#   stacked-saves             wie-ktf/src/emulator.rs `STACKED_SAVES` · md5(본체 jar) · 시험용 행 제외 · 저장소 삭제가 아무것도 하지 않던 동안(~ docs/report/0772) 저장마다 레코드가 쌓인 저장소를
+#   stacked-saves             wie-backend/src/stacked_saves.rs `STACKED_SAVES` · md5(본체 jar) · 시험용 `WIRING_PROBE_JAR` 행 제외 · KTF 의 `from_archive` 가 건다 · 저장소 삭제가 아무것도 하지 않던 동안(~ docs/report/0772) 저장마다 레코드가 쌓인 저장소를
 #                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소(따로 두는 판만 · 저장소 하나가 저장 전부인 판은 없다)는 다시 쓴다 — 슬롯들의 머리 바이트로(`Head`),
 #                             또는 이용자 자신의 목록 레코드(저장소와 사본) 가운데 각 슬롯의 가장 새 저장과 짝이 맞는 몫을 골라(`Own` · 짝이 없으면 그 행은 접지 않는다 · docs/report/0781).
 #                             그 행의 어느 저장소에도 레코드가 둘 이상 없으면 아무것도 건드리지 않는다(`Own` 행은 목록의 사본이 있을 때에도 목록을 슬롯에 맞춘다 — 삭제가 들은 뒤 한 번 저장한 이용자).

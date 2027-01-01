@@ -90,7 +90,7 @@ pub async fn kept_records(system: &System, name: &str) -> Option<Vec<Vec<u8>>> {
 }
 
 /// One more app id of that kind, for the one boot that puts the record of the title's store `name`
-/// together from several (`wie-ktf`'s `unstack_saves`, a row that joins — docs/report/0782): the
+/// together from several (`stacked_saves::unstack_saves`, a row that joins — docs/report/0782): the
 /// record it left. There from then on — the mark that this was done, so it is done once, and what
 /// was made of the player's records rather than written by the title.
 const JOINED_ONCE: &str = "/joined-once";
