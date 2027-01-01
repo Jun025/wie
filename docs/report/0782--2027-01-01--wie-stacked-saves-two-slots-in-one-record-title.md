@@ -131,3 +131,9 @@
 - proposals 0.
 
 ### 10. 게임 파일명 유입
+
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 7파일의 본문 전체): 유입 43건(BOUNDED · 51회 / 43쌍) · 판단 필요 1건(SUFFIX-ATTACHED · 1회 / 1쌍) · PREFIX-EMBEDDED 3회 / 1쌍.
+전부 원래 이름을 싣는 장부 `docs/contracts/runtime-adjustments.tsv` 의 본문이다. 장부를 뺀 여섯 파일(이 기록 · 소식 · 공개 계약 문서 · 엔진 코드 셋)만 넣고 돌리면 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍이다.
+이 회차가 장부에서 고친 것은 주석 두 줄(이름 없음)과 `86132b2ed76f` 행의 근거 칸 끝이다. 그 행의 `title` 칸은 전부터 있던 것이고 손대지 않았다. 더한 이름은 없다.
+도구가 세지 않는 것: 엔진 표의 저장소 이름과 시험의 pid 는 전부터 있던 것이고, 이 회차는 같은 저장소 이름을 시험에 한 번 더 적었다.
+판은 sha12 로만 적었다.
