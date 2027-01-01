@@ -155,4 +155,4 @@ bundle: ['game.bin', 'meta.json', 'verify', 'verify.json'] · game.bin 4047651
 
 ### 10. 게임 파일명 유입
 
-`node scripts/corpus-name-inflow.mjs` 의 수는 아래 커밋에서 적는다.
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 바꾼 9 파일 전체 — 아래에 깔린 PR 794 의 파일 포함): BOUNDED 30회 / 19쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. 서른 줄 가운데 스물아홉은 저장소 시험 파일의 이름이고, 하나는 `AGENTS.md` 가 적은 시험 소스 파일 이름 속의 영어 낱말이다 — 게임 이름은 없다. 이 회차가 새로 적은 것은 두 줄이다: §1 의 연습 묶음을 만든 시험 파일 이름 하나와, `play-step.mjs` 자가 시험이 읽는 시험 파일 이름 하나. 나머지 스물여덟은 PR 794 가 센 그 줄들이다. 판의 제목 · 판권사 이름 · 연락처는 어디에도 적지 않았다(판은 sha256 앞 12자로만).
