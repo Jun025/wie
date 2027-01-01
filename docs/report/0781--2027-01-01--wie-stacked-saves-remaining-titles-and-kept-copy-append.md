@@ -167,3 +167,5 @@
 이 회차가 **더한** 줄에 든 이름은 장부 새 행 셋의 `title` 칸이다(장부 규칙 — 지원 목록 행의 `title` 과 같아야 한다). `compat.json` 에서 바뀐 것은 그 세 행의 `runtimeAdjustments` 칸뿐이다.
 도구가 세지 않는 것: `STACKED_SAVES` 새 행의 저장소 이름 일곱은 그 판이 스스로 붙인 데이터베이스 이름이다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
 판은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=9 tree=a95fbdbe7c353826 B=1122/373 P=4/2 S=57/18 -->
