@@ -7,8 +7,9 @@ use futures::future::poll_fn;
 use jvm::{ClassInstance, Result as JvmResult, runtime::JavaLangString};
 
 use wie_backend::{
-    Emulator, Event, Options, Pacing, Platform, System, TaskRunner,
+    Emulator, Event, Options, Pacing, Platform, System, TaskRunner, keep_records_once,
     owner_files::{JarLen, drop_owner_files, listed_jar_md5, turn_owner_sound_on},
+    store_records,
 };
 use wie_core_arm::{Allocator, ArmCore};
 use wie_jvm_support::JvmSupport;
@@ -239,10 +240,171 @@ impl TaskRunner for KtfTaskRunner {
     }
 }
 
+/// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and `index` — a title that
+/// keeps a list of its slots — holds one record: the first `head` bytes of each slot's save, in `slots`
+/// order (zeros for a slot never saved).
+struct StackedSaves {
+    slots: &'static [&'static str],
+    index: Option<&'static str>,
+    head: usize,
+}
+
+/// Titles whose every save is `deleteDataBase` -> `openDataBase(create)` -> one `insertRecord`, and
+/// whose every read is record 0. Until docs/report/0772 the delete did nothing, so a player's stores
+/// hold one record per save ever made: the newest is the LAST one, the title shows the first, and with
+/// the delete working the next save would drop the rest unseen. `unstack_saves` folds them at boot.
+/// Deliberately a list, never a rule: a store with several records is how most titles save, and only
+/// the title's own code says which stores it rewrites whole (CLAUDE.md «게임 파일 무수정 원칙» ⑶).
+const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
+    #[cfg(test)]
+    (
+        WIRING_PROBE_MD5,
+        JarLen(wie_backend::owner_files::WIRING_PROBE_JAR.len()),
+        StackedSaves {
+            slots: &["probe0", "probe1", "probe2"],
+            index: Some("probe"),
+            head: 2,
+        },
+    ),
+    // e4916b4a5688: two stores, one record each and each written whole on its own — what the player holds and
+    // has set (every acquisition, every change of a setting), and the progress of the map (docs/report/0778 §1).
+    (
+        [
+            0x96, 0xb4, 0xf9, 0x80, 0x28, 0xd7, 0xb9, 0x10, 0xdc, 0xa3, 0x49, 0x5b, 0xef, 0x94, 0x55, 0x91,
+        ],
+        JarLen(641661),
+        StackedSaves {
+            slots: &["kb_save", "kb_worldmap"],
+            index: None,
+            head: 0,
+        },
+    ),
+    // f5bd7a91a107: three slots, and a list of them whose 24 bytes are the year and month each slot's
+    // save begins with. A player's report brought stores of 15 · 9 · 5 · 1 records (docs/report/0772 §4).
+    (
+        [
+            0xdc, 0x32, 0xa8, 0xb7, 0x55, 0x69, 0x2a, 0x5b, 0x46, 0xb9, 0x72, 0x16, 0xf6, 0xa3, 0x95, 0xba,
+        ],
+        JarLen(550624),
+        StackedSaves {
+            slots: &["Zzayo0", "Zzayo1", "Zzayo2"],
+            index: Some("Slot"),
+            head: 8,
+        },
+    ),
+    // 155586ece7f8: the user save is three stores written together at each «save» of the in-battle menu, and
+    // LOAD reads record 0 of each. Its automatic save was not reached — not listed (docs/report/0778 §1).
+    (
+        [
+            0x67, 0xa1, 0xef, 0xa3, 0xe0, 0xbe, 0x54, 0xbd, 0xfc, 0x3f, 0x95, 0xbc, 0xb6, 0x32, 0xcf, 0xd6,
+        ],
+        JarLen(769776),
+        StackedSaves {
+            slots: &["idxuser", "datauser", "mapuser"],
+            index: None,
+            head: 0,
+        },
+    ),
+    // 86132b2ed76f: one store, one record that is the whole save — both slots, the best of every stage and
+    // the settings — written again at each stage cleared and each new game (docs/report/0778 §1).
+    (
+        [
+            0x77, 0x64, 0x54, 0x25, 0xe8, 0xf2, 0x92, 0x5b, 0x3f, 0x54, 0x7b, 0x2e, 0xbd, 0x37, 0x5c, 0xf0,
+        ],
+        JarLen(386933),
+        StackedSaves {
+            slots: &["PNJPUSHSAM"],
+            index: None,
+            head: 0,
+        },
+    ),
+];
+
+/// What a working delete would have left: each slot keeps its newest record, and the index is written
+/// again from the slots — its own last record is not it, since each session began from the first one
+/// and carried only that session's saves. Nothing moves unless a store of the row holds more than one
+/// record, so this does nothing once the stores are folded, and nothing for a player who never saved twice.
+///
+/// No record of the player's goes for good. Each session began from the FIRST save, so an earlier one
+/// may have gone further than the newest: every store about to change is copied first, whole
+/// (`keep_records_once` — the place and the once-a-store rule of a first delete), and the row is folded
+/// whole or not at all. It is not folded when a record or a copy does not read back, nor when a slot's
+/// newest record is empty or shorter than `head` — that is no save to leave a slot with.
+/// A list of one record beside stacked slots is written again too, its record copied like the rest: the
+/// title writes both at every save, and a list left as it was names saves its slots no longer hold.
+/// A store is folded by writing the newest over record 1 — the one the title reads — and then dropping
+/// the others oldest first: stop anywhere and the newest is still there and still the last.
+async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
+    let pid = system.pid().to_owned();
+    // No record is read unless a store is stacked: a boot that folds nothing leaves the host's count of
+    // what the title itself read back (`wie_validate`'s `db.resumed_reads`) to the title.
+    // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
+    let mut stacked = false;
+    for name in saves.slots.iter().chain(&saves.index) {
+        if system.platform().database_repository().exists(name, &pid).await {
+            let database = system.platform().database_repository().open(name, &pid).await;
+            stacked |= database.get_record_ids().await.len() > 1;
+        }
+    }
+    if !stacked {
+        return;
+    }
+    // The stores that are not yet what the fold leaves, each with the one record it is to hold.
+    let mut folds = Vec::new();
+    let mut index = Vec::new();
+    for name in saves.slots {
+        let Some(mut records) = store_records(system, name, &pid).await else {
+            tracing::warn!("Not folding the stacked saves of {pid}: a record of {name} could not be read");
+            return;
+        };
+        let Some(newest) = records.pop() else {
+            index.resize(index.len() + saves.head, 0); // never saved
+            continue;
+        };
+        if newest.is_empty() || newest.len() < saves.head {
+            tracing::warn!(
+                "Not folding the stacked saves of {pid}: the newest record of {name} is {} bytes",
+                newest.len()
+            );
+            return;
+        }
+        index.extend(&newest[..saves.head]);
+        if !records.is_empty() {
+            folds.push((*name, newest));
+        }
+    }
+    if let Some(list) = saves.index {
+        match store_records(system, list, &pid).await {
+            Some(records) if records.is_empty() || records.as_slice() == core::slice::from_ref(&index) => {}
+            Some(_) => folds.push((list, index)),
+            None => return,
+        }
+    }
+    for (name, _) in &folds {
+        if !keep_records_once(system, name).await {
+            tracing::warn!("Not folding the stacked saves of {pid}: the records of {name} could not be kept");
+            return;
+        }
+    }
+    tracing::info!("Folding stacked saves of {pid}: {} stores keep one record each", folds.len());
+    for (name, record) in folds {
+        let mut database = system.platform().database_repository().open(name, &pid).await;
+        let mut ids = database.get_record_ids().await;
+        ids.sort_unstable();
+        if !database.set(1, &record).await {
+            return;
+        }
+        for id in ids.into_iter().filter(|id| *id != 1) {
+            database.delete(id).await;
+        }
+    }
+}
+
 /// The MD5 the lists above and `wie-backend`'s are keyed by, for a jar one of them could name. Only a
 /// jar as long as a listed one is hashed: the lists have no row for any other.
 fn listed_md5(jar: &[u8]) -> Option<[u8; 16]> {
-    listed_jar_md5(jar, DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1))
+    let saves = DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1);
+    listed_jar_md5(jar, saves.chain(STACKED_SAVES.iter().map(|row| row.1)))
 }
 
 pub struct KtfEmulator {
@@ -265,13 +427,15 @@ impl KtfEmulator {
         }
 
         let (jar_filename, jar) = archive_jar_entry(&adf.aid, &files);
-        if let Some(jar_md5) = jar.and_then(|jar| listed_md5(jar)) {
+        let jar_md5 = jar.and_then(|jar| listed_md5(jar));
+        if let Some(jar_md5) = jar_md5 {
             drop_owner_files(&mut files, jar_md5, DEVICE_BOUND_SAVES);
             drop_owner_files(&mut files, jar_md5, OWNER_PROGRESS_SAVES);
             turn_owner_sound_on(&mut files, jar_md5);
         }
+        let stacked = STACKED_SAVES.iter().find(|row| Some(row.0) == jar_md5).map(|row| &row.2);
 
-        Self::load(platform, &jar_filename, adf, files, options)
+        Self::load(platform, &jar_filename, adf, files, options, stacked)
     }
 
     pub fn from_jar(
@@ -294,7 +458,7 @@ impl KtfEmulator {
             slvl: None,
         };
 
-        Self::load(platform, jar_filename, adf, files, options)
+        Self::load(platform, jar_filename, adf, files, options, None)
     }
 
     pub fn loadable_archive(files: &BTreeMap<String, Vec<u8>>) -> bool {
@@ -340,7 +504,14 @@ impl KtfEmulator {
         validate_client_bin_entry(&filename, &client_bin)
     }
 
-    fn load(platform: Box<dyn Platform>, jar_filename: &str, adf: KtfAdf, files: BTreeMap<String, Vec<u8>>, options: Options) -> Result<Self> {
+    fn load(
+        platform: Box<dyn Platform>,
+        jar_filename: &str,
+        adf: KtfAdf,
+        files: BTreeMap<String, Vec<u8>>,
+        options: Options,
+        stacked: Option<&'static StackedSaves>,
+    ) -> Result<Self> {
         let mut core = ArmCore::new(options)?;
         let system = System::new(platform, &adf.pid, &adf.aid, KtfTaskRunner { core: core.clone() });
 
@@ -362,7 +533,13 @@ impl KtfEmulator {
         let mut core_clone = core.clone();
         let mut system_clone = system.clone();
         let jar_filename_clone = jar_filename.to_owned();
-        system.spawn(async move || Self::start(&mut core_clone, &mut system_clone, jar_filename_clone, adf).await);
+        system.spawn(async move || {
+            // Before the title reads a store: the host has put the player's saves in by now.
+            if let Some(stacked) = stacked {
+                unstack_saves(&mut system_clone, stacked).await;
+            }
+            Self::start(&mut core_clone, &mut system_clone, jar_filename_clone, adf).await
+        });
 
         Ok(Self { core, system })
     }
@@ -457,7 +634,9 @@ mod tests {
     use wie_core_arm::{Allocator, ArmCore};
     use wie_util::{Result, WieError};
 
-    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, WIRING_PROBE_MD5, private_path};
+    use super::{
+        DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, STACKED_SAVES, StackedSaves, WIRING_PROBE_MD5, private_path,
+    };
 
     /// `docs/contracts/runtime-adjustments.tsv` lists exactly these tables: a row added here without a
     /// ledger row — or a ledger row left behind — fails (CLAUDE.md «게임 파일 무수정 원칙»).
@@ -470,13 +649,16 @@ mod tests {
         };
         test_utils::assert_ledger_lists("device-bound-saves", titles(DEVICE_BOUND_SAVES));
         test_utils::assert_ledger_lists("owner-progress-saves", titles(OWNER_PROGRESS_SAVES));
+        let stacked = STACKED_SAVES.iter().map(|x| x.0).filter(|key| *key != WIRING_PROBE_MD5);
+        test_utils::assert_ledger_lists("stacked-saves", stacked.map(test_utils::hex));
     }
 
     /// A jar as long as any row's here is hashed, so the row can name it: leave these two lists out of
     /// `listed_md5` and their titles load with the owner's saves, every other test green.
     #[test]
     fn a_jar_as_long_as_a_row_here_is_hashed() {
-        for (_, len, _) in DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES) {
+        let lens = DEVICE_BOUND_SAVES.iter().chain(OWNER_PROGRESS_SAVES).map(|row| row.1);
+        for len in lens.chain(STACKED_SAVES.iter().map(|row| row.1)) {
             assert!(super::listed_md5(&alloc::vec![0; len.0]).is_some(), "{len:?}");
         }
         assert_eq!(super::listed_md5(&[0; 7]), None);
@@ -554,6 +736,303 @@ mod tests {
         assert_eq!(emulator.system.filesystem().virtual_file("probe.progress"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("probe.bound"), None);
         assert_eq!(emulator.system.filesystem().virtual_file("probe.kept"), Some(vec![7]));
+    }
+
+    // A player's stores as the delete that did nothing left them (the report behind docs/report/0772, in
+    // small): slot 0 saved three times, slot 1 once, slot 2 never, and the index one record per save —
+    // each written from the FIRST index record plus that session's saves, so its last record names slot 0's
+    // first save and no slot 1. Booting the listed jar folds them before the title runs: every slot is its
+    // newest save, and the index is those saves' heads — and every store that changed is first copied
+    // whole to where the title does not reach. A second boot changes nothing, copies included; neither
+    // does a jar no row names. Take the `unstack_saves` call out of `load` and the first block fails;
+    // take the `keep_records_once` loop out of `unstack_saves` and the copies are not there.
+    #[test]
+    fn from_archive_folds_the_stacked_saves_of_a_listed_title() {
+        use alloc::{collections::BTreeMap, vec, vec::Vec};
+        use futures::FutureExt;
+        use wie_backend::{Options, Platform, owner_files::WIRING_PROBE_JAR};
+
+        let stores = |platform: &dyn Platform, pid: &str| {
+            ["probe", "probe0", "probe1", "probe2"].map(|name| {
+                let repository = platform.database_repository();
+                if !repository.exists(name, pid).now_or_never().unwrap() {
+                    return None;
+                }
+                let database = repository.open(name, pid).now_or_never().unwrap();
+                let mut ids = database.get_record_ids().now_or_never().unwrap();
+                ids.sort();
+                Some(
+                    ids.into_iter()
+                        .map(|id| database.get(id).now_or_never().unwrap().unwrap())
+                        .collect::<Vec<_>>(),
+                )
+            })
+        };
+        let boot = |jar: &[u8], pid: &str| {
+            let platform = TestPlatform::new();
+            let add = |name: &str, data: &[u8]| {
+                let mut database = platform.database_repository().open(name, pid).now_or_never().unwrap();
+                database.add(data).now_or_never().unwrap();
+            };
+            for (slot, save, index) in [
+                ("probe0", b"A1.", b"A1\0\0\0\0"),
+                ("probe0", b"A2.", b"A2\0\0\0\0"),
+                ("probe1", b"B1.", b"A2B1\0\0"),
+                ("probe0", b"A3.", b"A3B1\0\0"),
+                ("probe0", b"A4.", b"A4\0\0\0\0"), // a later session: begun from the first index record
+            ] {
+                add(slot, save);
+                add("probe", index);
+            }
+            let files = BTreeMap::from([
+                ("__adf__".into(), alloc::format!("AID:probe\nPID:{pid}\nMClass:Probe\n").into_bytes()),
+                ("probe.jar".into(), jar.to_vec()),
+            ]);
+            let options = Options {
+                enable_gdbserver: false,
+                aot: None,
+                profile: None,
+            };
+            let mut emulator = super::KtfEmulator::from_archive(Box::new(platform), files, options).unwrap();
+            let _ = emulator.system.tick(); // the start task: fold, then a jar that is no jar fails to load
+            emulator
+        };
+
+        let mut listed = boot(WIRING_PROBE_JAR, "probe");
+        let stacked = stores(boot(b"another jar", "probe").system.platform(), "probe");
+        let folded = [
+            Some(vec![b"A4B1\0\0".to_vec()]),
+            Some(vec![b"A4.".to_vec()]),
+            Some(vec![b"B1.".to_vec()]),
+            None,
+        ];
+        // The copies: the two stores that changed as they were, and none of the slot that did not.
+        let kept = [stacked[0].clone(), stacked[1].clone(), None, None];
+        assert_eq!(stores(listed.system.platform(), "probe"), folded);
+        assert_eq!(stores(listed.system.platform(), "probe/kept-before-delete"), kept);
+        let mut system = listed.system.clone();
+        listed.system.spawn(async move || {
+            super::unstack_saves(&mut system, &STACKED_SAVES[0].2).await;
+            Ok(())
+        });
+        let _ = listed.system.tick();
+        assert_eq!(stores(listed.system.platform(), "probe"), folded);
+        assert_eq!(stores(listed.system.platform(), "probe/kept-before-delete"), kept);
+
+        let mut unlisted = boot(b"another jar", "other");
+        assert_eq!(
+            stores(unlisted.system.platform(), "other").map(|store| store.map(|records| records.len())),
+            [Some(5), Some(4), Some(1), None]
+        );
+        assert_eq!(stores(unlisted.system.platform(), "other/kept-before-delete"), [None, None, None, None]);
+
+        // A row with no list of its slots (86132b2ed76f — one store is the whole save): that store keeps
+        // its newest record, and no other store moves.
+        static SOLO: StackedSaves = StackedSaves {
+            slots: &["probe0"],
+            index: None,
+            head: 0,
+        };
+        let mut system = unlisted.system.clone();
+        unlisted.system.spawn(async move || {
+            super::unstack_saves(&mut system, &SOLO).await;
+            Ok(())
+        });
+        let _ = unlisted.system.tick();
+        let solo = stores(unlisted.system.platform(), "other");
+        assert_eq!(solo[1], Some(vec![b"A4.".to_vec()]));
+        assert_eq!(solo.map(|store| store.map(|records| records.len())), [Some(5), Some(1), Some(1), None]);
+        assert_eq!(
+            stores(unlisted.system.platform(), "other/kept-before-delete"),
+            [None, stacked[1].clone(), None, None]
+        );
+    }
+
+    // What the fold leaves alone, and what it does with a list of one record. Each case is the probe row
+    // (slots `probe0..2` · list `probe` · head 2) over the stores given, then those stores and their
+    // copies. Take the `keep_records_once` loop out of `unstack_saves`, or its newest-record check, or
+    // fold by deleting the store and adding the newest again, and a case below fails.
+    #[test]
+    fn a_fold_drops_no_record_it_has_not_kept() {
+        use alloc::vec::Vec;
+        use futures::FutureExt;
+        use wie_backend::{DefaultTaskRunner, Platform};
+
+        const KEPT: &str = "probe/kept-before-delete";
+        type Stores = [Vec<Vec<u8>>; 3];
+        let fold = |before: &[(&str, &[u8])], copy_there: &[(&str, &[u8])], disk: Option<Disk>| -> System {
+            let platform = TestPlatform::new();
+            for (app_id, records) in [("probe", before), (KEPT, copy_there)] {
+                for (name, data) in records {
+                    let mut database = platform.database_repository().open(name, app_id).now_or_never().unwrap();
+                    database.add(data).now_or_never().unwrap();
+                }
+            }
+            let platform: Box<dyn Platform> = match disk {
+                Some(disk) => Box::new(FullDisk(platform, disk)),
+                None => Box::new(platform),
+            };
+            let mut system = System::new(platform, "probe", "probe", DefaultTaskRunner);
+            let mut inner = system.clone();
+            system.spawn(async move || {
+                super::unstack_saves(&mut inner, &STACKED_SAVES[0].2).await;
+                Ok(())
+            });
+            let _ = system.tick();
+            system
+        };
+        let stores = |system: &System| -> (Stores, Stores) {
+            let read = |app_id: &str| {
+                ["probe", "probe0", "probe1"].map(|name| wie_backend::store_records(system, name, app_id).now_or_never().unwrap().unwrap())
+            };
+            (read("probe"), read(KEPT))
+        };
+        let folded = |before: &[(&str, &[u8])], copy_there: &[(&str, &[u8])]| stores(&fold(before, copy_there, None));
+        let of = |all: &[(&str, &[u8])]| {
+            ["probe", "probe0", "probe1"].map(|name| all.iter().filter(|x| x.0 == name).map(|x| x.1.to_vec()).collect::<Vec<_>>())
+        };
+
+        // The newest record of a slot is empty, or shorter than the list's share of it: nothing is folded
+        // (the older save used to go and the list to zeros — docs/report/0772's review, F3).
+        for newest in [&b"A"[..], b""] {
+            let before = [("probe0", &b"A1."[..]), ("probe0", newest), ("probe", b"A1\0\0\0\0")];
+            assert_eq!(folded(&before, &[]), (of(&before), of(&[])));
+        }
+        let before = [("probe0", &b"A1."[..]), ("probe0", b"A2."), ("probe1", b""), ("probe", b"A1\0\0\0\0")];
+        assert_eq!(folded(&before, &[]).0, of(&before));
+
+        // A copy is already there and does not hold these records: nothing is folded, the copy stays.
+        let before = [("probe0", &b"A1."[..]), ("probe0", b"A2."), ("probe", b"A1\0\0\0\0")];
+        let other = [("probe0", &b"Z9."[..])];
+        assert_eq!(folded(&before, &other), (of(&before), of(&other)));
+        // One that does hold them is what an interrupted fold left — the newest on record 1 and still
+        // the last: the fold goes on, and the copy is not written again.
+        let interrupted = [("probe0", &b"A2."[..]), ("probe0", b"A2."), ("probe", b"A2\0\0\0\0")];
+        let whole = [("probe0", &b"A1."[..]), ("probe0", b"A2.")];
+        let after = [("probe0", &b"A2."[..]), ("probe", b"A2\0\0\0\0")];
+        assert_eq!(folded(&interrupted, &whole), (of(&after), of(&whole)));
+
+        // Slots stacked and a list of one record (F4): the list is written from the slots, its record kept.
+        let kept = [("probe0", &b"A1."[..]), ("probe0", b"A2."), ("probe", b"A1\0\0\0\0")];
+        assert_eq!(folded(&before, &[]), (of(&after), of(&kept)));
+        // Nothing stacked: a list that is not its slots' heads is the title's own business.
+        let single = [("probe0", &b"A1."[..]), ("probe", b"ZZ\0\0\0\0")];
+        assert_eq!(folded(&single, &[]), (of(&single), of(&[])));
+
+        // A host whose writes fail. To the copies: nothing is folded, and no half copy is left for the
+        // next boot to take for a whole one. To the title's stores (F5): the copies are made, the newest
+        // cannot be written over record 1, and every record is where it was.
+        let full = fold(&before, &[], Some(Disk::NoCopyWritten));
+        assert_eq!(stores(&full), (of(&before), of(&[])));
+        assert!(!full.platform().database_repository().exists("probe0", KEPT).now_or_never().unwrap());
+        assert_eq!(stores(&fold(&before, &[], Some(Disk::NoStoreWritten))), (of(&before), of(&kept)));
+        // And one that lists a record it cannot read — here the newest: the one before it is not taken
+        // for the newest, and nothing is copied or dropped.
+        let three = [("probe0", &b"A1."[..]), ("probe0", b"A2."), ("probe0", b"A3."), ("probe", b"A1\0\0\0\0")];
+        let unread = fold(&three, &[], Some(Disk::NewestUnread));
+        let slot = unread.platform().database_repository().open("probe0", "probe").now_or_never().unwrap();
+        assert_eq!(slot.get_record_ids().now_or_never().unwrap().len(), 3);
+        assert!(!unread.platform().database_repository().exists("probe0", KEPT).now_or_never().unwrap());
+    }
+
+    /// A host gone wrong: it takes no write to the copies `keep_records_once` makes, or none to the
+    /// title's own stores — such a store opens as what it held, and no call changes it — or it lists the
+    /// newest record of a title's store and does not read it.
+    struct FullDisk(TestPlatform, Disk);
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Disk {
+        NoCopyWritten,
+        NoStoreWritten,
+        NewestUnread,
+    }
+
+    mod full_disk {
+        use alloc::{boxed::Box, vec::Vec};
+
+        use wie_backend::{AudioSink, Database, DatabaseRepository, Filesystem, Font, Instant, Platform, RecordId, Screen};
+
+        use super::{Disk, FullDisk};
+
+        impl Platform for FullDisk {
+            fn font(&self) -> &Font {
+                self.0.font()
+            }
+            fn screen(&self) -> &dyn Screen {
+                self.0.screen()
+            }
+            fn now(&self) -> Instant {
+                self.0.now()
+            }
+            fn database_repository(&self) -> &dyn DatabaseRepository {
+                self
+            }
+            fn filesystem(&self) -> &dyn Filesystem {
+                self.0.filesystem()
+            }
+            fn audio_sink(&self) -> Box<dyn AudioSink> {
+                self.0.audio_sink()
+            }
+            fn write_stdout(&self, _: &[u8]) {}
+            fn write_stderr(&self, _: &[u8]) {}
+            fn exit(&self) {}
+            fn vibrate(&self, _: u64, _: u8) {}
+        }
+
+        #[async_trait::async_trait]
+        impl DatabaseRepository for FullDisk {
+            async fn create(&self, name: &str, app_id: &str) {
+                self.0.database_repository().create(name, app_id).await
+            }
+            async fn open(&self, name: &str, app_id: &str) -> Box<dyn Database> {
+                let database = self.0.database_repository().open(name, app_id).await;
+                if app_id.ends_with("/kept-before-delete") != (self.1 == Disk::NoCopyWritten) {
+                    return database;
+                }
+                let mut ids = database.get_record_ids().await;
+                ids.sort_unstable();
+                let mut records = Vec::new();
+                for id in ids {
+                    records.push((id, database.get(id).await));
+                }
+                if self.1 == Disk::NewestUnread
+                    && let Some(newest) = records.last_mut()
+                {
+                    newest.1 = None;
+                }
+                Box::new(NoWrites(records))
+            }
+            async fn exists(&self, name: &str, app_id: &str) -> bool {
+                self.0.database_repository().exists(name, app_id).await
+            }
+            async fn delete(&self, name: &str, app_id: &str) -> bool {
+                self.0.database_repository().delete(name, app_id).await
+            }
+        }
+
+        struct NoWrites(Vec<(RecordId, Option<Vec<u8>>)>);
+
+        #[async_trait::async_trait]
+        impl Database for NoWrites {
+            async fn next_id(&self) -> RecordId {
+                0
+            }
+            async fn add(&mut self, _: &[u8]) -> RecordId {
+                0
+            }
+            async fn get(&self, id: RecordId) -> Option<Vec<u8>> {
+                self.0.iter().find(|record| record.0 == id).and_then(|record| record.1.clone())
+            }
+            async fn set(&mut self, _: RecordId, _: &[u8]) -> bool {
+                false
+            }
+            async fn delete(&mut self, _: RecordId) -> bool {
+                false
+            }
+            async fn get_record_ids(&self) -> Vec<RecordId> {
+                self.0.iter().map(|record| record.0).collect()
+            }
+        }
     }
 
     // The jar is looked for where `load` mounts it — the private directory is the root — and comes back

@@ -25,7 +25,7 @@ mod zip_index;
 pub use self::{
     audio_sink::{AudioCommand, AudioEventData, AudioHandle, AudioSequence, AudioSink, TimedAudioEvent},
     canvas::Font,
-    database::{Database, DatabaseRepository, RecordId},
+    database::{Database, DatabaseRepository, RecordId, keep_records_once, store_records},
     executor::{AsyncCallable, AsyncCallableResult, TICK_BUDGET_MS},
     frame_pacer::FramePacer,
     pacing::Pacing,
@@ -50,6 +50,12 @@ use alloc::{
 
 use wie_core_arm_aot::CompiledExecutor;
 use wie_util::{Result, WieError};
+
+/// What the handset answers when a title asks its model name (`PHONEMODEL`), on both WIPI surfaces:
+/// C's `MC_knlGetSystemProperty` and Java's `HandsetProperty.getSystemProperty`. One constant so the
+/// two cannot part again — Java answered `""` until a KTF title took the first four characters of it
+/// in a key handler and froze on `StringIndexOutOfBoundsException` (1379b56de66e, 2027-01-01).
+pub const PHONE_MODEL: &str = "Emulator";
 
 pub trait Emulator {
     fn handle_event(&mut self, event: Event);
