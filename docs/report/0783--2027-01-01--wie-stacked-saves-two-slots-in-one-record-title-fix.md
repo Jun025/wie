@@ -120,3 +120,8 @@ g 가 §2 의 ⑴ 이다. 작은 값을 골랐다면 첫 칸이 `5` 가 됐을 �
 
 ### 9. 게임 파일명 유입
 
+`node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 고친 8파일의 본문 전체): 유입 43건(BOUNDED · 51회 / 43쌍) · 판단 필요 1건(SUFFIX-ATTACHED · 1회 / 1쌍) · PREFIX-EMBEDDED 3회 / 1쌍. 0782 의 수와 같다.
+전부 원래 이름을 싣는 장부 `docs/contracts/runtime-adjustments.tsv` 의 본문이다. 장부를 뺀 일곱 파일만 넣고 돌리면 유입 0건(BOUNDED) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회 / 0쌍이다.
+이 회차가 장부에서 고친 것은 주석 한 줄(이름 없음)과 `86132b2ed76f` 행의 근거 칸 끝이다. 더한 이름은 없다.
+대상 파일이 하나 늘어 0782 의 표식도 이 회차의 것으로 갈았다(0782 에 그 한 줄을 적었다).
+판은 sha12 로만 적었다.
