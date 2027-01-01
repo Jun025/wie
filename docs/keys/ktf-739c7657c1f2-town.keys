@@ -7,8 +7,8 @@
 #     --max-ticks 100000000000 --keys docs/keys/ktf-739c7657c1f2-town.keys --shotdir <dir> <game>
 #
 # The head WAIT:27.5 is the boot wait this path needs (first key at 30.3 s — it was `--boot-secs 30` on the command
-# line): the intro plays before the "press any key" title. Timed on the emulated clock (docs/keys/clock.tsv): there it
-# reaches the town every run; on the wall clock of a busy host it stopped at the slot picker 5 of 5 (docs/report/0734 §4).
+# line): the intro plays before the "press any key" title. Timed on the emulated clock (docs/keys/clock.tsv):
+# there it reaches the town every run; on the wall clock of a busy host it stopped at the slot picker 5 of 5 (docs/report/0734 §4).
 # The OK on the menu opens the slot picker; the second OK asks "초기화 후 시작?" and only NUM1 (1.확인)
 # accepts it — OK there is a no-op. The four OKs page the story; HASH is the on-screen #SKIP and
 # closes the town's first NPC line. From step 14 on the fighter is in the town and NUM4/NUM6 walk.

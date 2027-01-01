@@ -269,6 +269,53 @@ export function listedClock(sha12, file = join(ROOT, CLOCK_LIST)) {
   if (!existsSync(file)) return null;
   return readFileSync(file, 'utf8').split('\n').map((l) => l.split('\t')).find((c) => c[0] === sha12)?.[1] ?? null;
 }
+// The clock of a title's run: the one the call asked for, else the list's — `listed` says the list chose. `args` is
+// `clockArgs`'s (null when a value came alone). `o.keysDir` moves the list with the scripts (a selftest's, or none).
+export function titleClock(sha12, o) {
+  const onList = listedClock(sha12, o.keysDir && join(o.keysDir, 'clock.tsv')) === 'emulated';
+  const listed = onList && !o.emulatedClock && !o.wallClock;
+  return { onList, listed, args: clockArgs({ ...o, emulatedClock: o.emulatedClock || listed }) };
+}
+// docs/keys — a title's saved scripts: the files whose name carries its sha256's first 12, in name order, each with
+// its text and what its own lines say of it (`scriptSays`). This is the one rule for a tool that plays a title's
+// script without being handed it: `run` here takes the first (a report's bundle brings the player's save, and the
+// screen it replays is the reported one, play or not), scripts/intake-verify.mjs the first that says it reaches play
+// and needs nothing (`ownScript` below: a queue bundle is the file alone, and its verdict is «does it play»).
+export const KEYS_DIR = 'docs/keys';
+// The two lines a script says of itself, each on a comment line of its own (docs/keys/README.md): `# needs: save` —
+// the path starts from progress a first start does not have — and `# reaches: play` — a lane saw, in a capture of
+// this script's run, that its last screen is the title being played. Read loosely in case and in the blanks around
+// `#` and `:`, and no further: a comment line whose first word is `needs` or `reaches` and that is not one of these
+// (`# needs save`, `# ★needs: save`, `# reaches: menu`) is in `unreadable`, by line number — a line somebody meant
+// for a tool and the tool did not get must not read as «needs nothing» (review of PR 794, F3).
+const SCRIPT_SAYS = { needs: ['save'], reaches: ['play'] };
+export function scriptSays(text) {
+  const says = { needs: [], reaches: [], unreadable: [] };
+  text.split(/\r?\n/).forEach((l, i) => {
+    const key = /^\s*#[^\p{L}\p{N}]*(needs|reaches)(?![\p{L}\p{N}_])/iu.exec(l)?.[1].toLowerCase();
+    if (!key) return;
+    const words = /^\s*#\s*[a-z]+\s*:(.*)$/i.exec(l)?.[1].toLowerCase().split(/[\s,]+/).filter(Boolean) ?? [];
+    if (words.length && words.every((w) => SCRIPT_SAYS[key].includes(w))) says[key].push(...words);
+    else says.unreadable.push(i + 1);
+  });
+  return says;
+}
+export function savedScripts(sha12, dir = join(ROOT, KEYS_DIR)) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.keys') && f.includes(sha12)).sort().map((file) => {
+    const text = readFileSync(join(dir, file), 'utf8');
+    return { source: `${KEYS_DIR}/${file}`, text, ...scriptSays(text) };
+  });
+}
+// The script a tool plays for a title when its verdict is «does it play» and nobody handed it one: of the title's
+// saved scripts the first that says `# reaches: play`, says no `# needs:`, and has no such line this reader cannot
+// read. `refused` is the ones with an unreadable line — the caller says so rather than passing over them. Every other
+// script is a path to a screen that is not play, or from a save a queue bundle does not bring; a title left with
+// none is judged under the generic keys, as a title with no script is.
+export function ownScript(sha12, keysDir) {
+  const all = savedScripts(sha12, keysDir);
+  return { saved: all.find((s) => !s.unreadable.length && !s.needs.length && s.reaches.includes('play')) ?? null, refused: all.filter((s) => s.unreadable.length) };
+}
 
 export const MAX_FILE_BYTES = 16 << 20;
 export const MAX_ENTRIES = 16384;
@@ -558,7 +605,9 @@ function chooseKeys(o, sha12, category) {
   if (o.keys) return { source: 'arg', steps: keySteps(existsSync(o.keys) ? readFileSync(o.keys, 'utf8') : o.keys) };
   const lab = ['recipes-progress', 'recipes-long', 'recipes', 'recipes-sound'];
   if (category === 'sound') lab.unshift(lab.pop());
-  for (const [label, dir] of [['docs/keys', o.keysDir ?? join(ROOT, 'docs/keys')], ...lab.map((d) => [d, join(o.corpus, d)])]) {
+  const [saved] = savedScripts(sha12, o.keysDir);
+  if (saved) return { source: saved.source, steps: keySteps(saved.text) };
+  for (const [label, dir] of lab.map((d) => [d, join(o.corpus, d)])) {
     const file = existsSync(dir) && readdirSync(dir).filter((f) => f.endsWith('.keys') && f.includes(sha12)).sort()[0];
     if (file) return { source: `${label}/${file}`, steps: keySteps(readFileSync(join(dir, file), 'utf8')) };
   }
@@ -637,9 +686,7 @@ async function run(dir, o) {
 
   const chosen = chooseKeys(o, sha12, category);
   // The list decides when nobody said: a listed title's script was seen to reach its screen on the emulated clock.
-  const onList = listedClock(sha12, o.keysDir && join(o.keysDir, 'clock.tsv')) === 'emulated';
-  const listed = onList && !o.emulatedClock && !o.wallClock;
-  const clock = clockArgs({ ...o, emulatedClock: o.emulatedClock || listed });
+  const { onList, listed, args: clock } = titleClock(sha12, o);
   const whole = onList && clock.length && chosen.source.startsWith('docs/keys/') ? chosen.steps.length : 0;
   const boot = Number(o.bootSecs ?? 2.5);
   const cycle = keySteps(PROGRESS_KEYS);
