@@ -1,4 +1,4 @@
-use alloc::{borrow::ToOwned, boxed::Box, vec, vec::Vec};
+use alloc::{borrow::ToOwned, boxed::Box, format, vec, vec::Vec};
 
 use bytemuck::cast_vec;
 
@@ -11,6 +11,9 @@ use wie_backend::Database;
 use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
 
 use crate::classes::javax::microedition::rms::{RecordComparator, RecordEnumeration, RecordFilter};
+
+/// What `deleteRecordStore` adds to a title's app id for the records it keeps before a first delete.
+const KEPT_BEFORE_DELETE: &str = "/kept-before-delete";
 
 // class javax.microedition.rms.RecordStore
 pub struct RecordStore;
@@ -291,7 +294,37 @@ impl RecordStore {
         let db_name = JavaLangString::to_rust_string(jvm, &name).await?;
         let system = context.system();
         let pid = system.pid().to_owned();
-        if !system.platform().database_repository().delete(&db_name, &pid).await {
+        // Reached anew at each use: a `&dyn DatabaseRepository` held over an await is not `Send`.
+        macro_rules! repository {
+            () => {
+                system.platform().database_repository()
+            };
+        }
+
+        // While this did nothing, a store saved that way grew by a record a save, and the title went on
+        // showing the first: the delete below is about to drop every later one unseen. `STACKED_SAVES`
+        // (wie-ktf) folds the titles whose saves were measured; for the rest, the first time a store of
+        // more than one record is deleted its records are kept, once, under an app id no title has — no
+        // name a title opens reaches it, `usage` does not count it, and it rides the save blob as one more
+        // store, so a row added later still has the player's saves to fold (docs/report/0778 §3).
+        // ponytail: a title that rewrites a store of several records keeps one copy of its first save for
+        // good; give the copy an expiry if a save blob ever nears the host's size cap because of it.
+        let kept = format!("{pid}{KEPT_BEFORE_DELETE}");
+        if repository!().exists(&db_name, &pid).await && !repository!().exists(&db_name, &kept).await {
+            let database = repository!().open(&db_name, &pid).await;
+            let mut ids = database.get_record_ids().await;
+            if ids.len() > 1 {
+                ids.sort_unstable();
+                let mut copy = repository!().open(&db_name, &kept).await;
+                for id in ids {
+                    if let Some(data) = database.get(id).await {
+                        copy.add(&data).await;
+                    }
+                }
+            }
+        }
+
+        if !repository!().delete(&db_name, &pid).await {
             return Err(jvm.exception("javax/microedition/rms/RecordStoreNotFoundException", &db_name).await);
         }
 
@@ -327,7 +360,7 @@ mod test {
     use jvm_class_proto::JavaMethodProto;
     use jvm_types::{ClassAccessFlags, MethodAccessFlags};
     use rustjava_runtime::classes::java::lang::String;
-    use test_utils::run_jvm_test;
+    use test_utils::{TestPlatform, run_jvm_test, run_jvm_test_with_system};
     use wie_jvm_support::{WieJavaClassProto, WieJvmContext};
     use wie_util::Result;
 
@@ -370,6 +403,53 @@ mod test {
             assert_eq!(jvm.invoke_virtual::<_, i32>(&store, class, "getNumRecords", "()I", ()).await?, 1);
             let first: ClassInstanceRef<Array<i8>> = jvm.invoke_virtual(&store, class, "getRecord", "(I)[B", (1,)).await?;
             assert_eq!(jvm.load_array::<i8>(&first, 0, 1).await?, [2]);
+
+            Ok(())
+        })
+    }
+
+    // A store that grew while the delete did nothing (three saves, three records): its first delete keeps
+    // them, in order, where the title does not reach. The copy is made once — a later delete of the same
+    // store adds nothing to it — and a store of one record leaves none.
+    #[test]
+    fn the_first_delete_of_a_store_of_several_records_keeps_them_once() -> Result<()> {
+        run_jvm_test_with_system(Box::new([get_protos().into()]), Box::new(TestPlatform::new()), |jvm, system| async move {
+            let class = "javax/microedition/rms/RecordStore";
+            let open_signature = "(Ljava/lang/String;Z)Ljavax/microedition/rms/RecordStore;";
+            let saved_and_deleted = async |store_name: &str, values: &[i8]| -> JvmResult<Option<Vec<Vec<u8>>>> {
+                let name: ClassInstanceRef<String> = JavaLangString::from_rust_string(&jvm, store_name).await?.into();
+                let store: ClassInstanceRef<RecordStore> = jvm.invoke_static(class, "openRecordStore", open_signature, (name.clone(), true)).await?;
+                for value in values {
+                    let mut data = jvm.instantiate_array("B", 1).await?;
+                    jvm.store_array(&mut data, 0, [*value]).await?;
+                    let _: i32 = jvm.invoke_virtual(&store, class, "addRecord", "([BII)I", (data, 0, 1)).await?;
+                }
+                let _: () = jvm
+                    .invoke_static(class, "deleteRecordStore", "(Ljava/lang/String;)V", (name.clone(),))
+                    .await?;
+                let reopened: JvmResult<ClassInstanceRef<RecordStore>> =
+                    jvm.invoke_static(class, "openRecordStore", open_signature, (name, false)).await;
+                assert!(reopened.is_err(), "the title still opens a store it deleted");
+
+                let repository = || system.platform().database_repository();
+                let kept = alloc::format!("{}{}", system.pid(), super::KEPT_BEFORE_DELETE);
+                if !repository().exists(store_name, &kept).await {
+                    return Ok(None);
+                }
+                let database = repository().open(store_name, &kept).await;
+                let mut ids = database.get_record_ids().await;
+                ids.sort_unstable();
+                let mut records = Vec::new();
+                for id in ids {
+                    records.push(database.get(id).await.unwrap());
+                }
+                Ok(Some(records))
+            };
+
+            let stacked = Some(vec![vec![1], vec![2], vec![3]]);
+            assert_eq!(saved_and_deleted("stacked", &[1, 2, 3]).await?, stacked);
+            assert_eq!(saved_and_deleted("stacked", &[4, 5]).await?, stacked);
+            assert_eq!(saved_and_deleted("one-record", &[9]).await?, None);
 
             Ok(())
         })

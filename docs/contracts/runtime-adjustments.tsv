@@ -33,7 +33,8 @@
 #   device-bound-saves        wie-ktf/src/emulator.rs `DEVICE_BOUND_SAVES` · md5(본체 jar)
 #   owner-progress-saves      wie-ktf/src/emulator.rs `OWNER_PROGRESS_SAVES` · md5(본체 jar)
 #   stacked-saves             wie-ktf/src/emulator.rs `STACKED_SAVES` · md5(본체 jar) · 시험용 행 제외 · 저장소 삭제가 아무것도 하지 않던 동안(~ docs/report/0772) 저장마다 레코드가 쌓인 저장소를
-#                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소는 그 슬롯들의 머리 바이트로 다시 쓴다. 레코드가 하나인 저장소는 건드리지 않는다
+#                             켤 때 접는다: 슬롯 저장소는 가장 새 레코드 하나만 남기고, 목록 저장소(따로 두는 판만 · 저장소 하나가 저장 전부인 판은 없다)는 그 슬롯들의 머리 바이트로 다시 쓴다.
+#                             레코드가 하나인 저장소는 건드리지 않는다. 행이 없는 판은 접지 않는다 — 그 판의 쌓인 레코드는 첫 삭제 때 엔진이 한 번 따로 남긴다(wie-midp `KEPT_BEFORE_DELETE` · docs/report/0778 §3)
 #   fake-servers              wie-backend/src/fake_server.rs `SERVERS` · AID · 표는 (AID, 호스트, 포트)마다 한 행(8행 · AID 6개 — LGT 5 · KTF 1)이고 그 접속에만 답한다 — 외부 통신 0 ·
 #                             통신사마다 다른 것은 소켓 호출 모양뿐이다(LGT wie-wipi-c/src/api/net.rs · KTF wie-ktf/src/runtime/wipi_c/local_net.rs — 둘 다 이 표만 읽는다)
 #
@@ -103,6 +104,9 @@ owner-progress-saves	3f5c5e5a4521870595c9bbfca782e806	e09aca27c132	KTF	지상렬
 owner-progress-saves	affca919933fdee365972cb05a8cd9c7	ead25bc6ffa7	KTF	영웅서기 1	owner-file-skip	file-not-mounted	zip	adopted	총괄 발권 2026-12-07(재현 회차 회신 «곁에서 본 것»을 티켓으로 채택 · 운영자 직접 지시 줄 없음) · 티켓 wie-shipped-owner-save-ead25bc6ffa7-mute · PR #717 · docs/report/0689
 owner-progress-saves	6a67a986b4611e5265e3d17d0501a6cd	eb1614abed70	KTF	소울카드마스터2	owner-file-skip	file-not-mounted	zip	ratified-2026-11-20	총괄 결정 2026-10-02(진도 이식 정책 ⒝) · 티켓 wie-shipped-save-progress-transplant-exclude-measured-titles · PR #451 · docs/report/0419
 owner-progress-saves	3dfdc14f9bbcda85edfd0639e72c8b40	edd11ce9b8d7	KTF	이니셜k	owner-file-skip	file-not-mounted	zip	ratified-2026-11-20	총괄 결정 2026-10-02(진도 이식 정책 ⒝) · 티켓 wie-shipped-save-progress-transplant-exclude-measured-titles · PR #451 · docs/report/0419
+stacked-saves	67a1efa3e0be54bdfc3f95bcb632cfd6	155586ece7f8	KTF	슈퍼로봇 택틱스 r	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 2 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
+stacked-saves	77645425e8f2925b3f547b2ebd375cf0	86132b2ed76f	KTF	푸시푸시삼국지	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 1 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
+stacked-saves	96b4f98028d7b910dca3495bef945591	e4916b4a5688	KTF	멋지다김밥군	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(PR #790 이 나가기 전에 같은 방식으로 저장하는 판의 쌓인 저장을 지키는 티켓 Contract 2 · 운영자 직접 지시 줄 없음) · 티켓 wie-stacked-saves-protect-other-titles-before-delete-ships · PR #796 · docs/report/0778
 stacked-saves	dc32a8b755692a5b46b97216f6a395ba	f5bd7a91a107	KTF	짜요짜요타이쿤2	stacked-save	save-records	zip	adopted	총괄 발권 2027-01-01(이용자 신고 묶음 f5bd7a91a107-save 의 수정 티켓 Contract 4 «이미 쌓인 저장» · 운영자 직접 지시 줄 없음) · 티켓 wie-midp-record-store-delete-actually-deletes · PR #790 · docs/report/0772
 fake-servers	0002D504	0093012b8c36	LGT	리듬스타2	local-server	response	aid	operator-directed	운영자 지시 2026-10-26(orchestrator 원장 inbox.log:116) · 티켓 wie-lgt-server-wall-six-titles-local-net-emulation · PR #575 · docs/report/0542
 fake-servers	0002B76D	0fdf45ec169f	LGT	테라 영원의 혼돈	local-server	response	aid	operator-directed	운영자 지시 2026-10-26(orchestrator 원장 inbox.log:116) · 티켓 wie-lgt-server-wall-remaining-two-tera-familymart · PR #581 · docs/report/0548

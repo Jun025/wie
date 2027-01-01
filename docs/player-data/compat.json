@@ -1958,7 +1958,10 @@
    "changes": [],
    "fileTitle": "멋지다김밥군",
    "game": "멋지다김밥군",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "8d2828ab8a3f7670d1e61a595eb4abcd98178529cf297ddaa301cc8d432bd277",
@@ -3179,7 +3182,10 @@
    "changes": [],
    "fileTitle": "슈퍼로봇 택틱스 r",
    "game": "슈퍼로봇 택틱스 r",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "2b1ed0c8d061be349f7b8c95d836ee8e10732e0bf49e292b5d62e3b25d563748",
@@ -5820,7 +5826,10 @@
    "changes": [],
    "fileTitle": "푸시푸시삼국지",
    "game": "푸시푸시삼국지",
-   "variant": null
+   "variant": null,
+   "runtimeAdjustments": [
+    "stacked-save"
+   ]
   },
   {
    "sha256": "d234152636c8691d5b9897304048f7681b5d1d4e0346687ab7a6742f28e66f1a",

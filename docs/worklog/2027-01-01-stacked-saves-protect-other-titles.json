@@ -1,0 +1,50 @@
+{
+ "date": "2027-01-01",
+ "task": "wie-stacked-saves-protect-other-titles-before-delete-ships",
+ "title": "같은 방식으로 저장하는 세 판의 쌓인 저장도 켤 때 접는다 — 행이 없는 판은 첫 삭제 때 쌓인 레코드를 한 번 남긴다",
+ "summary": "PR #790 의 head 위에 얹는 변경이다. 장부 stacked-saves 에 86132b2ed76f · 155586ece7f8 · e4916b4a5688 세 행을 더했고(목록 저장소가 없는 판이라 index 를 Option 으로), RecordStore.deleteRecordStore 가 레코드 둘 이상인 저장소를 처음 지울 때 그 레코드를 판이 닿지 못하는 app id 아래에 한 번 남긴다. 삭제 호출 이름이 든 KTF 18판 가운데 11판이 삭제에 닿았고 5판이 같은 방식이다. 0772 의 제안 1건을 채택했다.",
+ "report": "docs/report/0778--2027-01-01--wie-stacked-saves-protect-other-titles-before-delete-ships.md",
+ "changes": [
+  "wie-ktf emulator.rs — STACKED_SAVES 3행 · StackedSaves.index 를 Option 으로 · 접기 시험에 목록 없는 행",
+  "wie-midp record_store.rs — 첫 삭제 전의 사본(KEPT_BEFORE_DELETE) · 시험 하나",
+  "docs/contracts/runtime-adjustments.tsv 3행 · compat.json 3행의 runtimeAdjustments · docs/player-updates 1건"
+ ],
+ "verification": [
+  "세 판: 198a05a4a 로 두 세션에 걸쳐 쌓은 저장을 세 빌드에 넣고 켬 — 이 브랜치만 마지막 저장이 열린다(화면을 눈으로 봄)",
+  "대조 12판(여러 레코드를 쓰는 3판 포함): PR 790 head 와 이 브랜치의 내보낸 저장이 sha256 까지 같다 · 신고된 판의 절차도 같은 13980바이트",
+  "KTF 17개 대본 × 두 빌드: PR 790 head 가 남긴 모든 저장소가 198a05a4a 와 같은 레코드로 끝난다",
+  "사본이 든 덩어리를 PR 790 head 와 198a05a4a 에 넣었다 내보내면 바이트까지 같다",
+  "되돌림 넷: unstack_saves 호출 · 슬롯 접기 · 새 행 셋 · 사본 만들기를 각각 끄면 해당 시험이 red"
+ ],
+ "limits": [
+  "같은 방식이 확인된 꾸러미 셋(52f1f32e3f72 · 41466fc7f709 · 96dc32e781d3)과 155586ece7f8 의 자동 저장은 접지 않는다 — 쌓인 레코드는 사본으로 남지만 보이지 않는다",
+  "사본을 읽는 코드는 없다 — 나중에 행을 더하는 회차가 사본과 그 뒤의 저장 가운데 무엇을 보일지 판마다 정해야 한다",
+  "KTF 7판은 삭제 호출에 닿지 못했다(4판은 닿은 저장이 제자리 고쳐 쓰기) · 접기 표는 wie-ktf 에만 있다",
+  "접기 행은 PR 790 과 같이 가장 새 레코드만 남기고 나머지를 남기지 않는다"
+ ],
+ "adoptedProposals": [
+  "2027-01-01-record-store-delete-actually-deletes#p0"
+ ],
+ "proposals": [
+  {
+   "kind": "product",
+   "title": "목록 저장소를 따로 두는 두 판(꾸러미 셋)의 쌓인 저장 접기 — 목록을 슬롯에서 다시 만드는 규칙 재기",
+   "plainSummary": "52f1f32e3f72 · 41466fc7f709(같은 jar)와 96dc32e781d3 은 신고된 판처럼 슬롯 저장소와 목록 저장소를 따로 지우고 다시 쓴다. 슬롯은 가장 새 레코드가 답이지만 목록은 아니다(세션마다 첫 목록에서 시작해 그 세션의 저장만 얹는다). 목록 한 칸이 슬롯 레코드의 어느 자리에서 오는지를 저장 여러 건으로 재서, 맞으면 행을 더한다.",
+   "userBenefit": "그 판을 여러 번 저장해 온 이용자가 다음에 켰을 때 맨 처음 저장이 아니라 슬롯마다 마지막으로 저장한 것을 본다. 지금은 쌓인 레코드가 지워지지는 않지만(사본) 보이지 않는다.",
+   "why": "docs/report/0778 §2 · §4 — 두 jar 모두 198a05a4a 에서 저장 두 번에 슬롯과 목록이 2레코드씩 쌓이고 PR 790 head 에서는 1레코드다. 앞의 판은 목록 12바이트가 슬롯마다 4바이트이고 그 4바이트가 슬롯 레코드의 이름 넷 뒤에 그대로 보인다(표본 1건). 뒤의 판은 목록이 두 슬롯의 요약을 글자로 적은 한 줄이다. 저장까지 가는 키 대본은 증적 디렉터리 keys/ 에 있다.",
+   "tradeoff": "앞의 판은 날짜가 다른 저장을 여러 슬롯에 만들어야 하고(게임 안의 날을 넘겨야 한다) 이름 길이가 변할 수 있어 작은 해석 코드가 든다. 뒤의 판은 글자 요약을 다시 만드는 규칙이 필요해 더 무겁다 — 못 가르면 넣지 않는다. 이 PR 이 나간 뒤에 더하는 행은 사본과 그 뒤의 저장 가운데 무엇을 보일지도 정해야 한다.",
+   "effort": "M — 앞의 판(꾸러미 둘) S~M, 뒤의 판 M.",
+   "target": "wie-ktf/src/emulator.rs STACKED_SAVES · unstack_saves(목록 칸의 자리) · docs/contracts/runtime-adjustments.tsv"
+  },
+  {
+   "kind": "product",
+   "title": "SKT · LGT 판의 쌓인 저장 — 접기 표가 KTF 에만 있다",
+   "plainSummary": "SKT 14a62a8521a0 은 있는 저장소를 지우고 다시 만들어 넣는 방식으로 저장하고(지우기가 듣지 않던 빌드에서 저장이 쌓였다), LGT a16f08d025eb 도 같은 순서로 쓴다. 두 통신사에는 접기 표가 없어 행을 더할 자리가 없다. 두 판의 저장 모양을 재고, 같은 방식이면 그 통신사의 from_archive 에도 같은 접기를 건다.",
+   "userBenefit": "그 판을 여러 번 저장해 온 SKT · LGT 이용자도 다음에 켰을 때 마지막으로 저장한 것을 본다.",
+   "why": "docs/report/0772 §3(14a62a8521a0 의 저장 1291 → 1019바이트) · docs/report/0778 §4 — 그 판의 호출 순서가 «열기 · 닫기 · 지우기 · 만들기 · 넣기»다. 정적으로 호출 자리가 있는 SKT 판은 11개이고 0772 의 실행이 닿은 것은 5개다.",
+   "tradeoff": "접기와 표를 wie-ktf 밖에서도 쓰게 옮겨야 한다(표는 지금 KTF 의 jar MD5 로 고른다). SKT 는 클래스 파일이라 어느 저장소를 통째로 다시 쓰는지 정적으로 읽을 수 있어 재는 값은 KTF 보다 싸다.",
+   "effort": "M",
+   "target": "wie-skt/src/emulator.rs · wie-lgt(from_archive) · wie-ktf/src/emulator.rs unstack_saves 의 자리 · docs/contracts/runtime-adjustments.tsv"
+  }
+ ]
+}

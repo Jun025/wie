@@ -239,11 +239,12 @@ impl TaskRunner for KtfTaskRunner {
     }
 }
 
-/// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and `index` holds one
-/// record — the first `head` bytes of each slot's save, in `slots` order (zeros for a slot never saved).
+/// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and `index` — a title that
+/// keeps a list of its slots — holds one record: the first `head` bytes of each slot's save, in `slots`
+/// order (zeros for a slot never saved).
 struct StackedSaves {
     slots: &'static [&'static str],
-    index: &'static str,
+    index: Option<&'static str>,
     head: usize,
 }
 
@@ -260,8 +261,21 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         JarLen(wie_backend::owner_files::WIRING_PROBE_JAR.len()),
         StackedSaves {
             slots: &["probe0", "probe1", "probe2"],
-            index: "probe",
+            index: Some("probe"),
             head: 2,
+        },
+    ),
+    // e4916b4a5688: two stores, one record each and each written whole on its own — what the player holds and
+    // has set (every acquisition, every change of a setting), and the progress of the map (docs/report/0778 §1).
+    (
+        [
+            0x96, 0xb4, 0xf9, 0x80, 0x28, 0xd7, 0xb9, 0x10, 0xdc, 0xa3, 0x49, 0x5b, 0xef, 0x94, 0x55, 0x91,
+        ],
+        JarLen(641661),
+        StackedSaves {
+            slots: &["kb_save", "kb_worldmap"],
+            index: None,
+            head: 0,
         },
     ),
     // f5bd7a91a107: three slots, and a list of them whose 24 bytes are the year and month each slot's
@@ -273,8 +287,34 @@ const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         JarLen(550624),
         StackedSaves {
             slots: &["Zzayo0", "Zzayo1", "Zzayo2"],
-            index: "Slot",
+            index: Some("Slot"),
             head: 8,
+        },
+    ),
+    // 155586ece7f8: the user save is three stores written together at each «save» of the in-battle menu, and
+    // LOAD reads record 0 of each. Its automatic save was not reached — not listed (docs/report/0778 §1).
+    (
+        [
+            0x67, 0xa1, 0xef, 0xa3, 0xe0, 0xbe, 0x54, 0xbd, 0xfc, 0x3f, 0x95, 0xbc, 0xb6, 0x32, 0xcf, 0xd6,
+        ],
+        JarLen(769776),
+        StackedSaves {
+            slots: &["idxuser", "datauser", "mapuser"],
+            index: None,
+            head: 0,
+        },
+    ),
+    // 86132b2ed76f: one store, one record that is the whole save — both slots, the best of every stage and
+    // the settings — written again at each stage cleared and each new game (docs/report/0778 §1).
+    (
+        [
+            0x77, 0x64, 0x54, 0x25, 0xe8, 0xf2, 0x92, 0x5b, 0x3f, 0x54, 0x7b, 0x2e, 0xbd, 0x37, 0x5c, 0xf0,
+        ],
+        JarLen(386933),
+        StackedSaves {
+            slots: &["PNJPUSHSAM"],
+            index: None,
+            head: 0,
         },
     ),
 ];
@@ -311,13 +351,11 @@ async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
         }
         index.extend(head);
     }
-    if repository!().exists(saves.index, &pid).await && repository!().open(saves.index, &pid).await.get_record_ids().await.len() > 1 {
-        tracing::info!(
-            "Folding stacked saves of {pid}: {} keeps one record, written again from its slots",
-            saves.index
-        );
-        repository!().delete(saves.index, &pid).await;
-        repository!().open(saves.index, &pid).await.add(&index).await;
+    let Some(list) = saves.index else { return };
+    if repository!().exists(list, &pid).await && repository!().open(list, &pid).await.get_record_ids().await.len() > 1 {
+        tracing::info!("Folding stacked saves of {pid}: {list} keeps one record, written again from its slots");
+        repository!().delete(list, &pid).await;
+        repository!().open(list, &pid).await.add(&index).await;
     }
 }
 
@@ -555,7 +593,9 @@ mod tests {
     use wie_core_arm::{Allocator, ArmCore};
     use wie_util::{Result, WieError};
 
-    use super::{DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, STACKED_SAVES, WIRING_PROBE_MD5, private_path};
+    use super::{
+        DEVICE_BOUND_SAVES, KtfJvmSupport, KtfTaskRunner, OWNER_PROGRESS_SAVES, STACKED_SAVES, StackedSaves, WIRING_PROBE_MD5, private_path,
+    };
 
     /// `docs/contracts/runtime-adjustments.tsv` lists exactly these tables: a row added here without a
     /// ledger row — or a ledger row left behind — fails (CLAUDE.md «게임 파일 무수정 원칙»).
@@ -731,11 +771,28 @@ mod tests {
         let _ = listed.system.tick();
         assert_eq!(stores(listed.system.platform(), "probe"), folded);
 
-        let unlisted = boot(b"another jar", "other");
+        let mut unlisted = boot(b"another jar", "other");
         assert_eq!(
             stores(unlisted.system.platform(), "other").map(|store| store.map(|records| records.len())),
             [Some(5), Some(4), Some(1), None]
         );
+
+        // A row with no list of its slots (86132b2ed76f — one store is the whole save): that store keeps
+        // its newest record, and no other store moves.
+        static SOLO: StackedSaves = StackedSaves {
+            slots: &["probe0"],
+            index: None,
+            head: 0,
+        };
+        let mut system = unlisted.system.clone();
+        unlisted.system.spawn(async move || {
+            super::unstack_saves(&mut system, &SOLO).await;
+            Ok(())
+        });
+        let _ = unlisted.system.tick();
+        let solo = stores(unlisted.system.platform(), "other");
+        assert_eq!(solo[1], Some(vec![b"A4.".to_vec()]));
+        assert_eq!(solo.map(|store| store.map(|records| records.len())), [Some(5), Some(1), Some(1), None]);
     }
 
     // The jar is looked for where `load` mounts it — the private directory is the root — and comes back
