@@ -64,23 +64,46 @@ pub async fn store_records(system: &System, name: &str, app_id: &str) -> Option<
 }
 
 /// Before the engine itself drops records of the title's store `name` — a delete of a store that grew
-/// while the delete did nothing, a fold of such a store at boot — they are copied, in order, to where
-/// the title does not reach. Once per store: a copy already there is left as it is, so a title that
-/// rewrites a store of several records keeps its first ones and a blob booted twice grows no copy.
-/// True when every record of the store now reads back from its copy; a copy this call could not write
-/// whole is taken away again, for the next call to make.
+/// while the delete did nothing — they are copied, in order, to where the title does not reach. Once
+/// per store: a copy already there is left as it is, so a title that rewrites a store of several
+/// records keeps its first ones.
+/// True when every record of the store now reads back from its copy; a copy this call made and could
+/// not write whole is taken away again, for the next call to make.
 /// ponytail: the copy is kept for good; give it an expiry if a save blob ever nears the host's size
 /// cap because of it.
 pub async fn keep_records_once(system: &System, name: &str) -> bool {
+    keep(system, name, false).await
+}
+
+/// The same for a fold of such a store at boot, which runs only while the store holds more than one
+/// record: a copy already there gets, after its own, the records it does not hold — what an engine
+/// from before the delete worked added to a store this one had folded (docs/report/0780's review, F1).
+/// A folded store is one record and a title's own save leaves it one, so no save adds to the copy.
+pub async fn keep_records(system: &System, name: &str) -> bool {
+    keep(system, name, true).await
+}
+
+/// The records kept from the title's store `name`, oldest first; none when nothing was kept.
+pub async fn kept_records(system: &System, name: &str) -> Option<Vec<Vec<u8>>> {
+    store_records(system, name, &format!("{}{KEPT_BEFORE_DELETE}", system.pid())).await
+}
+
+async fn keep(system: &System, name: &str, add_to_a_copy: bool) -> bool {
     let pid = system.pid().to_owned();
     let kept = format!("{pid}{KEPT_BEFORE_DELETE}");
     let Some(records) = store_records(system, name, &pid).await else {
         return false;
     };
     let made = !system.platform().database_repository().exists(name, &kept).await;
-    if made {
+    let Some(had) = store_records(system, name, &kept).await else {
+        return false;
+    };
+    if made || add_to_a_copy {
+        // `create` first: upstream's `open` makes no store, and such a host takes no record for one
+        // that is not there (`wie-app` — the review's F2).
+        system.platform().database_repository().create(name, &kept).await;
         let mut copy = system.platform().database_repository().open(name, &kept).await;
-        for record in &records {
+        for record in records.iter().filter(|record| !had.contains(record)) {
             copy.add(record).await;
         }
     }
