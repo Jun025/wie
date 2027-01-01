@@ -117,3 +117,5 @@ r4 bec811ab4340 -> 9dec3ee12b5e 9dec3ee12b5e     once ac49cf1ccc22 -> bc49dfd848
 거의 전부 원래 이름을 싣는 두 파일(`docs/player-data/compat.json` · `docs/contracts/runtime-adjustments.tsv`)의 본문이다. 그 둘을 뺀 13파일만 넣으면 유입 1건(BOUNDED · 8회 / 1쌍) · 판단 필요 0건(SUFFIX-ATTACHED) · PREFIX-EMBEDDED 0회이고, 그 1건은 `wie-skt/src/emulator.rs` 에 전부터 있던 변수 이름이다.
 이 회차가 **더한** 줄에 게임 이름은 없다. 장부에서 고친 것은 `14a62a8521a0` 행의 근거 칸 끝에 붙인 한 구절이다(그 행의 `title` 칸은 0784 가 더한 그대로다).
 판은 sha12 로만 적었다.
+
+<!-- corpus-name-inflow v1 subjects=15 tree=ae0e1a208b630c00 B=1131/375 P=3/1 S=57/18 -->

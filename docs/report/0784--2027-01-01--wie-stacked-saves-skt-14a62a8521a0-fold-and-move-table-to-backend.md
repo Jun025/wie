@@ -136,4 +136,4 @@
 도구가 세지 않는 것: `STACKED_SAVES` 새 행의 저장소 이름 다섯은 그 판이 스스로 붙인 저장소 이름이다. 그 이름으로 저장소를 찾으므로 뺄 수 없다.
 판은 sha12 로만 적었다.
 
-<!-- corpus-name-inflow v1 subjects=13 tree=a05f1d3b96823969 B=1131/375 P=3/1 S=57/18 -->
+<!-- corpus-name-inflow v1 subjects=15 tree=ae0e1a208b630c00 B=1131/375 P=3/1 S=57/18 -->
