@@ -1,0 +1,32 @@
+{
+  "date": "2027-01-01",
+  "task": "wie-featurephone-intake-repro-fix-1379b56de66e",
+  "title": "목록 밖 KTF 판 1379b56de66e 의 부팅 실패 — org.kwis.msf.core.Kernel 클래스",
+  "summary": "startApp 에서 Kernel.getExecNames 로 함께 깔린 라이브러리를 찾는 KTF 판이 그 클래스가 없어 첫 화면 전에 끝났다. 클래스를 더했고(깔린 프로그램 없음: 빈 배열 · load 는 -9), 저장 슬롯에서 들판으로 들어가 10분 노는 키 대본을 남겼다. 대본을 준 판정은 playable. 상세 docs/report/0773.",
+  "report": "docs/report/0773--2027-01-01--wie-featurephone-intake-repro-fix-1379b56de66e.md",
+  "changes": [
+    "wie-wipi-java — org/kwis/msf/core/Kernel(getExecNames · load) + 단위 시험",
+    "docs/keys/ktf-1379b56de66e-field.keys · docs/keys/clock.tsv 한 행(emulated · 3/3 같은 화소)"
+  ],
+  "verification": [
+    "고치기 전 not-yet [boot-fail](NoClassDefFoundError: org/kwis/msf/core/Kernel) → 고친 뒤 대본으로 playable(진도 창 600초 · 마지막 새 화면 570초 · 끼운 탈출 키 0)",
+    "게이트 4종 + beta clippy rc 0 · cargo test --all 1228 passed"
+  ],
+  "limits": [
+    "대본 없는 재판정은 needs-play(기본 키 순환이 게임 안 도움말에서 나오지 못한다)",
+    "새 캐릭터 만들기는 그 판의 서버가 없어 열리지 않는다",
+    "ReqLib 의 라이브러리가 실기에서 하던 일은 모른다"
+  ],
+  "proposals": [
+    {
+      "kind": "product",
+      "title": "Java 의 HandsetProperty 가 PHONEMODEL 에 C 쪽과 같은 값을 답하게 — 접속 창에서 굳는 판",
+      "plainSummary": "KTF 판 1379b56de66e 는 새 캐릭터를 만들 때 접속을 묻는 창에서 «예» 를 누르면 창이 굳어 어떤 키도 듣지 않는다. 판이 전화기 모델 이름의 앞 4글자를 읽는데 Java 쪽 답이 빈 문자열이라 키 처리기가 예외로 끝난다. C 쪽 MC_knlGetSystemProperty 는 같은 물음에 \"Emulator\" 를 답한다.",
+      "userBenefit": "그 판에서 «예» 를 눌러도 굳지 않고, 판이 스스로 «서버와의 접속이 끊어졌습니다» 를 띄운 뒤 메뉴로 돌아온다(임시 빌드로 본 값). 새 캐릭터가 만들어지지는 않는다 — 서버가 없다.",
+      "why": "docs/report/0773 §5 — 이번 회차에 본 것: 예외 문구 StringIndexOutOfBoundsException begin 0 end 4 length 0 · 그 직전의 PHONEMODEL 읽기 · 그 뒤 오른쪽 + 확인과 CLR 두 번이 화면을 바꾸지 못함 · 값을 \"Emulator\" 로 준 임시 빌드에서는 예외 0 과 판의 오류 화면. 같은 속성에 두 표면이 다른 값을 답하고 있다.",
+      "tradeoff": "PHONEMODEL 을 Java 로 읽는 문자열을 가진 판이 코퍼스에 17개 있다(working/ktf 9 · broken/ktf 4 · broken/lgt 4). 그 판들의 답이 \"\" 에서 \"Emulator\" 로 바뀌므로 전 · 후 짝 재측이 따라와야 한다 — 모델 이름으로 갈래를 고르는 판은 다른 길로 갈 수 있다.",
+      "effort": "S — wie-wipi-java 의 handset_property.rs 한 줄과 시험 하나, 그리고 17판의 짝 재측(탐침 A · 판당 30초 · 동시 3).",
+      "target": "wie-wipi-java/src/classes/org/kwis/msp/handset/handset_property.rs · scripts/playability-census.mjs 의 짝 재측"
+    }
+  ]
+}
