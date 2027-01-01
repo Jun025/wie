@@ -24,7 +24,7 @@ To add or move a row: replay every script of the title three times — `node scr
 
 1. A gap is wall seconds by default, and a busy host stretches the title but not the gap: the same file lands on another screen and still says PASS.
 2. Under `--emulated-clock` a gap is seconds of a clock that moves 50 µs per clock read and 16 ms per paint (`--clock-step-us`, `--clock-paint-us`) — the same run every time, frame for frame under `WIE_AOT=off`.
-3. Write it one look at a time: `node scripts/play-step.mjs <game file> --keys <script> --append "OK:3"` replays the whole script on that clock and prints the last frame's path, its hash and whether the screen moved. The first look takes no key: `--append "WAIT:5"`.
+3. Write it one look at a time: `node scripts/play-step.mjs <game file> --keys <script> --append "OK:3"` replays the whole script on that clock and prints the last frame's path, its hash and whether the screen moved. The first look takes no key: `--append "WAIT:5"`. A bundle directory stands for its file — a queue bundle's `game.bin` too, run under the name `intake-verify.mjs` judges it under. A run the engine ended on an error is rc 1 and adds no key.
 4. A key that changed nothing (`"changed":false`) stays in the file — delete its line by hand before the next step.
 5. Waiting costs emulated seconds, not wall time, so give each key 2–3 s; a title that draws without sleeping pays 16 ms a frame instead.
 6. A script is timed on one clock: say which in its header, and replay it there — `wie_validate --inject --emulated-clock --keys <script> <game>`, `report-repro.mjs run <bundle> --keys <script> --emulated-clock`, or `intake-verify.mjs <bundle> --keys <script> --emulated-clock`.
