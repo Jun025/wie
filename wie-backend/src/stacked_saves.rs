@@ -12,14 +12,15 @@ use crate::{System, joined_once, keep_joined, keep_records, kept_records, owner_
 /// One title's saves in `STACKED_SAVES`: every `slots` store holds one save, and a title that keeps a
 /// list of its slots has it in `index` — one more store, of one record: a share a slot, in `slots` order.
 /// A title whose one record is several saves, each written on its own day, has in `join` what makes
-/// the record to leave: of the newest record and the ones before it, newest first.
+/// the record to leave: of the newest record, the ones before it, newest first, and what the slots
+/// before this one are left with — it is asked for every slot of the row.
 pub struct StackedSaves {
     pub slots: &'static [&'static str],
     pub index: Option<(&'static str, Listed)>,
     pub join: Option<Join>,
 }
 
-pub type Join = fn(&[u8], &[&[u8]]) -> Vec<u8>;
+pub type Join = fn(&[u8], &[&[u8]], &[Option<Vec<u8>>]) -> Vec<u8>;
 
 /// What a slot's share of the list record is.
 pub enum Listed {
@@ -144,6 +145,43 @@ pub fn both_slots(newest: &[u8], older: &[&[u8]]) -> Vec<u8> {
         .concat()
 }
 
+/// 14a62a8521a0: the settings are ten integers of four bytes, low byte first — three values, then seven
+/// marks of 0 or 1: a save is there, the first start was made, and five places whose explanation was
+/// shown. The title sets a mark and writes the record, and takes none back: only a start that finds
+/// no save store reads the first as 0. Each session began from the first record, where they are 0,
+/// so a mark is in the records of the session that set it and the newest record lacks it when the
+/// last session set none — opened the settings screen and no more. «Continue» asks the first mark,
+/// not the save (docs/report/0785 §1).
+/// So the newest record keeps its three values and gets every mark an older one has — what one record
+/// written over at each change would hold. The first mark is given only beside a save with a name in
+/// its last twelve bytes: the record a new game writes before the player is named has none, and
+/// «continue» on that with the mark set opens a character of no name (§2).
+/// The save is the slot before, and is left as it is.
+pub fn marks_of_every_session(newest: &[u8], older: &[&[u8]], before: &[Option<Vec<u8>>]) -> Vec<u8> {
+    const INTEGERS: usize = 10;
+    const VALUES: usize = 3;
+    const SAVE: usize = 63 * 4 + 12;
+    let mut settings = newest.to_vec();
+    let [save] = before else {
+        return settings;
+    };
+    if settings.len() != INTEGERS * 4 {
+        return settings;
+    }
+    // As the title reads it back: `trim`, so a name is a byte above a space.
+    let named = save
+        .as_ref()
+        .is_some_and(|save| save.len() == SAVE && save[SAVE - 12..].iter().any(|x| *x > b' '));
+    for mark in (VALUES..INTEGERS).filter(|mark| *mark != VALUES || named) {
+        let at = mark * 4..mark * 4 + 4;
+        let set = |record: &&[u8]| record.len() == INTEGERS * 4 && record[at.clone()] == [1, 0, 0, 0];
+        if settings[at.clone()] == [0; 4] && older.iter().any(set) {
+            settings[at.clone()].copy_from_slice(&[1, 0, 0, 0]);
+        }
+    }
+    settings
+}
+
 /// Titles whose every save is `deleteDataBase` -> `openDataBase(create)` -> one `insertRecord`, and
 /// whose every read is record 0 — on SKT `deleteRecordStore` -> `openRecordStore(create)` -> one
 /// `addRecord`, and `getRecord(1)`. Until docs/report/0772 the delete did nothing, so a player's stores
@@ -255,15 +293,15 @@ pub const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["PNJPUSHSAM"],
             index: None,
-            join: Some(both_slots),
+            join: Some(|newest, older, _| both_slots(newest, older)),
         },
     ),
     // SKT
     // 14a62a8521a0: the save and the settings, one record each, both written whole through one helper of
-    // the title's — delete, create, add — and read back as record 1. The save's first record is the one a
-    // new game writes before the player is named, and «continue» takes it for no save at all. The title's
-    // two other stores are written again only on a server's answer, which never comes: not listed
-    // (docs/report/0784 §1).
+    // the title's — delete, create, add — and read back as record 1. «Continue» asks a mark in the settings,
+    // which their first record has at 0, and so may their newest: `marks_of_every_session`, which is why
+    // the save is the slot before the settings (docs/report/0785). The title's two other stores are
+    // written again only on a server's answer, which never comes: not listed (docs/report/0784 §1).
     (
         [
             0xb8, 0x12, 0xdd, 0xa0, 0x6a, 0x8a, 0xa6, 0xc3, 0x79, 0xb9, 0x36, 0xa2, 0xa3, 0x22, 0x13, 0x6f,
@@ -272,7 +310,7 @@ pub const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
         StackedSaves {
             slots: &["audition", "option"],
             index: None,
-            join: None,
+            join: Some(marks_of_every_session),
         },
     ),
     // 3eb73c20bbae: what the player holds and the stage reached, a flag pair, and the cameras of the stage —
@@ -312,8 +350,8 @@ pub const STACKED_SAVES: &[([u8; 16], JarLen, StackedSaves)] = &[
 /// the others oldest first: stop anywhere and the newest is still there and still the last.
 ///
 /// A row that joins leaves in each slot, once, what `join` makes of its newest record and the older
-/// ones — the store's, then the copy's. So it runs for a store of one record too when a copy is kept
-/// of it: that player was folded before the row joined, to the newest record alone, and may have
+/// ones — the store's, then the copy's — with what the slots before it are left with. So it runs for
+/// a store of one record too when a copy is kept of it: that player was folded before the row joined, to the newest record alone, and may have
 /// saved since — the record there is the newest, and it is copied before it is written over. From
 /// then on the record left is kept as the mark (`joined_once`) and the row folds as any other: a slot
 /// the title empties afterwards is not filled again.
@@ -370,7 +408,7 @@ pub async fn unstack_saves(system: &mut System, saves: &StackedSaves) {
         let mut fold = !records.is_empty();
         if let (Some(join), Some(save)) = (join, &mut save) {
             let older = records.iter().rev().chain(copies[slot].iter().rev());
-            let joined = join(save, &older.map(Vec::as_slice).collect::<Vec<_>>());
+            let joined = join(save, &older.map(Vec::as_slice).collect::<Vec<_>>(), &newest);
             fold |= joined != *save;
             *save = joined;
         }

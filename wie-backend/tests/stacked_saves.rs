@@ -447,6 +447,109 @@ fn two_slots_of_one_record_are_joined_once() {
     );
 }
 
+// 14a62a8521a0, over stores shaped as measured (docs/report/0785 §1): the save is 63 integers and a name
+// of twelve bytes — none in the record a new game writes first — and the settings are three values and
+// seven marks, the first of them «a save is there». Every session began from the first settings record,
+// where the marks are 0, so the newest has only its own session's: it gets the marks of the older ones,
+// once, and keeps its values. Take `option` or `join` out of the row, give the save mark beside a save
+// of no name, or look through the store alone and not its copy, and a case below fails.
+#[test]
+fn the_settings_left_hold_the_marks_of_every_session() {
+    use alloc::{vec, vec::Vec};
+
+    const APPS: [&str; 3] = ["probe", "probe/kept-before-delete", "probe/joined-once"];
+    let saves = row("14a62a8521a0", "b812dda06a8aa6c379b936a2a322136f");
+    let save = |name: &str| [&[7; 252][..], name.as_bytes(), &[0; 12][name.len()..]].concat();
+    let settings = |sound: u8, marks: [u8; 7]| [sound, 1, 2].iter().chain(&marks).flat_map(|x| [*x, 0, 0, 0]).collect::<Vec<_>>();
+    let (unsaved, saved) = ([0, 1, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0]);
+    // Two sessions of the engine whose delete did nothing, each a new game and two saves of it.
+    let saves_of = |names: &[&str]| names.iter().flat_map(|name| [save(""), save(name), save(name)]).collect::<Vec<_>>();
+    let stack = saves_of(&["A", "B"]);
+    // The save store and the settings store, each with its copy before; then store, copy and mark after.
+    type Left = [[Vec<Vec<u8>>; 3]; 2];
+    let joined = |stores: [&[Vec<u8>]; 2], copies: [&[Vec<u8>]; 2], marks: [&[Vec<u8>]; 2]| -> Left {
+        fn of<'a>(held: [&'a [Vec<u8>]; 2]) -> Vec<(&'a str, &'a [u8])> {
+            let named = |name: &'static str, records: &'a [Vec<u8>]| records.iter().map(move |record| (name, &record[..]));
+            named("audition", held[0]).chain(named("option", held[1])).collect()
+        }
+        let (stores, copies, marks) = (of(stores), of(copies), of(marks));
+        let held = unstacked_in(saves, &[(APPS[0], &stores), (APPS[1], &copies), (APPS[2], &marks)], None);
+        ["audition", "option"].map(|name| APPS.map(|app_id| held(name, app_id)))
+    };
+    let one = |record: &Vec<u8>| vec![record.clone()];
+    let left = |save: &Vec<u8>, settings: &Vec<u8>, kept: [&[Vec<u8>]; 2]| -> Left {
+        [[one(save), kept[0].to_vec(), one(save)], [one(settings), kept[1].to_vec(), one(settings)]]
+    };
+    let (first, marked) = (settings(2, unsaved), settings(2, saved));
+
+    // Both sessions saved: the newest settings have the mark, and are left as they are.
+    let twice = [first.clone(), marked.clone(), marked.clone()];
+    assert_eq!(
+        joined([&stack, &twice], [&[], &[]], [&[], &[]]),
+        left(&stack[5], &marked, [&stack, &twice])
+    );
+    // A third session opened the settings screen and no more — here it turned the sound down: the
+    // record it wrote began from the first one. The sound is its own, the mark is back.
+    let (quiet, quiet_marked) = (settings(0, unsaved), settings(0, saved));
+    let visited = [&twice[..], &one(&quiet)].concat();
+    let back = left(&stack[5], &quiet_marked, [&stack, &visited]);
+    assert_eq!(joined([&stack, &visited], [&[], &[]], [&[], &[]]), back);
+    // The same visit under the engine whose delete works, before this row joined: the settings are one
+    // record and the older ones a copy, and the save store is stacked still.
+    assert_eq!(joined([&stack, &one(&quiet)], [&[], &twice], [&[], &[]]), back);
+    // Booted again: nothing moves.
+    assert_eq!(
+        joined([&back[0][0], &back[1][0]], [&back[0][1], &back[1][1]], [&back[0][2], &back[1][2]]),
+        back
+    );
+    // Joined once: settings the title writes without the mark afterwards are its own.
+    let after = [
+        [one(&stack[5]), stack.clone(), one(&stack[5])],
+        [one(&quiet), visited.clone(), one(&quiet_marked)],
+    ];
+    assert_eq!(
+        joined([&after[0][0], &after[1][0]], [&after[0][1], &after[1][1]], [&after[0][2], &after[1][2]]),
+        after
+    );
+
+    // A save made since under the engine whose delete works is the one left, with its own settings.
+    let (since, loud) = (save("C"), settings(4, saved));
+    assert_eq!(
+        joined([&one(&since), &one(&loud)], [&stack, &twice], [&[], &[]]),
+        left(&since, &loud, [&stack, &twice])
+    );
+
+    // The newest save is the one a new game writes before the player is named: the mark is not given —
+    // «continue» would open a character of no name — and the mark of a place shown is.
+    let (seen, seen_since) = ([1, 1, 1, 0, 0, 0, 0], [0, 1, 0, 0, 1, 0, 1]);
+    let unnamed = [&stack[..], &one(&save(""))].concat();
+    let places = [first.clone(), settings(2, seen), settings(0, seen_since)];
+    let no_mark = settings(0, [0, 1, 1, 0, 1, 0, 1]);
+    assert_eq!(
+        joined([&unnamed, &places], [&[], &[]], [&[], &[]]),
+        left(&unnamed[6], &no_mark, [&unnamed, &places])
+    );
+    // Beside a save with a name the same settings get it.
+    let every = settings(0, [1, 1, 1, 0, 1, 0, 1]);
+    assert_eq!(
+        joined([&stack, &places], [&[], &[]], [&[], &[]]),
+        left(&stack[5], &every, [&stack, &places])
+    );
+    // A player who never saved: no record has the mark, and none is given.
+    let (begun, looked) = (one(&save("")), [first.clone(), quiet.clone()]);
+    assert_eq!(joined([&begun, &looked], [&[], &[]], [&[], &[]]), left(&begun[0], &quiet, [&[], &looked]));
+
+    // Settings of another length are not ten integers, and a save of another length has no name to read.
+    use wie_backend::stacked_saves::marks_of_every_session as marks;
+    assert_eq!(marks(&quiet[..36], &[&marked[..]], &[Some(save("A"))]), &quiet[..36]);
+    assert_eq!(marks(&quiet, &[&marked[..36]], &[Some(save("A"))]), quiet);
+    assert_eq!(marks(&quiet, &[&marked[..]], &[Some(save("A")[1..].to_vec())]), quiet);
+    assert_eq!(marks(&quiet, &[&marked[..]], &[None]), quiet);
+    assert_eq!(marks(&quiet, &[&marked[..]], &[Some(save("A"))]), quiet_marked);
+    // The save is the slot before the settings: no slot is before it, and it is left as it is.
+    assert_eq!(marks(&save(""), &[&save("A")[..]], &[]), save(""));
+}
+
 /// A host gone wrong: it takes no write to the copies `keep_records` makes, or none to the title's
 /// own stores — such a store opens as what it held, and no call changes it — or it writes over no
 /// record of a title's store and still drops them, or it lists the newest record of a title's store

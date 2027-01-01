@@ -571,7 +571,7 @@ mod tests {
     // twice, its list once a save: booting the listed jar leaves the newest save and a list of it, and the
     // records as they were where the title does not reach. A package with another jar is left as it was.
     // Take the `unstack_saves` call out of `load`, or the row's lookup out of `from_archive`, and the
-    // first block fails.
+    // first block fails; put the call after `do_start` and the last one does.
     #[test]
     fn from_archive_folds_the_stacked_saves_of_a_listed_title() {
         use alloc::boxed::Box;
@@ -596,17 +596,13 @@ mod tests {
             ["probe0", "probe"].map(|name| store_records(&emulator.system, name, app_id).now_or_never().unwrap().unwrap())
         };
         let (saves, lists) = (vec![b"A1.".to_vec(), b"A2.".to_vec()], vec![b"A1\0\0\0\0".to_vec(); 2]);
-        let package = |jar: &[u8]| {
-            BTreeMap::from([
-                // The entry is the MIDlet class itself, which the JVM has and no launcher can start: the start
-                // task goes on past the fold and ends on an error, not on the panic of a class it cannot find.
-                (
-                    "probe.msd".into(),
-                    b"MIDlet-1: probe,,javax.microedition.midlet.MIDlet\nDD-ProgName: probe\n".to_vec(),
-                ),
-                ("probe.jar".into(), jar.to_vec()),
-            ])
+        let titled = |jar: &[u8], class: &str| {
+            let msd = alloc::format!("MIDlet-1: probe,,{class}\nDD-ProgName: probe\n");
+            BTreeMap::from([("probe.msd".into(), msd.into_bytes()), ("probe.jar".into(), jar.to_vec())])
         };
+        // The entry is the MIDlet class itself, which the JVM has and no launcher can start: the start
+        // task goes on past the fold and ends on an error, not on the panic of a class it cannot find.
+        let package = |jar: &[u8]| titled(jar, "javax.microedition.midlet.MIDlet");
 
         let mut listed = SktEmulator::from_archive(Box::new(stacked()), package(WIRING_PROBE_JAR)).unwrap();
         let _ = listed.system.tick(); // the start task: fold, then a class that is no title fails to start
@@ -617,6 +613,14 @@ mod tests {
         let _ = unlisted.system.tick();
         assert_eq!(held(&unlisted, "probe"), [saves, lists]);
         assert_eq!(held(&unlisted, "probe/kept-before-delete"), [const { Vec::<Vec<u8>>::new() }; 2]);
+
+        // Before the title starts, and so before it reads a store. Here the start does not come back — the
+        // class is not in the jar, and the task dies of it: nothing put after the start would run, and the
+        // saves are folded all the same.
+        let mut lost = SktEmulator::from_archive(Box::new(stacked()), titled(WIRING_PROBE_JAR, "no.such.Title")).unwrap();
+        let died = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| lost.system.tick()));
+        assert!(died.is_err(), "the start came back: this block says nothing of the order any more");
+        assert_eq!(held(&lost, "probe"), [vec![b"A2.".to_vec()], vec![b"A2\0\0\0\0".to_vec()]]);
     }
 
     #[test]
