@@ -142,6 +142,7 @@ row_check []
 - 표시가 없는 다른 대본 열여덟 개는 이 회차에 보지 않았다. 그 판들은 대본이 있어도 기본 키로 판정된다.
 - `report-repro.mjs run` 은 두 줄을 읽지 않는다(종전 그대로 첫 대본).
 
+**게임 파일명 유입(고침 회차 뒤).** `node scripts/corpus-name-inflow.mjs`(이 브랜치가 `origin/main` 에 대해 바꾼 9 파일 전체 · 커밋 뒤에 쟀다): BOUNDED 28회 / 17쌍 · SUFFIX-ATTACHED 0회 / 0쌍 · PREFIX-EMBEDDED 0. §8 과 같은 스물여덟 줄이다 — `test_data/` 의 시험 파일 이름과 `AGENTS.md` 의 시험 소스 파일 이름이고, 이 회차가 더한 줄은 없다. 판은 sha256 앞 12자로만 적었다.
+
 후속 제안 0.
 
-<!-- corpus-name-inflow v1 subjects=7 tree=d271ddc4c6a3e5a1 B=28/17 P=0/0 S=0/0 -->
